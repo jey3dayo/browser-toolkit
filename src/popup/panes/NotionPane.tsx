@@ -37,6 +37,7 @@ import {
 } from "@/schemas/notion";
 
 type NotionPaneProps = PopupPaneBaseProps & {
+  isActive?: boolean;
   navigate: PaneNavigator;
   surface: PaneSurface;
 };
@@ -196,6 +197,7 @@ type NotionEditorProps = {
   changed: boolean;
   hasForm: boolean;
   headingId: string;
+  isActive: boolean;
   localUnavailable: boolean;
   changeInput: (input: NotionCreatePageInput) => void;
   manageForms: () => void;
@@ -227,7 +229,8 @@ function editorIssue(
 function useNotionSaveFocus(
   save: () => void,
   busy: boolean,
-  hasError: boolean
+  hasError: boolean,
+  isActive: boolean
 ) {
   const activeFocus = useRef<HTMLElement | null>(null);
   const saveButton = useRef<HTMLElement | null>(null);
@@ -239,7 +242,7 @@ function useNotionSaveFocus(
   }, [save]);
 
   useEffect(() => {
-    if (busy || !activeFocus.current) {
+    if (!isActive || busy || !activeFocus.current) {
       return;
     }
     const previous = activeFocus.current;
@@ -247,7 +250,7 @@ function useNotionSaveFocus(
     if (hasError) {
       (previous.isConnected ? previous : saveButton.current)?.focus();
     }
-  }, [busy, hasError]);
+  }, [busy, hasError, isActive]);
 
   return { saveButton, submit };
 }
@@ -257,6 +260,7 @@ function NotionEditor({
   changed,
   hasForm,
   headingId,
+  isActive,
   localUnavailable,
   changeInput,
   manageForms,
@@ -278,7 +282,8 @@ function NotionEditor({
   const { saveButton, submit } = useNotionSaveFocus(
     save,
     Boolean(busy),
-    Boolean(error)
+    Boolean(error),
+    isActive
   );
 
   return (
@@ -342,6 +347,7 @@ function NotionEditor({
 }
 
 export function NotionPane({
+  isActive = true,
   navigate,
   notify,
   runtime,
@@ -412,12 +418,15 @@ export function NotionPane({
   );
 
   useEffect(() => {
+    if (!isActive) {
+      return;
+    }
     if (formId) {
       headingRef.current?.focus();
     } else if (returnFocus) {
       (rows.current.get(returnFocus.id) ?? manageRef.current)?.focus();
     }
-  }, [formId, returnFocus, saved]);
+  }, [formId, isActive, returnFocus, saved]);
 
   if (view.screen === "list") {
     return (
@@ -475,6 +484,7 @@ export function NotionPane({
           changed={clip.stale}
           hasForm={Boolean(clip.latest)}
           headingId={headingId}
+          isActive={isActive}
           localUnavailable={local.status === "error"}
           changeInput={clip.changeInput}
           manageForms={manageForms}

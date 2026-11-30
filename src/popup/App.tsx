@@ -234,8 +234,9 @@ export function PopupApp({
                 runtime={runtime}
               />
             </TabsPanel>
-            <TabsPanel value="pane-notion">
+            <TabsPanel keepMounted value="pane-notion">
               <NotionPane
+                isActive={tabValue === "pane-notion"}
                 navigate={navigate}
                 notify={notifications.notify}
                 runtime={runtime}

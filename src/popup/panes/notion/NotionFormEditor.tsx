@@ -26,7 +26,6 @@ import type {
   NotionError,
   NotionForm,
   NotionFormInput,
-  NotionProperty,
 } from "@/schemas/notion";
 
 type LoadState<T> =
@@ -109,27 +108,64 @@ function useNotionFormLookups(
   return { destinations, refreshDestinations, schema, setSchema };
 }
 
-function reconcilePropertyDraft(
-  draft: NotionCreatePageInput,
-  properties: NotionProperty[],
-  urlPropertyId?: string
-) {
-  const { values } = readNotionPropertyInput(
-    draft.values,
-    properties,
-    urlPropertyId
+function readFormEditorInput({
+  form,
+  inputDraft,
+  schema,
+  selectedUrlId,
+}: {
+  form: NotionForm | undefined;
+  inputDraft: NotionCreatePageInput | null;
+  schema: NotionDatabaseSchema | null;
+  selectedUrlId: string | null | undefined;
+}) {
+  const properties = schema?.properties ?? [];
+  const urlProperties = properties.filter(({ type }) => type === "url");
+  const selectedUrlProperty = urlProperties.find(
+    ({ id }) => id === selectedUrlId
   );
-  const needsReview =
-    values.length !== draft.values.length ||
-    values.some((entry, index) => {
-      const previous = draft.values[index].value;
-      return (
-        Array.isArray(entry.value) &&
-        Array.isArray(previous) &&
-        entry.value.length !== previous.length
-      );
-    });
-  return { input: { ...draft, values }, needsReview };
+  const urlPropertyId =
+    selectedUrlProperty?.id ??
+    (selectedUrlId === undefined && urlProperties.length === 1
+      ? urlProperties[0].id
+      : undefined);
+  const lostUrlColumn = Boolean(
+    schema && selectedUrlId && !selectedUrlProperty
+  );
+  const storedUrlId = form?.urlPropertyId;
+  const lostStoredUrlColumn =
+    storedUrlId !== undefined &&
+    !urlProperties.some(({ id }) => id === storedUrlId);
+  const changedUrlMapping = lostUrlColumn || lostStoredUrlColumn;
+  const needsUrlColumn =
+    changedUrlMapping && !urlPropertyId && urlProperties.length > 0;
+  const urlSelector =
+    urlProperties.length > 1 || (urlProperties.length > 0 && changedUrlMapping)
+      ? { columns: urlProperties, needsUrlColumn }
+      : null;
+  const defaults = readNotionPropertyInput(
+    form?.defaults ?? [],
+    properties,
+    storedUrlId,
+    form?.defaultUrl
+  );
+  const draft = inputDraft
+    ? readNotionPropertyInput(inputDraft.values, properties, urlPropertyId)
+    : null;
+  return {
+    fieldsReady:
+      Boolean(schema) && (Boolean(urlPropertyId) || urlProperties.length === 0),
+    input:
+      inputDraft && draft
+        ? { ...inputDraft, values: draft.input.values }
+        : defaults.input,
+    needsReview: Boolean(
+      schema && (defaults.needsReview || draft?.needsReview || lostUrlColumn)
+    ),
+    properties,
+    urlPropertyId,
+    urlSelector,
+  };
 }
 
 function useNotionFormEditor({
@@ -149,7 +185,9 @@ function useNotionFormEditor({
   const [inputDraft, setInputDraft] = useState<NotionCreatePageInput | null>(
     null
   );
-  const [selectedUrlId, setSelectedUrlId] = useState(form?.urlPropertyId);
+  const [selectedUrlId, setSelectedUrlId] = useState<string | null | undefined>(
+    form?.urlPropertyId
+  );
   const [selection, setSelection] = useState<NotionDatabaseOption | null>(() =>
     form
       ? {
@@ -178,24 +216,20 @@ function useNotionFormEditor({
     schema.value.databaseId === selection.databaseId
       ? schema.value
       : null;
-  const properties = currentSchema?.properties ?? [];
-  const urlProperties = properties.filter(({ type }) => type === "url");
-  const urlPropertyId =
-    urlProperties.length === 1
-      ? urlProperties[0].id
-      : urlProperties.find(({ id: propertyId }) => propertyId === selectedUrlId)
-          ?.id;
-  const draft = inputDraft
-    ? reconcilePropertyDraft(inputDraft, properties, urlPropertyId)
-    : null;
-  const input =
-    draft?.input ??
-    readNotionPropertyInput(
-      form?.defaults ?? [],
-      properties,
-      urlPropertyId,
-      form?.defaultUrl
-    );
+  const {
+    fieldsReady,
+    input,
+    needsReview,
+    properties,
+    urlPropertyId,
+    urlSelector,
+  } = readFormEditorInput({
+    form: form?.dataSourceId === selection?.dataSourceId ? form : undefined,
+    inputDraft,
+    schema: currentSchema,
+    selectedUrlId,
+  });
+  const needsUrlColumn = urlSelector?.needsUrlColumn;
   const errors = validateNotionPropertyInput(input, properties, false);
   const nameError = submitted && !name.trim();
 
@@ -222,20 +256,19 @@ function useNotionFormEditor({
 
   const changeUrlColumn = useCallback(
     (propertyId: string | null) => {
-      const next = readNotionPropertyInput(
+      const { input: next } = readNotionPropertyInput(
         toNotionFormDefaults(input, properties, urlPropertyId),
         properties,
         propertyId ?? undefined
       );
-      setInputDraft(next);
-      setSelectedUrlId(propertyId ?? undefined);
+      setInputDraft(
+        needsUrlColumn ? { ...next, url: input.url || next.url } : next
+      );
+      setSelectedUrlId(propertyId);
     },
-    [input, properties, urlPropertyId]
+    [input, needsUrlColumn, properties, urlPropertyId]
   );
 
-  const fieldsReady =
-    Boolean(currentSchema) &&
-    (Boolean(urlPropertyId) || urlProperties.length === 0);
   const formUnavailable = !fieldsReady || stale;
   const valid =
     name.trim().length > 0 &&
@@ -306,7 +339,7 @@ function useNotionFormEditor({
     name,
     nameError,
     nameRef,
-    needsReview: draft?.needsReview ?? false,
+    needsReview,
     options,
     pending,
     properties,
@@ -318,8 +351,8 @@ function useNotionFormEditor({
     setName,
     submit,
     submitted,
-    urlProperties,
     urlPropertyId,
+    urlSelector,
   };
 }
 
@@ -353,8 +386,8 @@ export function NotionFormEditor(
     setName,
     submit,
     submitted,
-    urlProperties,
     urlPropertyId,
+    urlSelector,
   } = useNotionFormEditor(props);
 
   return (
@@ -429,33 +462,18 @@ export function NotionFormEditor(
         hasSelection={Boolean(selection)}
         schema={schema}
       />
-      {urlProperties.length > 1 ? (
-        <Field
-          htmlFor={`${id}-url-property`}
-          label={t("settings.notion.urlProperty")}
-        >
-          <Select
-            disabled={pending}
-            onValueChange={changeUrlColumn}
-            options={[
-              { label: t("settings.notion.chooseUrlProperty"), value: null },
-              ...urlProperties.map((property) => ({
-                label: property.name,
-                value: property.id,
-              })),
-            ]}
-            required
-            triggerId={`${id}-url-property`}
-            value={urlPropertyId ?? null}
-            variant="pattern"
-          />
-        </Field>
+      <NotionUrlColumnField
+        disabled={pending}
+        id={`${id}-url-property`}
+        onChange={changeUrlColumn}
+        selector={urlSelector}
+        value={urlPropertyId ?? null}
+      />
+      {needsReview && !urlSelector?.needsUrlColumn ? (
+        <Hint role="status">{t("settings.notion.reviewDefaults")}</Hint>
       ) : null}
       {fieldsReady ? (
         <Fieldset legend={t("settings.notion.initialValues")} spacing="stack">
-          {needsReview ? (
-            <Hint role="status">{t("settings.notion.reviewDefaults")}</Hint>
-          ) : null}
           <NotionPropertyFields
             properties={properties}
             urlPropertyId={urlPropertyId}
@@ -485,6 +503,52 @@ export function NotionFormEditor(
         </Button>
       </ButtonRow>
     </Form>
+  );
+}
+
+function NotionUrlColumnField({
+  disabled,
+  id,
+  onChange,
+  selector,
+  value,
+}: {
+  disabled: boolean;
+  id: string;
+  onChange: (value: string | null) => void;
+  selector: ReturnType<typeof readFormEditorInput>["urlSelector"];
+  value: string | null;
+}): React.JSX.Element | null {
+  if (!selector) {
+    return null;
+  }
+  const { columns, needsUrlColumn } = selector;
+  const reviewId = `${id}-review`;
+  return (
+    <Field htmlFor={id} label={t("settings.notion.urlProperty")}>
+      <Select
+        ariaDescribedBy={needsUrlColumn ? reviewId : undefined}
+        ariaInvalid={needsUrlColumn || undefined}
+        disabled={disabled}
+        onValueChange={onChange}
+        options={[
+          { label: t("settings.notion.chooseUrlProperty"), value: null },
+          ...columns.map(({ name, id: propertyId }) => ({
+            label: name,
+            value: propertyId,
+          })),
+        ]}
+        required
+        triggerId={id}
+        value={value}
+        variant="pattern"
+      />
+      {needsUrlColumn ? (
+        <Hint id={reviewId} role="status">
+          {t("settings.notion.reviewUrlProperty")}
+        </Hint>
+      ) : null}
+    </Field>
   );
 }
 

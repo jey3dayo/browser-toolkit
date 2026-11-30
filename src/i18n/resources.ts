@@ -642,6 +642,7 @@ export const resources = {
             "Notion で元のデータベースをこの連携に接続してください。",
           refresh: "再取得",
           reviewDefaults: "保存先で変更された項目の初期値を見直してください。",
+          reviewUrlProperty: "元ページの URL を入れる列を選び直してください。",
           saveFirst: "変更したトークンを先に保存してください。",
           testConnection: "接続テスト",
           token: "連携トークン",

@@ -28,7 +28,7 @@ export function readNotionPropertyInput(
   properties: NotionProperty[],
   urlPropertyId?: string,
   defaultUrl?: string
-): NotionCreatePageInput {
+): { input: NotionCreatePageInput; needsReview: boolean } {
   const titleId = properties.find((property) => property.type === "title")?.id;
   const title = values.find(
     (value) => value.propertyId === titleId && value.type === "title"
@@ -37,29 +37,39 @@ export function readNotionPropertyInput(
     (value) => value.propertyId === urlPropertyId && value.type === "url"
   )?.value;
   const byId = new Map(properties.map((property) => [property.id, property]));
+  let needsReview = false;
   const additional = values.flatMap((entry) => {
     const property = byId.get(entry.propertyId);
-    if (
-      !property ||
-      property.type !== entry.type ||
-      entry.type === "title" ||
-      entry.propertyId === urlPropertyId
-    ) {
+    if (!property || property.type !== entry.type) {
+      needsReview = true;
+      return [];
+    }
+    if (entry.type === "title" || entry.propertyId === urlPropertyId) {
       return [];
     }
     if (entry.type === "multi_select" && property.type === "multi_select") {
       const options = new Set(property.options.map(({ id }) => id));
-      return [
-        { ...entry, value: entry.value.filter((value) => options.has(value)) },
-      ];
+      const remaining = entry.value.filter((value) => options.has(value));
+      needsReview ||= remaining.length !== entry.value.length;
+      return remaining.length > 0 ? [{ ...entry, value: remaining }] : [];
+    }
+    if (
+      (entry.type === "select" || entry.type === "status") &&
+      propertyError(property, entry)
+    ) {
+      needsReview = true;
+      return [];
     }
     return [entry];
   });
   const fallbackUrl = urlPropertyId ? "" : (defaultUrl ?? "");
   return {
-    title: typeof title === "string" ? title : "",
-    url: typeof url === "string" ? url : fallbackUrl,
-    values: additional,
+    input: {
+      title: typeof title === "string" ? title : "",
+      url: typeof url === "string" ? url : fallbackUrl,
+      values: additional,
+    },
+    needsReview,
   };
 }
 

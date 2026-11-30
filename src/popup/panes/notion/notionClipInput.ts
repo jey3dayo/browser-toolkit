@@ -78,7 +78,7 @@ export function createNotionClipDraft(
   schema: NotionDatabaseSchema,
   tab: NotionTabInput
 ): NotionClipDraft {
-  const defaults = readNotionPropertyInput(
+  const { input, needsReview } = readNotionPropertyInput(
     form.defaults,
     schema.properties,
     form.urlPropertyId,
@@ -87,10 +87,11 @@ export function createNotionClipDraft(
   return {
     form,
     input: {
-      ...defaults,
-      title: tab.title ?? defaults.title,
-      url: tab.url ?? defaults.url,
+      ...input,
+      title: tab.title ?? input.title,
+      url: tab.url ?? input.url,
     },
+    needsReview,
     schema,
     tabHint: tab.hint,
   };
@@ -101,7 +102,7 @@ export function updateNotionClipSchema(
   form: NotionForm,
   schema: NotionDatabaseSchema
 ): NotionClipDraft {
-  const kept = readNotionPropertyInput(
+  const { input: kept } = readNotionPropertyInput(
     draft.input.values,
     schema.properties,
     form.urlPropertyId
