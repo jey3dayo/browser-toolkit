@@ -67,15 +67,15 @@
 - `src/popup/` — Popup / Options UI
   - `App.tsx`, `bootstrap.ts`, `panes.ts`, `navigation-items.ts`, `panes/` — surface 別ペイン構成
   - `runtime.ts` — UI 側の `chrome.runtime` / `chrome.storage` 呼び出し
-- `src/i18n/` — `resources.ts`（UI 文言の正本）、`lite.ts`（軽量バンドル向け）
+- `src/i18n/` — `resources/`（機能別の UI 文言）、`resources.ts`（i18next 用の集約）、`lite.ts`（軽量バンドル向け）
 - `src/schemas/provider.ts` — `AiProvider` / `PROVIDER_CONFIGS` / `normalizeAiModel`
 - `src/constants/` — `api-endpoints.ts`（`ALLOWED_API_ORIGINS`）、`models.ts`、`timeouts.ts`
 - `src/storage/` — 永続化型定義とマイグレーション（`migrations.ts`）
 - `src/prompts/` — 組み込みアクションプロンプト（TOML）
 - `manifest.json`:
   - `permissions`: `activeTab`, `alarms`, `contextMenus`, `scripting`, `storage`, `notifications`, `downloads`
-  - `host_permissions`: `<all_urls>`, `api.openai.com`, `api.anthropic.com`, `api.z.ai`, `auth.openai.com`, `gemini.google.com`
-  - CSP (`extension_pages`): `script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com`
+  - `host_permissions`: `<all_urls>`, `api.openai.com`, `api.anthropic.com`, `api.z.ai`, `auth.openai.com`, `api.notion.com`, `gemini.google.com`
+  - CSP (`extension_pages`): `script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com https://api.notion.com`
   - `content_scripts`: 3 エントリ（`dist/content.js`、`dist/search-blocklist.js`、`dist/image-zoom.js`）
 
 ## Development commands
@@ -99,7 +99,7 @@
 - DOM 操作は `textContent` / `createElement` を優先、`innerHTML` は禁止
 - Markdown 表示は `react-markdown`（生 HTML 無効）
 - API トークン・OAuth 認証情報は `chrome.storage.local` に保存（`chrome.storage.sync` は禁止）
-- UI テキストは `src/i18n/resources.ts` に日本語で一元管理
+- UI テキストは `src/i18n/resources/` に日本語で定義し、UI 層では `t()` で参照
 - フォーマッタ: Ultracite (Biome)
 
 ## Optional

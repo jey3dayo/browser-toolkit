@@ -129,7 +129,7 @@ await chrome.storage.sync.set({ openaiApiToken });
 ```json
 {
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com https://api.notion.com"
   }
 }
 ```
@@ -226,7 +226,7 @@ git grep -n "eval(" -- src/
 ## 参考資料
 
 - [OWASP XSS Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)
-- [Chrome Extension Security](https://developer.chrome.com/docs/extensions/develop/concepts/security)
+- [Chrome Extension Security](https://developer.chrome.com/docs/extensions/develop/security-privacy/stay-secure)
 - [Content Security Policy (CSP)](https://developer.chrome.com/docs/extensions/develop/migrate/improve-security)
 - [DOMPurify](https://github.com/cure53/DOMPurify)
 - [React Security Best Practices](https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html)

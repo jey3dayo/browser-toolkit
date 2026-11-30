@@ -44,7 +44,7 @@ Browser Toolkit は、個人用の Chrome 拡張機能（Manifest V3）です。
 | コーディング規約・セキュリティ | `.claude/rules/development.md`, `.claude/rules/security.md` | TypeScript、`Result` 型、XSS 対策、機密情報の扱いなどの実装ルール |
 | UI デザインシステム | `DESIGN.md` | ポップアップ・オーバーレイ・共有 UI の視覚ルール、Design Tokens、Storybook 参照 |
 | UI デザインレビュー手順 | `DESIGN_REVIEW.md` | `DESIGN.md`・共有 UI・機能固有実装の振り分け、Storybook 確認、レビュー手順 |
-| UI 表示文言 | `src/i18n/resources.ts` | i18next で読み込む表示文言と翻訳キー |
+| UI 表示文言 | `src/i18n/resources/`, `src/i18n/resources.ts` | 機能別の表示文言と翻訳キー、i18next 用の集約 |
 | ポップアップ・オーバーレイ共有 UI | `src/components/`, `src/ui/`, `src/styles/` | 共有 React コンポーネント、テーマ、トースト、Shadow DOM スタイル |
 | スタイルトークン・テーマ仕様 | `docs/style-management.md` | Design Token の階層、テーマ切り替え、ShadowRoot へのスタイル適用 |
 | スタイルトークン実装 | `src/styles/`, `src/ui/theme.ts` | トークン CSS、テーマ適用、ShadowRoot スタイルシート連携の実装 |
@@ -62,7 +62,7 @@ Browser Toolkit は、個人用の Chrome 拡張機能（Manifest V3）です。
 | ビルド・検証コマンド | `package.json`, `mise.toml` | スクリプト定義、CI 相当の検証手順、ツールバージョン |
 | ビルド出力 | `dist/` | 生成物（正本ではない） |
 
-新しいルールや仕様を追加するときは、表に示した正本へ記載してください。表示文言は `src/i18n/resources.ts` に置き、UI 層で `t()` を通じて解決します。AI プロンプトは `src/prompts/`、ストレージキーとマイグレーションは `src/storage/`、実行時バリデーションは `src/schemas/`、プロトコル上の識別子や既存データ互換のための正規表現は担当モジュールに置き、UI 表示文言とは混同しないでください。
+新しいルールや仕様を追加するときは、表に示した正本へ記載してください。表示文言は `src/i18n/resources/` の機能別ファイルに置き、UI 層で `t()` を通じて解決します。AI プロンプトは `src/prompts/`、ストレージキーとマイグレーションは `src/storage/`、実行時バリデーションは `src/schemas/`、プロトコル上の識別子や既存データ互換のための正規表現は担当モジュールに置き、UI 表示文言とは混同しないでください。
 
 ## Release / Permission Review
 
