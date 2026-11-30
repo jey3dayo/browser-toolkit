@@ -17,15 +17,21 @@ const ADDED_RULE: SearchBlocklistRule = {
   pattern: "*://*.blocked.example.com/*",
 };
 
-function stubMutationResponse(revision: number): void {
+function stubMutationResponse(
+  revision: number,
+  includeSkippedCount = true
+): void {
   const response: SearchBlocklistMutateResponse = {
     type: "Success",
     value: { revision, rules: [ADDED_RULE], skippedCount: 0 },
   };
+  const actualResponse = includeSkippedCount
+    ? response
+    : { type: "Success", value: { revision, rules: [ADDED_RULE] } };
   vi.stubGlobal("chrome", {
     runtime: {
       lastError: undefined,
-      sendMessage: vi.fn(() => Promise.resolve(response)),
+      sendMessage: vi.fn(() => Promise.resolve(actualResponse)),
     },
     storage: {
       local: {
@@ -79,6 +85,19 @@ beforeEach(() => {
 });
 
 describe("createBlocklistState scan generation", () => {
+  it("accepts a successful mutation without skippedCount", async () => {
+    stubMutationResponse(1, false);
+    const state = createBlocklistState(
+      "google",
+      Promise.resolve(Result.succeed({})),
+      () => []
+    );
+    await state.ready;
+    expect(Result.isSuccess(await state.addRule("blocked.example.com"))).toBe(
+      true
+    );
+  });
+
   it("applies a rule added while the background revision equals the local one", async () => {
     const scanKeys = await addRuleAndReturnScanKeys(1);
 
