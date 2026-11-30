@@ -193,7 +193,7 @@ function NotionRecovery({
           <Button
             onClick={retry}
             type="button"
-            variant={!settings && !manages ? "primary" : "ghost"}
+            variant={settings || manages ? "ghost" : "primary"}
           >
             {retryLabel ?? t("notionPane.retry")}
           </Button>
