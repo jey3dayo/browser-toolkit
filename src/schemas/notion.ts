@@ -18,6 +18,7 @@ import {
   optional,
   picklist,
   pipe,
+  record,
   regex,
   safeInteger,
   strictObject,
@@ -216,9 +217,13 @@ export const NotionTestConnectionSuccessSchema = object({
   botId: UuidSchema,
   name: optional(string()),
 });
+export const NOTION_UNKNOWN_DESTINATION_LABEL = "名称不明の保存先";
 const NotionDatabaseOptionSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
+  identifiable: optional(boolean()),
   label: IdSchema,
+  parentLabel: optional(string()),
+  sourceName: optional(string()),
 });
 export const NotionListDatabasesSuccessSchema = array(
   NotionDatabaseOptionSchema
@@ -306,6 +311,28 @@ export const NotionApiSearchSchema = object({
       object: literal("data_source"),
       parent: optional(SourceParentSchema),
       title: optional(array(object({ plain_text: string() }))),
+    })
+  ),
+});
+
+export const NotionApiDatabaseSchema = object({
+  data_sources: optional(
+    array(object({ id: UuidSchema, name: optional(string()) }))
+  ),
+  id: UuidSchema,
+  object: literal("database"),
+  parent: optional(object({ page_id: optional(UuidSchema), type: IdSchema })),
+  title: optional(array(object({ plain_text: string() }))),
+});
+
+export const NotionApiPageTitleSchema = object({
+  id: UuidSchema,
+  object: literal("page"),
+  properties: record(
+    string(),
+    object({
+      title: optional(array(object({ plain_text: string() }))),
+      type: IdSchema,
     })
   ),
 });

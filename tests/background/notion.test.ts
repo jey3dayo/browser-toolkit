@@ -94,6 +94,20 @@ function search(
   });
 }
 
+function database(overrides: Record<string, unknown> = {}) {
+  return Response.json({
+    data_sources: [
+      { id: SOURCE, name: "記事" },
+      { id: SECOND_SOURCE, name: "動画" },
+    ],
+    id: DATABASE,
+    object: "database",
+    parent: { type: "workspace" },
+    title: [{ plain_text: "Bookmarks" }],
+    ...overrides,
+  });
+}
+
 function page(overrides: Record<string, unknown> = {}) {
   return Response.json({
     id: PAGE,
@@ -197,7 +211,8 @@ describe("Notion API", () => {
           false,
           "ignored-cursor"
         )
-      );
+      )
+      .mockResolvedValueOnce(database());
 
     expect(await listNotionDatabases(TOKEN)).toEqual({
       type: "Success",
@@ -205,18 +220,23 @@ describe("Notion API", () => {
         {
           databaseId: DATABASE,
           dataSourceId: SOURCE,
-          label: "Bookmarks (00000002)",
+          identifiable: true,
+          label: "Bookmarks / 記事",
+          sourceName: "記事",
         },
         {
           databaseId: DATABASE,
           dataSourceId: SECOND_SOURCE,
-          label: "Bookmarks (00000003)",
+          identifiable: true,
+          label: "Bookmarks / 動画",
+          sourceName: "動画",
         },
       ],
     });
     expect(requests()).toEqual([
       [`${ORIGIN}/v1/search`, "POST"],
       [`${ORIGIN}/v1/search`, "POST"],
+      [`${ORIGIN}/v1/databases/${DATABASE}`, "GET"],
     ]);
     expect(requestBody(0)).toEqual({
       filter: { property: "object", value: "data_source" },
@@ -225,6 +245,130 @@ describe("Notion API", () => {
       filter: { property: "object", value: "data_source" },
       start_cursor: "cursor-2",
     });
+  });
+
+  it("uses the parent database title when the data source title is empty", async () => {
+    network
+      .mockResolvedValueOnce(search([source({ title: [] })]))
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [{ id: SOURCE, name: "" }],
+          title: [{ plain_text: "Web Clips" }],
+        })
+      );
+
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      type: "Success",
+      value: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          identifiable: true,
+          label: "Web Clips",
+        },
+      ],
+    });
+  });
+
+  it("falls back to the source title when the database cannot be read and never exposes an ID", async () => {
+    network
+      .mockResolvedValueOnce(
+        search([source(), source({ id: SECOND_SOURCE, title: [] })])
+      )
+      .mockResolvedValueOnce(apiError(403, "restricted_resource"));
+
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      type: "Success",
+      value: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          identifiable: true,
+          label: "Bookmarks",
+          sourceName: "Bookmarks",
+        },
+        {
+          databaseId: DATABASE,
+          dataSourceId: SECOND_SOURCE,
+          identifiable: false,
+          label: "名称不明の保存先",
+        },
+      ],
+    });
+  });
+
+  it("marks same-database sources without names as not identifiable", async () => {
+    network
+      .mockResolvedValueOnce(
+        search([
+          source({ title: [] }),
+          source({ id: SECOND_SOURCE, title: [] }),
+        ])
+      )
+      .mockResolvedValueOnce(
+        database({ data_sources: [{ id: SOURCE }, { id: SECOND_SOURCE }] })
+      );
+
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      type: "Success",
+      value: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          identifiable: false,
+          label: "Bookmarks",
+        },
+        {
+          databaseId: DATABASE,
+          dataSourceId: SECOND_SOURCE,
+          identifiable: false,
+          label: "Bookmarks",
+        },
+      ],
+    });
+  });
+
+  it("reads the parent page title as the destination parent label", async () => {
+    network
+      .mockResolvedValueOnce(search([source({ title: [] })]))
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [{ id: SOURCE, name: "" }],
+          parent: { page_id: PAGE, type: "page_id" },
+          title: [{ plain_text: "Web Clips" }],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          id: PAGE,
+          object: "page",
+          properties: {
+            Name: {
+              id: "title",
+              title: [{ plain_text: "Personal Home" }],
+              type: "title",
+            },
+          },
+        })
+      );
+
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      type: "Success",
+      value: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          identifiable: true,
+          label: "Web Clips",
+          parentLabel: "Personal Home",
+        },
+      ],
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/search`, "POST"],
+      [`${ORIGIN}/v1/databases/${DATABASE}`, "GET"],
+      [`${ORIGIN}/v1/pages/${PAGE}`, "GET"],
+    ]);
   });
 
   it.each([

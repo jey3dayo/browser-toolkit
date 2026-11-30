@@ -10,6 +10,7 @@ import { ListItemRow } from "@/components/shared/ListItemRow";
 import { Toggle } from "@/components/shared/Toggle";
 import { Hint, PaneSubtitle, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
@@ -424,7 +425,7 @@ function NotionFormRow({
 
   return (
     <ListItemRow
-      meta={form.destinationLabel}
+      meta={displayDestinationLabel(form.destinationLabel)}
       title={form.name}
       actions={
         <>
