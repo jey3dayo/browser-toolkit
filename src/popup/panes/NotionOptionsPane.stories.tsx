@@ -101,6 +101,12 @@ function storyRuntime(): PopupRuntime {
                 sourceName: "Archive",
               },
               {
+                databaseId: "00000000-0000-4000-8000-000000000005",
+                dataSourceId: "00000000-0000-4000-8000-000000000006",
+                identifiable: true,
+                label: "Web\u3000Clips",
+              },
+              {
                 databaseId,
                 dataSourceId: nextSourceId,
                 label: `Reading Room (${nextSourceId.slice(-8)})`,
@@ -196,6 +202,7 @@ export const MappingsAuto: Story = {
 
 const readingRoom = /Reading Room/;
 const webClips = /^Web Clips$/;
+const wideWebClips = /^Web\u3000Clips$/u;
 const unknownDestination = /名称不明の保存先/;
 
 export const DestinationSearchDark: Story = {
@@ -214,6 +221,9 @@ export const DestinationSearchDark: Story = {
       canvas.queryAllByRole("option", { name: webClips })
     ).toHaveLength(0);
     await expect(
+      canvas.getByRole("option", { name: wideWebClips })
+    ).toBeVisible();
+    await expect(
       canvas.getByRole("option", { name: "Web Clips Archive" })
     ).toBeVisible();
     await expect(
@@ -225,6 +235,9 @@ export const DestinationSearchDark: Story = {
     await expect(readingOption).not.toHaveTextContent(databaseId.slice(-8));
     await expect(canvas.queryByText("1a2b3c4d")).not.toBeInTheDocument();
     await userEvent.type(search, "Web Clips");
+    await expect(
+      canvas.getByRole("option", { name: wideWebClips })
+    ).toBeVisible();
     await expect(
       canvas.getByRole("option", { name: "Web Clips Archive" })
     ).toBeVisible();

@@ -18,7 +18,6 @@ import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
 import {
-  normalizeNotionDestinationText,
   notionDestinationDetails,
   notionDestinationKey,
 } from "@/utils/notion_destination";
@@ -74,16 +73,17 @@ function selectableDestinations(
   );
 }
 
+function searchableDestinationText(text: string): string {
+  return text.replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+}
+
 function matchesDestination(
   destination: SelectableDestination,
   query: string
 ): boolean {
-  const needle = normalizeNotionDestinationText(query).toLocaleLowerCase();
-  return normalizeNotionDestinationText(
+  return searchableDestinationText(
     `${destination.label} ${destination.details}`
-  )
-    .toLocaleLowerCase()
-    .includes(needle);
+  ).includes(searchableDestinationText(query));
 }
 
 export function NotionDestinationPicker({

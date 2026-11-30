@@ -1,5 +1,5 @@
 export function normalizeNotionDestinationText(text: string): string {
-  return text.replace(/\s+/gu, " ").trim();
+  return text.replace(/[ \t\r\n]+/gu, " ").replace(/^ | $/gu, "");
 }
 
 export function notionDestinationDetails(
