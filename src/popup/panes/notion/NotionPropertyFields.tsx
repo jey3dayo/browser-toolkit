@@ -389,6 +389,7 @@ export function NotionPropertyFields({
         <>
           <Button
             aria-expanded={showHidden}
+            className="notion-more-fields"
             onClick={toggleHidden}
             size="small"
             type="button"

@@ -588,6 +588,10 @@ input[type="checkbox"] {
   width: 100%;
 }
 
+.notion-more-fields {
+  align-self: flex-start;
+}
+
 .search-engine-name {
   /* Align engine name and encoding badge */
   display: flex;
