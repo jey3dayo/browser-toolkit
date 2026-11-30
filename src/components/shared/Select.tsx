@@ -107,7 +107,7 @@ export function Select({
   );
 }
 
-export type SearchSelectOption = {
+type SearchSelectOption = {
   disabled?: boolean;
   label: React.ReactNode;
   text: string;

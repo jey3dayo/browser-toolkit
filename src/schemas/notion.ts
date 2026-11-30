@@ -264,7 +264,6 @@ export const NotionCreatePageSuccessSchema = object({
   pageId: UuidSchema,
   url: NotionPageUrlSchema,
 });
-export const NotionMutateFormSuccessSchema = NotionFormsSchema;
 
 export const NotionErrorSchema = object({
   code: optional(pipe(string(), regex(ERROR_CODE))),

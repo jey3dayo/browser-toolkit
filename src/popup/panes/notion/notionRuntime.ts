@@ -10,9 +10,9 @@ import type {
 import {
   NotionCreatePageSuccessSchema,
   NotionErrorSchema,
+  NotionFormsSchema,
   NotionGetDatabaseSchemaSuccessSchema,
   NotionListDatabasesSuccessSchema,
-  NotionMutateFormSuccessSchema,
   NotionTestConnectionSuccessSchema,
 } from "@/schemas/notion";
 import { isResultType } from "@/schemas/result";
@@ -27,7 +27,7 @@ const successSchemas: {
   notionCreatePage: NotionCreatePageSuccessSchema,
   notionGetDatabaseSchema: NotionGetDatabaseSchemaSuccessSchema,
   notionListDatabases: NotionListDatabasesSuccessSchema,
-  notionMutateForm: NotionMutateFormSuccessSchema,
+  notionMutateForm: NotionFormsSchema,
   notionTestConnection: NotionTestConnectionSuccessSchema,
 };
 
