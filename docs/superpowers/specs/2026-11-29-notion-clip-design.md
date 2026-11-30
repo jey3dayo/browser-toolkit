@@ -71,7 +71,7 @@
 | 区分 | 契約 |
 | --- | --- |
 | トークン | `LocalStorageData.notionApiToken?: string`。トークンは Settings が保存・削除し、background が各 API 操作の開始時に `storageLocalGetTyped` で読みます。空欄は未設定とし、不正な型は設定エラーにします。トークンをメッセージ・ログ・同期ストレージに載せません。 |
-| フォーム | `LocalStorageData.notionForms?: NotionForm[]`。1件に `id`、`revision`、`name`、`databaseId`、`dataSourceId`、`destinationLabel`、任意の `urlPropertyId`、`defaults`（プロパティ ID と型付きの値）、`clipAction: "bookmark"` を保持します。未登録は空配列です。削除・更新は変更対象の revision を照合します。 |
+| フォーム | `LocalStorageData.notionForms?: NotionForm[]`。1件に `id`、`revision`、`name`、`databaseId`、`dataSourceId`、`destinationLabel`、`defaults`（プロパティ ID と型付きの値）、`clipAction: "bookmark"` を保持します。`urlPropertyId` と `defaultUrl` は任意です。URL 列のない保存先では、フォーム編集時に入力した HTTP(S) の URL を `defaultUrl` に保存し、空欄なら省きます。フォーム選択時に Web タブの URL を取得できなければ、登録した `defaultUrl` を初期値に使います。未登録は空配列です。削除・更新は変更対象の revision を照合します。 |
 | 入力中の値と結果 | Pane 内に保持します。フォームの初期値や操作履歴への自動保存は行いません。フォーム編集の書き込みは個々の操作を background へ送り、最新配列を読んで対象フォームだけを変更します。フォームの一覧はローカルの変更を購読し、編集中フォームの削除・更新を検知したら再読込を案内します。 |
 | ストレージ互換 | 新規キーは optional です。既存データの変換や初期フォームの挿入は不要です。Valibot で読み出し時に検証し、壊れた保存値をユーザーが気付かないうちに空配列へ置き換えません。 |
 
