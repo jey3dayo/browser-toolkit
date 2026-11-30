@@ -1,18 +1,21 @@
 import { t } from "@/i18n";
 
-const BARE_SUFFIX = /^[0-9a-f]{8}$/u;
-const BARE_UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const SUFFIXED_LABEL = /^(.+) \([0-9a-f-]{8,36}\)$/u;
+const BARE_ID =
+  /^(?:[0-9a-f]{8}|[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu;
+const SUFFIXED_LABEL = /^(.+) \([0-9a-f-]{8,36}\)$/iu;
+
+export function readDestinationName(
+  value: string | undefined
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  const suffixed = SUFFIXED_LABEL.exec(trimmed);
+  const name = suffixed?.[1]?.trim() ?? trimmed;
+  return name && !BARE_ID.test(name) ? name : undefined;
+}
 
 export function displayDestinationLabel(label: string): string {
-  const trimmed = label.trim();
-  if (!trimmed || BARE_SUFFIX.test(trimmed) || BARE_UUID.test(trimmed)) {
-    return t("notionPane.unknownDestination");
-  }
-  const suffixed = SUFFIXED_LABEL.exec(trimmed);
-  if (suffixed?.[1]) {
-    return suffixed[1];
-  }
-  return trimmed;
+  return readDestinationName(label) ?? t("notionPane.unknownDestination");
 }

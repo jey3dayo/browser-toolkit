@@ -90,15 +90,17 @@ function storyRuntime(): PopupRuntime {
               {
                 databaseId,
                 dataSourceId: nextSourceId,
-                label: "Reading Room",
-                parentLabel: "Library",
-                sourceName: "Book Notes",
+                label: "Reading Room (b01403fe)",
+                parentLabel: "Library (83e076b0)",
+                sourceName: "Book Notes (45f3a1c2)",
               },
               {
                 databaseId,
                 dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01be80dc5",
                 identifiable: false,
-                label: "",
+                label: "1a2b3c4d",
+                parentLabel: "5e6f7a8b",
+                sourceName: "9c0d1e2f",
               },
             ])
           )
@@ -182,8 +184,8 @@ export const MappingsAuto: Story = {
   },
 };
 
-const unknownDestination = /名称不明の保存先/;
 const readingRoom = /Reading Room/;
+const unknownDestination = /名称不明の保存先/;
 
 export const DestinationSearchDark: Story = {
   globals: { theme: "dark" },
@@ -198,8 +200,12 @@ export const DestinationSearchDark: Story = {
     const search = canvas.getByRole("combobox", { name: "保存先を検索" });
     await expect(search).toHaveFocus();
     await expect(
-      canvas.getByRole("option", { name: unknownDestination })
-    ).toHaveAttribute("aria-disabled", "true");
+      canvas.queryByRole("option", { name: unknownDestination })
+    ).not.toBeInTheDocument();
+    await expect(
+      canvas.getByRole("option", { name: readingRoom })
+    ).toBeVisible();
+    await expect(canvas.queryByText("1a2b3c4d")).not.toBeInTheDocument();
     await userEvent.type(search, "見つからない");
     await expect(
       canvas.getByText("検索に一致する保存先がありません。")

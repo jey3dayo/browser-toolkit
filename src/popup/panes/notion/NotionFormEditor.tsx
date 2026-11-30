@@ -8,7 +8,10 @@ import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { Select } from "@/components/shared/Select";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
+import {
+  displayDestinationLabel,
+  readDestinationName,
+} from "@/popup/panes/notion/destinationLabel";
 import {
   type DestinationLookup,
   NotionDestinationPicker,
@@ -341,6 +344,14 @@ function useNotionFormEditor({
   const selectedCandidate = lastDestinations.find((destination) =>
     sameDestination(destination, selection)
   );
+  const currentDestination =
+    selectedCandidate && selection
+      ? {
+          ...selectedCandidate,
+          label:
+            readDestinationName(selectedCandidate.label) ?? selection.label,
+        }
+      : selection;
   const currentSchema = sameDestination(lastSchema, selection)
     ? lastSchema
     : null;
@@ -480,7 +491,7 @@ function useNotionFormEditor({
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
       destinationLabel: displayDestinationLabel(
-        selectedCandidate?.label ?? selection.label
+        currentDestination?.label ?? ""
       ),
       id: form?.id ?? crypto.randomUUID(),
       name: name.trim(),
@@ -510,7 +521,7 @@ function useNotionFormEditor({
     onSaved,
     properties,
     runtime,
-    selectedCandidate,
+    currentDestination,
     selection,
     urlPropertyId,
     valid,
@@ -519,6 +530,7 @@ function useNotionFormEditor({
   return {
     changeDestination,
     changeUrlColumn,
+    currentDestination,
     destinations,
     errors,
     formUnavailable,
@@ -534,7 +546,6 @@ function useNotionFormEditor({
     refreshDestinations,
     saveError,
     schema,
-    selectedCandidate,
     selection,
     setInputDraft,
     setName,
@@ -552,6 +563,7 @@ export function NotionFormEditor(
   const {
     changeDestination,
     changeUrlColumn,
+    currentDestination,
     destinations,
     errors,
     formUnavailable,
@@ -568,7 +580,6 @@ export function NotionFormEditor(
     saveError,
     schema,
     selection,
-    selectedCandidate,
     setInputDraft,
     setName,
     submit,
@@ -616,7 +627,7 @@ export function NotionFormEditor(
         ) : null}
       </Field>
       <NotionDestinationPicker
-        current={selectedCandidate ?? selection}
+        current={currentDestination}
         destinations={destinations}
         disabled={pending}
         onChoose={changeDestination}

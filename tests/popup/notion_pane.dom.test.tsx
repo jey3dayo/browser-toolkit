@@ -292,6 +292,164 @@ function editorRuntime(
 }
 
 describe("Notion form editor", () => {
+  it("hides unidentifiable and indistinguishable legacy results", async () => {
+    const hiddenIds = ["1a2b3c4d", "5e6f7a8b", "9c0d1e2f"];
+    const { runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionListDatabases") {
+          return Result.succeed(schema(request.dataSourceId));
+        }
+        return Result.succeed([
+          { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE_B,
+            identifiable: false,
+            label: "区別できない保存先",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "6ca3991f-d32d-44db-ac13-ab9d06cebe75",
+            label: "1a2b3c4d",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "7ca3991f-d32d-44db-ac13-ab9d06cebe75",
+            label: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "8ca3991f-d32d-44db-ac13-ab9d06cebe75",
+            label: "Reading Room (2b3c4d5e)",
+            parentLabel: "Library (5e6f7a8b)",
+            sourceName: "Book Notes (9c0d1e2f)",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "9ca3991f-d32d-44db-ac13-ab9d06cebe75",
+            label: "Same Name (a1b2c3d4)",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "acb3991f-d32d-44db-ac13-ab9d06cebe75",
+            label: "Same Name (b2c3d4e5)",
+          },
+        ]);
+      },
+    });
+
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    const options = () => [
+      ...dom.window.document.querySelectorAll('[role="option"]'),
+    ];
+    expect(options()).toHaveLength(2);
+    expect(
+      options()
+        .map((option) => option.textContent)
+        .join(" ")
+    ).toContain("Reading Room");
+    expect(
+      options()
+        .map((option) => option.textContent)
+        .join(" ")
+    ).not.toContain("Same Name");
+    expect(dom.window.document.body.textContent).not.toContain(
+      "区別できない保存先"
+    );
+    expect(
+      hiddenIds.some((value) =>
+        dom.window.document.body.textContent?.includes(value)
+      )
+    ).toBe(false);
+
+    await edit("保存先を検索", "9c0d1e2f");
+    expect(options()).toHaveLength(0);
+    await edit("保存先を検索", "Book Notes");
+    expect(options()).toHaveLength(1);
+    expect(options()[0]?.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it.each(["", "1a2b3c4d"])(
+    "preserves a saved destination label and URL when lookup returns %s",
+    async (label) => {
+      const savedForm: NotionForm = {
+        ...FORM,
+        defaults: [
+          { propertyId: "title", type: "title", value: "Saved title" },
+        ],
+        destinationLabel: "Known saved destination",
+        urlPropertyId: undefined,
+      };
+      const savedUrl = "https://app.notion.com/p/saved-destination";
+      const { requests, runtime } = testRuntime({
+        respond: (request) => {
+          if (request.action === "notionListDatabases") {
+            return Result.succeed([
+              {
+                databaseId: savedForm.databaseId,
+                dataSourceId: savedForm.dataSourceId,
+                identifiable: false,
+                label,
+                url: savedUrl,
+              },
+            ]);
+          }
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed(schema(request.dataSourceId));
+          }
+          return Result.succeed([savedForm]);
+        },
+      });
+      await renderFormEditor(runtime, savedForm);
+      expect(dom.window.document.body.textContent).toContain(
+        "Known saved destination"
+      );
+      expect(
+        dom.window.document.querySelector<HTMLAnchorElement>(
+          'a[href="https://app.notion.com/p/saved-destination"]'
+        )
+      ).not.toBeNull();
+      await click("フォームを保存");
+      const update = requests.mock.calls
+        .map(([request]) => request)
+        .find((request) => request.action === "notionMutateForm")?.mutation;
+      expect(update).toMatchObject({
+        form: { destinationLabel: "Known saved destination" },
+        operation: "update",
+      });
+    }
+  );
+
+  it("shows the no-destinations state when every returned name is unidentifiable", async () => {
+    const { runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionListDatabases"
+          ? Result.succeed([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_B,
+                identifiable: false,
+                label: "Shared name",
+              },
+              {
+                databaseId: DATABASE,
+                dataSourceId: "cccb991f-d32d-44db-ac13-ab9d06cebe75",
+                label: "f6a7b8c9",
+              },
+            ])
+          : Result.succeed(schema(request.dataSourceId)),
+    });
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    expect(
+      dom.window.document.querySelectorAll('[role="option"]')
+    ).toHaveLength(0);
+    expect(dom.window.document.body.textContent).toContain(
+      "Notion で元のデータベースをこの連携に接続してください。"
+    );
+  });
+
   it("calls out stale defaults in an existing form and preserves valid choices", async () => {
     const { form, properties } = STALE_DEFAULTS;
     const { requests, runtime } = editorRuntime(form, properties);
