@@ -62,11 +62,9 @@
 
 各型の任意欄は空ならリクエストから省きます。タイトルと元ページ URL は入力値を検証します。テキスト要素と URL は各2,000文字、複数選択は100件を上限とし、送信 JSON は500 KB以内にします。数式や関連付けなどの対象外プロパティは入力欄にも作成リクエストにも含めません。[Notion リクエスト上限](https://developers.notion.com/reference/request-limits#size-limits)
 
-### 判断待ち
+### 決定（2026-11-30、タイトルリンク案）
 
-**URL 列のない DB での元ページ URL の保存先。** タイトルのテキストに元ページ URL をリンクとして付ける案を推奨します。フォームの画面には「この保存先ではタイトルにリンクを付けます」と表示します。この案なら、URL 列のない DB でもプロパティだけで保存できます。実 DB スパイクでは、タイトルにリンクが保持されるかを確かめます。
-
-代案は Notion 側で URL 列を追加してからフォームを作る方法です。この案では列を追加できない DB が保存対象から外れるため、Issue の「任意の DB」の受け入れ条件を見直します。URL 列がある DB の設計は両案で共通です。[Title の値](https://developers.notion.com/reference/page-property-values#title) · [Rich text のリンク](https://developers.notion.com/reference/rich-text)
+**URL 列のない DB での元ページ URL の保存先。** タイトルのテキストに元ページ URL をリンクとして付けます。フォームの画面には「この保存先ではタイトルにリンクを付けます」と表示します。これにより、URL 列のない DB でもプロパティだけで保存できます。実 DB でタイトルにリンクが保持され、開けることは未確認です。[Title の値](https://developers.notion.com/reference/page-property-values#title) · [Rich text のリンク](https://developers.notion.com/reference/rich-text)
 
 ## データと実行境界
 
