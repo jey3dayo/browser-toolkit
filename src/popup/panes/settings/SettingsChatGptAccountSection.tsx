@@ -95,7 +95,6 @@ function Actions({
           data-testid="chatgpt-test"
           disabled={busy}
           onClick={runSafely(account.testConnection)}
-          size="small"
           type="button"
           variant="ghost"
         >
@@ -105,7 +104,6 @@ function Actions({
           data-testid="chatgpt-sign-out"
           disabled={busy}
           onClick={runSafely(account.signOut)}
-          size="small"
           type="button"
           variant="danger"
         >
@@ -130,7 +128,6 @@ function Actions({
         data-testid="chatgpt-sign-in"
         disabled={opening}
         onClick={handleSignIn}
-        size="small"
         type="button"
         variant={variant}
       >

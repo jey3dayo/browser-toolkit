@@ -14,17 +14,33 @@
   width: 100%;
 }
 
-.pattern-input,
-.token-input {
-  flex: 1;
+.form-control,
+.notion-select-trigger {
   min-width: 0;
   padding: var(--input-padding);
   font: inherit;
   font-size: var(--font-size-md);
+  line-height: 1.5;
   color: var(--input-text);
   background: var(--input-bg);
   border: var(--input-border);
   border-radius: var(--input-radius);
+}
+
+.form-control[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.form-control:disabled,
+.form-control[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pattern-input,
+.token-input {
+  flex: 1;
+  min-width: 0;
 }
 
 .input-with-icon {
@@ -62,12 +78,29 @@
 
 .mbu-select-trigger {
   display: flex;
+  flex: 1;
   gap: 10px;
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  min-width: 0;
   text-align: left;
   cursor: pointer;
+}
+
+.notion-select-trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mbu-search-select-input {
+  width: 100%;
 }
 
 .mbu-select-value {

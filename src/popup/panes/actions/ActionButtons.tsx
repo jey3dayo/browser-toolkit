@@ -22,7 +22,6 @@ function ActionButton({ action, onRun }: ActionButtonProps): React.JSX.Element {
     <Button
       data-action-id={action.id}
       onClick={handleClick}
-      size="small"
       type="button"
       variant="ghost"
     >

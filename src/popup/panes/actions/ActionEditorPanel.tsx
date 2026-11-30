@@ -140,7 +140,6 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
             <Button
               data-testid="action-editor-save"
               onClick={props.onSave}
-              size="small"
               type="button"
               variant="primary"
             >

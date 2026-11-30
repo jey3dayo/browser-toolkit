@@ -9,7 +9,7 @@ const buttonVariants = cva("", {
     },
     variant: {
       accordionCopy: "mbu-accordion-copy-btn",
-      danger: "btn-delete",
+      danger: "btn btn-delete",
       dragHandle: "drag-handle",
       edit: "btn-edit",
       expandIndicator: "expand-indicator",

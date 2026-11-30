@@ -2,7 +2,7 @@ import { Input as BaseInput } from "@base-ui/react/input";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentPropsWithoutRef } from "react";
 
-const inputVariants = cva("", {
+const inputVariants = cva("form-control", {
   variants: {
     variant: {
       pattern: "pattern-input",

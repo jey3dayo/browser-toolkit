@@ -19,11 +19,16 @@ export function Textarea({
   variant,
   ...props
 }: TextareaProps): React.JSX.Element {
-  return (
-    <textarea
-      className={textSurfaceVariants({ className, size, variant })}
-      ref={ref}
-      {...props}
-    />
-  );
+  const textSurfaceClassName = textSurfaceVariants({
+    className,
+    size,
+    variant,
+  });
+  const usesFormControl =
+    variant === "pattern" || variant === "prompt" || variant === "summary";
+  const resolvedClassName = usesFormControl
+    ? ["form-control", textSurfaceClassName].filter(Boolean).join(" ")
+    : textSurfaceClassName;
+
+  return <textarea className={resolvedClassName} ref={ref} {...props} />;
 }

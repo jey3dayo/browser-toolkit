@@ -74,7 +74,6 @@ export function NotionTokenSettings({
       <SettingsTokenActionRow tone="primary">
         <Button
           disabled={readOnly || !state.token.trim() || !state.tokenDirty}
-          size="small"
           type="submit"
           variant="ghost"
         >
@@ -88,7 +87,6 @@ export function NotionTokenSettings({
             state.connection.status === "testing"
           }
           onClick={test}
-          size="small"
           type="button"
           variant="ghost"
         >
@@ -98,7 +96,6 @@ export function NotionTokenSettings({
           <Button
             disabled={readOnly || state.savedToken === ""}
             onClick={clear}
-            size="small"
             type="button"
             variant="danger"
           >

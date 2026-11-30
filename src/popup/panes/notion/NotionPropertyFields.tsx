@@ -175,6 +175,7 @@ export function AdditionalNotionField({
             onChange={changeRichText}
             rows={2}
             value={text}
+            variant="pattern"
           />
           {error ? (
             <Hint className="hint--danger" id={errorId} role="alert">
