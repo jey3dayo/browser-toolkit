@@ -73,6 +73,11 @@ describe("popup cross-surface navigation", () => {
     expect(settingsButton).not.toBeNull();
     expect(settingsButton?.getAttribute("role")).not.toBe("tab");
     expect(settingsButton?.type).toBe("button");
+    expect(
+      settingsButton?.previousElementSibling?.classList.contains(
+        "nav-group-separator"
+      )
+    ).toBe(true);
 
     await act(async () => {
       settingsButton?.click();
@@ -90,7 +95,7 @@ describe("popup cross-surface navigation", () => {
     });
   });
 
-  it("selects a daily pane in place on the options page", async () => {
+  it("selects a management pane in place on the options page", async () => {
     vi.unstubAllGlobals();
     dom = createPopupDom("chrome-extension://test/options.html#pane-settings");
     chromeStub = createPopupChromeStub();
@@ -110,20 +115,21 @@ describe("popup cross-surface navigation", () => {
       await flush(dom.window);
     });
 
-    const actionsTab = dom.window.document.querySelector<HTMLButtonElement>(
-      'aside.sidebar [role="tab"][data-value="pane-actions"]'
-    );
-    expect(actionsTab).not.toBeNull();
+    const searchEnginesTab =
+      dom.window.document.querySelector<HTMLButtonElement>(
+        'aside.sidebar [role="tab"][data-value="pane-search-engines"]'
+      );
+    expect(searchEnginesTab).not.toBeNull();
 
     await act(async () => {
-      actionsTab?.click();
+      searchEnginesTab?.click();
       await flush(dom.window);
     });
 
     expect(mocks.openOptionsPane).not.toHaveBeenCalled();
-    expect(dom.window.location.hash).toBe("#pane-actions");
+    expect(dom.window.location.hash).toBe("#pane-search-engines");
     expect(
-      dom.window.document.querySelector('[data-pane="pane-actions"]')
+      dom.window.document.querySelector('[data-pane="pane-search-engines"]')
     ).not.toBeNull();
 
     act(() => {

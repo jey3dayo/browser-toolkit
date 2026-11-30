@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { getPaneSurfacePage } from "@/popup/panes";
+import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
 import type {
   ActiveTabInfo,
   FocusOverrideDiagnosticSnapshot,
@@ -280,8 +280,8 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       ? `?${new URLSearchParams({ focus: options.focus })}`
       : "";
     const page =
-      options?.surface === "options"
-        ? "options.html"
+      options?.surface && canSurfaceRender(options.surface, paneId)
+        ? `${options.surface}.html`
         : getPaneSurfacePage(paneId);
     return await wrapChromeApi<void>((resolve, reject) => {
       chrome.tabs.create(

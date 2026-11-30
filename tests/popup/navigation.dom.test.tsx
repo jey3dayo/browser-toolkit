@@ -116,7 +116,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     });
   });
 
-  it("lists every pane on the options rail with a group break", async () => {
+  it("lists the six management tabs on the options rail without a group break", async () => {
     vi.unstubAllGlobals();
     mountDom("chrome-extension://test/options.html#pane-settings");
 
@@ -134,25 +134,35 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     const railTabs = dom.window.document.querySelectorAll(
       'aside.sidebar [role="tab"]'
     );
-    expect(railTabs.length).toBe(navigationItems.length);
+    expect(railTabs.length).toBe(6);
     expect(
-      dom.window.document.querySelector(
-        'aside.sidebar [role="tab"][data-value="pane-actions"]'
-      )
-    ).not.toBeNull();
+      Array.from(railTabs, (tab) => tab.getAttribute("data-value"))
+    ).toEqual([
+      "pane-notion",
+      "pane-search-engines",
+      "pane-search-groups",
+      "pane-templates",
+      "pane-history",
+      "pane-settings",
+    ]);
     expect(
       dom.window.document.querySelectorAll("aside.sidebar .nav-group-separator")
         .length
-    ).toBe(1);
+    ).toBe(0);
+    expect(
+      dom.window.document
+        .querySelector('[role="tab"][data-value="pane-notion"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Notion");
 
     act(() => {
       root.unmount();
     });
   });
 
-  it("moves the rail focus across the daily/manage group break", async () => {
+  it("moves keyboard focus between management tabs", async () => {
     vi.unstubAllGlobals();
-    mountDom("chrome-extension://test/options.html#pane-table");
+    mountDom("chrome-extension://test/options.html#pane-search-engines");
 
     const rootEl = dom.window.document.getElementById("root");
     if (!rootEl) {
@@ -165,12 +175,12 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       await flush(dom.window);
     });
 
-    const tableTab = dom.window.document.querySelector<HTMLElement>(
-      'aside.sidebar [role="tab"][data-value="pane-table"]'
+    const searchEnginesTab = dom.window.document.querySelector<HTMLElement>(
+      'aside.sidebar [role="tab"][data-value="pane-search-engines"]'
     );
     await act(async () => {
-      tableTab?.focus();
-      tableTab?.dispatchEvent(
+      searchEnginesTab?.focus();
+      searchEnginesTab?.dispatchEvent(
         new dom.window.KeyboardEvent("keydown", {
           bubbles: true,
           key: "ArrowRight",
@@ -180,7 +190,35 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     });
 
     expect(dom.window.document.activeElement?.getAttribute("data-value")).toBe(
-      "pane-search-engines"
+      "pane-search-groups"
+    );
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it("falls back to settings for an initial popup-only Options hash and drops its focus", async () => {
+    vi.unstubAllGlobals();
+    mountDom("chrome-extension://test/options.html#pane-actions?focus=token");
+
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp surface="options" />);
+      await flush(dom.window);
+    });
+
+    expect(dom.window.location.hash).toBe("#pane-settings");
+    expect(
+      dom.window.document.querySelector('[data-pane="pane-actions"]')
+    ).toBeNull();
+    expect(dom.window.document.activeElement).not.toBe(
+      dom.window.document.querySelector('[data-testid="ai-token"]')
     );
 
     act(() => {
@@ -207,6 +245,14 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     const railValues = Array.from(railTabs, (tab) =>
       tab.getAttribute("data-value")
     );
+    expect(railValues).toEqual([
+      "pane-actions",
+      "pane-calendar",
+      "pane-create-link",
+      "pane-notion",
+      "pane-search-blocklist",
+      "pane-table",
+    ]);
     expect(railValues[railValues.indexOf("pane-create-link") + 1]).toBe(
       "pane-notion"
     );
@@ -314,6 +360,40 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     expect(
       dom.window.document.querySelector('[data-pane="pane-settings"]')
     ).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it("falls back to settings for a live popup-only Options hash and drops its focus", async () => {
+    vi.unstubAllGlobals();
+    mountDom("chrome-extension://test/options.html#pane-settings");
+
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp surface="options" />);
+      await flush(dom.window);
+    });
+
+    await act(async () => {
+      dom.window.location.hash = "#pane-actions?focus=token";
+      dom.window.dispatchEvent(new dom.window.HashChangeEvent("hashchange"));
+      await flush(dom.window);
+    });
+
+    expect(dom.window.location.hash).toBe("#pane-settings");
+    expect(
+      dom.window.document.querySelector('[data-pane="pane-actions"]')
+    ).toBeNull();
+    expect(dom.window.document.activeElement).not.toBe(
+      dom.window.document.querySelector('[data-testid="ai-token"]')
+    );
 
     act(() => {
       root.unmount();

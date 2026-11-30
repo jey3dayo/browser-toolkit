@@ -20,10 +20,11 @@ import {
 import { Sidebar } from "@/popup/components/Sidebar";
 import { handleCopyTitleLinkFailureOnPopupOpen } from "@/popup/copy-title-link-failure";
 import { replaceHashSafely } from "@/popup/hash";
-import { navigationItems } from "@/popup/navigation-items";
+import { getNavigationItems } from "@/popup/navigation-items";
 import {
   canSurfaceRender,
   coercePaneId,
+  getDefaultPane,
   type NotionFocusRequest,
   type PaneFocusTarget,
   type PaneId,
@@ -89,7 +90,7 @@ export function PopupApp({
     null
   );
   const [focusRequest, setFocusRequest] = useState(() =>
-    requestFocus(initialHash.focus)
+    initialHash.paneId === tabValue ? requestFocus(initialHash.focus) : null
   );
 
   const runtime = useMemo(() => createPopupRuntime(), []);
@@ -159,7 +160,14 @@ export function PopupApp({
 
   const syncFromHash = useEffectEvent(() => {
     const { paneId, focus } = parsePaneHash(window.location.hash);
-    if (!(paneId && canSurfaceRender(surface, paneId))) {
+    if (!paneId) {
+      return;
+    }
+    if (!canSurfaceRender(surface, paneId)) {
+      if (surface === "options") {
+        replaceHashSafely(window, `#${tabValue}`);
+        selectPane(getDefaultPane(surface));
+      }
       return;
     }
     if (notionNavigationGuard.current && tabValue === "pane-notion") {
@@ -200,7 +208,7 @@ export function PopupApp({
     tokenInputRef.current?.focus();
   }, [focusRequest, surface, tabValue]);
 
-  const currentNavigationItem = navigationItems.find(
+  const currentNavigationItem = getNavigationItems(surface).find(
     (navigationItem) => navigationItem.id === tabValue
   );
   const currentPaneLabel = currentNavigationItem

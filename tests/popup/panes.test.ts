@@ -47,13 +47,17 @@ describe("surface rendering scope", () => {
     expect(canSurfaceRender("popup", "pane-templates")).toBe(false);
   });
 
-  it("lets the options page render every pane", () => {
-    expect(canSurfaceRender("options", "pane-actions")).toBe(true);
-    expect(canSurfaceRender("options", "pane-calendar")).toBe(true);
-    expect(canSurfaceRender("options", "pane-create-link")).toBe(true);
+  it("limits the options page to management panes", () => {
+    expect(canSurfaceRender("options", "pane-actions")).toBe(false);
+    expect(canSurfaceRender("options", "pane-calendar")).toBe(false);
+    expect(canSurfaceRender("options", "pane-create-link")).toBe(false);
     expect(canSurfaceRender("options", "pane-notion")).toBe(true);
-    expect(canSurfaceRender("options", "pane-search-blocklist")).toBe(true);
-    expect(canSurfaceRender("options", "pane-table")).toBe(true);
+    expect(canSurfaceRender("options", "pane-search-blocklist")).toBe(false);
+    expect(canSurfaceRender("options", "pane-table")).toBe(false);
+    expect(canSurfaceRender("options", "pane-search-engines")).toBe(true);
+    expect(canSurfaceRender("options", "pane-search-groups")).toBe(true);
+    expect(canSurfaceRender("options", "pane-templates")).toBe(true);
+    expect(canSurfaceRender("options", "pane-history")).toBe(true);
     expect(canSurfaceRender("options", "pane-settings")).toBe(true);
   });
 });
@@ -94,8 +98,8 @@ describe("pane resolution per surface", () => {
     expect(resolvePaneIdForSurface("pane-history", "options")).toBe(
       "pane-history"
     );
-    expect(resolvePaneIdForSurface("pane-actions", "options")).toBe(
-      "pane-actions"
+    expect(resolvePaneIdForSurface("pane-notion", "options")).toBe(
+      "pane-notion"
     );
   });
 
@@ -108,5 +112,14 @@ describe("pane resolution per surface", () => {
   it("falls back to the surface default for an unresolved hash", () => {
     expect(resolvePaneIdForSurface(null, "options")).toBe("pane-settings");
     expect(resolvePaneIdForSurface(null, "popup")).toBe("pane-actions");
+  });
+
+  it("falls back to settings for a known popup-only pane on Options", () => {
+    expect(resolvePaneIdForSurface("pane-actions", "options")).toBe(
+      "pane-settings"
+    );
+    expect(resolvePaneIdForSurface("pane-table", "options")).toBe(
+      "pane-settings"
+    );
   });
 });

@@ -111,9 +111,9 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 **役割**: 日常操作（ポップアップ）と管理操作（オプションページ）のユーザーインターフェース
 
-どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの所属先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。
+どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの標準表示先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。Notion は保存画面をポップアップに残し、管理画面をオプションページにも表示します。
 
-ポップアップは日常操作の 5 ペイン（アクション、カレンダー、リンク作成、検索ブロック、サイト別機能）を描画し、オプションページは管理系の 5 ペイン（検索エンジン、まとめて検索、テンプレート、履歴、設定）を加えた全 10 ペインを描画します。ポップアップ側で描画できないペインのハッシュが渡された場合は既定ペイン（`pane-actions`）へフォールバックします（オプションページ側は全ペインを受け付けるため `options.html#pane-actions` も有効です）。ポップアップから管理系ペインへ移るときは、`PopupRuntime.openOptionsPane` が `options.html#<pane>` を別タブで開いてポップアップを閉じます。
+ポップアップは日常操作の 6 ペイン（アクション、カレンダー、リンク作成、Notion保存、検索ブロック、サイト別機能）を描画します。オプションページは管理系の 5 ペイン（検索エンジン、まとめて検索、テンプレート、履歴、設定）と Notion 管理を描画します。ポップアップで描画できないペインの初期ハッシュは既定ペイン（`pane-actions`）へフォールバックし、ライブのハッシュ変更では無視します。旧 URL からオプションページに渡されたポップアップ専用ペインは、既定の管理ペイン（`pane-settings`）へフォールバックし、focus 指定を外してハッシュを正規化します。ポップアップから管理系ペインへ移るときは、`PopupRuntime.openOptionsPane` がそのペインを描画できる画面を別タブで開いてポップアップを閉じます。
 
 - API へのアクセス範囲:
   - 利用可能: `chrome.runtime.sendMessage`、`chrome.storage`、`chrome.tabs`（限定的）

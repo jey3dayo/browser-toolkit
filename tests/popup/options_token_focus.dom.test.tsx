@@ -138,7 +138,8 @@ describe("options surface token focus", () => {
       await flush(dom.window);
     });
     await act(async () => {
-      settingsTab?.click();
+      dom.window.location.hash = "#pane-actions?focus=token";
+      dom.window.dispatchEvent(new dom.window.HashChangeEvent("hashchange"));
       await flush(dom.window);
     });
     let dialog = dom.window.document.querySelector('[role="dialog"]');
