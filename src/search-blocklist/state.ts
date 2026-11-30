@@ -3,6 +3,7 @@ import type {
   SearchBlocklistMutateRequest,
   SearchBlocklistMutateResponse,
 } from "@/background/runtime_types";
+import { isSearchBlocklistMutationResponse } from "@/schemas/search-blocklist-response";
 import { searchBlocklistMutationFailureMessage } from "@/search-blocklist/mutation_failure_message";
 import { type StorageError, storageLocalGet } from "@/storage/helpers";
 import { debugLog } from "@/utils/debug_log";
@@ -11,7 +12,6 @@ import { ignoreRejection } from "@/utils/ignore_rejection";
 import {
   type CompiledSearchBlocklistPattern,
   compileSearchBlocklistPattern,
-  isSearchBlocklistRuleList,
   matchesCompiledSearchBlocklistPattern,
   normalizeSearchBlocklistPattern,
   partitionStoredSearchBlocklistRules,
@@ -40,20 +40,6 @@ export type BlocklistStateController = BlocklistState & {
 
 const HASH_MODULUS = 2_147_483_647;
 
-function isSearchBlocklistMutationPayload(
-  value: unknown
-): value is { rules: SearchBlocklistRule[]; revision: number } {
-  if (!isRecord(value)) {
-    return false;
-  }
-  return (
-    isSearchBlocklistRuleList(value.rules) &&
-    typeof value.revision === "number" &&
-    Number.isSafeInteger(value.revision) &&
-    value.revision >= 0
-  );
-}
-
 async function sendSearchBlocklistMutation(
   request: SearchBlocklistMutateRequest
 ): Promise<
@@ -64,19 +50,11 @@ async function sendSearchBlocklistMutation(
       SearchBlocklistMutateRequest,
       SearchBlocklistMutateResponse
     >(request);
-    if (!isRecord(response)) {
+    if (!isSearchBlocklistMutationResponse(response)) {
       return Result.fail(searchBlocklistMutationFailureMessage(request.op));
     }
-    if (response.type === "Failure") {
-      return typeof response.error === "string"
-        ? Result.fail(response.error)
-        : Result.fail(searchBlocklistMutationFailureMessage(request.op));
-    }
-    if (
-      response.type !== "Success" ||
-      !isSearchBlocklistMutationPayload(response.value)
-    ) {
-      return Result.fail(searchBlocklistMutationFailureMessage(request.op));
+    if (Result.isFailure(response)) {
+      return Result.fail(response.error);
     }
     return Result.succeed(response.value);
   } catch (error) {

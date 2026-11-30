@@ -6,10 +6,10 @@ import type {
 } from "@/background/runtime_types";
 import { t } from "@/i18n";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import { isSearchBlocklistMutationResponse } from "@/schemas/search-blocklist-response";
 import { searchBlocklistMutationFailureMessage } from "@/search-blocklist/mutation_failure_message";
 import {
   compileSearchBlocklistPattern,
-  isSearchBlocklistRuleList,
   listDisplayableSearchBlocklistRules,
   normalizeSearchBlocklistPattern,
   validateSearchBlocklistRules,
@@ -51,23 +51,6 @@ type SearchBlocklistMutatePayload = {
   revision: number;
   skippedCount: number;
 };
-
-function isSearchBlocklistMutatePayload(
-  value: unknown
-): value is SearchBlocklistMutatePayload {
-  if (!isRecord(value)) {
-    return false;
-  }
-  return (
-    isSearchBlocklistRuleList(value.rules) &&
-    typeof value.revision === "number" &&
-    Number.isSafeInteger(value.revision) &&
-    value.revision >= 0 &&
-    typeof value.skippedCount === "number" &&
-    Number.isSafeInteger(value.skippedCount) &&
-    value.skippedCount >= 0
-  );
-}
 
 function hasCorruptedPattern(rule: SearchBlocklistRule): boolean {
   const normalized = normalizeSearchBlocklistPattern(rule.pattern);
@@ -159,17 +142,17 @@ async function sendSearchBlocklistMutation(
   }
 
   const response = sent.value;
-  if (!isRecord(response)) {
+  if (!isSearchBlocklistMutationResponse(response)) {
     return Result.fail(searchBlocklistMutationFailureMessage(request.op));
   }
-  if (response.type === "Failure") {
-    return typeof response.error === "string"
-      ? Result.fail(response.error)
-      : Result.fail(searchBlocklistMutationFailureMessage(request.op));
+  if (Result.isFailure(response)) {
+    return Result.fail(response.error);
   }
   if (
-    response.type !== "Success" ||
-    !isSearchBlocklistMutatePayload(response.value)
+    !isRecord(response.value) ||
+    typeof response.value.skippedCount !== "number" ||
+    !Number.isSafeInteger(response.value.skippedCount) ||
+    response.value.skippedCount < 0
   ) {
     return Result.fail(searchBlocklistMutationFailureMessage(request.op));
   }

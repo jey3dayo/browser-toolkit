@@ -62,7 +62,7 @@ function failureMutationResponse(error: string): SearchBlocklistMutateResponse {
 
 function mockMutationResponse(
   chromeStub: PopupChromeStub,
-  response: SearchBlocklistMutateResponse
+  response: unknown
 ): void {
   chromeStub.runtime.sendMessage.mockImplementation(
     (
@@ -212,6 +212,34 @@ describe("popup Search Blocklist pane", { timeout: 15_000 }, () => {
 
     expect(corruptedBannerText(dom)).toContain("1件");
     expect(listedPatterns(dom)).toEqual(["*://*.example.com/*", "/regexp/"]);
+  });
+
+  it("rejects a successful mutation without skippedCount", async () => {
+    const { dom, chromeStub } = await setupSearchBlocklistPane();
+    mockMutationResponse(chromeStub, {
+      type: "Success",
+      value: {
+        revision: 1,
+        rules: [{ createdAt: 1, id: "added", pattern: "*://*.example.com/*" }],
+      },
+    });
+    const input = dom.window.document.querySelector<HTMLInputElement>(
+      '[data-testid="search-blocklist-input"]'
+    );
+    const add = dom.window.document.querySelector<HTMLButtonElement>(
+      '[data-testid="search-blocklist-add"]'
+    );
+    expect(input).not.toBeNull();
+    if (!input) {
+      throw new Error("Missing input");
+    }
+    await act(async () => {
+      inputValue(dom.window, input, "example.com");
+      add?.click();
+      await flush(dom.window);
+    });
+    expect(listedPatterns(dom)).toEqual([]);
+    expect(input.value).toBe("example.com");
   });
 
   it("adds a new rule from the background mutation response", async () => {
