@@ -589,7 +589,7 @@ input[type="checkbox"] {
 }
 
 .notion-more-fields {
-  align-self: flex-start;
+  justify-self: start;
 }
 
 .search-engine-name {
