@@ -473,7 +473,12 @@ export function SettingsNotionSection({
           <Stack spacing="small">
             <NotionErrorNotice error={{ kind: "storage" }} />
             <ButtonRow>
-              <Button onClick={state.reload} size="small" type="button">
+              <Button
+                onClick={state.reload}
+                size="small"
+                type="button"
+                variant="ghost"
+              >
                 {t("notionPane.retry")}
               </Button>
             </ButtonRow>

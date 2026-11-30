@@ -104,7 +104,7 @@ function NotionFormList({
       <PaneCard>
         <NotionErrorNotice error={{ kind: "storage" }} />
         <ButtonRow>
-          <Button type="button" onClick={retryLocal}>
+          <Button onClick={retryLocal} type="button" variant="ghost">
             {t("notionPane.retry")}
           </Button>
         </ButtonRow>
@@ -116,7 +116,7 @@ function NotionFormList({
       <PaneCard>
         <Hint>{t("notionPane.tokenMissing")}</Hint>
         <ButtonRow>
-          <Button type="button" onClick={openTokenSettings}>
+          <Button onClick={openTokenSettings} type="button" variant="primary">
             {t("notionPane.openSettings")}
           </Button>
         </ButtonRow>
@@ -138,7 +138,12 @@ function NotionFormList({
         ))
       )}
       <ButtonRow>
-        <Button type="button" onClick={manageForms} ref={manageRef}>
+        <Button
+          onClick={manageForms}
+          ref={manageRef}
+          type="button"
+          variant={local.forms.length ? "ghost" : "primary"}
+        >
           {t(
             local.forms.length ? "notionPane.manage" : "notionPane.createForm"
           )}
@@ -175,17 +180,21 @@ function NotionRecovery({
       <NotionErrorNotice error={error} />
       <ButtonRow>
         {settings ? (
-          <Button onClick={openTokenSettings} type="button">
+          <Button onClick={openTokenSettings} type="button" variant="primary">
             {t("notionPane.openSettings")}
           </Button>
         ) : null}
         {manages ? (
-          <Button onClick={manageForms} type="button">
+          <Button onClick={manageForms} type="button" variant="ghost">
             {t("notionPane.manage")}
           </Button>
         ) : null}
         {retry ? (
-          <Button onClick={retry} type="button">
+          <Button
+            onClick={retry}
+            type="button"
+            variant={!settings && !manages ? "primary" : "ghost"}
+          >
             {retryLabel ?? t("notionPane.retry")}
           </Button>
         ) : null}
@@ -469,6 +478,7 @@ export function NotionPane({
           onClick={clip.back}
           size="small"
           type="button"
+          variant="ghost"
         >
           {t("notionPane.back")}
         </Button>
@@ -525,7 +535,7 @@ function NotionSavedPage({
         <Button onClick={open} type="button" variant="primary">
           {t("notionPane.openPage")}
         </Button>
-        <Button onClick={back} type="button">
+        <Button onClick={back} type="button" variant="ghost">
           {t("notionPane.back")}
         </Button>
       </ButtonRow>

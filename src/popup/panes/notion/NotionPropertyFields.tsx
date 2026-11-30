@@ -71,7 +71,7 @@ function NotionTextField({
       />
       {hint ? <Hint id={hintId}>{hint}</Hint> : null}
       {error ? (
-        <Hint id={errorId} role="alert">
+        <Hint className="hint--danger" id={errorId} role="alert">
           {error}
         </Hint>
       ) : null}
@@ -185,7 +185,7 @@ function AdditionalNotionField({
             value={text}
           />
           {error ? (
-            <Hint id={errorId} role="alert">
+            <Hint className="hint--danger" id={errorId} role="alert">
               {error}
             </Hint>
           ) : null}
@@ -211,7 +211,7 @@ function AdditionalNotionField({
             </CheckboxInline>
           ))}
           {error ? (
-            <Hint id={errorId} role="alert">
+            <Hint className="hint--danger" id={errorId} role="alert">
               {error}
             </Hint>
           ) : null}
@@ -240,7 +240,7 @@ function AdditionalNotionField({
             variant="pattern"
           />
           {error ? (
-            <Hint id={errorId} role="alert">
+            <Hint className="hint--danger" id={errorId} role="alert">
               {error}
             </Hint>
           ) : null}

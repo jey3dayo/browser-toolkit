@@ -30,7 +30,7 @@ export function NotionErrorNotice({
   const detail = [error.code, error.message].filter(Boolean).join(" — ");
   return (
     <Stack role="alert" spacing="small">
-      <p>{t(ERROR_MESSAGE[error.kind])}</p>
+      <p className="notion-error-message">{t(ERROR_MESSAGE[error.kind])}</p>
       {detail ? <Hint>{detail}</Hint> : null}
       {error.retryAt ? (
         <Hint>

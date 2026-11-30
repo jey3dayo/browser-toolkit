@@ -404,7 +404,7 @@ export function NotionFormEditor(
         <Stack spacing="small">
           <NotionErrorNotice error={{ kind: "stale-form" }} />
           <ButtonRow>
-            <Button type="button" onClick={onReload}>
+            <Button onClick={onReload} type="button" variant="ghost">
               {t("notionPane.retry")}
             </Button>
           </ButtonRow>
@@ -422,7 +422,7 @@ export function NotionFormEditor(
           value={name}
         />
         {nameError ? (
-          <Hint id={`${id}-name-error`} role="alert">
+          <Hint className="hint--danger" id={`${id}-name-error`} role="alert">
             {t("settings.notion.nameRequired")}
           </Hint>
         ) : null}
@@ -451,6 +451,7 @@ export function NotionFormEditor(
             disabled={pending || destinations.status === "loading"}
             onClick={refreshDestinations}
             type="button"
+            variant="ghost"
           >
             {t("settings.notion.refresh")}
           </Button>
@@ -498,7 +499,12 @@ export function NotionFormEditor(
         >
           {t("common.save")}
         </Button>
-        <Button disabled={pending} onClick={onCancel} type="button">
+        <Button
+          disabled={pending}
+          onClick={onCancel}
+          type="button"
+          variant="ghost"
+        >
           {t("settings.notion.cancel")}
         </Button>
       </ButtonRow>
