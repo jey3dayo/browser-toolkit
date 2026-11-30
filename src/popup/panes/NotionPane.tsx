@@ -36,7 +36,7 @@ import {
   type NotionForm,
 } from "@/schemas/notion";
 
-export type NotionPaneProps = PopupPaneBaseProps & {
+type NotionPaneProps = PopupPaneBaseProps & {
   navigate: PaneNavigator;
   surface: PaneSurface;
 };

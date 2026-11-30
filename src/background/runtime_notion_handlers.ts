@@ -20,10 +20,11 @@ import {
 } from "@/schemas/notion";
 import type { LocalStorageData } from "@/storage/types";
 
-type RequestFor<TAction extends NotionAction> = Extract<
-  NotionRequest,
-  { action: TAction }
->;
+type NotionRequestByAction = {
+  [Action in NotionAction]: Extract<NotionRequest, { action: Action }>;
+};
+type RequestFor<TAction extends NotionAction> = NotionRequestByAction[TAction];
+
 type FormMutation = RequestFor<"notionMutateForm">["mutation"];
 type NotionResult<T> = Result.Result<T, NotionError>;
 const STORAGE_ERROR: NotionError = { kind: "storage" };
@@ -168,7 +169,12 @@ function sendNotionResponse<TAction extends NotionAction>(
   return true;
 }
 
-export const notionRuntimeHandlers = {
+const notionRuntimeHandlers: {
+  [Action in NotionAction]: (
+    request: RequestFor<Action>,
+    sendResponse: RuntimeSendResponse
+  ) => true;
+} = {
   notionCreatePage: (
     request: RequestFor<"notionCreatePage">,
     sendResponse: RuntimeSendResponse
@@ -208,9 +214,15 @@ export const notionRuntimeHandlers = {
     sendNotionResponse(withToken(testNotionConnection), sendResponse, {
       kind: "network",
     }),
-} satisfies {
-  [Action in NotionAction]: (
-    request: RequestFor<Action>,
-    sendResponse: RuntimeSendResponse
-  ) => true;
 };
+
+export function isNotionRuntimeAction(action: string): boolean {
+  return Object.hasOwn(notionRuntimeHandlers, action);
+}
+
+export function dispatchNotionRuntimeRequest<TAction extends NotionAction>(
+  request: RequestFor<TAction> & { action: TAction },
+  sendResponse: RuntimeSendResponse
+): true {
+  return notionRuntimeHandlers[request.action](request, sendResponse);
+}

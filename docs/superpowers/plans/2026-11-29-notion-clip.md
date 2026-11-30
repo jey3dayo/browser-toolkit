@@ -1,6 +1,6 @@
 # Notion Web クリップ MVP 実装プラン
 
-[設計](../specs/2026-11-29-notion-clip-design.md) の導線、プロパティ仕様、エラー時の表示を基準にします。[Issue #247](https://github.com/jey3dayo/browser-toolkit/issues/247) の受け入れ条件はタスク6で確認します。URL 列のない DB の扱いは、設計の「判断待ち」に従います。タスク1で検証し、判断が出るまでは URL 列がある DB で実装を進めます。その間はフォームの作成時に、URL 列のない保存先を「URL 列が必要です」と表示して選択を無効にします。タスク6の完了には、判断結果の反映が必要です。
+[設計](../specs/2026-11-29-notion-clip-design.md) の導線、プロパティ仕様、エラー時の表示を基準にします。[Issue #247](https://github.com/jey3dayo/browser-toolkit/issues/247) の受け入れ条件はタスク6で確認します。2026年11月30日の決定に沿い、URL 列のない DB ではタイトルに元ページへのリンクを付けます。Notion 側でリンクが保持され、開けることはタスク1で検証します。
 
 ## File Map
 
@@ -9,7 +9,7 @@
 | 新規 | `src/schemas/notion.ts` | 外部 JSON、storage、runtime の境界で使う Valibot スキーマと型。 |
 | 新規 | `src/background/notion.ts` | API の呼び出し、応答の変換、エラー分類、ページ作成リクエストの組み立て。 |
 | 新規 | `src/background/runtime_notion_handlers.ts` | Notion アクションの検証と応答、フォーム保存の直列化。 |
-| 変更 | `src/background/runtime.ts`、`src/background/runtime_types.ts`、`src/background/runtime_handlers.ts` | Notion 送信元チェック、request・response union、ハンドラ登録。 |
+| 変更 | `src/background/runtime.ts`、`src/background/runtime_types.ts` | Notion の送信元チェック、リクエストと応答の型、Notion ハンドラへの振り分け。 |
 | 変更 | `src/storage/types.ts` | local にトークンとフォームの optional キーを追加。 |
 | 変更 | `src/constants/api-endpoints.ts`、`manifest.json` | 許可 origin と manifest の host permissions、CSP を同時更新。 |
 | 変更 | `src/popup/runtime.ts`、`src/popup/runtime_tabs.ts` | Notion の transport 型、アクティブタブ取得のオプション、Options へのフォーカス指定。 |

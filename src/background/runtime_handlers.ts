@@ -6,7 +6,6 @@ import { loadContextActions } from "@/background/context_menu_storage";
 import { sendMessageToTab } from "@/background/messaging";
 import { chatGptRuntimeHandlers } from "@/background/runtime_chatgpt_handlers";
 import { debugRuntimeHandlers } from "@/background/runtime_debug_handlers";
-import { notionRuntimeHandlers } from "@/background/runtime_notion_handlers";
 import { searchBlocklistRuntimeHandlers } from "@/background/runtime_search_blocklist_handlers";
 import type {
   ChatFollowUpRequest,
@@ -298,5 +297,4 @@ export const runtimeHandlers = {
   ...chatGptRuntimeHandlers,
   ...searchBlocklistRuntimeHandlers,
   ...debugRuntimeHandlers,
-  ...notionRuntimeHandlers,
 } as const;

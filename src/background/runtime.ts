@@ -1,7 +1,10 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
 import { runtimeHandlers } from "@/background/runtime_handlers";
-import { notionRuntimeHandlers } from "@/background/runtime_notion_handlers";
+import {
+  dispatchNotionRuntimeRequest,
+  isNotionRuntimeAction,
+} from "@/background/runtime_notion_handlers";
 import type { RuntimeSendResponse } from "@/background/runtime_types";
 import { t } from "@/i18n";
 import { NotionRequestSchema } from "@/schemas/notion";
@@ -44,18 +47,6 @@ function isRuntimeAction(
   return Object.hasOwn(runtimeHandlers, action);
 }
 
-function dispatchRuntimeRequest(
-  request: { action: string },
-  sendResponse: RuntimeSendResponse
-): boolean {
-  if (!isRuntimeAction(request.action)) {
-    sendResponse(Result.fail(t("background.runtime.unknownAction")));
-    return false;
-  }
-  const handler = runtimeHandlers[request.action];
-  return handler(request as never, sendResponse);
-}
-
 export function registerRuntimeMessageHandlers(): void {
   chrome.runtime.onMessage.addListener(
     (
@@ -67,19 +58,24 @@ export function registerRuntimeMessageHandlers(): void {
         sendResponse(Result.fail(t("background.runtime.unknownAction")));
         return false;
       }
-      if (!Object.hasOwn(notionRuntimeHandlers, request.action)) {
-        return dispatchRuntimeRequest(request, sendResponse);
+      if (isNotionRuntimeAction(request.action)) {
+        if (!isAllowedNotionSender(sender)) {
+          sendResponse(Result.fail({ kind: "forbidden" }));
+          return false;
+        }
+        const parsed = safeParse(NotionRequestSchema, request);
+        if (!parsed.success) {
+          sendResponse(Result.fail({ kind: "invalid-request" }));
+          return false;
+        }
+        return dispatchNotionRuntimeRequest(parsed.output, sendResponse);
       }
-      if (!isAllowedNotionSender(sender)) {
-        sendResponse(Result.fail({ kind: "forbidden" }));
+      if (!isRuntimeAction(request.action)) {
+        sendResponse(Result.fail(t("background.runtime.unknownAction")));
         return false;
       }
-      const parsed = safeParse(NotionRequestSchema, request);
-      if (!parsed.success) {
-        sendResponse(Result.fail({ kind: "invalid-request" }));
-        return false;
-      }
-      return dispatchRuntimeRequest(parsed.output, sendResponse);
+      const handler = runtimeHandlers[request.action];
+      return handler(request as never, sendResponse);
     }
   );
 }

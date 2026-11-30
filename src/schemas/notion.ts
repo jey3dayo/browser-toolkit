@@ -130,7 +130,7 @@ const NotionPropertySchema = variant("type", [
   propertyWithOptions("status"),
 ]);
 
-export const NotionPropertyValueSchema = variant("type", [
+const NotionPropertyValueSchema = variant("type", [
   object({
     propertyId: IdSchema,
     type: picklist(["title", "url", "rich_text", "select", "status", "date"]),
@@ -158,8 +158,8 @@ const FormFields = {
   name: pipe(string(), trim(), nonEmpty()),
   urlPropertyId: optional(IdSchema),
 };
-export const NotionFormInputSchema = object(FormFields);
-export const NotionFormSchema = object({
+const NotionFormInputSchema = object(FormFields);
+const NotionFormSchema = object({
   ...FormFields,
   revision: RevisionSchema,
 });
@@ -173,23 +173,23 @@ export const NotionCreatePageInputSchema = object({
   values: array(NotionPropertyValueSchema),
 });
 
-export const NotionTestConnectionRequestSchema = strictObject({
+const NotionTestConnectionRequestSchema = strictObject({
   action: literal("notionTestConnection"),
 });
-export const NotionListDatabasesRequestSchema = strictObject({
+const NotionListDatabasesRequestSchema = strictObject({
   action: literal("notionListDatabases"),
 });
-export const NotionGetDatabaseSchemaRequestSchema = strictObject({
+const NotionGetDatabaseSchemaRequestSchema = strictObject({
   ...NotionDatabaseDestinationSchema.entries,
   action: literal("notionGetDatabaseSchema"),
 });
-export const NotionCreatePageRequestSchema = strictObject({
+const NotionCreatePageRequestSchema = strictObject({
   ...NotionCreatePageInputSchema.entries,
   action: literal("notionCreatePage"),
   formId: UuidSchema,
   revision: RevisionSchema,
 });
-export const NotionMutateFormRequestSchema = strictObject({
+const NotionMutateFormRequestSchema = strictObject({
   action: literal("notionMutateForm"),
   mutation: variant("operation", [
     strictObject({

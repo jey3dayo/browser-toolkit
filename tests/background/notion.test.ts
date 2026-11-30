@@ -145,7 +145,7 @@ afterEach(() => {
 });
 
 describe("Notion API", () => {
-  it("tests the current token through the fixed bot endpoint", async () => {
+  it("tests the current token at the fixed bot endpoint with the pinned API version", async () => {
     network.mockResolvedValueOnce(
       Response.json({
         id: FORM,
@@ -643,12 +643,17 @@ describe("Notion API", () => {
   });
 
   it("does not repeat a create POST whose network connection drops", async () => {
-    network.mockResolvedValueOnce(Response.json(source()));
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockRejectedValueOnce(new TypeError("Connection dropped"));
     expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
       error: { kind: "unknown-outcome" },
       type: "Failure",
     });
-    expect(network).toHaveBeenCalledTimes(2);
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      [`${ORIGIN}/v1/pages`, "POST"],
+    ]);
   });
 
   it("aborts the create request at 25 seconds and returns an unknown outcome", async () => {
