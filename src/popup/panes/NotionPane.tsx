@@ -12,7 +12,7 @@ import {
 import { ListItemRow } from "@/components/shared/ListItemRow";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { TextOutput } from "@/components/shared/TextOutput";
-import { Hint } from "@/components/shared/Typography";
+import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { PaneNavigator, PaneSurface } from "@/popup/panes";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
@@ -446,14 +446,9 @@ export function NotionPane({
   return (
     <PaneCard>
       <RowBetween>
-        <h2
-          className="pane-title"
-          id={headingId}
-          ref={headingRef}
-          tabIndex={-1}
-        >
+        <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
           {form?.name}
-        </h2>
+        </PaneTitle>
         <Button
           disabled={view.screen === "editing" && Boolean(view.busy)}
           onClick={clip.back}
@@ -506,9 +501,9 @@ function NotionSavedPage({
   const open = useCallback(() => openPage(page), [openPage, page]);
   return (
     <PaneCard>
-      <h2 className="pane-title" ref={headingRef} tabIndex={-1}>
+      <PaneTitle ref={headingRef} tabIndex={-1}>
         {t("notionPane.saved")}
-      </h2>
+      </PaneTitle>
       <TextOutput>{page.url}</TextOutput>
       <ButtonRow>
         <Button onClick={open} type="button" variant="primary">

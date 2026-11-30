@@ -1,3 +1,4 @@
+import { Stack } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
 import type { NotionError } from "@/schemas/notion";
@@ -28,7 +29,7 @@ export function NotionErrorNotice({
 }): React.JSX.Element {
   const detail = [error.code, error.message].filter(Boolean).join(" — ");
   return (
-    <div className="stack-sm" role="alert">
+    <Stack role="alert" spacing="small">
       <p>{t(ERROR_MESSAGE[error.kind])}</p>
       {detail ? <Hint>{detail}</Hint> : null}
       {error.retryAt ? (
@@ -38,6 +39,6 @@ export function NotionErrorNotice({
           })}
         </Hint>
       ) : null}
-    </div>
+    </Stack>
   );
 }
