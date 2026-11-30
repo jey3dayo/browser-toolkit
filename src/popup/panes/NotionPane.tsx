@@ -75,7 +75,7 @@ function NotionFormRow({
   return (
     <ListItemRow
       className="notion-form-row"
-      meta={displayDestinationLabel(form.destinationLabel)}
+      meta={displayDestinationLabel(form.destinationLabel, form.dataSourceId)}
       title={form.name}
       actions={
         <Button
@@ -585,7 +585,9 @@ export function NotionPane({
       {surface === "options" &&
       form &&
       !(view.screen === "editing" && view.error?.kind === "unknown-outcome") ? (
-        <Hint>{displayDestinationLabel(form.destinationLabel)}</Hint>
+        <Hint>
+          {displayDestinationLabel(form.destinationLabel, form.dataSourceId)}
+        </Hint>
       ) : null}
       {view.screen === "loading" ? (
         <ProgressStatus label={t("notionPane.loading")} standalone />

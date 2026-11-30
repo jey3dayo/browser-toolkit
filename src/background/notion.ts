@@ -30,6 +30,10 @@ import {
   NotionTitleSchema,
   NotionWebUrlSchema,
 } from "@/schemas/notion";
+import {
+  notionDestinationDetails,
+  notionDestinationKey,
+} from "@/utils/notion_destination";
 
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
@@ -277,6 +281,15 @@ async function fetchNotionDatabaseInfo(
   return { parentLabel, sourceNames, title: joinPlainText(title), url };
 }
 
+function visibleDestinationName(option: NotionDatabaseOption): string {
+  const details = notionDestinationDetails(
+    option.label,
+    option.sourceName,
+    option.parentLabel
+  );
+  return notionDestinationKey(option.label, details);
+}
+
 function composeDestinationLabels(
   sources: readonly RawNotionSource[],
   infos: ReadonlyMap<string, NotionDatabaseInfo | undefined>
@@ -321,13 +334,19 @@ function composeDestinationLabels(
       ? { ...option, label: `${option.label}（${option.parentLabel}）` }
       : option
   );
-  const finalCounts = new Map<string, number>();
-  for (const { label } of withParents) {
-    finalCounts.set(label, (finalCounts.get(label) ?? 0) + 1);
+  const visibleNameCounts = new Map<string, number>();
+  for (const option of withParents) {
+    const visibleName = visibleDestinationName(option);
+    visibleNameCounts.set(
+      visibleName,
+      (visibleNameCounts.get(visibleName) ?? 0) + 1
+    );
   }
   return withParents.map((option) => ({
     ...option,
-    identifiable: !option.unnamed && finalCounts.get(option.label) === 1,
+    identifiable:
+      !option.unnamed &&
+      visibleNameCounts.get(visibleDestinationName(option)) === 1,
   }));
 }
 

@@ -50,7 +50,10 @@ export function NotionUnknownOutcome({
       {error ? <NotionErrorNotice error={error} /> : null}
       <p ref={context} tabIndex={-1}>
         {t("notionPane.unknownOutcome.destination", {
-          name: displayDestinationLabel(draft.form.destinationLabel),
+          name: displayDestinationLabel(
+            draft.form.destinationLabel,
+            draft.form.dataSourceId
+          ),
         })}
       </p>
       <p>

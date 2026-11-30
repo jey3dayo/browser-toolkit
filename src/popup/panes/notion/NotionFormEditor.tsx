@@ -10,7 +10,7 @@ import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import {
   displayDestinationLabel,
-  readDestinationName,
+  readDestinationOptionName,
 } from "@/popup/panes/notion/destinationLabel";
 import {
   type DestinationLookup,
@@ -324,7 +324,10 @@ function useNotionFormEditor({
       ? {
           databaseId: form.databaseId,
           dataSourceId: form.dataSourceId,
-          label: displayDestinationLabel(form.destinationLabel),
+          label: displayDestinationLabel(
+            form.destinationLabel,
+            form.dataSourceId
+          ),
         }
       : null
   );
@@ -349,7 +352,7 @@ function useNotionFormEditor({
       ? {
           ...selectedCandidate,
           label:
-            readDestinationName(selectedCandidate.label) ?? selection.label,
+            readDestinationOptionName(selectedCandidate) ?? selection.label,
         }
       : selection;
   const currentSchema = sameDestination(lastSchema, selection)
@@ -490,9 +493,11 @@ function useNotionFormEditor({
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      destinationLabel: displayDestinationLabel(
-        currentDestination?.label ?? ""
-      ),
+      destinationLabel:
+        (selectedCandidate && readDestinationOptionName(selectedCandidate)) ||
+        (form && sameDestination(form, selection)
+          ? form.destinationLabel
+          : (currentDestination?.label ?? "")),
       id: form?.id ?? crypto.randomUUID(),
       name: name.trim(),
       urlPropertyId,

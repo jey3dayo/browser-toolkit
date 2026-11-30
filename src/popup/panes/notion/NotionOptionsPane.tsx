@@ -555,7 +555,7 @@ function NotionFormRow({
 
   return (
     <ListItemRow
-      meta={displayDestinationLabel(form.destinationLabel)}
+      meta={displayDestinationLabel(form.destinationLabel, form.dataSourceId)}
       title={form.name}
       actions={
         <>

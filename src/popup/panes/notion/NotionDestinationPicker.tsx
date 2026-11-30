@@ -16,10 +16,14 @@ import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import {
   displayDestinationLabel,
-  readDestinationName,
+  readDestinationOptionName,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
+import {
+  notionDestinationDetails,
+  notionDestinationKey,
+} from "@/utils/notion_destination";
 
 export type DestinationLookup =
   | { status: "loading" }
@@ -40,18 +44,8 @@ type SelectableDestination = {
   option: NotionDatabaseOption;
 };
 
-function destinationDetails(
-  label: string,
-  sourceName: string | undefined,
-  parentLabel: string | undefined
-): string {
-  return [sourceName, parentLabel]
-    .filter((name): name is string => Boolean(name && !label.includes(name)))
-    .join(" · ");
-}
-
 function destinationKey(destination: SelectableDestination): string {
-  return `${destination.label}\u0000${destination.details}`;
+  return notionDestinationKey(destination.label, destination.details);
 }
 
 function selectableDestinations(
@@ -61,14 +55,14 @@ function selectableDestinations(
     if (option.identifiable === false || option.unnamed === true) {
       return [];
     }
-    const label = readDestinationName(option.label);
+    const label = readDestinationOptionName(option);
     if (!label) {
       return [];
     }
-    const details = destinationDetails(
+    const details = notionDestinationDetails(
       label,
-      readDestinationName(option.sourceName),
-      readDestinationName(option.parentLabel)
+      option.sourceName,
+      option.parentLabel
     );
     return [{ details, label, option }];
   });
@@ -128,10 +122,10 @@ export function NotionDestinationPicker({
           <ListItemRow
             leading={<Icon aria-hidden="true" name="table" size={16} />}
             meta={
-              destinationDetails(
+              notionDestinationDetails(
                 displayDestinationLabel(current.label),
-                readDestinationName(current.sourceName),
-                readDestinationName(current.parentLabel)
+                current.sourceName,
+                current.parentLabel
               ) || undefined
             }
             title={displayDestinationLabel(current.label)}
@@ -208,7 +202,7 @@ function NotionDestinationSearch({
         ({ option }) => option.dataSourceId === value
       );
       if (destination) {
-        onChoose(destination.option);
+        onChoose({ ...destination.option, label: destination.label });
       }
     },
     [matches, onChoose]
