@@ -14,10 +14,7 @@ import { ListItemRow } from "@/components/shared/ListItemRow";
 import { SearchSelect } from "@/components/shared/Select";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import {
-  displayDestinationLabel,
-  readDestinationOptionName,
-} from "@/popup/panes/notion/destinationLabel";
+import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
 import {
@@ -55,7 +52,7 @@ function selectableDestinations(
     if (option.identifiable === false || option.unnamed === true) {
       return [];
     }
-    const label = readDestinationOptionName(option);
+    const { label } = option;
     if (!label) {
       return [];
     }
@@ -202,7 +199,7 @@ function NotionDestinationSearch({
         ({ option }) => option.dataSourceId === value
       );
       if (destination) {
-        onChoose({ ...destination.option, label: destination.label });
+        onChoose(destination.option);
       }
     },
     [matches, onChoose]

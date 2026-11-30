@@ -421,6 +421,14 @@ describe("Notion form editor", () => {
             label: "Web Clips",
             sourceName: "Videos",
           },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "00000000-0000-4000-8000-000000001234",
+            identifiable: true,
+            label: "Web Clips / Notes（Library）",
+            parentLabel: "Library",
+            sourceName: "Notes",
+          },
         ]);
       },
     });
@@ -430,10 +438,11 @@ describe("Notion form editor", () => {
     const options = () => [
       ...dom.window.document.querySelectorAll('[role="option"]'),
     ];
-    expect(options()).toHaveLength(2);
+    expect(options()).toHaveLength(3);
     expect(options().map((option) => option.textContent)).toEqual([
       "Web ClipsArticles",
       "Web ClipsVideos",
+      "Web Clips / Notes（Library）",
     ]);
 
     await edit("保存先を検索", "videos");
@@ -505,6 +514,8 @@ describe("Notion form editor", () => {
                     databaseId: DATABASE,
                     dataSourceId,
                     label: "Saved articles (00001234)",
+                    parentLabel: `Library (${DATABASE.slice(-8)})`,
+                    sourceName: "Alternate source (00001234)",
                   },
                 ]
               : []
@@ -520,7 +531,9 @@ describe("Notion form editor", () => {
     await click("保存先を変更");
     const option =
       dom.window.document.querySelector<HTMLElement>('[role="option"]');
-    expect(option?.textContent).toBe("Saved articles");
+    expect(option?.textContent).toBe(
+      "Saved articlesAlternate source · Library"
+    );
     await act(async () => {
       option?.click();
       await flush(dom.window);
@@ -528,7 +541,13 @@ describe("Notion form editor", () => {
     await click("保存先を変更");
     await click("再取得");
     expect(dom.window.document.body.textContent).toContain("Saved articles");
+    expect(dom.window.document.body.textContent).toContain(
+      "Alternate source · Library"
+    );
     expect(dom.window.document.body.textContent).not.toContain("00001234");
+    expect(dom.window.document.body.textContent).not.toContain(
+      DATABASE.slice(-8)
+    );
   });
 
   it.each(["", "1a2b3c4d"])(

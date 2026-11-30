@@ -10,7 +10,7 @@ import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import {
   displayDestinationLabel,
-  readDestinationOptionName,
+  normalizeDestinationOption,
 } from "@/popup/panes/notion/destinationLabel";
 import {
   type DestinationLookup,
@@ -78,16 +78,16 @@ function useNotionFormLookups(
     let active = true;
     sendNotionRequest(runtime, { action: "notionListDatabases" }).then(
       (result) => {
-        if (active) {
-          if (Result.isSuccess(result)) {
-            setLastDestinations(result.value);
-          }
-          setDestinations(
-            Result.isSuccess(result)
-              ? { status: "ready", value: result.value }
-              : { error: result.error, status: "error" }
-          );
+        if (!active) {
+          return;
         }
+        if (Result.isFailure(result)) {
+          setDestinations({ error: result.error, status: "error" });
+          return;
+        }
+        const options = result.value.map(normalizeDestinationOption);
+        setLastDestinations(options);
+        setDestinations({ status: "ready", value: options });
       }
     );
     return () => {
@@ -351,8 +351,7 @@ function useNotionFormEditor({
     selectedCandidate && selection
       ? {
           ...selectedCandidate,
-          label:
-            readDestinationOptionName(selectedCandidate) ?? selection.label,
+          label: selectedCandidate.label || selection.label,
         }
       : selection;
   const currentSchema = sameDestination(lastSchema, selection)
@@ -494,7 +493,7 @@ function useNotionFormEditor({
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
       destinationLabel:
-        (selectedCandidate && readDestinationOptionName(selectedCandidate)) ||
+        selectedCandidate?.label ||
         (form && sameDestination(form, selection)
           ? form.destinationLabel
           : (currentDestination?.label ?? "")),

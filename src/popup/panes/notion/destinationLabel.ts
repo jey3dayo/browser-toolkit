@@ -14,7 +14,7 @@ function removeLegacyIdentity(
 
 export function readDestinationName(
   value: string | undefined,
-  dataSourceId?: string
+  legacyId?: string
 ): string | undefined {
   if (value === undefined) {
     return undefined;
@@ -23,33 +23,30 @@ export function readDestinationName(
   if (!trimmed) {
     return undefined;
   }
-  if (!dataSourceId) {
+  if (!legacyId) {
     return trimmed;
   }
-  if (trimmed === dataSourceId || trimmed === dataSourceId.slice(-8)) {
+  if (trimmed === legacyId || trimmed === legacyId.slice(-8)) {
     return undefined;
   }
   const legacyName =
-    removeLegacyIdentity(trimmed, dataSourceId) ??
-    removeLegacyIdentity(trimmed, dataSourceId.slice(-8));
+    removeLegacyIdentity(trimmed, legacyId) ??
+    removeLegacyIdentity(trimmed, legacyId.slice(-8));
   return legacyName || trimmed;
 }
 
-export function readDestinationOptionName(
-  option: Pick<
-    NotionDatabaseOption,
-    | "dataSourceId"
-    | "identifiable"
-    | "label"
-    | "parentLabel"
-    | "sourceName"
-    | "unnamed"
-  >
-): string | undefined {
-  const hasResolvedMetadata = option.identifiable !== undefined;
-  return hasResolvedMetadata
-    ? option.label.trim() || undefined
-    : readDestinationName(option.label, option.dataSourceId);
+export function normalizeDestinationOption(
+  option: NotionDatabaseOption
+): NotionDatabaseOption {
+  if (option.identifiable !== undefined) {
+    return { ...option, label: option.label.trim() };
+  }
+  return {
+    ...option,
+    label: readDestinationName(option.label, option.dataSourceId) ?? "",
+    parentLabel: readDestinationName(option.parentLabel, option.databaseId),
+    sourceName: readDestinationName(option.sourceName, option.dataSourceId),
+  };
 }
 
 export function displayDestinationLabel(

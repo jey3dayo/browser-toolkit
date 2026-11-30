@@ -90,17 +90,14 @@ function storyRuntime(): PopupRuntime {
               {
                 databaseId,
                 dataSourceId: nextSourceId,
-                label: "Reading Room (b01403fe)",
-                parentLabel: "Library (83e076b0)",
-                sourceName: "Book Notes (45f3a1c2)",
+                label: `Reading Room (${nextSourceId.slice(-8)})`,
+                parentLabel: `Library (${databaseId.slice(-8)})`,
+                sourceName: `Book Notes (${nextSourceId.slice(-8)})`,
               },
               {
                 databaseId,
-                dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01be80dc5",
-                identifiable: false,
+                dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01a2b3c4d",
                 label: "1a2b3c4d",
-                parentLabel: "5e6f7a8b",
-                sourceName: "9c0d1e2f",
               },
             ])
           )
@@ -202,9 +199,10 @@ export const DestinationSearchDark: Story = {
     await expect(
       canvas.queryByRole("option", { name: unknownDestination })
     ).not.toBeInTheDocument();
-    await expect(
-      canvas.getByRole("option", { name: readingRoom })
-    ).toBeVisible();
+    const readingOption = canvas.getByRole("option", { name: readingRoom });
+    await expect(readingOption).toBeVisible();
+    await expect(readingOption).not.toHaveTextContent(nextSourceId.slice(-8));
+    await expect(readingOption).not.toHaveTextContent(databaseId.slice(-8));
     await expect(canvas.queryByText("1a2b3c4d")).not.toBeInTheDocument();
     await userEvent.type(search, "見つからない");
     await expect(

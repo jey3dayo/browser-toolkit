@@ -3,10 +3,16 @@ export function notionDestinationDetails(
   sourceName: string | undefined,
   parentLabel: string | undefined
 ): string {
+  const parentSuffix = `（${parentLabel}）`;
+  const hasParentSuffix = Boolean(parentLabel) && label.endsWith(parentSuffix);
+  const mainLabel = hasParentSuffix
+    ? label.slice(0, -parentSuffix.length)
+    : label;
   const isRepresented = (name: string) =>
     name === label ||
-    label.endsWith(` / ${name}`) ||
-    label.endsWith(`（${name}）`);
+    name === mainLabel ||
+    mainLabel.endsWith(` / ${name}`) ||
+    (hasParentSuffix && name === parentLabel);
   return [sourceName, parentLabel]
     .filter((name): name is string => Boolean(name && !isRepresented(name)))
     .join(" · ");
