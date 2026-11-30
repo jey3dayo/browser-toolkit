@@ -5,7 +5,13 @@ import { createPopupStorage } from "@/popup/runtime_storage";
 import { createPopupTabs } from "@/popup/runtime_tabs";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 
+export type {
+  NotionAction,
+  NotionResponse,
+  NotionSuccessByAction,
+} from "@/background/runtime_types";
 export type { SummaryTarget } from "@/background/types";
+export type { NotionRequest } from "@/schemas/notion";
 export type { SyncStorageData } from "@/storage/types";
 
 export type EnableTableSortMessage = { action: "enableTableSort" };
