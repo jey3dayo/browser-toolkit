@@ -30,12 +30,14 @@ export function installChatGptChrome(initialLocal: Items = {}) {
   let nextTabId = 100;
 
   const tabs = {
-    create: vi.fn(({ url }: { url: string }) => {
-      const id = nextTabId;
-      nextTabId += 1;
-      openTabs.add(id);
-      return Promise.resolve({ id, url });
-    }),
+    create: vi.fn(
+      ({ url }: { url: string }): Promise<{ id?: number; url: string }> => {
+        const id = nextTabId;
+        nextTabId += 1;
+        openTabs.add(id);
+        return Promise.resolve({ id, url });
+      }
+    ),
     get: vi.fn((id: number) =>
       openTabs.has(id)
         ? Promise.resolve({ id })
@@ -51,12 +53,16 @@ export function installChatGptChrome(initialLocal: Items = {}) {
   };
   const notifications = { create: vi.fn(() => Promise.resolve("id")) };
 
-  vi.stubGlobal("chrome", {
+  const runtime: {
+    getURL: (path: string) => string;
+    lastError?: chrome.runtime.LastError;
+  } = {
+    getURL: (path) => `chrome-extension://test/${path}`,
+  };
+
+  const chromeMock = {
     notifications,
-    runtime: {
-      getURL: (path: string) => `chrome-extension://test/${path}`,
-      lastError: null,
-    },
+    runtime,
     storage: {
       local: {
         get: vi.fn((keys: unknown, callback: (items: Items) => void) =>
@@ -88,9 +94,18 @@ export function installChatGptChrome(initialLocal: Items = {}) {
       },
     },
     tabs,
-  });
+  };
+  vi.stubGlobal("chrome", chromeMock);
 
-  return { local, notifications, openTabs, session, tabs };
+  return {
+    local,
+    notifications,
+    openTabs,
+    runtime,
+    session,
+    storage: chromeMock.storage,
+    tabs,
+  };
 }
 
 export function sampleCredentials(

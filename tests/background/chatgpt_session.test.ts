@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeChatGptPkceChallenge } from "@/ai/chatgpt/oauth";
+import { CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
 import { safeParseChatGptSignInState } from "@/schemas/chatgpt";
 import { isRecord } from "@/utils/guards";
 import {
@@ -10,7 +11,11 @@ import {
 } from "../helpers/chatgptChrome";
 
 type Harness = ReturnType<typeof installChatGptChrome>;
-type FetchCall = { url: string; params: URLSearchParams };
+type FetchCall = {
+  url: string;
+  params: URLSearchParams;
+  contentType: string | null;
+};
 
 const HOST_ID_PATTERN = /^urn:uuid:/;
 const REDIRECT = "http://127.0.0.1:1455/auth/callback";
@@ -39,6 +44,7 @@ function recordFetch(
   const calls: FetchCall[] = [];
   const fetchSpy = vi.fn((url: string, init?: RequestInit) => {
     const call: FetchCall = {
+      contentType: new Headers(init?.headers).get("Content-Type"),
       params: new URLSearchParams(String(init?.body ?? "")),
       url,
     };
@@ -77,6 +83,7 @@ describe("background: chatgpt_session", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -129,6 +136,64 @@ describe("background: chatgpt_session", () => {
       expect(harness.tabs.update).toHaveBeenCalledWith(tabId, { active: true });
     });
 
+    it("opens a new sign-in tab when the pending tab can no longer be found", async () => {
+      const { mod, pending } = await startAndGetPending();
+      harness.openTabs.delete(pending.tabId);
+
+      const result = await mod.startChatGptSignIn();
+
+      expect(Result.isSuccess(result)).toBe(true);
+      expect(harness.tabs.create).toHaveBeenCalledTimes(2);
+      const next = pendingOf(harness);
+      expect(next?.status).toBe("pending");
+      expect(next?.status === "pending" && next.tabId).not.toBe(pending.tabId);
+    });
+
+    it("does not write pending state when the created tab has no ID", async () => {
+      const { startChatGptSignIn } = await import(
+        "@/background/chatgpt_session"
+      );
+      harness.tabs.create.mockResolvedValueOnce({ url: "about:blank" });
+
+      const result = await startChatGptSignIn();
+
+      expect(Result.isFailure(result) && result.error).toContain(
+        "タブを開けませんでした"
+      );
+      expect(harness.session.has("chatgptSignIn")).toBe(false);
+    });
+
+    it("clears pending and closes the new tab when authorize navigation rejects", async () => {
+      const { startChatGptSignIn } = await import(
+        "@/background/chatgpt_session"
+      );
+      harness.tabs.update.mockRejectedValueOnce(new Error("navigation failed"));
+
+      const result = await startChatGptSignIn();
+
+      expect(Result.isFailure(result) && result.error).toContain(
+        "navigation failed"
+      );
+      expect(harness.session.has("chatgptSignIn")).toBe(false);
+      expect(harness.tabs.remove).toHaveBeenCalledWith(
+        harness.tabs.update.mock.calls[0]?.[0]
+      );
+    });
+
+    it("reports a sign-in start failure when reading session storage rejects", async () => {
+      const { startChatGptSignIn } = await import(
+        "@/background/chatgpt_session"
+      );
+      harness.storage.session.get.mockRejectedValueOnce(undefined);
+
+      const result = await startChatGptSignIn();
+
+      expect(Result.isFailure(result) && result.error).toBe(
+        "サインインを開始できませんでした"
+      );
+      expect(harness.tabs.create).not.toHaveBeenCalled();
+    });
+
     it("reuses the host id and passes hints from existing credentials", async () => {
       harness.local.set("chatgptHostId", "urn:uuid:fixed");
       harness.local.set("chatgptClientId", "client-1");
@@ -160,7 +225,9 @@ describe("background: chatgpt_session", () => {
       return `${REDIRECT}?code=auth-code&state=${state}&client_id=client-new${extra}`;
     }
 
-    it("exchanges the code, stores credentials and client id, and clears pending", async () => {
+    it("exchanges the code as form data and stores the expiry in milliseconds", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
       const { mod, pending } = await startAndGetPending();
       const calls = recordFetch(() =>
         jsonResponse(200, {
@@ -181,6 +248,7 @@ describe("background: chatgpt_session", () => {
       expect(calls[0]?.url).toBe(
         "https://auth.openai.com/api/accounts/oauth/token"
       );
+      expect(calls[0]?.contentType).toBe("application/x-www-form-urlencoded");
       expect(calls[0]?.params.get("grant_type")).toBe("authorization_code");
       expect(calls[0]?.params.get("code")).toBe("auth-code");
       expect(calls[0]?.params.get("code_verifier")).toBe(pending.verifier);
@@ -189,9 +257,80 @@ describe("background: chatgpt_session", () => {
       const stored = harness.local.get("chatgptCredentials");
       expect(isRecord(stored) && stored.accessToken).toBe("access-new");
       expect(isRecord(stored) && stored.refreshToken).toBe("refresh-new");
+      expect(isRecord(stored) && stored.expiresAtMs).toBe(
+        Date.parse("2026-01-01T01:00:00Z")
+      );
       expect(harness.session.has("chatgptSignIn")).toBe(false);
       expect(harness.tabs.remove).toHaveBeenCalledWith(pending.tabId);
       expect((await mod.getChatGptAuthState()).status).toBe("signedIn");
+    });
+
+    it("blocks the code exchange before fetch when the token origin is denied", async () => {
+      const endpoints = await import("@/constants/api-endpoints");
+      vi.spyOn(endpoints, "isAllowedApiOrigin").mockReturnValue(false);
+      const { mod, pending } = await startAndGetPending();
+      const calls = recordFetch(() => tokenSuccess(pending.nonce));
+
+      await mod.handleChatGptTabUpdated(
+        pending.tabId,
+        callbackUrl(pending.state)
+      );
+
+      expect(calls).toHaveLength(0);
+      const state = await mod.getChatGptAuthState();
+      expect(state.status).toBe("failed");
+      expect(state.errorMessage).toContain("セキュリティエラー");
+    });
+
+    it.each([
+      {
+        failure: "the token response is invalid JSON",
+        message: "トークン応答の形式が不正です",
+        respond: () => new Response("invalid JSON", { status: 200 }),
+      },
+      {
+        failure: "the code exchange fetch rejects",
+        message: "offline",
+        respond: () => Promise.reject(new Error("offline")),
+      },
+    ])(
+      "reports failure without saving credentials when $failure",
+      async ({ message, respond }) => {
+        const { mod, pending } = await startAndGetPending();
+        recordFetch(respond);
+
+        await mod.handleChatGptTabUpdated(
+          pending.tabId,
+          callbackUrl(pending.state)
+        );
+
+        const state = await mod.getChatGptAuthState();
+        expect(state.status).toBe("failed");
+        expect(state.errorMessage).toContain(message);
+        expect(harness.local.has("chatgptCredentials")).toBe(false);
+        expect(harness.local.has("chatgptClientId")).toBe(false);
+      }
+    );
+
+    it("revokes the issued refresh token when the response omits the ID token", async () => {
+      const { mod, pending } = await startAndGetPending();
+      const calls = recordFetch((call) =>
+        call.url.endsWith("/oauth/token")
+          ? tokenSuccess(pending.nonce, { id_token: undefined })
+          : jsonResponse(200, {})
+      );
+
+      await mod.handleChatGptTabUpdated(
+        pending.tabId,
+        callbackUrl(pending.state)
+      );
+
+      const state = await mod.getChatGptAuthState();
+      expect(state.status).toBe("failed");
+      expect(state.errorMessage).toContain("ID トークンが含まれていません");
+      const revoke = calls.find((call) => call.url.endsWith("/oauth/revoke"));
+      expect(revoke?.params.get("token")).toBe("refresh-new");
+      expect(harness.local.has("chatgptCredentials")).toBe(false);
     });
 
     it("ignores updates for other tabs and non-redirect URLs", async () => {
@@ -330,6 +469,72 @@ describe("background: chatgpt_session", () => {
       expect(harness.session.has("chatgptSignIn")).toBe(false);
       const revoke = calls.find((c) => c.url.endsWith("/oauth/revoke"));
       expect(revoke?.params.get("token")).toBe("refresh-new");
+    });
+
+    it("returns successful cancellation when sign-out invalidates an in-flight code exchange", async () => {
+      const { mod, pending } = await startAndGetPending();
+      const { generation } = await import(
+        "@/background/chatgpt_session_storage"
+      );
+      const { exchangeAuthorizationCode } = await import(
+        "@/background/chatgpt_session_tokens"
+      );
+      const gate = deferred<Response>();
+      const calls = recordFetch((call) =>
+        call.url.endsWith("/oauth/token") ? gate.promise : jsonResponse(200, {})
+      );
+
+      const exchange = exchangeAuthorizationCode(
+        pending,
+        callbackUrl(pending.state),
+        generation
+      );
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      await mod.signOutChatGpt();
+      gate.resolve(tokenSuccess(pending.nonce));
+
+      const result = await exchange;
+      expect(Result.isSuccess(result) && result.value).toEqual({
+        kind: "cancelled",
+      });
+    });
+
+    it("completes sign-in even if closing the sign-in tab rejects", async () => {
+      const { mod, pending } = await startAndGetPending();
+      recordFetch(() => tokenSuccess(pending.nonce));
+      harness.tabs.remove.mockRejectedValueOnce(
+        new Error("tab already closed")
+      );
+
+      await mod.handleChatGptTabUpdated(
+        pending.tabId,
+        callbackUrl(pending.state)
+      );
+
+      expect(harness.tabs.remove).toHaveBeenCalledWith(pending.tabId);
+      expect((await mod.getChatGptAuthState()).status).toBe("signedIn");
+    });
+
+    it("reports a generic sign-in failure when writing credentials rejects", async () => {
+      const { mod, pending } = await startAndGetPending();
+      recordFetch(() => tokenSuccess(pending.nonce));
+      harness.storage.local.set.mockImplementationOnce((_items, callback) => {
+        harness.runtime.lastError = {};
+        callback();
+        harness.runtime.lastError = undefined;
+      });
+
+      await mod.handleChatGptTabUpdated(
+        pending.tabId,
+        callbackUrl(pending.state)
+      );
+
+      expect(await mod.getChatGptAuthState()).toEqual({
+        email: null,
+        errorMessage: "サインインに失敗しました",
+        status: "failed",
+      });
+      expect(harness.local.has("chatgptCredentials")).toBe(false);
     });
 
     it("records the client subject on first sign-in", async () => {
@@ -479,6 +684,95 @@ describe("background: chatgpt_session", () => {
       expect((await mod.getChatGptAuthState()).status).toBe("signedIn");
     });
 
+    it("keeps a newer attempt and stays silent when a closed tab's exchange fails", async () => {
+      const { mod, pending: first } = await startAndGetPending();
+      const gate = deferred<Response>();
+      const calls = recordFetch(() => gate.promise);
+
+      const exchange = mod.handleChatGptTabUpdated(
+        first.tabId,
+        callbackUrl(first.state)
+      );
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      await mod.handleChatGptTabRemoved(first.tabId);
+      const { pending: second } = await startAndGetPending();
+      gate.resolve(jsonResponse(500, {}));
+      await exchange;
+
+      expect(pendingOf(harness)).toMatchObject({
+        state: second.state,
+        status: "pending",
+      });
+      expect(harness.notifications.create).not.toHaveBeenCalled();
+    });
+
+    it("suppresses a failed exchange after session invalidation even while its pending state exists", async () => {
+      const { mod, pending } = await startAndGetPending();
+      const { invalidateSession } = await import(
+        "@/background/chatgpt_session_storage"
+      );
+      const gate = deferred<Response>();
+      const calls = recordFetch(() => gate.promise);
+
+      const exchange = mod.handleChatGptTabUpdated(
+        pending.tabId,
+        callbackUrl(pending.state)
+      );
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      invalidateSession();
+      gate.resolve(jsonResponse(500, {}));
+      await exchange;
+
+      expect(pendingOf(harness)?.status).toBe("pending");
+      expect(harness.notifications.create).not.toHaveBeenCalled();
+    });
+
+    it("exchanges a new redirect when Chrome reuses a completed sign-in tab ID", async () => {
+      const { mod, pending: first } = await startAndGetPending();
+      recordFetch(() => tokenSuccess(first.nonce));
+      await mod.handleChatGptTabUpdated(first.tabId, callbackUrl(first.state));
+      harness.tabs.create.mockResolvedValueOnce({
+        id: first.tabId,
+        url: "about:blank",
+      });
+      const { pending: second } = await startAndGetPending();
+      const calls = recordFetch(() =>
+        tokenSuccess(second.nonce, { access_token: "access-second" })
+      );
+
+      await mod.handleChatGptTabUpdated(first.tabId, callbackUrl(second.state));
+
+      expect(
+        calls.find((call) => call.url.endsWith("/oauth/token"))
+      ).toBeDefined();
+      const result = await mod.getChatGptAccessToken();
+      expect(Result.isSuccess(result) && result.value).toBe("access-second");
+    });
+
+    it("does not revoke the refresh token that re-sign-in keeps using", async () => {
+      harness.local.set(
+        "chatgptCredentials",
+        sampleCredentials({ refreshToken: "refresh-new" })
+      );
+      const { mod, pending } = await startAndGetPending();
+      const calls = recordFetch((call) =>
+        call.url.endsWith("/oauth/token")
+          ? tokenSuccess(pending.nonce)
+          : jsonResponse(200, {})
+      );
+
+      await mod.handleChatGptTabUpdated(
+        pending.tabId,
+        callbackUrl(pending.state)
+      );
+
+      const result = await mod.getChatGptAccessToken();
+      expect(Result.isSuccess(result) && result.value).toBe("access-new");
+      expect(calls.some((call) => call.url.endsWith("/oauth/revoke"))).toBe(
+        false
+      );
+    });
+
     it("revokes the refresh token of credentials that a later sign-in replaces", async () => {
       const { mod, pending: first } = await startAndGetPending();
       const gate = deferred<Response>();
@@ -591,6 +885,33 @@ describe("background: chatgpt_session", () => {
   });
 
   describe("getChatGptAuthState", () => {
+    it("distinguishes signed out, pending and failed when no credentials exist", async () => {
+      const { getChatGptAuthState, startChatGptSignIn } = await import(
+        "@/background/chatgpt_session"
+      );
+
+      expect(await getChatGptAuthState()).toEqual({
+        email: null,
+        errorMessage: null,
+        status: "signedOut",
+      });
+      await startChatGptSignIn();
+      expect(await getChatGptAuthState()).toEqual({
+        email: null,
+        errorMessage: null,
+        status: "pending",
+      });
+      harness.session.set("chatgptSignIn", {
+        message: "Exchange failed",
+        status: "failed",
+      });
+      expect(await getChatGptAuthState()).toEqual({
+        email: null,
+        errorMessage: "Exchange failed",
+        status: "failed",
+      });
+    });
+
     it("prefers signedIn over a stale failed or pending session", async () => {
       harness.local.set("chatgptCredentials", sampleCredentials());
       const { getChatGptAuthState } = await import(
@@ -650,6 +971,47 @@ describe("background: chatgpt_session", () => {
       });
     }
 
+    it("refreshes at the exact 60-second freshness boundary", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      harness.local.set(
+        "chatgptCredentials",
+        sampleCredentials({
+          expiresAtMs: Date.parse("2026-01-01T00:01:00Z"),
+        })
+      );
+      recordFetch(refreshSuccess);
+      const { getChatGptAccessToken } = await import(
+        "@/background/chatgpt_session"
+      );
+
+      const result = await getChatGptAccessToken();
+
+      expect(Result.isSuccess(result) && result.value).toBe("access-2");
+    });
+
+    it("fails a queued access-token request invalidated before sign-out clears storage", async () => {
+      const { getChatGptAccessToken, signOutChatGpt } = await import(
+        "@/background/chatgpt_session"
+      );
+      const { exclusive } = await import(
+        "@/background/chatgpt_session_storage"
+      );
+      harness.local.set("chatgptCredentials", sampleCredentials());
+      recordFetch(() => jsonResponse(200, {}));
+      const gate = deferred<void>();
+      const hold = exclusive(() => gate.promise);
+
+      const access = getChatGptAccessToken();
+      const signOut = signOutChatGpt();
+      gate.resolve(undefined);
+      const [, result] = await Promise.all([hold, access, signOut]);
+
+      expect(Result.isFailure(result) && result.error).toBe(
+        CHATGPT_NOT_SIGNED_IN_MESSAGE
+      );
+    });
+
     it("refreshes an expired token and stores the rotated refresh token", async () => {
       harness.local.set(
         "chatgptCredentials",
@@ -693,6 +1055,40 @@ describe("background: chatgpt_session", () => {
       expect(Result.isSuccess(result)).toBe(true);
       const stored = harness.local.get("chatgptCredentials");
       expect(isRecord(stored) && stored.scope).toBe(PLAN_SCOPE);
+    });
+
+    it("reuses a fresh token that another caller already renewed despite forceRefresh", async () => {
+      harness.local.set(
+        "chatgptCredentials",
+        sampleCredentials({ accessToken: "access-other" })
+      );
+      const calls = recordFetch(refreshSuccess);
+      const { getChatGptAccessToken } = await import(
+        "@/background/chatgpt_session"
+      );
+
+      const result = await getChatGptAccessToken({
+        forceRefresh: true,
+        staleAccessToken: "access-1",
+      });
+
+      expect(Result.isSuccess(result) && result.value).toBe("access-other");
+      expect(calls).toHaveLength(0);
+    });
+
+    it("refreshes a fresh token when forceRefresh names that same stored token", async () => {
+      harness.local.set("chatgptCredentials", sampleCredentials());
+      recordFetch(refreshSuccess);
+      const { getChatGptAccessToken } = await import(
+        "@/background/chatgpt_session"
+      );
+
+      const result = await getChatGptAccessToken({
+        forceRefresh: true,
+        staleAccessToken: "access-1",
+      });
+
+      expect(Result.isSuccess(result) && result.value).toBe("access-2");
     });
 
     it("refreshes when the already-renewed stored token is no longer fresh", async () => {
@@ -852,6 +1248,37 @@ describe("background: chatgpt_session", () => {
       expect(harness.local.get("chatgptClientId")).toBe("client-1");
       expect(harness.local.get("chatgptHostId")).toBe("urn:uuid:fixed");
       expect(harness.session.has("chatgptSignIn")).toBe(false);
+    });
+
+    it("waits 300 ms before retrying a revoke HTTP 500 and confirms the HTTP 200 retry", async () => {
+      vi.useFakeTimers();
+      const { revokeRefreshToken } = await import(
+        "@/background/chatgpt_session_tokens"
+      );
+      const calls = recordFetch(() =>
+        jsonResponse(calls.length === 1 ? 500 : 200, {})
+      );
+
+      const revocation = revokeRefreshToken(sampleCredentials());
+      await vi.advanceTimersByTimeAsync(299);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(calls).toHaveLength(2);
+      expect(await revocation).toBe(true);
+    });
+
+    it("does not confirm or retry a revoke HTTP 300 response", async () => {
+      vi.useFakeTimers();
+      const { revokeRefreshToken } = await import(
+        "@/background/chatgpt_session_tokens"
+      );
+      const calls = recordFetch(() => jsonResponse(300, {}));
+
+      const revocation = revokeRefreshToken(sampleCredentials());
+      await vi.runAllTimersAsync();
+
+      expect(await revocation).toBe(false);
+      expect(calls).toHaveLength(1);
     });
 
     it("reports revokeConfirmed=false after repeated revoke failures", async () => {
