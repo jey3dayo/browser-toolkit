@@ -242,11 +242,26 @@ describe("Notion runtime listener", () => {
           results: [source],
         })
       )
+      .mockResolvedValueOnce(
+        Response.json({
+          data_sources: [{ id: SOURCE, name: "" }],
+          id: DATABASE,
+          object: "database",
+          parent: { type: "workspace" },
+          title: [{ plain_text: "Saved articles" }],
+        })
+      )
       .mockResolvedValueOnce(Response.json(source));
 
     expect(await send({ action: "notionListDatabases" })).toEqual(
       Result.succeed([
-        { databaseId: DATABASE, dataSourceId: SOURCE, label: "Saved articles" },
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          identifiable: true,
+          label: "Saved articles",
+          sourceName: "Saved articles",
+        },
       ])
     );
     expect(

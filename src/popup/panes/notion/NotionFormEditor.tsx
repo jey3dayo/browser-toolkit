@@ -9,6 +9,7 @@ import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { Select } from "@/components/shared/Select";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
 import {
@@ -193,7 +194,7 @@ function useNotionFormEditor({
       ? {
           databaseId: form.databaseId,
           dataSourceId: form.dataSourceId,
-          label: form.destinationLabel,
+          label: displayDestinationLabel(form.destinationLabel),
         }
       : null
   );
@@ -290,7 +291,9 @@ function useNotionFormEditor({
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      destinationLabel: selectedCandidate?.label ?? selection.label,
+      destinationLabel: displayDestinationLabel(
+        selectedCandidate?.label ?? selection.label
+      ),
       id: form?.id ?? crypto.randomUUID(),
       name: name.trim(),
       urlPropertyId,
@@ -436,9 +439,12 @@ export function NotionFormEditor(
           onValueChange={changeDestination}
           options={[
             { label: t("settings.notion.chooseDestination"), value: null },
-            ...options.map(({ dataSourceId, label }) => ({
-              label,
-              value: dataSourceId,
+            ...options.map((option) => ({
+              disabled:
+                option.identifiable === false &&
+                option.dataSourceId !== selection?.dataSourceId,
+              label: displayDestinationLabel(option.label),
+              value: option.dataSourceId,
             })),
           ]}
           required

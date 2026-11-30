@@ -16,6 +16,7 @@ import { TextOutput } from "@/components/shared/TextOutput";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { PaneNavigator, PaneSurface } from "@/popup/panes";
+import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
@@ -62,7 +63,7 @@ function NotionFormRow({
   return (
     <ListItemRow
       className="notion-form-row"
-      meta={form.destinationLabel}
+      meta={displayDestinationLabel(form.destinationLabel)}
       title={form.name}
       actions={
         <Button

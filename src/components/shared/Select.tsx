@@ -2,6 +2,7 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { cva, type VariantProps } from "class-variance-authority";
 
 export type SelectOption = {
+  disabled?: boolean;
   label: React.ReactNode;
   value: string | null;
 };
@@ -83,6 +84,7 @@ export function Select({
               {options.map((option) => (
                 <BaseSelect.Item
                   className="mbu-select-item"
+                  disabled={option.disabled}
                   key={
                     option.value === null ? "null:" : `string:${option.value}`
                   }

@@ -6,8 +6,10 @@ import {
 } from "@/constants/api-endpoints";
 import {
   NotionApiBotSchema,
+  NotionApiDatabaseSchema,
   NotionApiErrorSchema,
   NotionApiPageSchema,
+  NotionApiPageTitleSchema,
   NotionApiSearchSchema,
   NotionApiSourceSchema,
   type NotionConnection,
@@ -32,7 +34,6 @@ import {
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
 const NOTION_MAX_BODY_BYTES = 500_000;
-const ID_SUFFIX_LENGTH = 8;
 const HTTP_SECONDS = /^\d+$/u;
 const HTTP_DATE = /^[a-z]{3}, \d{2} [a-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/iu;
 const SECRET_IN_MESSAGE =
@@ -44,6 +45,7 @@ type NotionPath =
   | "/v1/users/me"
   | "/v1/search"
   | "/v1/pages"
+  | `/v1/databases/${string}`
   | `/v1/data_sources/${string}`
   | `/v1/pages/${string}`;
 type NotionResult<T> = Result.Result<T, NotionError>;
@@ -196,30 +198,146 @@ function isSourceParentType(type: string): boolean {
   return type === "database_id" || type === "data_source_id";
 }
 
-function disambiguateLabels(
-  options: NotionDatabaseOption[]
-): NotionDatabaseOption[] {
-  const labelCounts = new Map<string, number>();
-  const suffixCounts = new Map<string, number>();
-  for (const { label, dataSourceId } of options) {
-    const suffix = dataSourceId.slice(-ID_SUFFIX_LENGTH);
-    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
-    suffixCounts.set(suffix, (suffixCounts.get(suffix) ?? 0) + 1);
+function joinPlainText(
+  parts: readonly { plain_text: string }[] | undefined
+): string {
+  return (
+    parts
+      ?.map(({ plain_text }) => plain_text)
+      .join("")
+      .trim() ?? ""
+  );
+}
+
+type RawNotionSource = {
+  databaseId: string;
+  dataSourceId: string;
+  ownTitle: string;
+};
+
+type NotionDatabaseInfo = {
+  parentLabel: string;
+  sourceNames: Map<string, string>;
+  title: string;
+};
+
+async function fetchParentPageTitle(
+  token: string,
+  pageId: string
+): Promise<string> {
+  const result = await requestNotion(token, `/v1/pages/${pageId}`);
+  if (Result.isFailure(result) || !result.value.response.ok) {
+    return "";
   }
-  return options.map((option) => {
-    const { label, dataSourceId } = option;
-    if (label && labelCounts.get(label) === 1) {
-      return option;
+  const parsed = safeParse(NotionApiPageTitleSchema, result.value.json);
+  if (!parsed.success) {
+    return "";
+  }
+  for (const property of Object.values(parsed.output.properties)) {
+    if (property.type === "title") {
+      return joinPlainText(property.title);
     }
-    const suffix = dataSourceId.slice(-ID_SUFFIX_LENGTH);
-    const identity = suffixCounts.get(suffix) === 1 ? suffix : dataSourceId;
-    return { ...option, label: label ? `${label} (${identity})` : identity };
+  }
+  return "";
+}
+
+async function fetchNotionDatabaseInfo(
+  token: string,
+  databaseId: string
+): Promise<NotionDatabaseInfo | undefined> {
+  const result = await requestNotion(token, `/v1/databases/${databaseId}`);
+  if (Result.isFailure(result) || !result.value.response.ok) {
+    return undefined;
+  }
+  const parsed = safeParse(NotionApiDatabaseSchema, result.value.json);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const { data_sources, parent, title } = parsed.output;
+  const sourceNames = new Map<string, string>();
+  for (const source of data_sources ?? []) {
+    const name = source.name?.trim() ?? "";
+    if (name) {
+      sourceNames.set(source.id, name);
+    }
+  }
+  const parentLabel =
+    parent?.type === "page_id" && parent.page_id
+      ? await fetchParentPageTitle(token, parent.page_id)
+      : "";
+  return { parentLabel, sourceNames, title: joinPlainText(title) };
+}
+
+function composeDestinationLabels(
+  sources: readonly RawNotionSource[],
+  infos: ReadonlyMap<string, NotionDatabaseInfo | undefined>
+): NotionDatabaseOption[] {
+  const siblingCounts = new Map<string, number>();
+  for (const { databaseId } of sources) {
+    siblingCounts.set(databaseId, (siblingCounts.get(databaseId) ?? 0) + 1);
+  }
+  const composed = sources.map((source) => {
+    const info = infos.get(source.databaseId);
+    const databaseTitle = info?.title ?? "";
+    const sourceName = info?.sourceNames.get(source.dataSourceId) ?? "";
+    const resolvedSourceName = sourceName || source.ownTitle;
+    let label = databaseTitle;
+    if (
+      databaseTitle &&
+      (siblingCounts.get(source.databaseId) ?? 0) > 1 &&
+      resolvedSourceName &&
+      resolvedSourceName !== databaseTitle
+    ) {
+      label = `${databaseTitle} / ${resolvedSourceName}`;
+    }
+    if (!label) {
+      label = resolvedSourceName;
+    }
+    return {
+      databaseId: source.databaseId,
+      dataSourceId: source.dataSourceId,
+      label,
+      ...(info?.parentLabel && { parentLabel: info.parentLabel }),
+      ...(resolvedSourceName && { sourceName: resolvedSourceName }),
+      ...(label ? {} : { unnamed: true }),
+    };
   });
+  const labelCounts = new Map<string, number>();
+  for (const { label } of composed) {
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+  }
+  const withParents = composed.map((option) =>
+    (labelCounts.get(option.label) ?? 0) > 1 && option.parentLabel
+      ? { ...option, label: `${option.label}（${option.parentLabel}）` }
+      : option
+  );
+  const finalCounts = new Map<string, number>();
+  for (const { label } of withParents) {
+    finalCounts.set(label, (finalCounts.get(label) ?? 0) + 1);
+  }
+  return withParents.map((option) => ({
+    ...option,
+    identifiable: !option.unnamed && finalCounts.get(option.label) === 1,
+  }));
+}
+
+async function resolveNotionOptions(
+  token: string,
+  sources: readonly RawNotionSource[]
+): Promise<NotionDatabaseOption[]> {
+  const databaseIds = [...new Set(sources.map(({ databaseId }) => databaseId))];
+  const infos = new Map<string, NotionDatabaseInfo | undefined>();
+  await Promise.all(
+    databaseIds.map(async (databaseId) => {
+      infos.set(databaseId, await fetchNotionDatabaseInfo(token, databaseId));
+    })
+  );
+  return composeDestinationLabels(sources, infos);
 }
 
 async function collectNotionSources(
   token: string,
-  options: Map<string, NotionDatabaseOption>,
+  sources: Map<string, RawNotionSource>,
   seenCursors: Set<string>,
   cursor?: string
 ): Promise<NotionResult<NotionDatabaseOption[]>> {
@@ -245,27 +363,25 @@ async function collectNotionSources(
       source.in_trash === false &&
       parent?.database_id &&
       isSourceParentType(parent.type) &&
-      !options.has(dataSourceId)
+      !sources.has(dataSourceId)
     ) {
-      options.set(dataSourceId, {
+      sources.set(dataSourceId, {
         databaseId: parent.database_id,
         dataSourceId,
-        label:
-          source.title
-            ?.map(({ plain_text }) => plain_text)
-            .join("")
-            .trim() ?? "",
+        ownTitle: joinPlainText(source.title),
       });
     }
   }
   if (!has_more) {
-    return Result.succeed(disambiguateLabels([...options.values()]));
+    return Result.succeed(
+      await resolveNotionOptions(token, [...sources.values()])
+    );
   }
   if (!next_cursor || seenCursors.has(next_cursor)) {
     return Result.fail({ kind: "invalid-response" });
   }
   seenCursors.add(next_cursor);
-  return collectNotionSources(token, options, seenCursors, next_cursor);
+  return collectNotionSources(token, sources, seenCursors, next_cursor);
 }
 
 export function listNotionDatabases(

@@ -55,5 +55,6 @@ export const notionPane = {
   title: "タイトル",
   titleLink: "この保存先ではタイトルにリンクを付けます。",
   tokenMissing: "Notion の連携トークンを設定してください。",
+  unknownDestination: "名称不明の保存先",
   url: "元ページの URL",
 } as const;
