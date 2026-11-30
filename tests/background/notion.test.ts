@@ -1,0 +1,676 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createNotionPage,
+  getNotionDatabaseSchema,
+  listNotionDatabases,
+  testNotionConnection,
+} from "@/background/notion";
+import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
+
+const TOKEN = "ntn_dummy_test_token";
+const ORIGIN = "https://api.notion.com";
+const DATABASE = "00000000-0000-4000-8000-000000000001";
+const SOURCE = "00000000-0000-4000-8000-000000000002";
+const SECOND_SOURCE = "00000000-0000-4000-8000-000000000003";
+const THIRD_SOURCE = "00000000-0000-4000-8000-000000000004";
+const PAGE = "00000000-0000-4000-8000-000000000005";
+const FORM = "00000000-0000-4000-8000-000000000006";
+const PAGE_URL = "https://www.notion.so/page-00000000000040008000000000000005";
+const SOURCE_URL = "https://example.test/article";
+const OPTION = { id: "on%2B", name: "Existing" };
+const FORM_DATA: NotionForm = {
+  clipAction: "bookmark",
+  databaseId: DATABASE,
+  dataSourceId: SOURCE,
+  defaults: [],
+  destinationLabel: "Bookmarks",
+  id: FORM,
+  name: "Save article",
+  revision: 1,
+  urlPropertyId: "url%3A",
+};
+const INPUT: NotionCreatePageInput = {
+  title: "Article",
+  url: SOURCE_URL,
+  values: [],
+};
+
+const properties = {
+  "Another URL": {
+    id: "optional-url",
+    name: "Another URL",
+    type: "url",
+    url: {},
+  },
+  Check: { checkbox: {}, id: "check", name: "Check", type: "checkbox" },
+  Date: { date: {}, id: "date", name: "Date", type: "date" },
+  Formula: { formula: {}, id: "computed", name: "Formula", type: "formula" },
+  Notes: { id: "notes", name: "Notes", rich_text: {}, type: "rich_text" },
+  Select: {
+    id: "select",
+    name: "Select",
+    select: { options: [OPTION] },
+    type: "select",
+  },
+  Status: {
+    id: "status",
+    name: "Status",
+    status: { options: [OPTION] },
+    type: "status",
+  },
+  Tags: {
+    id: "tags",
+    multi_select: { options: [OPTION] },
+    name: "Tags",
+    type: "multi_select",
+  },
+  Title: { id: "title", name: "Title", title: {}, type: "title" },
+  URL: { id: "url%3A", name: "URL", type: "url", url: {} },
+};
+
+function source(overrides: Record<string, unknown> = {}) {
+  return {
+    future_field: { ignored: true },
+    id: SOURCE,
+    in_trash: false,
+    object: "data_source",
+    parent: { database_id: DATABASE, type: "database_id" },
+    properties,
+    title: [{ plain_text: "Bookmarks" }],
+    ...overrides,
+  };
+}
+
+function search(
+  results: unknown[],
+  hasMore = false,
+  cursor: string | null = null
+) {
+  return Response.json({
+    has_more: hasMore,
+    next_cursor: cursor,
+    object: "list",
+    results,
+  });
+}
+
+function page(overrides: Record<string, unknown> = {}) {
+  return Response.json({
+    id: PAGE,
+    object: "page",
+    parent: { data_source_id: SOURCE, type: "data_source_id" },
+    url: PAGE_URL,
+    ...overrides,
+  });
+}
+
+function apiError(
+  status: number,
+  code: string,
+  details: Record<string, unknown> = {}
+) {
+  return Response.json(
+    {
+      code,
+      message: "An error occurred",
+      object: "error",
+      status,
+      ...details,
+    },
+    { status }
+  );
+}
+
+const network = vi.fn<typeof fetch>();
+
+function requestBody(index: number): unknown {
+  const body = network.mock.calls[index]?.[1]?.body;
+  expect(typeof body).toBe("string");
+  return typeof body === "string" ? JSON.parse(body) : undefined;
+}
+
+function requests() {
+  return network.mock.calls.map(([url, init]) => [url, init?.method]);
+}
+
+beforeEach(() => {
+  network.mockReset();
+  network.mockRejectedValue(new Error("Unexpected mock request"));
+  vi.stubGlobal("fetch", network);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Notion API", () => {
+  it("tests the current token through the fixed bot endpoint", async () => {
+    network.mockResolvedValueOnce(
+      Response.json({
+        id: FORM,
+        name: "Clip Bot",
+        object: "user",
+        type: "bot",
+        unused: "metadata",
+      })
+    );
+    expect(await testNotionConnection(TOKEN)).toEqual({
+      type: "Success",
+      value: { botId: FORM, name: "Clip Bot" },
+    });
+    expect(requests()).toEqual([[`${ORIGIN}/v1/users/me`, "GET"]]);
+    const init = network.mock.calls[0]?.[1];
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(headers.get("Notion-Version")).toBe("2026-03-11");
+    expect(headers.has("Content-Type")).toBe(false);
+    expect(init?.redirect).toBe("error");
+  });
+
+  it("follows search cursors and keeps each live source once, including sources under the same database", async () => {
+    network
+      .mockResolvedValueOnce(
+        search(
+          [
+            source(),
+            { id: THIRD_SOURCE, object: "data_source" },
+            source({ id: THIRD_SOURCE, in_trash: true }),
+          ],
+          true,
+          "cursor-2"
+        )
+      )
+      .mockResolvedValueOnce(
+        search(
+          [
+            source(),
+            source({
+              id: SECOND_SOURCE,
+              parent: {
+                data_source_id: SOURCE,
+                database_id: DATABASE,
+                type: "data_source_id",
+              },
+            }),
+          ],
+          false,
+          "ignored-cursor"
+        )
+      );
+
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      type: "Success",
+      value: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          label: "Bookmarks (00000002)",
+        },
+        {
+          databaseId: DATABASE,
+          dataSourceId: SECOND_SOURCE,
+          label: "Bookmarks (00000003)",
+        },
+      ],
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/search`, "POST"],
+      [`${ORIGIN}/v1/search`, "POST"],
+    ]);
+    expect(requestBody(0)).toEqual({
+      filter: { property: "object", value: "data_source" },
+    });
+    expect(requestBody(1)).toEqual({
+      filter: { property: "object", value: "data_source" },
+      start_cursor: "cursor-2",
+    });
+  });
+
+  it.each([
+    { cases: [search([], true)], label: "missing cursor" },
+    {
+      cases: [search([], true, "repeat"), search([], true, "repeat")],
+      label: "repeated cursor",
+    },
+  ])("rejects $label", async ({ cases }) => {
+    for (const response of cases) {
+      network.mockResolvedValueOnce(response);
+    }
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      error: { kind: "invalid-response" },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(cases.length);
+  });
+
+  it("returns typed writable properties and preserves encoded IDs and existing option IDs", async () => {
+    network.mockResolvedValueOnce(Response.json(source()));
+    expect(await getNotionDatabaseSchema(TOKEN, FORM_DATA)).toEqual({
+      type: "Success",
+      value: {
+        databaseId: DATABASE,
+        dataSourceId: SOURCE,
+        properties: [
+          { id: "optional-url", name: "Another URL", type: "url" },
+          { id: "check", name: "Check", type: "checkbox" },
+          { id: "date", name: "Date", type: "date" },
+          { id: "notes", name: "Notes", type: "rich_text" },
+          { id: "select", name: "Select", options: [OPTION], type: "select" },
+          { id: "status", name: "Status", options: [OPTION], type: "status" },
+          { id: "tags", name: "Tags", options: [OPTION], type: "multi_select" },
+          { id: "title", name: "Title", type: "title" },
+          { id: "url%3A", name: "URL", type: "url" },
+        ],
+      },
+    });
+  });
+
+  it.each([
+    {
+      kind: "unavailable-destination",
+      overrides: {
+        parent: { database_id: SECOND_SOURCE, type: "database_id" },
+      },
+    },
+    { kind: "unavailable-destination", overrides: { in_trash: true } },
+    {
+      kind: "unavailable-destination",
+      overrides: { properties: { Formula: properties.Formula } },
+    },
+    {
+      kind: "invalid-response",
+      overrides: {
+        properties: {
+          ...properties,
+          Status: { id: "status", name: "Status", type: "status" },
+        },
+      },
+    },
+    {
+      kind: "invalid-response",
+      overrides: {
+        properties: {
+          ...properties,
+          Title: { ...properties.Title, title: [] },
+        },
+      },
+    },
+  ])(
+    "fails before POST with $kind for an unusable schema",
+    async ({ kind, overrides }) => {
+      network.mockResolvedValueOnce(Response.json(source(overrides)));
+      expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
+        error: { kind },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      ]);
+    }
+  );
+
+  it("validates destination IDs before any external request", async () => {
+    expect(
+      await getNotionDatabaseSchema(TOKEN, {
+        databaseId: DATABASE,
+        dataSourceId: "../../users/me",
+      })
+    ).toEqual({ error: { kind: "invalid-request" }, type: "Failure" });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("writes exactly eight supported types, omits blanks, and preserves false", async () => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(page());
+    const values: NotionCreatePageInput["values"] = [
+      { propertyId: "notes", type: "rich_text", value: "Plain text" },
+      { propertyId: "select", type: "select", value: OPTION.id },
+      { propertyId: "tags", type: "multi_select", value: [OPTION.id] },
+      { propertyId: "status", type: "status", value: OPTION.id },
+      { propertyId: "check", type: "checkbox", value: false },
+      { propertyId: "date", type: "date", value: "2028-02-29" },
+      { propertyId: "optional-url", type: "url", value: "" },
+    ];
+
+    expect(
+      await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values })
+    ).toEqual({
+      type: "Success",
+      value: { pageId: PAGE, url: PAGE_URL },
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      [`${ORIGIN}/v1/pages`, "POST"],
+    ]);
+    expect(requestBody(1)).toEqual({
+      parent: { data_source_id: SOURCE, type: "data_source_id" },
+      properties: {
+        check: { checkbox: false },
+        date: { date: { start: "2028-02-29" } },
+        notes: {
+          rich_text: [{ text: { content: "Plain text" }, type: "text" }],
+        },
+        select: { select: { id: "on%2B" } },
+        status: { status: { id: "on%2B" } },
+        tags: { multi_select: [{ id: "on%2B" }] },
+        title: { title: [{ text: { content: "Article" }, type: "text" }] },
+        "url%3A": { url: SOURCE_URL },
+      },
+    });
+    const init = network.mock.calls[1]?.[1];
+    expect(new Headers(init?.headers).get("Content-Type")).toBe(
+      "application/json"
+    );
+    expect(init?.redirect).toBe("error");
+  });
+
+  it("links the title to the source URL when the database has no URL property", async () => {
+    network
+      .mockResolvedValueOnce(
+        Response.json(source({ properties: { Title: properties.Title } }))
+      )
+      .mockResolvedValueOnce(page());
+    expect(
+      await createNotionPage(
+        TOKEN,
+        { ...FORM_DATA, urlPropertyId: undefined },
+        INPUT
+      )
+    ).toMatchObject({ type: "Success" });
+    expect(requestBody(1)).toEqual({
+      parent: { data_source_id: SOURCE, type: "data_source_id" },
+      properties: {
+        title: {
+          title: [
+            {
+              text: { content: "Article", link: { url: SOURCE_URL } },
+              type: "text",
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it("rejects a form whose selected original URL column was removed", async () => {
+    network.mockResolvedValueOnce(
+      Response.json(source({ properties: { Title: properties.Title } }))
+    );
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
+      error: { kind: "unavailable-destination", propertyId: "url%3A" },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { input: { title: "a".repeat(2001) }, propertyId: "title" },
+    { input: { url: "javascript:alert(1)" }, propertyId: "url%3A" },
+    {
+      input: {
+        values: [{ propertyId: "title", type: "title", value: "Duplicate" }],
+      },
+      propertyId: "title",
+    },
+    {
+      input: {
+        values: [{ propertyId: "url%3A", type: "url", value: SOURCE_URL }],
+      },
+      propertyId: "url%3A",
+    },
+    {
+      input: {
+        values: [{ propertyId: "computed", type: "rich_text", value: "" }],
+      },
+      propertyId: "computed",
+    },
+    {
+      input: {
+        values: [{ propertyId: "notes", type: "url", value: SOURCE_URL }],
+      },
+      propertyId: "notes",
+    },
+    {
+      input: {
+        values: [{ propertyId: "status", type: "status", value: "removed" }],
+      },
+      propertyId: "status",
+    },
+    {
+      input: {
+        values: [{ propertyId: "date", type: "date", value: "2026-02-29" }],
+      },
+      propertyId: "date",
+    },
+    {
+      input: {
+        values: [
+          {
+            propertyId: "tags",
+            type: "multi_select",
+            value: Array.from({ length: 101 }, (_, index) => `id-${index}`),
+          },
+        ],
+      },
+      propertyId: "tags",
+    },
+  ] satisfies { input: Partial<NotionCreatePageInput>; propertyId: string }[])(
+    "rejects invalid or repeated $propertyId values without writing",
+    async ({ input, propertyId }) => {
+      network.mockResolvedValueOnce(Response.json(source()));
+      expect(
+        await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, ...input })
+      ).toEqual({
+        error: { kind: "validation", propertyId },
+        type: "Failure",
+      });
+      expect(network).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("rejects a request exceeding 500 KB of encoded UTF-8 JSON", async () => {
+    const notes = Array.from({ length: 85 }, (_, index) => `notes-${index}`);
+    const extraProperties = Object.fromEntries(
+      notes.map((id) => [
+        id,
+        { id, name: id, rich_text: {}, type: "rich_text" },
+      ])
+    );
+    network.mockResolvedValueOnce(
+      Response.json(
+        source({ properties: { ...properties, ...extraProperties } })
+      )
+    );
+    const values: NotionCreatePageInput["values"] = notes.map((propertyId) => ({
+      propertyId,
+      type: "rich_text",
+      value: "字".repeat(2000),
+    }));
+    expect(
+      await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values })
+    ).toEqual({
+      error: { kind: "validation" },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { kind: "unauthorized", status: 401 },
+    { kind: "forbidden", status: 403 },
+    { kind: "not-found", status: 404 },
+    { kind: "conflict", status: 409 },
+  ])(
+    "classifies HTTP $status with a non-JSON body",
+    async ({ kind, status }) => {
+      network.mockResolvedValueOnce(new Response("upstream text", { status }));
+      expect(await testNotionConnection(TOKEN)).toEqual({
+        error: { kind, status },
+        type: "Failure",
+      });
+    }
+  );
+
+  it("returns Retry-After seconds and filters credentials from the 429 diagnostic", async () => {
+    vi.setSystemTime(new Date("2026-11-30T00:00:00Z"));
+    network.mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "rate_limited",
+          message: `Slow down, ${TOKEN} Bearer another-token https://example.test/secret`,
+          object: "error",
+          status: 429,
+        },
+        { headers: { "Retry-After": "15" }, status: 429 }
+      )
+    );
+    expect(await testNotionConnection(TOKEN)).toEqual({
+      error: {
+        code: "rate_limited",
+        kind: "rate-limited",
+        message: "Slow down, [伏字] [伏字] [伏字]",
+        retryAt: "2026-11-30T00:00:15.000Z",
+        status: 429,
+      },
+      type: "Failure",
+    });
+  });
+
+  it("treats 529 as an explicit refusal and returns a Retry-After date", async () => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(
+        new Response(null, {
+          headers: { "Retry-After": "Mon, 30 Nov 2026 01:00:00 GMT" },
+          status: 529,
+        })
+      );
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
+      error: {
+        kind: "overloaded",
+        retryAt: "2026-11-30T01:00:00.000Z",
+        status: 529,
+      },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
+  it("looks up a committed page once with the same token after a 503", async () => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(
+        apiError(503, "service_unavailable", {
+          additional_data: { committed_resource_id: PAGE },
+        })
+      )
+      .mockResolvedValueOnce(page());
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
+      type: "Success",
+      value: { pageId: PAGE, url: PAGE_URL },
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      [`${ORIGIN}/v1/pages`, "POST"],
+      [`${ORIGIN}/v1/pages/${PAGE}`, "GET"],
+    ]);
+    for (const [, init] of network.mock.calls) {
+      expect(new Headers(init?.headers).get("Authorization")).toBe(
+        `Bearer ${TOKEN}`
+      );
+    }
+  });
+
+  it("reports an unknown outcome if the committed page belongs to another source", async () => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(
+        apiError(503, "service_unavailable", {
+          additional_data: { committed_resource_id: PAGE },
+        })
+      )
+      .mockResolvedValueOnce(
+        page({
+          parent: { data_source_id: SECOND_SOURCE, type: "data_source_id" },
+        })
+      );
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toMatchObject({
+      error: { kind: "unknown-outcome", status: 503 },
+      type: "Failure",
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      [`${ORIGIN}/v1/pages`, "POST"],
+      [`${ORIGIN}/v1/pages/${PAGE}`, "GET"],
+    ]);
+  });
+
+  it.each([
+    {
+      label: "503 without a committed ID",
+      response: apiError(503, "service_unavailable"),
+    },
+    { label: "504", response: new Response("upstream text", { status: 504 }) },
+    { label: "invalid 2xx JSON", response: new Response("bad JSON") },
+    {
+      label: "unsafe page link",
+      response: page({ url: "javascript:alert(1)" }),
+    },
+  ])("does not repeat the create POST after $label", async ({ response }) => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(response);
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toMatchObject({
+      error: { kind: "unknown-outcome" },
+      type: "Failure",
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      [`${ORIGIN}/v1/pages`, "POST"],
+    ]);
+  });
+
+  it("reports a connection error during schema lookup without attempting to create the page", async () => {
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
+      error: { kind: "network" },
+      type: "Failure",
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+    ]);
+  });
+
+  it("does not repeat a create POST whose network connection drops", async () => {
+    network.mockResolvedValueOnce(Response.json(source()));
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
+      error: { kind: "unknown-outcome" },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts the create request at 25 seconds and returns an unknown outcome", async () => {
+    vi.useFakeTimers();
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockImplementationOnce(
+        (_request, init) =>
+          new Promise((_, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted"))
+            );
+          })
+      );
+    const result = createNotionPage(TOKEN, FORM_DATA, INPUT);
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(network.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual({
+      error: { kind: "unknown-outcome" },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+});

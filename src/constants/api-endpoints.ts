@@ -1,8 +1,11 @@
+export const NOTION_API_ORIGIN = "https://api.notion.com";
+
 export const ALLOWED_API_ORIGINS = [
   "https://api.openai.com",
   "https://api.anthropic.com",
   "https://api.z.ai",
   "https://auth.openai.com",
+  NOTION_API_ORIGIN,
 ] as const;
 
 type AllowedApiOrigin = (typeof ALLOWED_API_ORIGINS)[number];
