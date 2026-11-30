@@ -153,8 +153,9 @@ describe("popup cross-surface navigation", () => {
       openSettings?.click();
       await flush(dom.window);
     });
-    expect(mocks.openOptionsPane).toHaveBeenCalledWith("pane-settings", {
+    expect(mocks.openOptionsPane).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-token",
+      surface: "options",
     });
     expect(close).toHaveBeenCalled();
     act(() => {
@@ -162,29 +163,28 @@ describe("popup cross-surface navigation", () => {
     });
   });
 
-  it("focuses the Notion token setting in place on Options", async () => {
+  it("opens the Notion management pane in place on Options", async () => {
     const rootEl = dom.window.document.getElementById("root");
     if (!rootEl) {
       throw new Error("missing #root");
     }
-    dom.window.location.hash = "#pane-notion";
     const root = createRoot(rootEl);
     await act(async () => {
       root.render(<PopupApp surface="options" />);
       await flush(dom.window);
     });
-    const openSettings = dom.window.document.querySelector<HTMLButtonElement>(
-      '[data-pane="pane-notion"] button'
+    const management = dom.window.document.querySelector<HTMLButtonElement>(
+      'aside.sidebar [role="tab"][data-value="pane-notion"]'
     );
-    expect(openSettings?.textContent).toBe("設定を開く");
     await act(async () => {
-      openSettings?.click();
+      management?.click();
       await flush(dom.window);
     });
     expect(mocks.openOptionsPane).not.toHaveBeenCalled();
-    expect(dom.window.document.activeElement).toBe(
+    expect(dom.window.location.hash).toBe("#pane-notion");
+    expect(
       dom.window.document.querySelector('[data-testid="notion-token"]')
-    );
+    ).not.toBeNull();
     act(() => {
       root.unmount();
     });

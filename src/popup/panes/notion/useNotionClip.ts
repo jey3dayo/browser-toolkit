@@ -13,6 +13,7 @@ import {
 import { loadNotionLocalState } from "@/popup/panes/notion/notionLocalState";
 import {
   type NotionPropertyErrors,
+  sameNotionInput,
   validateNotionPropertyInput,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
@@ -31,6 +32,7 @@ export type LocalClipState =
 export type EditingClip = {
   screen: "editing";
   draft: NotionClipDraft;
+  initialInput: NotionCreatePageInput;
   busy?: { kind: "save" | "refresh"; startedAt: number };
   error?: NotionError;
   fields?: NotionPropertyErrors;
@@ -205,10 +207,8 @@ export function useNotionClip(
         return;
       }
       if (Result.isSuccess(schema)) {
-        setView({
-          draft: createNotionClipDraft(selected, schema.value, tab),
-          screen: "editing",
-        });
+        const draft = createNotionClipDraft(selected, schema.value, tab);
+        setView({ draft, initialInput: draft.input, screen: "editing" });
         return;
       }
       setView({
@@ -273,7 +273,7 @@ export function useNotionClip(
         const error: NotionError = {
           kind: stored.status === "error" ? "storage" : "stale-form",
         };
-        setView({ draft, error, screen: "editing" });
+        setView({ ...view, draft, error });
         return;
       }
       const schema = await readNotionClipSchema(runtime, selected);
@@ -281,7 +281,7 @@ export function useNotionClip(
         return;
       }
       if (Result.isFailure(schema)) {
-        setView({ draft, error: schema.error, screen: "editing" });
+        setView({ ...view, draft, error: schema.error });
         if (schema.error.kind === "token-missing") {
           guardToken();
         }
@@ -289,6 +289,11 @@ export function useNotionClip(
       }
       setView({
         draft: updateNotionClipSchema(draft, selected, schema.value),
+        initialInput: updateNotionClipSchema(
+          { ...draft, input: view.initialInput },
+          selected,
+          schema.value
+        ).input,
         screen: "editing",
       });
     } finally {
@@ -322,6 +327,7 @@ export function useNotionClip(
     setView({
       busy: { kind: "save", startedAt: performance.now() },
       draft,
+      initialInput: view.initialInput,
       screen: "editing",
     });
     try {
@@ -330,7 +336,7 @@ export function useNotionClip(
         return;
       }
       if (tokenIssue) {
-        setView({ draft, error: { kind: tokenIssue }, screen: "editing" });
+        setView({ ...view, draft, error: { kind: tokenIssue } });
         return;
       }
       const result = await sendNotionRequest(runtime, {
@@ -357,7 +363,19 @@ export function useNotionClip(
       if (request !== serial.current) {
         return;
       }
-      setView({ draft: current, error, screen: "editing" });
+      setView({
+        draft: current,
+        error,
+        initialInput:
+          current === draft
+            ? view.initialInput
+            : updateNotionClipSchema(
+                { ...draft, input: view.initialInput },
+                current.form,
+                current.schema
+              ).input,
+        screen: "editing",
+      });
     } finally {
       busy.current = false;
     }
@@ -366,6 +384,9 @@ export function useNotionClip(
   return {
     back,
     changeInput,
+    dirty:
+      view.screen === "editing" &&
+      !sameNotionInput(view.initialInput, view.draft.input),
     form,
     latest,
     loadSelection,

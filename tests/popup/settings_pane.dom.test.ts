@@ -86,7 +86,7 @@ describe("popup Settings pane", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the Notion card between Theme and Debug", () => {
+  it("keeps Notion management out of general settings", () => {
     const overview = dom.window.document.querySelector<HTMLElement>(
       '[data-testid="settings-overview"]'
     );
@@ -108,13 +108,19 @@ describe("popup Settings pane", () => {
       "model",
       "prompt",
       "theme",
-      "notion",
     ]);
     expect(cards.at(-1)?.nextElementSibling?.textContent).toContain("デバッグ");
+    expect(
+      dom.window.document.querySelector('[data-testid="notion-token"]')
+    ).toBeNull();
   });
 
   it("saves the trimmed Notion token and ignores a connection response after an edit", async () => {
-    const card = dom.window.document.querySelector('[data-section="notion"]');
+    await act(async () => {
+      dom.window.location.hash = "#pane-notion";
+      await flush(dom.window);
+    });
+    const card = dom.window.document.querySelector('[data-pane="pane-notion"]');
     const token = card?.querySelector<HTMLInputElement>(
       '[data-testid="notion-token"]'
     );

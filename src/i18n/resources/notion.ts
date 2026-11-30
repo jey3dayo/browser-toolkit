@@ -2,6 +2,10 @@ export const notionPane = {
   back: "一覧に戻る",
   chooseForm: "「{{name}}」を選択",
   createForm: "フォームを作成",
+  discard: "破棄して移動",
+  discardDescription: "移動すると、保存していない入力が消えます。",
+  discardTitle: "未保存の入力を破棄しますか？",
+  draftWhenClosed: "ポップアップを閉じると、編集中の入力が消えます。",
   empty: "保存先のフォームを作成してください。",
   errors: {
     conflict: "変更が競合しました。再読み込みしてからお試しください。",
@@ -32,6 +36,7 @@ export const notionPane = {
     title: "タイトルを1行、2,000文字以内で入力してください。",
     url: "HTTP(S) の URL を2,000文字以内で入力してください。",
   },
+  keepEditing: "編集に戻る",
   lessFields: "フィールドを閉じる",
   loading: "読み込み中",
   manage: "フォームを管理",
@@ -45,10 +50,11 @@ export const notionPane = {
     "保存先の項目が変更されました。入力内容を見直してください。",
   saved: "Notion に保存しました",
   saving: "保存中",
+  savingWhenClosed: "閉じても保存処理が続く場合があります。",
   tab: {
     fallback: "同じウィンドウの直近の Web タブから入力",
     readFailed:
-      "タブ情報を取得できませんでした。タイトルと URL を確認してください。",
+      "タブ情報を取得できませんでした。タイトルと URL は手入力できます。",
     unsupported:
       "Web タブの情報を取得できませんでした。タイトルと URL は手入力できます。",
   },

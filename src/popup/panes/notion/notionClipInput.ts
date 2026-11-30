@@ -24,7 +24,7 @@ export type NotionClipDraft = {
   form: NotionForm;
   schema: NotionDatabaseSchema;
   input: NotionCreatePageInput;
-  tabHint?: NotionTabInput["hint"];
+  tab: NotionTabInput;
   needsReview?: boolean;
 };
 
@@ -93,7 +93,7 @@ export function createNotionClipDraft(
     },
     needsReview,
     schema,
-    tabHint: tab.hint,
+    tab,
   };
 }
 

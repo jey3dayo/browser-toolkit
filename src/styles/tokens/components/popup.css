@@ -163,3 +163,24 @@
   display: grid;
   gap: 10px;
 }
+
+.confirm-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: color-mix(in oklab, var(--color-bg) 75%, transparent);
+}
+
+.confirm-dialog {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  z-index: 1251;
+  width: min(28rem, calc(100% - var(--spacing-xl) * 2));
+  padding: var(--spacing-xl);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-elevation);
+  transform: translate(-50%, -50%);
+}

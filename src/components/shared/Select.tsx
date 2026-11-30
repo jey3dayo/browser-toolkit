@@ -1,5 +1,8 @@
+import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { cva, type VariantProps } from "class-variance-authority";
+import { type KeyboardEvent, useCallback } from "react";
+import { Field } from "@/components/shared/Field";
 
 export type SelectOption = {
   disabled?: boolean;
@@ -101,5 +104,96 @@ export function Select({
         </BaseSelect.Positioner>
       </BaseSelect.Portal>
     </BaseSelect.Root>
+  );
+}
+
+export type SearchSelectOption = {
+  disabled?: boolean;
+  label: React.ReactNode;
+  text: string;
+  value: string;
+};
+
+type SearchSelectProps = {
+  disabled?: boolean;
+  id: string;
+  inputRef: React.Ref<HTMLInputElement>;
+  label: string;
+  onSearch: (query: string) => void;
+  onSelect: (value: string) => void;
+  optionClassName?: string;
+  options: SearchSelectOption[];
+  query: string;
+};
+
+function optionText(option: SearchSelectOption | null): string {
+  return option?.text ?? "";
+}
+
+function optionValue(option: SearchSelectOption | null): string {
+  return option?.value ?? "";
+}
+
+function preventSearchSubmit(event: KeyboardEvent<HTMLInputElement>): void {
+  if (event.key === "Enter") {
+    event.preventDefault();
+  }
+}
+
+export function SearchSelect({
+  disabled,
+  id,
+  inputRef,
+  label,
+  onSearch,
+  onSelect,
+  optionClassName,
+  options,
+  query,
+}: SearchSelectProps): React.JSX.Element {
+  const choose = useCallback(
+    (option: SearchSelectOption | null) => {
+      if (!disabled && option && !option.disabled) {
+        onSelect(option.value);
+      }
+    },
+    [disabled, onSelect]
+  );
+  return (
+    <BaseCombobox.Root<SearchSelectOption>
+      autoHighlight
+      disabled={disabled}
+      filter={null}
+      inline
+      inputValue={query}
+      items={options}
+      itemToStringLabel={optionText}
+      itemToStringValue={optionValue}
+      onInputValueChange={onSearch}
+      onValueChange={choose}
+      open
+      value={null}
+    >
+      <Field htmlFor={id} label={label}>
+        <BaseCombobox.Input
+          id={id}
+          onKeyDown={preventSearchSubmit}
+          ref={inputRef}
+        />
+      </Field>
+      <BaseCombobox.List className="mbu-select-list">
+        {options.map((option, index) => (
+          <BaseCombobox.Item
+            className={cva("mbu-select-item")({ className: optionClassName })}
+            disabled={disabled || option.disabled}
+            index={index}
+            key={option.value}
+            value={option}
+          >
+            {option.label}
+          </BaseCombobox.Item>
+        ))}
+      </BaseCombobox.List>
+    </BaseCombobox.Root>
   );
 }

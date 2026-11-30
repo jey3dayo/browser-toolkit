@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PaneSurface } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
+import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
@@ -253,8 +254,10 @@ async function renderFormEditor(runtime: PopupRuntime, form: NotionForm) {
   await act(async () => {
     root.render(
       <NotionFormEditor
+        confirmDestinationChange={noop}
         form={form}
         onCancel={noop}
+        onDirtyChange={noop}
         onReload={noop}
         onSaved={noop}
         runtime={runtime}
@@ -296,9 +299,9 @@ describe("Notion form editor", () => {
     expect(dom.window.document.body.textContent).toContain(
       "保存先で変更された項目の初期値を見直してください。"
     );
-    expect(getInput("タイトル").value).toBe("初期タイトル");
-    expect(getInput("型を変更した項目").value).toBe("");
-    await click("保存");
+    expect(getInput("取得できない場合のタイトル").value).toBe("初期タイトル");
+    expect(dom.window.document.body.textContent).toContain("型を変更した項目");
+    await click("フォームを保存");
     expect(requests).toHaveBeenCalledWith({
       action: "notionMutateForm",
       mutation: {
@@ -312,6 +315,148 @@ describe("Notion form editor", () => {
         operation: "update",
       },
     });
+  });
+
+  it.each([
+    { columns: [], mapping: undefined, name: "no URL columns" },
+    {
+      columns: ["reference"],
+      mapping: undefined,
+      name: "a single unassigned URL column",
+    },
+    {
+      columns: ["reference"],
+      mapping: "reference",
+      name: "a single assigned URL column",
+    },
+    {
+      columns: ["other", "reference"],
+      mapping: "reference",
+      name: "multiple URL columns",
+    },
+    {
+      columns: ["other", "reference"],
+      mapping: undefined,
+      name: "multiple unassigned URL columns",
+    },
+  ])(
+    "preserves the target and default values with $name",
+    async ({ columns, mapping }) => {
+      const properties: NotionDatabaseSchema["properties"] = [
+        ...columns.map((id) => ({ id, name: id, type: "url" as const })),
+        { id: "pinned", name: "Pinned", type: "checkbox" },
+      ];
+      const preset = "https://example.test/preset";
+      const form: NotionForm = {
+        ...FORM,
+        defaults: [
+          ...FORM.defaults,
+          { propertyId: "pinned", type: "checkbox", value: false },
+          ...(mapping
+            ? [{ propertyId: mapping, type: "url" as const, value: preset }]
+            : []),
+        ],
+        defaultUrl: mapping ? undefined : preset,
+        urlPropertyId: mapping,
+      };
+      const { requests, runtime } = editorRuntime(form, properties);
+      await renderFormEditor(runtime, form);
+      await click("フォームを保存");
+      expect(pageCreates(requests)).toHaveLength(0);
+      const mutation = requests.mock.calls
+        .map(([request]) => request)
+        .find((request) => request.action === "notionMutateForm")?.mutation;
+      if (mutation?.operation !== "update") {
+        throw new Error("Missing form update");
+      }
+      const stored = mutation.form;
+      expect(stored.urlPropertyId).toBe(mapping);
+      const verifyClip = async (tab: typeof INITIAL_TAB | null) => {
+        const clip = testRuntime({
+          forms: [stored],
+          getActive: async () => Result.succeed(tab),
+          respond: (request) =>
+            request.action === "notionGetDatabaseSchema"
+              ? Result.succeed(schema(SOURCE_A, properties))
+              : Result.succeed(PAGE),
+        });
+        await render(clip.runtime);
+        await click("「記事」を選択");
+        await click("保存");
+        expect(pageCreates(clip.requests)).toMatchObject([
+          {
+            title: tab?.title ?? "初期タイトル",
+            url: tab?.url ?? preset,
+            values: [{ propertyId: "pinned", type: "checkbox", value: false }],
+          },
+        ]);
+        await click("一覧に戻る");
+      };
+      await verifyClip(INITIAL_TAB);
+      await verifyClip(null);
+    }
+  );
+
+  it("disables the open destination picker while the form is being saved", async () => {
+    const pending = deferred<unknown>();
+    const { requests, runtime } = testRuntime({
+      respond: (request) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return Result.succeed([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_A,
+                label: "記事一覧",
+              },
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_B,
+                label: "別の保存先",
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema(request.dataSourceId));
+          default:
+            return pending.promise;
+        }
+      },
+    });
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    const search = getInput("保存先を検索");
+    expect(search.disabled).toBe(false);
+    await click("フォームを保存");
+    expect(search.disabled).toBe(true);
+    const candidates = [
+      ...dom.window.document.querySelectorAll('[role="option"]'),
+    ];
+    expect(candidates).toHaveLength(2);
+    expect(
+      candidates.every(
+        (option) => option.getAttribute("aria-disabled") === "true"
+      )
+    ).toBe(true);
+    expect(pageCreates(requests)).toHaveLength(0);
+    await act(async () => {
+      pending.complete(Result.succeed([FORM]));
+      await flush(dom.window);
+    });
+  });
+
+  it("keeps a missing assignment blocked even if no URL columns remain", async () => {
+    const form: NotionForm = { ...FORM, urlPropertyId: "lost-column" };
+    const { requests, runtime } = editorRuntime(form, []);
+    await renderFormEditor(runtime, form);
+    expect(getButton("フォームを保存").disabled).toBe(true);
+    expect(dom.window.document.body.textContent).toContain(
+      "元ページの URL を入れる列を選び直してください。"
+    );
+    expect(
+      requests.mock.calls.some(
+        ([request]) => request.action === "notionMutateForm"
+      )
+    ).toBe(false);
   });
 
   it("requires an explicit replacement when an existing URL mapping is lost", async () => {
@@ -328,7 +473,7 @@ describe("Notion form editor", () => {
       { id: "new-url", name: "代替URL", type: "url" },
     ]);
     await renderFormEditor(runtime, form);
-    expect(getButton("保存").disabled).toBe(true);
+    expect(getButton("フォームを保存").disabled).toBe(true);
     expect(dom.window.document.body.textContent).toContain(
       "元ページの URL を入れる列を選び直してください。"
     );
@@ -341,8 +486,8 @@ describe("Notion form editor", () => {
     await act(async () => {
       await selectBaseUiOption(dom.window, trigger, "代替URL");
     });
-    expect(getInput("元ページの URL").value).toBe(FORM.defaultUrl);
-    await click("保存");
+    expect(getInput("取得できない場合の URL").value).toBe(FORM.defaultUrl);
+    await click("フォームを保存");
     expect(requests).toHaveBeenCalledWith({
       action: "notionMutateForm",
       mutation: {
@@ -357,6 +502,81 @@ describe("Notion form editor", () => {
         operation: "update",
       },
     });
+  });
+});
+
+describe("Notion Options management", () => {
+  it("starts a clip on the same pane after creating a form and sends only on clip save", async () => {
+    const { runtime, requests } = testRuntime({
+      forms: [],
+      getActive: async () => Result.fail("tab unavailable"),
+      respond: async (request) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return Result.succeed([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_A,
+                label: "記事一覧",
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema());
+          case "notionMutateForm": {
+            if (request.mutation.operation !== "create") {
+              return Result.fail({ kind: "invalid-request" });
+            }
+            const saved = { ...request.mutation.form, revision: 1 };
+            await runtime.storageLocalSet({ notionForms: [saved] });
+            return Result.succeed([saved]);
+          }
+          default:
+            return Result.succeed(PAGE);
+        }
+      },
+    });
+    await act(async () => {
+      root.render(
+        <NotionOptionsPane
+          focusRequest={null}
+          navigationGuard={{ current: null }}
+          navigate={navigate}
+          notify={notify}
+          runtime={runtime}
+        />
+      );
+      await flush(dom.window);
+    });
+    await click("最初のフォームを作成");
+    expect(dom.window.document.activeElement).toBe(getInput("フォーム名"));
+    await edit("フォーム名", "あとで読む");
+    await click("保存先を選択");
+    const option =
+      dom.window.document.querySelector<HTMLElement>('[role="option"]');
+    expect(option?.textContent).toBe("記事一覧");
+    await act(async () => {
+      option?.click();
+      await flush(dom.window);
+    });
+    await click("フォームを保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await click("このフォームでクリップ");
+    expect(heading()).toBe("あとで読む");
+    expect(dom.window.document.body.textContent).toContain(
+      "タイトルと URL は手入力できます。"
+    );
+    expect(pageCreates(requests)).toHaveLength(0);
+
+    await edit("タイトル", "手入力の記事");
+    await edit("元ページの URL", "https://example.test/manual");
+    await click("一覧に戻る");
+    await click("編集に戻る");
+    expect(getInput("タイトル").value).toBe("手入力の記事");
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      { title: "手入力の記事", url: "https://example.test/manual" },
+    ]);
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
 
@@ -542,8 +762,11 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toHaveLength(0);
     expect(getInput("タイトル").value).toBe("トークン変更前の入力");
     await click("設定を開く");
-    expect(navigate).toHaveBeenCalledWith("pane-settings", {
+    expect(navigate).not.toHaveBeenCalled();
+    await click("破棄して移動");
+    expect(navigate).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-token",
+      surface: "options",
     });
   });
 
@@ -587,8 +810,9 @@ describe("Notion clip pane", () => {
       "この保存先を利用できません"
     );
     await click("フォームを管理");
-    expect(navigate).toHaveBeenCalledWith("pane-settings", {
+    expect(navigate).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-forms",
+      surface: "options",
     });
     expect(pageCreates(requests)).toHaveLength(0);
   });

@@ -130,6 +130,20 @@ describe("createPopupRuntime", () => {
       );
     });
 
+    it("opens the Notion management form on the explicitly requested Options surface", async () => {
+      const result = await createPopupRuntime().openOptionsPane("pane-notion", {
+        focus: "notion-new-form",
+        surface: "options",
+      });
+      expect(Result.isSuccess(result)).toBe(true);
+      expect(chromeStub.tabs.create).toHaveBeenCalledWith(
+        {
+          url: "chrome-extension://test/options.html#pane-notion?focus=notion-new-form",
+        },
+        expect.any(Function)
+      );
+    });
+
     it("queries search result tabs and picks the most recently accessed one", async () => {
       chromeStub.tabs.query.mockImplementation(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {

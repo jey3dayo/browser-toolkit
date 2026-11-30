@@ -1,3 +1,7 @@
+import "@/styles/tokens/primitives.css";
+import "@/styles/tokens/semantic.css";
+import "@/styles/tokens/components.css";
+
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
@@ -173,8 +177,9 @@ export const TokenMissing: Story = {
       await canvas.findByText("Notion の連携トークンを設定してください。")
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "設定を開く" }));
-    await expect(args.navigate).toHaveBeenCalledWith("pane-settings", {
+    await expect(args.navigate).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-token",
+      surface: "options",
     });
   },
 };
@@ -186,8 +191,9 @@ export const NoForms: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: "フォームを作成" })
     );
-    await expect(args.navigate).toHaveBeenCalledWith("pane-settings", {
-      focus: "notion-forms",
+    await expect(args.navigate).toHaveBeenCalledWith("pane-notion", {
+      focus: "notion-new-form",
+      surface: "options",
     });
   },
 };

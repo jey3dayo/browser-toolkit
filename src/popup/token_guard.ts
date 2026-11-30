@@ -115,7 +115,10 @@ export async function ensureNotionTokenConfigured(
       action: {
         label: t("notionPane.openSettings"),
         onClick: () =>
-          deps.navigate("pane-settings", { focus: "notion-token" }),
+          deps.navigate("pane-notion", {
+            focus: "notion-token",
+            surface: "options",
+          }),
       },
       message: t("notionPane.tokenMissing"),
     },

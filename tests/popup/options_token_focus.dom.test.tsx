@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PopupApp } from "@/popup/App";
 import { flush } from "../helpers/async";
+import { inputValue } from "../helpers/forms";
 import {
   createPopupChromeStub,
   type PopupChromeStub,
@@ -77,7 +78,9 @@ describe("options surface token focus", () => {
       );
       const root = await renderOptions();
       expect(dom.window.document.activeElement).toBe(
-        dom.window.document.querySelector(selector)
+        dom.window.document.querySelector(
+          `[data-pane="pane-notion"] ${selector}`
+        )
       );
       act(() => {
         root.unmount();
@@ -85,19 +88,83 @@ describe("options surface token focus", () => {
     }
   );
 
-  it("moves focus when the settings hash changes after the pane is rendered", async () => {
-    mountDom("chrome-extension://test/options.html#pane-settings?focus=token");
+  it.each([
+    { focus: "notion-token", selector: '[data-testid="notion-token"]' },
+    { focus: "notion-forms", selector: '[data-testid="notion-forms"]' },
+  ])(
+    "moves focus for the old $focus hash after the pane is rendered",
+    async ({ focus, selector }) => {
+      mountDom(
+        "chrome-extension://test/options.html#pane-settings?focus=token"
+      );
+      const root = await renderOptions();
+      await act(async () => {
+        dom.window.location.hash = `#pane-settings?focus=${focus}`;
+        await flush(dom.window);
+      });
+      expect(dom.window.document.activeElement).toBe(
+        dom.window.document.querySelector(
+          `[data-pane="pane-notion"] ${selector}`
+        )
+      );
+      act(() => {
+        root.unmount();
+      });
+    }
+  );
+
+  it("deep-links to the form name and protects edits when leaving the pane", async () => {
+    mountDom(
+      "chrome-extension://test/options.html#pane-notion?focus=notion-new-form"
+    );
+    chromeStub.storage.local.get.mockImplementation((_keys, callback) => {
+      callback({ notionApiToken: "ntn_example_for_test" });
+    });
     const root = await renderOptions();
+    const name = dom.window.document.querySelector<HTMLInputElement>(
+      '[data-pane="pane-notion"] input[required]'
+    );
+    expect(name).not.toBeNull();
+    expect(dom.window.document.activeElement).toBe(name);
+    if (!name) {
+      throw new Error("Missing form name");
+    }
+    const settingsTab = dom.window.document.querySelector<HTMLButtonElement>(
+      '[role="tab"][data-value="pane-settings"]'
+    );
+    expect(settingsTab).not.toBeNull();
     await act(async () => {
-      dom.window.location.hash = "#pane-settings?focus=notion-forms";
+      inputValue(dom.window, name, "編集中");
       await flush(dom.window);
     });
-    expect(dom.window.document.activeElement).toBe(
-      dom.window.document.querySelector('[data-testid="notion-forms"]')
-    );
-    act(() => {
-      root.unmount();
+    await act(async () => {
+      settingsTab?.click();
+      await flush(dom.window);
     });
+    let dialog = dom.window.document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("編集に戻る");
+    const keepEditing = dialog?.querySelector("button");
+    expect(keepEditing?.textContent).toBe("編集に戻る");
+    await act(async () => {
+      keepEditing?.click();
+      await flush(dom.window);
+    });
+    expect(dom.window.location.hash).toBe("#pane-notion");
+    expect(name.value).toBe("編集中");
+    expect(dom.window.document.activeElement).toBe(name);
+    await act(async () => {
+      settingsTab?.click();
+      await flush(dom.window);
+    });
+    dialog = dom.window.document.querySelector('[role="dialog"]');
+    const discard = dialog?.querySelector("button:last-child");
+    expect(discard?.textContent).toBe("破棄して移動");
+    await act(async () => {
+      discard?.click();
+      await flush(dom.window);
+    });
+    expect(dom.window.location.hash).toBe("#pane-settings");
+    act(() => root.unmount());
   });
 
   it("leaves focus alone without the focus parameter", async () => {
