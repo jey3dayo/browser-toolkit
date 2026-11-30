@@ -1222,6 +1222,24 @@ describe("background: chatgpt_session", () => {
       expect(Result.isFailure(result)).toBe(true);
       expect(harness.local.has("chatgptCredentials")).toBe(true);
     });
+
+    it("fails with the generic message when reading credentials rejects", async () => {
+      harness.local.set("chatgptCredentials", sampleCredentials());
+      harness.storage.local.get.mockImplementation((_keys, callback) => {
+        harness.runtime.lastError = {};
+        callback({});
+        harness.runtime.lastError = undefined;
+      });
+      const { getChatGptAccessToken } = await import(
+        "@/background/chatgpt_session"
+      );
+
+      const result = await getChatGptAccessToken();
+
+      expect(Result.isFailure(result) && result.error).toBe(
+        "ChatGPT のトークン更新に失敗しました"
+      );
+    });
   });
 
   describe("signOutChatGpt", () => {
@@ -1308,6 +1326,23 @@ describe("background: chatgpt_session", () => {
         true
       );
       expect(calls).toHaveLength(0);
+    });
+
+    it("fails with the generic message when removing credentials rejects", async () => {
+      harness.local.set("chatgptCredentials", sampleCredentials());
+      harness.storage.local.remove.mockImplementation((_keys, callback) => {
+        harness.runtime.lastError = {};
+        callback();
+        harness.runtime.lastError = undefined;
+      });
+      const { signOutChatGpt } = await import("@/background/chatgpt_session");
+
+      const result = await signOutChatGpt();
+
+      expect(Result.isFailure(result) && result.error).toBe(
+        "サインアウトに失敗しました"
+      );
+      expect(harness.local.has("chatgptCredentials")).toBe(true);
     });
   });
 });
