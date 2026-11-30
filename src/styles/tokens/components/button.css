@@ -11,7 +11,8 @@
 }
 
 .btn:disabled,
-.btn[data-disabled] {
+.btn[data-disabled],
+.btn[aria-disabled="true"] {
   cursor: not-allowed;
   box-shadow: none;
   opacity: 0.6;
@@ -32,11 +33,11 @@
 
 /* Feedback lives on the press, not on hover: a resting row of buttons should
    stay still until the pointer actually commits. */
-.btn:hover:not(:disabled):not([data-disabled]) {
+.btn:hover:not(:disabled):not([data-disabled]):not([aria-disabled="true"]) {
   filter: brightness(1.06);
 }
 
-.btn:active:not(:disabled):not([data-disabled]) {
+.btn:active:not(:disabled):not([data-disabled]):not([aria-disabled="true"]) {
   filter: none;
   transform: scale(0.97);
 }

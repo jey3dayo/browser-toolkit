@@ -14,6 +14,7 @@ describe("pane surfaces", () => {
     expect(getPaneSurface("pane-actions")).toBe("popup");
     expect(getPaneSurface("pane-calendar")).toBe("popup");
     expect(getPaneSurface("pane-create-link")).toBe("popup");
+    expect(getPaneSurface("pane-notion")).toBe("popup");
     expect(getPaneSurface("pane-search-blocklist")).toBe("popup");
     expect(getPaneSurface("pane-table")).toBe("popup");
 
@@ -50,6 +51,7 @@ describe("surface rendering scope", () => {
     expect(canSurfaceRender("options", "pane-actions")).toBe(true);
     expect(canSurfaceRender("options", "pane-calendar")).toBe(true);
     expect(canSurfaceRender("options", "pane-create-link")).toBe(true);
+    expect(canSurfaceRender("options", "pane-notion")).toBe(true);
     expect(canSurfaceRender("options", "pane-search-blocklist")).toBe(true);
     expect(canSurfaceRender("options", "pane-table")).toBe(true);
     expect(canSurfaceRender("options", "pane-settings")).toBe(true);
@@ -57,19 +59,25 @@ describe("surface rendering scope", () => {
 });
 
 describe("pane hash parsing", () => {
-  it("reads the pane id and the token focus flag", () => {
+  it("reads supported settings focus targets and ignores unknown values", () => {
     expect(parsePaneHash("#pane-settings?focus=token")).toEqual({
-      focusToken: true,
+      focus: "token",
       paneId: "pane-settings",
     });
     expect(parsePaneHash("#pane-settings")).toEqual({
-      focusToken: false,
+      focus: null,
       paneId: "pane-settings",
     });
     expect(parsePaneHash("#pane-settings?focus=other")).toEqual({
-      focusToken: false,
+      focus: null,
       paneId: "pane-settings",
     });
+    expect(parsePaneHash("#pane-settings?focus=notion-token").focus).toBe(
+      "notion-token"
+    );
+    expect(parsePaneHash("#pane-settings?focus=notion-forms").focus).toBe(
+      "notion-forms"
+    );
   });
 
   it("rejects unknown panes and keeps the legacy debug hash", () => {

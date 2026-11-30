@@ -66,13 +66,12 @@ export type PopupTabsRuntime = Pick<
 >;
 
 export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
-  const getActiveTab: PopupRuntime["getActiveTab"] = async () => {
+  const getActiveTab: PopupRuntime["getActiveTab"] = async (options) => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
       return Result.succeed(null);
     }
     const extensionUrlPrefix = chrome.runtime.getURL("");
     return await wrapChromeApi<ActiveTabInfo | null>((resolve, reject) => {
-      // options.html is itself the active tab; target the last web tab instead
       const resolveFromWebTabs = (): void => {
         chrome.tabs.query({ currentWindow: true }, (tabs) => {
           const fallbackErr = chrome.runtime.lastError;
@@ -110,6 +109,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             return;
           }
           const url = tab?.url;
+          if (options?.fallbackToWebTab === false && !isWebPageUrl(url)) {
+            resolve(null);
+            return;
+          }
           if (
             url === undefined ||
             url.startsWith(extensionUrlPrefix) ||
@@ -273,7 +276,9 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       );
     }
 
-    const focusQuery = options?.focus === "token" ? "?focus=token" : "";
+    const focusQuery = options?.focus
+      ? `?${new URLSearchParams({ focus: options.focus })}`
+      : "";
     const page = getPaneSurfacePage(paneId);
     return await wrapChromeApi<void>((resolve, reject) => {
       chrome.tabs.create(

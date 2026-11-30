@@ -5,7 +5,13 @@ import { createPopupStorage } from "@/popup/runtime_storage";
 import { createPopupTabs } from "@/popup/runtime_tabs";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 
+export type {
+  NotionAction,
+  NotionResponse,
+  NotionSuccessByAction,
+} from "@/background/runtime_types";
 export type { SummaryTarget } from "@/background/types";
+export type { NotionRequest } from "@/schemas/notion";
 export type { SyncStorageData } from "@/storage/types";
 
 export type EnableTableSortMessage = { action: "enableTableSort" };
@@ -85,7 +91,9 @@ export type PopupRuntime = {
   storageLocalRemove: (
     keys: (keyof LocalStorageData)[] | keyof LocalStorageData
   ) => Result.ResultAsync<void, string>;
-  getActiveTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
+  getActiveTab: (options?: {
+    fallbackToWebTab?: boolean;
+  }) => Result.ResultAsync<ActiveTabInfo | null, string>;
   getActiveTabId: () => Result.ResultAsync<number | null, string>;
   getSearchResultTabId: () => Result.ResultAsync<number | null, string>;
   matchesFocusOverridePatterns: (patterns: string[], url: string) => boolean;

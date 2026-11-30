@@ -62,6 +62,16 @@ function fallbackStorageRemove(
     } catch {}
   }
 }
+function includesPrivateNotionStorage(
+  area: StorageAreaName,
+  keys: string[]
+): boolean {
+  return (
+    area === "local" &&
+    keys.some((key) => key === "notionApiToken" || key === "notionForms")
+  );
+}
+
 function getStorageArea(area: StorageAreaName): chrome.storage.StorageArea {
   return chrome.storage[area];
 }
@@ -71,6 +81,9 @@ function createStorageGetter<TData>(
 ): (keys: string[]) => Promise<Result.Result<Partial<TData>, string>> {
   return async (keys) => {
     if (!hasChromeApi(params.isExtensionPage, "storage")) {
+      if (includesPrivateNotionStorage(params.area, keys)) {
+        return Result.fail(params.errorMessage);
+      }
       return Result.succeed(
         fallbackStorageGet(params.area, keys.map(String)) as Partial<TData>
       ) as Result.Result<Partial<TData>, string>;
@@ -94,6 +107,9 @@ function createStorageSetter<TData>(
 ): (items: Partial<TData>) => Promise<Result.Result<void, string>> {
   return async (items) => {
     if (!hasChromeApi(params.isExtensionPage, "storage")) {
+      if (includesPrivateNotionStorage(params.area, Object.keys(items))) {
+        return Result.fail(params.errorMessage);
+      }
       fallbackStorageSet(params.area, items as Record<string, unknown>);
       return Result.succeed();
     }
@@ -116,6 +132,14 @@ function createStorageRemover(
 ): (keys: string[] | string) => Promise<Result.Result<void, string>> {
   return async (keys) => {
     if (!hasChromeApi(params.isExtensionPage, "storage")) {
+      if (
+        includesPrivateNotionStorage(
+          params.area,
+          Array.isArray(keys) ? keys : [keys]
+        )
+      ) {
+        return Result.fail(params.errorMessage);
+      }
       fallbackStorageRemove(params.area, keys);
       return Result.succeed();
     }

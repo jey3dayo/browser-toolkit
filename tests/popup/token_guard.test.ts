@@ -1,6 +1,9 @@
 import { Result } from "@praha/byethrow";
 import { describe, expect, it, vi } from "vitest";
-import { ensureOpenAiTokenConfigured } from "@/popup/token_guard";
+import {
+  ensureNotionTokenConfigured,
+  ensureOpenAiTokenConfigured,
+} from "@/popup/token_guard";
 
 describe("ensureOpenAiTokenConfigured", () => {
   it("returns Success when token exists", async () => {
@@ -188,5 +191,54 @@ describe("ensureOpenAiTokenConfigured", () => {
     expect(navigate).toHaveBeenCalledWith("pane-settings", {
       focus: "token",
     });
+  });
+});
+
+describe("ensureNotionTokenConfigured", () => {
+  it("uses the local Notion token independently of the AI provider", async () => {
+    const storageLocalGet = vi.fn(async () =>
+      Result.succeed({ notionApiToken: " test " })
+    );
+    const showNotification = vi.fn();
+    expect(
+      await ensureNotionTokenConfigured({
+        navigate: vi.fn(),
+        showNotification,
+        storageLocalGet,
+      })
+    ).toEqual(Result.succeed());
+    expect(storageLocalGet).toHaveBeenCalledWith(["notionApiToken"]);
+    expect(showNotification).not.toHaveBeenCalled();
+  });
+
+  it("offers the Notion settings action when the token is missing", async () => {
+    const navigate = vi.fn();
+    const showNotification = vi.fn();
+    const result = await ensureNotionTokenConfigured({
+      navigate,
+      showNotification,
+      storageLocalGet: async () => Result.succeed({ notionApiToken: " " }),
+    });
+    expect(result).toEqual(Result.fail("missing-token"));
+    const [[notification]] = showNotification.mock.calls;
+    expect(notification).toMatchObject({ action: { label: "設定を開く" } });
+    notification.action.onClick();
+    expect(navigate).toHaveBeenCalledWith("pane-settings", {
+      focus: "notion-token",
+    });
+  });
+
+  it("reports a storage error for a failed read", async () => {
+    const showNotification = vi.fn();
+    const result = await ensureNotionTokenConfigured({
+      navigate: vi.fn(),
+      showNotification,
+      storageLocalGet: async () => Result.fail("private error detail"),
+    });
+    expect(result).toEqual(Result.fail("storage-error"));
+    expect(showNotification).toHaveBeenCalledWith(
+      "Notion の設定を読み込めませんでした。",
+      "error"
+    );
   });
 });

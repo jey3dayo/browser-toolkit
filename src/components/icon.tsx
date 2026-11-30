@@ -1,5 +1,6 @@
 import {
   ArrowUp,
+  Bookmark,
   Bug,
   Calendar,
   Check,
@@ -30,6 +31,7 @@ import {
 
 export type IconName =
   | "arrow-up"
+  | "bookmark"
   | "bug"
   | "calendar"
   | "check"
@@ -58,6 +60,7 @@ export type IconName =
 
 const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   "arrow-up": ArrowUp,
+  bookmark: Bookmark,
   bug: Bug,
   calendar: Calendar,
   check: Check,

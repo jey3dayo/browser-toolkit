@@ -131,6 +131,65 @@ describe("popup cross-surface navigation", () => {
     });
   });
 
+  it("opens Options with the Notion token focus from a popup without a token", async () => {
+    const close = vi
+      .spyOn(dom.window, "close")
+      .mockImplementation(() => undefined);
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+    dom.window.location.hash = "#pane-notion";
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp />);
+      await flush(dom.window);
+    });
+    const openSettings = dom.window.document.querySelector<HTMLButtonElement>(
+      '[data-pane="pane-notion"] button'
+    );
+    expect(openSettings?.textContent).toBe("設定を開く");
+    await act(async () => {
+      openSettings?.click();
+      await flush(dom.window);
+    });
+    expect(mocks.openOptionsPane).toHaveBeenCalledWith("pane-settings", {
+      focus: "notion-token",
+    });
+    expect(close).toHaveBeenCalled();
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it("focuses the Notion token setting in place on Options", async () => {
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+    dom.window.location.hash = "#pane-notion";
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp surface="options" />);
+      await flush(dom.window);
+    });
+    const openSettings = dom.window.document.querySelector<HTMLButtonElement>(
+      '[data-pane="pane-notion"] button'
+    );
+    expect(openSettings?.textContent).toBe("設定を開く");
+    await act(async () => {
+      openSettings?.click();
+      await flush(dom.window);
+    });
+    expect(mocks.openOptionsPane).not.toHaveBeenCalled();
+    expect(dom.window.document.activeElement).toBe(
+      dom.window.document.querySelector('[data-testid="notion-token"]')
+    );
+    act(() => {
+      root.unmount();
+    });
+  });
+
   it("does not render a cross-surface rail item on the options page", async () => {
     const rootEl = dom.window.document.getElementById("root");
     if (!rootEl) {

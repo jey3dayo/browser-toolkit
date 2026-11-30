@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { array, object, parse, string } from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   ALLOWED_API_ORIGINS,
@@ -35,6 +36,14 @@ describe("API Endpoints Whitelist", () => {
       ).toBe(true);
     });
 
+    it("should allow Notion API", () => {
+      expect(isAllowedApiOrigin("https://api.notion.com/v1/pages")).toBe(true);
+      expect(isAllowedApiOrigin("http://api.notion.com/v1/pages")).toBe(false);
+      expect(
+        isAllowedApiOrigin("https://api.notion.com.evil.com/v1/pages")
+      ).toBe(false);
+    });
+
     it("should reject unknown API origins", () => {
       expect(isAllowedApiOrigin("https://evil.com/api")).toBe(false);
       expect(isAllowedApiOrigin("https://api.malicious.com/v1")).toBe(false);
@@ -54,15 +63,16 @@ describe("API Endpoints Whitelist", () => {
   });
 
   describe("ALLOWED_API_ORIGINS", () => {
-    it("should contain exactly 4 allowed origins", () => {
-      expect(ALLOWED_API_ORIGINS).toHaveLength(4);
-    });
-
-    it("should contain OpenAI, Anthropic, z.ai, and the OpenAI auth origin", () => {
-      expect(ALLOWED_API_ORIGINS).toContain("https://api.openai.com");
-      expect(ALLOWED_API_ORIGINS).toContain("https://api.anthropic.com");
-      expect(ALLOWED_API_ORIGINS).toContain("https://api.z.ai");
-      expect(ALLOWED_API_ORIGINS).toContain("https://auth.openai.com");
+    it("should contain only known API origins", () => {
+      expect(new Set(ALLOWED_API_ORIGINS)).toEqual(
+        new Set([
+          "https://api.openai.com",
+          "https://api.anthropic.com",
+          "https://api.z.ai",
+          "https://auth.openai.com",
+          "https://api.notion.com",
+        ])
+      );
     });
   });
 
@@ -71,16 +81,27 @@ describe("API Endpoints Whitelist", () => {
       path.dirname(fileURLToPath(import.meta.url)),
       "../../manifest.json"
     );
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      content_security_policy?: { extension_pages?: string };
-    };
+    const manifestJson: unknown = JSON.parse(
+      fs.readFileSync(manifestPath, "utf8")
+    );
+    const manifest = parse(
+      object({
+        content_security_policy: object({ extension_pages: string() }),
+        host_permissions: array(string()),
+      }),
+      manifestJson
+    );
     const connectSrcTokens =
-      manifest.content_security_policy?.extension_pages
-        ?.split(";")
+      manifest.content_security_policy.extension_pages
+        .split(";")
         .map((directive) => directive.trim())
         .find((directive) => directive.startsWith("connect-src"))
         ?.split(WHITESPACE_REGEX)
         .slice(1) ?? [];
+
+    it("should grant the explicit Notion API host permission", () => {
+      expect(manifest.host_permissions).toContain("https://api.notion.com/*");
+    });
 
     it("should allow every whitelisted origin in the manifest connect-src", () => {
       for (const origin of ALLOWED_API_ORIGINS) {

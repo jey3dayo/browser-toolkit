@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithoutRef, ComponentPropsWithRef } from "react";
 
-type HeadingProps = ComponentPropsWithoutRef<"h2">;
+type HeadingProps = ComponentPropsWithRef<"h2">;
 type SubheadingProps = ComponentPropsWithoutRef<"h3">;
 type DivProps = ComponentPropsWithoutRef<"div">;
 type ParagraphProps = ComponentPropsWithoutRef<"p">;

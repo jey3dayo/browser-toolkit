@@ -1,10 +1,13 @@
+import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "@/i18n";
 import { PopupApp } from "@/popup/App";
 import { getNavigationItems, navigationItems } from "@/popup/navigation-items";
+import { type NotionForm, NotionRequestSchema } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import {
   createPopupChromeStub,
@@ -201,6 +204,17 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       'aside.sidebar [role="tab"]'
     );
     expect(railTabs.length).toBe(getNavigationItems("popup").length);
+    const railValues = Array.from(railTabs, (tab) =>
+      tab.getAttribute("data-value")
+    );
+    expect(railValues[railValues.indexOf("pane-create-link") + 1]).toBe(
+      "pane-notion"
+    );
+    expect(
+      dom.window.document
+        .querySelector('[data-value="pane-notion"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Notion保存");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'
@@ -305,6 +319,125 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       root.unmount();
     });
   });
+
+  it.each([{ finishesWhileAway: false }, { finishesWhileAway: true }])(
+    "retains a Notion save across rail navigation (finishes while away: $finishesWhileAway)",
+    async ({ finishesWhileAway }) => {
+      const form: NotionForm = {
+        clipAction: "bookmark",
+        databaseId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+        dataSourceId: "7a0f31ae-5cca-42d9-9ef5-0235c21b9508",
+        defaults: [{ propertyId: "title", type: "title", value: "記事名" }],
+        defaultUrl: "https://example.test/article",
+        destinationLabel: "記事一覧",
+        id: "b7c65d60-0c76-4482-b715-2a42e98070fe",
+        name: "記事",
+        revision: 1,
+      };
+      const completeSaves: ((result: unknown) => void)[] = [];
+      chromeStub.storage.local.get.mockImplementation(
+        (_keys: string[], respond: (data: unknown) => void) =>
+          respond({ notionApiToken: "ntn_dummy", notionForms: [form] })
+      );
+      chromeStub.runtime.sendMessage.mockImplementation(
+        (message: unknown, respond: (data: unknown) => void) => {
+          const parsed = safeParse(NotionRequestSchema, message);
+          if (
+            parsed.success &&
+            parsed.output.action === "notionGetDatabaseSchema"
+          ) {
+            respond(
+              Result.succeed({
+                databaseId: form.databaseId,
+                dataSourceId: form.dataSourceId,
+                properties: [{ id: "title", name: "Title", type: "title" }],
+              })
+            );
+          } else if (
+            parsed.success &&
+            parsed.output.action === "notionCreatePage"
+          ) {
+            completeSaves.push(respond);
+          } else {
+            respond({ ok: true });
+          }
+        }
+      );
+      const rootEl = dom.window.document.getElementById("root");
+      if (!rootEl) {
+        throw new Error("missing #root");
+      }
+      const root = createRoot(rootEl);
+      const click = async (button: HTMLButtonElement | undefined | null) => {
+        if (!button) {
+          throw new Error("Expected an actionable control");
+        }
+        await act(async () => {
+          button.focus();
+          button.click();
+          await flush(dom.window);
+        });
+      };
+      const paneButton = (label: string) =>
+        [
+          ...dom.window.document.querySelectorAll(
+            '[data-pane="pane-notion"] button'
+          ),
+        ].find(
+          (button) =>
+            (button.getAttribute("aria-label") ?? button.textContent) === label
+        );
+      const railTab = (pane: string) =>
+        dom.window.document.querySelector<HTMLButtonElement>(
+          `[role="tab"][data-value="pane-${pane}"]`
+        );
+      const finishSave = async () => {
+        await act(async () => {
+          completeSaves[0]?.(
+            Result.succeed({
+              pageId: "74b37ecf-37f5-4ac2-8d7e-6a7ab89efe31",
+              url: "https://www.notion.so/saved",
+            })
+          );
+          await flush(dom.window);
+        });
+      };
+      try {
+        await act(async () => {
+          root.render(<PopupApp />);
+          await flush(dom.window);
+        });
+        expect(
+          dom.window.document.querySelector('[data-pane="pane-notion"]')
+        ).toBeNull();
+        await click(railTab("notion"));
+        await click(paneButton("「記事」を選択"));
+        await click(paneButton("保存"));
+        expect(completeSaves).toHaveLength(1);
+        const tableTab = railTab("table");
+        await click(tableTab);
+        if (finishesWhileAway) {
+          await finishSave();
+          expect(dom.window.document.activeElement).toBe(tableTab);
+        }
+        await click(railTab("notion"));
+        if (!finishesWhileAway) {
+          const saving = paneButton("保存中");
+          expect(saving?.getAttribute("aria-disabled")).toBe("true");
+          await click(saving);
+          await finishSave();
+        }
+        const saved = dom.window.document.querySelector(
+          '[data-pane="pane-notion"] h2'
+        );
+        expect(saved?.textContent).toBe("Notion に保存しました");
+        expect(dom.window.document.activeElement).toBe(saved);
+        expect(completeSaves).toHaveLength(1);
+      } finally {
+        act(() => root.unmount());
+      }
+    }
+  );
 
   it("switches tabs and synchronizes hash", async () => {
     const rootEl = dom.window.document.getElementById("root");

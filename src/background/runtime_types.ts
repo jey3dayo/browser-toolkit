@@ -6,6 +6,15 @@ import type {
   SummaryTarget,
 } from "@/background/types";
 import type { DownloadImagePayload } from "@/image-zoom/download-url";
+import type {
+  NotionConnection,
+  NotionCreatedPage,
+  NotionDatabaseOption,
+  NotionDatabaseSchema,
+  NotionError,
+  NotionForm,
+  NotionRequest,
+} from "@/schemas/notion";
 import type { SearchBlocklistRuleMutation } from "@/search-blocklist/rules";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
 
@@ -54,7 +63,21 @@ type ChatGptSignOutResponse = Result.Result<
   string
 >;
 
+export type NotionAction = NotionRequest["action"];
+
+export type NotionSuccessByAction = {
+  notionCreatePage: NotionCreatedPage;
+  notionGetDatabaseSchema: NotionDatabaseSchema;
+  notionListDatabases: NotionDatabaseOption[];
+  notionMutateForm: NotionForm[];
+  notionTestConnection: NotionConnection;
+};
+
+export type NotionResponse<TAction extends NotionAction = NotionAction> =
+  Result.Result<NotionSuccessByAction[TAction], NotionError>;
+
 export type RuntimeRequest =
+  | NotionRequest
   | BackgroundRequest
   | { action: "testOpenAiToken"; token?: string }
   | { action: "summarizeEvent"; target: SummaryTarget }
@@ -75,6 +98,7 @@ type DownloadDebugLogsResponse = Result.Result<Record<string, never>, string>;
 type ClearDebugLogsResponse = Result.Result<Record<string, never>, string>;
 
 type RuntimeResponse =
+  | NotionResponse
   | RunContextActionResponse
   | SummarizeEventResponse
   | TestOpenAiTokenResponse

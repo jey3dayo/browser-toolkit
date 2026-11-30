@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatElapsed } from "@/content/overlay/overlayUtils";
+import { formatElapsed } from "@/components/shared/progressTime";
 
 describe("formatElapsed", () => {
   it("formats zero as 0.0秒", () => {

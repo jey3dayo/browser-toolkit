@@ -17,6 +17,7 @@ import {
   sidebar,
   theme,
 } from "@/i18n/resources/extension";
+import { notionPane } from "@/i18n/resources/notion";
 import { imageZoom, tablePane, tableSort } from "@/i18n/resources/page-tools";
 import {
   searchBlocklist,
@@ -49,6 +50,7 @@ export const resources = {
       linkFormat,
       navigation,
       notifications,
+      notionPane,
       overlay,
       popup,
       qrCodeOverlay,

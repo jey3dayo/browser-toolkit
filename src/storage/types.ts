@@ -2,6 +2,7 @@ import type { ContextAction } from "@/context_actions";
 import type { DomainPatternConfig } from "@/domain-pattern-configs";
 import type { FocusOverrideStorageData } from "@/focus-override/patterns";
 import type { ChatGptCredentials } from "@/schemas/chatgpt";
+import type { NotionForm } from "@/schemas/notion";
 import type { SearchEngineGroup } from "@/search_engine_groups";
 import type { SearchEngine } from "@/search_engine_types";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
@@ -34,6 +35,8 @@ export type LocalStorageData = {
   openaiApiToken?: string;
   anthropicApiToken?: string;
   zaiApiToken?: string;
+  notionApiToken?: string;
+  notionForms?: NotionForm[];
   // Sign in with ChatGPT。端末ごとの host ID と回転する refresh token を含むため sync に置かない
   chatgptCredentials?: ChatGptCredentials;
   chatgptClientId?: string;
@@ -49,8 +52,6 @@ export type LocalStorageData = {
   searchBlocklistRules?: SearchBlocklistRule[];
   // background が採番する単調増加 revision。SW 再起動で巻き戻らないよう永続化する
   searchBlocklistRevision?: number;
-  // 選択範囲キャッシュ。selectedTextOrigin は書き込んだページの origin で、
-  // 消費側（content/summary-target.ts）は同一 origin のときだけ fallback に使う
   selectedText?: string;
   selectedTextOrigin?: string;
   selectedTextUpdatedAt?: number;

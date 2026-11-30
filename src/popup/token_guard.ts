@@ -91,3 +91,35 @@ export async function ensureOpenAiTokenConfigured(
 
   return tokenConfigured;
 }
+
+export async function ensureNotionTokenConfigured(
+  deps: TokenGuardDeps
+): Result.ResultAsync<void, EnsureOpenAiTokenConfiguredError> {
+  const result = await Result.try({
+    catch: () => "storage-error" as const,
+    try: () => deps.storageLocalGet(["notionApiToken"]),
+  });
+  const token =
+    Result.isSuccess(result) && Result.isSuccess(result.value)
+      ? result.value.value.notionApiToken
+      : null;
+  if (typeof token === "string" && token.trim()) {
+    return Result.succeed();
+  }
+  if (token !== undefined && typeof token !== "string") {
+    deps.showNotification(t("notionPane.errors.storage"), "error");
+    return Result.fail("storage-error");
+  }
+  deps.showNotification(
+    {
+      action: {
+        label: t("notionPane.openSettings"),
+        onClick: () =>
+          deps.navigate("pane-settings", { focus: "notion-token" }),
+      },
+      message: t("notionPane.tokenMissing"),
+    },
+    "error"
+  );
+  return Result.fail("missing-token");
+}

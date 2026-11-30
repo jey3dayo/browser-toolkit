@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { DebugSection } from "@/popup/panes/debug/DebugSection";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";
 import { SettingsModelSection } from "@/popup/panes/settings/SettingsModelSection";
+import { SettingsNotionSection } from "@/popup/panes/settings/SettingsNotionSection";
 import { SettingsPaneOverview } from "@/popup/panes/settings/SettingsPaneLayout";
 import { SettingsPromptSection } from "@/popup/panes/settings/SettingsPromptSection";
 import { SettingsProviderSection } from "@/popup/panes/settings/SettingsProviderSection";
@@ -16,6 +17,8 @@ import { PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsPaneProps = PopupPaneBaseProps & {
   tokenInputRef: React.RefObject<HTMLInputElement | null>;
+  notionTokenInputRef?: React.RefObject<HTMLInputElement | null>;
+  notionFormsRef?: React.RefObject<HTMLElement | null>;
 };
 
 export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
@@ -81,6 +84,12 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         saveTheme={state.saveTheme}
         setTheme={state.setTheme}
         theme={state.theme}
+      />
+
+      <SettingsNotionSection
+        formsRef={props.notionFormsRef}
+        runtime={props.runtime}
+        tokenInputRef={props.notionTokenInputRef}
       />
 
       <section className="settings-pane-card">

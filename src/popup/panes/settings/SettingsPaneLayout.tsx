@@ -7,7 +7,8 @@ type SettingsPaneCardSection =
   | "token"
   | "model"
   | "prompt"
-  | "theme";
+  | "theme"
+  | "notion";
 
 export type SettingsPaneCardProps = {
   children: React.ReactNode;
