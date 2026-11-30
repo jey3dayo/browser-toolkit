@@ -332,6 +332,34 @@ describe("createPopupRuntime", () => {
       }
     });
 
+    it("returns a failure when Chrome storage set reports lastError", async () => {
+      chromeStub.storage.local.set.mockImplementation(
+        (_items: unknown, callback?: () => void) => {
+          chromeStub.runtime.lastError = { message: "set failed" };
+          callback?.();
+        }
+      );
+      const result = await createPopupRuntime().storageLocalSet({
+        openaiApiToken: "test",
+      });
+      expect(Result.isFailure(result)).toBe(true);
+      if (Result.isFailure(result)) {
+        expect(result.error).toBe("set failed");
+      }
+    });
+
+    it("reports successful Chrome storage set and remove", async () => {
+      const runtime = createPopupRuntime();
+      expect(
+        Result.isSuccess(
+          await runtime.storageLocalSet({ openaiApiToken: "test" })
+        )
+      ).toBe(true);
+      expect(
+        Result.isSuccess(await runtime.storageLocalRemove("openaiApiToken"))
+      ).toBe(true);
+    });
+
     it("returns a failure when Chrome storage remove reports lastError", async () => {
       chromeStub.storage.local.remove.mockImplementation(
         (_keys: unknown, callback?: () => void) => {

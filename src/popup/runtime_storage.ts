@@ -102,6 +102,20 @@ function createStorageGetter<TData>(
   };
 }
 
+function storageWriteCallback(
+  resolve: () => void,
+  reject: (error: Error) => void
+): () => void {
+  return () => {
+    const err = chrome.runtime.lastError;
+    if (err) {
+      reject(new Error(err.message));
+      return;
+    }
+    resolve();
+  };
+}
+
 function createStorageSetter<TData>(
   params: StorageHandlerParams
 ): (items: Partial<TData>) => Promise<Result.Result<void, string>> {
@@ -115,14 +129,10 @@ function createStorageSetter<TData>(
     }
 
     return await wrapChromeApi<void>((resolve, reject) => {
-      getStorageArea(params.area).set(items as Record<string, unknown>, () => {
-        const err = chrome.runtime.lastError;
-        if (err) {
-          reject(new Error(err.message));
-          return;
-        }
-        resolve();
-      });
+      getStorageArea(params.area).set(
+        items as Record<string, unknown>,
+        storageWriteCallback(resolve, reject)
+      );
     }, params.errorMessage);
   };
 }
@@ -145,14 +155,10 @@ function createStorageRemover(
     }
 
     return await wrapChromeApi<void>((resolve, reject) => {
-      getStorageArea(params.area).remove(keys, () => {
-        const err = chrome.runtime.lastError;
-        if (err) {
-          reject(new Error(err.message));
-          return;
-        }
-        resolve();
-      });
+      getStorageArea(params.area).remove(
+        keys,
+        storageWriteCallback(resolve, reject)
+      );
     }, params.errorMessage);
   };
 }
