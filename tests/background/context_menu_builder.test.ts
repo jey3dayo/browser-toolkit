@@ -14,7 +14,7 @@ describe("background: context menu builder", () => {
     vi.unstubAllGlobals();
   });
 
-  it("updates the existing item when Chrome reports a duplicate menu id", async () => {
+  it("rejects duplicate menu ids instead of overwriting the existing item", async () => {
     chromeStub.contextMenus.create.mockImplementationOnce(
       (_properties, callback?: () => void) => {
         chromeStub.runtime.lastError = {
@@ -34,16 +34,9 @@ describe("background: context menu builder", () => {
         id: "mbu-search-parent",
         title: "Search",
       })
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow("Cannot create item with duplicate id mbu-search-parent");
 
-    expect(chromeStub.contextMenus.update).toHaveBeenCalledWith(
-      "mbu-search-parent",
-      {
-        contexts: ["selection"],
-        title: "Search",
-      },
-      expect.any(Function)
-    );
+    expect(chromeStub.contextMenus.update).not.toHaveBeenCalled();
     expect(chromeStub.contextMenus.remove).not.toHaveBeenCalled();
   });
 
