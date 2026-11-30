@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import {
   DEFAULT_OPENAI_MODEL,
   OPENAI_MODELS,
 } from "@/constants/models";
+import { createPopupStorage } from "@/popup/runtime_storage";
 import { flush } from "../helpers/async";
 import { inputValue, selectBaseUiOption } from "../helpers/forms";
 import {
@@ -84,7 +86,7 @@ describe("popup Settings pane", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the overview and five settings cards", () => {
+  it("renders the Notion card between Theme and Debug", () => {
     const overview = dom.window.document.querySelector<HTMLElement>(
       '[data-testid="settings-overview"]'
     );
@@ -97,7 +99,6 @@ describe("popup Settings pane", () => {
         '[data-testid="settings-card"]'
       )
     );
-    expect(cards).toHaveLength(5);
     expect(
       cards.every((card) => card.classList.contains("settings-pane-card"))
     ).toBe(true);
@@ -107,7 +108,107 @@ describe("popup Settings pane", () => {
       "model",
       "prompt",
       "theme",
+      "notion",
     ]);
+    expect(cards.at(-1)?.nextElementSibling?.textContent).toContain("デバッグ");
+  });
+
+  it("saves the trimmed Notion token and ignores a connection response after an edit", async () => {
+    const card = dom.window.document.querySelector('[data-section="notion"]');
+    const token = card?.querySelector<HTMLInputElement>(
+      '[data-testid="notion-token"]'
+    );
+    const buttons = Array.from(
+      card?.querySelectorAll<HTMLButtonElement>("button") ?? []
+    );
+    const save = buttons.find((button) => button.textContent === "保存");
+    const test = buttons.find((button) => button.textContent === "接続テスト");
+    if (!(token && save && test)) {
+      throw new Error("missing Notion token controls");
+    }
+    const oldGet = chromeStub.storage.local.get.getMockImplementation();
+    let saved: unknown;
+    const callbacks: ((response: unknown) => void)[] = [];
+    chromeStub.storage.local.set.mockImplementation(
+      (items: Record<string, unknown>, callback: () => void) => {
+        saved = items.notionApiToken;
+        callback();
+      }
+    );
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (items: unknown) => void) => {
+        if (keys.includes("notionApiToken")) {
+          callback({ notionApiToken: saved });
+          return;
+        }
+        oldGet?.(keys, callback);
+      }
+    );
+    chromeStub.runtime.sendMessage.mockImplementation(
+      (request: unknown, callback: (response: unknown) => void) => {
+        expect(request).toEqual({ action: "notionTestConnection" });
+        callbacks.push(callback);
+      }
+    );
+
+    expect(token.type).toBe("password");
+    await act(async () => {
+      inputValue(dom.window, token, "  ntn_dummy  ");
+      await flush(dom.window);
+    });
+    expect(test.disabled).toBe(true);
+
+    await act(async () => {
+      save.click();
+      await flush(dom.window);
+    });
+    expect(saved).toBe("ntn_dummy");
+    expect(test.disabled).toBe(false);
+
+    await act(async () => {
+      test.click();
+      await flush(dom.window);
+    });
+    expect(card?.textContent).toContain("接続を確認中");
+    await act(async () => {
+      inputValue(dom.window, token, "ntn_other");
+      callbacks[0]?.(
+        Result.succeed({
+          botId: "55ebfb63-8350-4f6a-ae53-f9a35a07c42e",
+          name: "Old Bot",
+        })
+      );
+      await flush(dom.window);
+    });
+    expect(test.disabled).toBe(true);
+    expect(card?.textContent).not.toContain("Old Bot");
+    expect(card?.textContent).toContain(
+      "変更したトークンを先に保存してください。"
+    );
+  });
+
+  it("keeps Notion storage out of the web preview fallback", async () => {
+    const preview = createPopupDom("https://example.test/");
+    vi.stubGlobal("window", preview.window);
+    try {
+      const storage = createPopupStorage(false);
+      expect(
+        await storage.storageLocalSet({ openaiApiToken: "preview-ai" })
+      ).toEqual(Result.succeed());
+      expect(
+        preview.window.localStorage.getItem("mbu:popup:local:openaiApiToken")
+      ).toBe('"preview-ai"');
+      const result = await storage.storageLocalSet({
+        notionApiToken: "ntn_preview",
+      });
+      expect(Result.isFailure(result)).toBe(true);
+      expect(
+        preview.window.localStorage.getItem("mbu:popup:local:notionApiToken")
+      ).toBeNull();
+    } finally {
+      vi.stubGlobal("window", dom.window);
+      preview.window.close();
+    }
   });
 
   it("toggles token visibility without changing the token value", async () => {

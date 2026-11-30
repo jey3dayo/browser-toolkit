@@ -9,6 +9,7 @@ const iconNames: IconName[] = [
   "zap",
   "table",
   "link",
+  "bookmark",
   "settings",
   "monitor",
   "sun",

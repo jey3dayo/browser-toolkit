@@ -66,6 +66,40 @@ describe("options surface token focus", () => {
     });
   });
 
+  it.each([
+    { focus: "notion-token", selector: '[data-testid="notion-token"]' },
+    { focus: "notion-forms", selector: '[data-testid="notion-forms"]' },
+  ])(
+    "focuses $focus directly from the initial hash",
+    async ({ focus, selector }) => {
+      mountDom(
+        `chrome-extension://test/options.html#pane-settings?focus=${focus}`
+      );
+      const root = await renderOptions();
+      expect(dom.window.document.activeElement).toBe(
+        dom.window.document.querySelector(selector)
+      );
+      act(() => {
+        root.unmount();
+      });
+    }
+  );
+
+  it("moves focus when the settings hash changes after the pane is rendered", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings?focus=token");
+    const root = await renderOptions();
+    await act(async () => {
+      dom.window.location.hash = "#pane-settings?focus=notion-forms";
+      await flush(dom.window);
+    });
+    expect(dom.window.document.activeElement).toBe(
+      dom.window.document.querySelector('[data-testid="notion-forms"]')
+    );
+    act(() => {
+      root.unmount();
+    });
+  });
+
   it("leaves focus alone without the focus parameter", async () => {
     mountDom("chrome-extension://test/options.html#pane-settings");
     const root = await renderOptions();

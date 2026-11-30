@@ -24,6 +24,7 @@ import { navigationItems } from "@/popup/navigation-items";
 import {
   canSurfaceRender,
   coercePaneId,
+  type PaneFocusTarget,
   type PaneId,
   type PaneNavigator,
   type PaneSurface,
@@ -34,6 +35,7 @@ import { ActionsPane } from "@/popup/panes/ActionsPane";
 import { CalendarPane } from "@/popup/panes/CalendarPane";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
+import { NotionPane } from "@/popup/panes/NotionPane";
 import { SearchBlocklistPane } from "@/popup/panes/SearchBlocklistPane";
 import { SearchEnginesPane } from "@/popup/panes/SearchEnginesPane";
 import { SearchGroupsPane } from "@/popup/panes/SearchGroupsPane";
@@ -67,6 +69,15 @@ export function PopupApp({
     resolvePaneIdForSurface(initialHash.paneId, surface)
   );
   const tokenInputRef = useRef<HTMLInputElement | null>(null);
+  const notionTokenInputRef = useRef<HTMLInputElement | null>(null);
+  const notionFormsRef = useRef<HTMLElement | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{
+    target: PaneFocusTarget;
+  } | null>(() =>
+    initialHash.paneId === "pane-settings" && initialHash.focus
+      ? { target: initialHash.focus }
+      : null
+  );
 
   const runtime = useMemo(() => createPopupRuntime(), []);
   const notifications = useMemo(() => createNotifications(), []);
@@ -74,21 +85,15 @@ export function PopupApp({
   const [createLinkInitial, setCreateLinkInitial] =
     useState<CreateLinkInitialState>(null);
 
-  const focusTokenInput = useCallback(() => {
-    window.setTimeout(() => {
-      try {
-        tokenInputRef.current?.focus();
-      } catch {}
-    }, 0);
-  }, []);
-
   const navigate = useCallback<PaneNavigator>(
     (paneId, options) => {
       if (canSurfaceRender(surface, paneId)) {
         setTabValue(paneId);
-        if (options?.focus === "token") {
-          focusTokenInput();
-        }
+        setFocusRequest(
+          paneId === "pane-settings" && options?.focus
+            ? { target: options.focus }
+            : null
+        );
         return;
       }
 
@@ -109,7 +114,7 @@ export function PopupApp({
           );
         });
     },
-    [focusTokenInput, notifications.notify, runtime, surface]
+    [notifications.notify, runtime, surface]
   );
 
   const openSettingsSurface = useCallback(() => {
@@ -118,17 +123,21 @@ export function PopupApp({
 
   const handleTabValueChange = useCallback(
     (value: string) => {
+      setFocusRequest(null);
       setTabValue(resolvePaneIdForSurface(coercePaneId(value), surface));
     },
     [surface]
   );
 
   const syncFromHash = useEffectEvent(() => {
-    const next = parsePaneHash(window.location.hash).paneId;
-    if (!(next && canSurfaceRender(surface, next))) {
+    const { paneId, focus } = parsePaneHash(window.location.hash);
+    if (!(paneId && canSurfaceRender(surface, paneId))) {
       return;
     }
-    setTabValue(next);
+    setTabValue(paneId);
+    setFocusRequest(
+      paneId === "pane-settings" && focus ? { target: focus } : null
+    );
   });
 
   useEffect(() => {
@@ -147,11 +156,20 @@ export function PopupApp({
   }, [tabValue]);
 
   useEffect(() => {
-    if (surface !== "options" || !initialHash.focusToken) {
+    if (
+      surface !== "options" ||
+      tabValue !== "pane-settings" ||
+      !focusRequest
+    ) {
       return;
     }
-    focusTokenInput();
-  }, [focusTokenInput, initialHash.focusToken, surface]);
+    const elements = {
+      "notion-forms": notionFormsRef.current,
+      "notion-token": notionTokenInputRef.current,
+      token: tokenInputRef.current,
+    };
+    elements[focusRequest.target]?.focus();
+  }, [focusRequest, surface, tabValue]);
 
   const currentNavigationItem = navigationItems.find(
     (navigationItem) => navigationItem.id === tabValue
@@ -216,6 +234,14 @@ export function PopupApp({
                 runtime={runtime}
               />
             </TabsPanel>
+            <TabsPanel value="pane-notion">
+              <NotionPane
+                navigate={navigate}
+                notify={notifications.notify}
+                runtime={runtime}
+                surface={surface}
+              />
+            </TabsPanel>
             <TabsPanel value="pane-search-blocklist">
               <SearchBlocklistPane
                 notify={notifications.notify}
@@ -250,6 +276,8 @@ export function PopupApp({
                 </TabsPanel>
                 <TabsPanel value="pane-settings">
                   <SettingsPane
+                    notionFormsRef={notionFormsRef}
+                    notionTokenInputRef={notionTokenInputRef}
                     notify={notifications.notify}
                     runtime={runtime}
                     tokenInputRef={tokenInputRef}

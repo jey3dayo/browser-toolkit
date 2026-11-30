@@ -201,6 +201,17 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       'aside.sidebar [role="tab"]'
     );
     expect(railTabs.length).toBe(getNavigationItems("popup").length);
+    const railValues = Array.from(railTabs, (tab) =>
+      tab.getAttribute("data-value")
+    );
+    expect(railValues[railValues.indexOf("pane-create-link") + 1]).toBe(
+      "pane-notion"
+    );
+    expect(
+      dom.window.document
+        .querySelector('[data-value="pane-notion"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Notion保存");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'

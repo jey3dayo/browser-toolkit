@@ -1,0 +1,324 @@
+import { type ChangeEvent, useCallback, useId } from "react";
+import { CheckboxInline } from "@/components/shared/Checkbox";
+import { Field } from "@/components/shared/Field";
+import { Fieldset } from "@/components/shared/Fieldset";
+import { Input } from "@/components/shared/Input";
+import { Stack } from "@/components/shared/Layout";
+import { Select } from "@/components/shared/Select";
+import { Textarea } from "@/components/shared/Textarea";
+import { Hint } from "@/components/shared/Typography";
+import { t } from "@/i18n";
+import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
+import {
+  NOTION_TEXT_LIMIT,
+  type NotionCreatePageInput,
+  type NotionProperty,
+  type NotionPropertyValue,
+} from "@/schemas/notion";
+
+type NotionPropertyFieldsProps = {
+  properties: NotionProperty[];
+  urlPropertyId?: string;
+  input: NotionCreatePageInput;
+  onChange: (input: NotionCreatePageInput) => void;
+  errors?: NotionPropertyErrors;
+  disabled?: boolean;
+  required?: boolean;
+};
+
+type TextFieldProps = {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  error?: string;
+  required?: boolean;
+  type?: "text" | "url" | "date";
+  hint?: string;
+};
+
+function NotionTextField({
+  id,
+  label,
+  value,
+  onChange,
+  disabled,
+  error,
+  required,
+  type = "text",
+  hint,
+}: TextFieldProps): React.JSX.Element {
+  const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
+  const descriptions = [error ? errorId : "", hint ? hintId : ""]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <Field htmlFor={id} label={label}>
+      <Input
+        aria-describedby={descriptions || undefined}
+        aria-invalid={error ? true : undefined}
+        disabled={disabled}
+        id={id}
+        maxLength={type === "date" ? undefined : NOTION_TEXT_LIMIT}
+        onValueChange={onChange}
+        required={required}
+        type={type}
+        value={value}
+      />
+      {hint ? <Hint id={hintId}>{hint}</Hint> : null}
+      {error ? (
+        <Hint id={errorId} role="alert">
+          {error}
+        </Hint>
+      ) : null}
+    </Field>
+  );
+}
+
+type AdditionalFieldProps = {
+  property: NotionProperty;
+  entry: NotionPropertyValue | undefined;
+  onChange: (value: NotionPropertyValue) => void;
+  disabled?: boolean;
+  error?: string;
+};
+
+function AdditionalNotionField({
+  property,
+  entry,
+  onChange,
+  disabled,
+  error,
+}: AdditionalFieldProps): React.JSX.Element | null {
+  const id = useId();
+  const { id: propertyId, type } = property;
+  const value = entry?.value;
+  const text = typeof value === "string" ? value : "";
+  const errorId = error ? `${id}-error` : undefined;
+  const validation = {
+    "aria-describedby": errorId,
+    "aria-invalid": error ? true : undefined,
+  };
+
+  const changeText = useCallback(
+    (next: string | null) => {
+      if (type !== "checkbox" && type !== "multi_select") {
+        onChange({ propertyId, type, value: next ?? "" });
+      }
+    },
+    [onChange, propertyId, type]
+  );
+  const changeCheckbox = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      onChange({
+        propertyId,
+        type: "checkbox",
+        value: event.currentTarget.checked,
+      });
+    },
+    [onChange, propertyId]
+  );
+  const changeRichText = useCallback(
+    (event: ChangeEvent<HTMLTextAreaElement>) => {
+      changeText(event.currentTarget.value);
+    },
+    [changeText]
+  );
+  const changeMultiple = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const selected = Array.isArray(value) ? value : [];
+      const option = event.currentTarget.value;
+      onChange({
+        propertyId,
+        type: "multi_select",
+        value: event.currentTarget.checked
+          ? [...selected, option]
+          : selected.filter((current) => current !== option),
+      });
+    },
+    [onChange, propertyId, value]
+  );
+
+  switch (property.type) {
+    case "title":
+      return null;
+    case "checkbox":
+      return (
+        <CheckboxInline
+          {...validation}
+          checked={value === true}
+          disabled={disabled}
+          id={id}
+          onChange={changeCheckbox}
+        >
+          {property.name}
+        </CheckboxInline>
+      );
+    case "date":
+    case "url": {
+      return (
+        <NotionTextField
+          disabled={disabled}
+          error={error}
+          id={id}
+          label={property.name}
+          onChange={changeText}
+          type={property.type}
+          value={text}
+        />
+      );
+    }
+    case "rich_text":
+      return (
+        <Field htmlFor={id} label={property.name}>
+          <Textarea
+            {...validation}
+            disabled={disabled}
+            id={id}
+            maxLength={NOTION_TEXT_LIMIT}
+            onChange={changeRichText}
+            rows={2}
+            value={text}
+          />
+          {error ? (
+            <Hint id={errorId} role="alert">
+              {error}
+            </Hint>
+          ) : null}
+        </Field>
+      );
+    case "multi_select": {
+      const selected = Array.isArray(value) ? value : [];
+      return (
+        <Fieldset
+          aria-describedby={errorId}
+          disabled={disabled}
+          legend={property.name}
+          spacing="stack"
+        >
+          {property.options.map((option) => (
+            <CheckboxInline
+              checked={selected.includes(option.id)}
+              key={option.id}
+              onChange={changeMultiple}
+              value={option.id}
+            >
+              {option.name}
+            </CheckboxInline>
+          ))}
+          {error ? (
+            <Hint id={errorId} role="alert">
+              {error}
+            </Hint>
+          ) : null}
+        </Fieldset>
+      );
+    }
+    case "select":
+    case "status": {
+      return (
+        <Field htmlFor={id} label={property.name}>
+          <Select
+            ariaDescribedBy={errorId}
+            ariaInvalid={validation["aria-invalid"]}
+            disabled={disabled}
+            options={[
+              { label: t("notionPane.noSelection"), value: null },
+              ...property.options.map((option) => ({
+                label: option.name,
+                value: option.id,
+              })),
+            ]}
+            onValueChange={changeText}
+            triggerId={id}
+            value={text || null}
+            variant="pattern"
+          />
+          {error ? (
+            <Hint id={errorId} role="alert">
+              {error}
+            </Hint>
+          ) : null}
+        </Field>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+export function NotionPropertyFields({
+  properties,
+  urlPropertyId,
+  input,
+  onChange,
+  errors,
+  disabled,
+  required = false,
+}: NotionPropertyFieldsProps): React.JSX.Element {
+  const id = useId();
+  const changeTitle = useCallback(
+    (title: string) => onChange({ ...input, title }),
+    [input, onChange]
+  );
+  const changeUrl = useCallback(
+    (url: string) => onChange({ ...input, url }),
+    [input, onChange]
+  );
+  const changeAdditional = useCallback(
+    (next: NotionPropertyValue) =>
+      onChange({
+        ...input,
+        values: [
+          ...input.values.filter(
+            ({ propertyId }) => propertyId !== next.propertyId
+          ),
+          next,
+        ],
+      }),
+    [input, onChange]
+  );
+  return (
+    <Stack spacing="small">
+      <NotionTextField
+        disabled={disabled}
+        error={errors?.title}
+        id={`${id}-title`}
+        label={t("notionPane.title")}
+        onChange={changeTitle}
+        required={required}
+        value={input.title}
+      />
+      <NotionTextField
+        disabled={disabled}
+        error={errors?.url}
+        hint={urlPropertyId ? undefined : t("notionPane.titleLink")}
+        id={`${id}-url`}
+        label={t("notionPane.url")}
+        onChange={changeUrl}
+        required={required}
+        type="url"
+        value={input.url}
+      />
+      {properties
+        .filter(
+          (property) =>
+            property.type !== "title" && property.id !== urlPropertyId
+        )
+        .map((property) => (
+          <AdditionalNotionField
+            key={property.id}
+            disabled={disabled}
+            entry={input.values.find(
+              ({ propertyId }) => propertyId === property.id
+            )}
+            error={errors?.properties.get(property.id)}
+            property={property}
+            onChange={changeAdditional}
+          />
+        ))}
+    </Stack>
+  );
+}

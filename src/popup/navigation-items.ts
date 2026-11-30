@@ -29,6 +29,12 @@ export const navigationItems: NavigationItem[] = [
     labelKey: "navigation.createLink",
   },
   {
+    ariaLabelKey: "navigation.notion",
+    icon: "bookmark",
+    id: "pane-notion",
+    labelKey: "navigation.notion",
+  },
+  {
     ariaLabelKey: "navigation.searchBlocklist",
     icon: "circle-slash",
     id: "pane-search-blocklist",

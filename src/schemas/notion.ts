@@ -152,6 +152,7 @@ const FormFields = {
   ...NotionDatabaseDestinationSchema.entries,
   clipAction: literal("bookmark"),
   defaults: array(NotionPropertyValueSchema),
+  defaultUrl: optional(NotionWebUrlSchema),
   destinationLabel: IdSchema,
   id: UuidSchema,
   name: pipe(string(), trim(), nonEmpty()),

@@ -1,0 +1,149 @@
+import { is } from "valibot";
+import { t } from "@/i18n";
+import {
+  type NotionCreatePageInput,
+  NotionDateSchema,
+  NotionMultiSelectSchema,
+  type NotionProperty,
+  type NotionPropertyValue,
+  NotionTextSchema,
+  NotionTitleSchema,
+  NotionWebUrlSchema,
+} from "@/schemas/notion";
+
+export type NotionPropertyErrors = {
+  title?: string;
+  url?: string;
+  properties: ReadonlyMap<string, string>;
+};
+
+export const EMPTY_NOTION_INPUT: NotionCreatePageInput = {
+  title: "",
+  url: "",
+  values: [],
+};
+
+export function readNotionPropertyInput(
+  values: NotionPropertyValue[],
+  properties: NotionProperty[],
+  urlPropertyId?: string,
+  defaultUrl?: string
+): NotionCreatePageInput {
+  const titleId = properties.find((property) => property.type === "title")?.id;
+  const title = values.find(
+    (value) => value.propertyId === titleId && value.type === "title"
+  )?.value;
+  const url = values.find(
+    (value) => value.propertyId === urlPropertyId && value.type === "url"
+  )?.value;
+  const byId = new Map(properties.map((property) => [property.id, property]));
+  const additional = values.flatMap((entry) => {
+    const property = byId.get(entry.propertyId);
+    if (
+      !property ||
+      property.type !== entry.type ||
+      entry.type === "title" ||
+      entry.propertyId === urlPropertyId
+    ) {
+      return [];
+    }
+    if (entry.type === "multi_select" && property.type === "multi_select") {
+      const options = new Set(property.options.map(({ id }) => id));
+      return [
+        { ...entry, value: entry.value.filter((value) => options.has(value)) },
+      ];
+    }
+    return [entry];
+  });
+  const fallbackUrl = urlPropertyId ? "" : (defaultUrl ?? "");
+  return {
+    title: typeof title === "string" ? title : "",
+    url: typeof url === "string" ? url : fallbackUrl,
+    values: additional,
+  };
+}
+
+export function toNotionFormDefaults(
+  input: NotionCreatePageInput,
+  properties: NotionProperty[],
+  urlPropertyId?: string
+): NotionPropertyValue[] {
+  const defaults = input.values.filter(
+    ({ value }) => value !== "" && (!Array.isArray(value) || value.length > 0)
+  );
+  const title = properties.find((property) => property.type === "title");
+  if (title && input.title) {
+    defaults.push({ propertyId: title.id, type: "title", value: input.title });
+  }
+  if (input.url && urlPropertyId) {
+    defaults.push({ propertyId: urlPropertyId, type: "url", value: input.url });
+  }
+  return defaults;
+}
+
+function propertyError(
+  property: NotionProperty | undefined,
+  entry: NotionPropertyValue
+): string | undefined {
+  if (!property || property.type !== entry.type) {
+    return t("notionPane.errors.validation");
+  }
+  const { type, value } = entry;
+  if (value === "") {
+    return undefined;
+  }
+  switch (type) {
+    case "date":
+      return is(NotionDateSchema, value)
+        ? undefined
+        : t("notionPane.format.date");
+    case "url":
+      return is(NotionWebUrlSchema, value)
+        ? undefined
+        : t("notionPane.format.url");
+    case "rich_text":
+      return is(NotionTextSchema, value)
+        ? undefined
+        : t("notionPane.format.text");
+    case "select":
+    case "status":
+      return (property.type === "select" || property.type === "status") &&
+        property.options.some((option) => option.id === value)
+        ? undefined
+        : t("notionPane.format.option");
+    case "multi_select":
+      return property.type === "multi_select" &&
+        is(NotionMultiSelectSchema, value) &&
+        value.every((id) => property.options.some((option) => option.id === id))
+        ? undefined
+        : t("notionPane.format.multiSelect");
+    default:
+      return undefined;
+  }
+}
+
+export function validateNotionPropertyInput(
+  input: NotionCreatePageInput,
+  properties: NotionProperty[],
+  required: boolean
+): NotionPropertyErrors {
+  const byId = new Map(properties.map((property) => [property.id, property]));
+  const errors = new Map<string, string>();
+  for (const entry of input.values) {
+    const error = propertyError(byId.get(entry.propertyId), entry);
+    if (error) {
+      errors.set(entry.propertyId, error);
+    }
+  }
+  return {
+    properties: errors,
+    title:
+      (required || input.title) && !is(NotionTitleSchema, input.title)
+        ? t("notionPane.format.title")
+        : undefined,
+    url:
+      (required || input.url) && !is(NotionWebUrlSchema, input.url)
+        ? t("notionPane.format.url")
+        : undefined,
+  };
+}

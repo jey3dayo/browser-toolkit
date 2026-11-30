@@ -273,7 +273,9 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       );
     }
 
-    const focusQuery = options?.focus === "token" ? "?focus=token" : "";
+    const focusQuery = options?.focus
+      ? `?${new URLSearchParams({ focus: options.focus })}`
+      : "";
     const page = getPaneSurfacePage(paneId);
     return await wrapChromeApi<void>((resolve, reject) => {
       chrome.tabs.create(

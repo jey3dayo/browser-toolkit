@@ -20,6 +20,8 @@ export type SelectProps = Omit<
   "children" | "items" | "onValueChange" | "value"
 > &
   VariantProps<typeof selectTriggerVariants> & {
+    ariaDescribedBy?: string;
+    ariaInvalid?: boolean;
     ariaLabel?: string;
     ariaLabelledBy?: string;
     className?: string;
@@ -32,6 +34,8 @@ export type SelectProps = Omit<
   };
 
 export function Select({
+  ariaDescribedBy,
+  ariaInvalid,
   ariaLabel,
   ariaLabelledBy,
   className,
@@ -52,6 +56,8 @@ export function Select({
       {...rootProps}
     >
       <BaseSelect.Trigger
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={selectTriggerVariants({ className, variant })}
