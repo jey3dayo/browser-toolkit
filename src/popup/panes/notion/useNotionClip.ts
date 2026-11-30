@@ -253,7 +253,11 @@ export function useNotionClip(
   }, []);
 
   const refreshForm = useCallback(async () => {
-    if (busy.current || view.screen !== "editing") {
+    if (
+      busy.current ||
+      view.screen !== "editing" ||
+      view.error?.kind === "unknown-outcome"
+    ) {
       return;
     }
     const { draft } = view;
@@ -301,13 +305,16 @@ export function useNotionClip(
     }
   }, [guardToken, reload, runtime, view]);
 
-  const save = useCallback(async () => {
+  const canSave = !stale && local.status === "ready";
+  const recoveryError =
+    view.screen === "editing" && view.error?.kind === "unknown-outcome"
+      ? view.error
+      : undefined;
+  const submit = useCallback(async () => {
     if (
       busy.current ||
       view.screen !== "editing" ||
-      view.busy ||
-      stale ||
-      local.status !== "ready" ||
+      !canSave ||
       !canUseNotionUrlColumn(view.draft)
     ) {
       return;
@@ -325,10 +332,8 @@ export function useNotionClip(
     busy.current = true;
     const request = serial.current;
     setView({
+      ...view,
       busy: { kind: "save", startedAt: performance.now() },
-      draft,
-      initialInput: view.initialInput,
-      screen: "editing",
     });
     try {
       const tokenIssue = await guardToken();
@@ -336,7 +341,7 @@ export function useNotionClip(
         return;
       }
       if (tokenIssue) {
-        setView({ ...view, draft, error: { kind: tokenIssue } });
+        setView({ ...view, error: recoveryError ?? { kind: tokenIssue } });
         return;
       }
       const result = await sendNotionRequest(runtime, {
@@ -379,7 +384,17 @@ export function useNotionClip(
     } finally {
       busy.current = false;
     }
-  }, [guardToken, local.status, reload, runtime, stale, view]);
+  }, [canSave, guardToken, recoveryError, reload, runtime, view]);
+  const save = useCallback(() => {
+    if (!recoveryError) {
+      return submit();
+    }
+  }, [recoveryError, submit]);
+  const retrySave = useCallback(() => {
+    if (surface === "options" && recoveryError) {
+      return submit();
+    }
+  }, [recoveryError, submit, surface]);
 
   return {
     back,
@@ -393,6 +408,7 @@ export function useNotionClip(
     local,
     refreshForm,
     retryLocal,
+    retrySave,
     retrySelection,
     returnFocus,
     save,

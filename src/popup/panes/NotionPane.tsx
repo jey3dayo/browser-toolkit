@@ -23,6 +23,7 @@ import type {
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
+import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import {
   canUseNotionUrlColumn,
   type NotionTabInput,
@@ -242,9 +243,6 @@ function editorIssue(
   changed: boolean,
   localUnavailable: boolean
 ): NotionError | undefined {
-  if (active.error?.kind === "unknown-outcome") {
-    return active.error;
-  }
   if (changed) {
     return { kind: "stale-form" };
   }
@@ -584,7 +582,9 @@ export function NotionPane({
           {t("notionPane.back")}
         </Button>
       </RowBetween>
-      {surface === "options" && form ? (
+      {surface === "options" &&
+      form &&
+      !(view.screen === "editing" && view.error?.kind === "unknown-outcome") ? (
         <Hint>{displayDestinationLabel(form.destinationLabel)}</Hint>
       ) : null}
       {view.screen === "loading" ? (
@@ -598,7 +598,18 @@ export function NotionPane({
           retry={clip.retrySelection}
         />
       ) : null}
-      {view.screen === "editing" ? (
+      {view.screen === "editing" && view.error?.kind === "unknown-outcome" ? (
+        <NotionUnknownOutcome
+          active={view}
+          blocked={clip.stale || local.status !== "ready"}
+          isActive={isActive}
+          onConfirmSaved={onBack ?? back}
+          onRetry={clip.retrySave}
+          openUrl={runtime.openUrl}
+          surface={surface}
+        />
+      ) : null}
+      {view.screen === "editing" && view.error?.kind !== "unknown-outcome" ? (
         <NotionEditor
           active={view}
           changed={clip.stale}

@@ -1,5 +1,14 @@
 export const notionPane = {
   back: "一覧に戻る",
+  choices: {
+    clear: "{{name}} の選択を解除",
+    empty: "保存先に選択肢がありません。",
+    noMatches: "検索に一致する選択肢がありません。",
+    remove: "「{{name}}」を解除",
+    search: "選択肢を検索",
+    show: "{{name}} の選択肢を表示",
+    ungrouped: "グループなし",
+  },
   chooseForm: "「{{name}}」を選択",
   createForm: "フォームを作成",
   discard: "破棄して移動",
@@ -62,5 +71,19 @@ export const notionPane = {
   titleLink: "この保存先ではタイトルにリンクを付けます。",
   tokenMissing: "Notion の連携トークンを設定してください。",
   unknownDestination: "名称不明の保存先",
+  unknownOutcome: {
+    confirmSaved: "保存済み",
+    destination: "保存先 {{name}}",
+    findByName: "Notion で保存先名を検索し、記事があるか確認してください。",
+    openDestination: "Notion で保存先を確認",
+    optionsInstructions:
+      "Notion で記事が見つかったら「保存済み」を選んでください。見つからなかった場合は再送できます。",
+    popupInstructions:
+      "別タブで確認するとポップアップが閉じます。記事が作成されていない場合だけ、元の記事に戻ってクリップし直してください。",
+    retry: "未作成を確認して再送",
+    retryBlocked:
+      "設定を読み込めないか、フォームが変更されたため、ここからは再送できません。",
+    title: "記事タイトル {{title}}",
+  },
   url: "元ページの URL",
 } as const;

@@ -140,9 +140,9 @@ async function openMappings(canvas: ReturnType<typeof within>) {
   await expect(
     canvas.getByRole("checkbox", { name: "Pinned" })
   ).not.toBeChecked();
-  await expect(
-    canvas.getByRole("combobox", { name: "Status" })
-  ).toHaveTextContent("Inbox");
+  await expect(canvas.getByRole("combobox", { name: "Status" })).toHaveValue(
+    "Inbox"
+  );
   const styles = getComputedStyle(memo);
   await expect(styles.borderTopStyle).toBe("solid");
   await expect(styles.borderTopLeftRadius).toBe(
@@ -156,7 +156,18 @@ const mappings: Story["play"] = async ({ canvasElement }) => {
 
 export const MappingsLight: Story = {
   globals: { theme: "light" },
-  play: mappings,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await openMappings(canvas);
+    await userEvent.click(canvas.getByRole("combobox", { name: "Status" }));
+    const list = within(await page.findByRole("listbox"));
+    await expect(list.queryByRole("group")).not.toBeInTheDocument();
+    await expect(
+      list.getByRole("option", { name: "Inbox", selected: true })
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+  },
 };
 export const MappingsAuto: Story = {
   globals: { theme: "auto" },

@@ -187,7 +187,9 @@ const notionRuntimeHandlers: {
     sendResponse: RuntimeSendResponse
   ) =>
     sendNotionResponse(
-      withToken((token) => getNotionDatabaseSchema(token, request)),
+      withToken((token) =>
+        getNotionDatabaseSchema(token, request, request.includeDatabaseUrl)
+      ),
       sendResponse,
       { kind: "network" }
     ),

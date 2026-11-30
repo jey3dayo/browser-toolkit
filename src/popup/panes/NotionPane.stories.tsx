@@ -275,3 +275,120 @@ export const ManyFields: Story = {
     ).toBeInTheDocument();
   },
 };
+
+const choiceSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: "記事タイトル", type: "title" },
+    {
+      id: "tags",
+      name: "Tags",
+      options: Array.from({ length: 32 }, (_, index) => ({
+        id: String(index + 1),
+        name: `Tag ${index + 1}`,
+      })),
+      type: "multi_select",
+    },
+    {
+      groups: [
+        { id: "active", name: "In progress", option_ids: ["review", "draft"] },
+        { id: "done", name: "Complete", option_ids: ["published"] },
+      ],
+      id: "status",
+      name: "Status",
+      options: [
+        { id: "draft", name: "Draft" },
+        { id: "review", name: "Review" },
+        { id: "published", name: "Published" },
+        { id: "later", name: "Later" },
+      ],
+      type: "status",
+    },
+    { id: "pinned", name: "Pinned", type: "checkbox" },
+  ],
+};
+
+export const SearchableTags: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", choiceSchema),
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await selectForm(canvas);
+    const tags = canvas.getByRole("combobox", { name: "Tags" });
+    await expect(page.queryByRole("listbox")).not.toBeInTheDocument();
+    tags.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    const list = await page.findByRole("listbox");
+    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    await userEvent.type(tags, "Tag 32");
+    await userEvent.keyboard("{Enter}");
+    const remove = canvas.getByRole("button", { name: "「Tag 32」を解除" });
+    await expect(remove).toBeVisible();
+
+    await userEvent.type(tags, "Tag 21");
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.getByRole("button", { name: "「Tag 21」を解除" })
+    ).toBeVisible();
+    await expect(remove).toBeVisible();
+
+    await userEvent.type(tags, "missing");
+    await expect(
+      await page.findByText("検索に一致する選択肢がありません。")
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(page.queryByRole("listbox")).not.toBeInTheDocument()
+    );
+    await expect(tags).toHaveFocus();
+
+    await userEvent.tab({ shift: true });
+    await expect(
+      canvas.getByRole("button", { name: "「Tag 21」を解除" })
+    ).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.queryByRole("button", { name: "「Tag 21」を解除" })
+    ).not.toBeInTheDocument();
+    await expect(tags).toHaveFocus();
+    await userEvent.click(remove);
+    await expect(remove).not.toBeInTheDocument();
+  },
+};
+
+export const GroupedStatus: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", choiceSchema),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await selectForm(canvas);
+    const status = canvas.getByRole("combobox", { name: "Status" });
+
+    await userEvent.click(status);
+    const list = within(await page.findByRole("listbox"));
+    const active = within(list.getByRole("group", { name: "In progress" }));
+    await expect(
+      active.getAllByRole("option").map((option) => option.textContent)
+    ).toEqual(["Review", "Draft"]);
+    await userEvent.click(active.getByRole("option", { name: "Draft" }));
+    await expect(status).toHaveValue("Draft");
+    await userEvent.click(status);
+    const ungrouped = within(
+      await page.findByRole("group", { name: "グループなし" })
+    );
+    await userEvent.click(ungrouped.getByRole("option", { name: "Later" }));
+    await expect(status).toHaveValue("Later");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Status の選択を解除" })
+    );
+    await expect(status).toHaveValue("");
+  },
+};

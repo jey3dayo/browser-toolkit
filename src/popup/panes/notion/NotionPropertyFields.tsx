@@ -3,13 +3,12 @@ import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { CheckboxInline } from "@/components/shared/Checkbox";
 import { Field } from "@/components/shared/Field";
-import { Fieldset } from "@/components/shared/Fieldset";
 import { Input } from "@/components/shared/Input";
 import { Stack } from "@/components/shared/Layout";
-import { Select } from "@/components/shared/Select";
 import { Textarea } from "@/components/shared/Textarea";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { NotionOptionField } from "@/popup/panes/notion/NotionOptionField";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import {
   NOTION_TEXT_LIMIT,
@@ -131,18 +130,9 @@ export function AdditionalNotionField({
     [changeText]
   );
   const changeMultiple = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const selected = Array.isArray(value) ? value : [];
-      const option = event.currentTarget.value;
-      onChange({
-        propertyId,
-        type: "multi_select",
-        value: event.currentTarget.checked
-          ? [...selected, option]
-          : selected.filter((current) => current !== option),
-      });
-    },
-    [onChange, propertyId, value]
+    (next: string[]) =>
+      onChange({ propertyId, type: "multi_select", value: next }),
+    [onChange, propertyId]
   );
 
   switch (property.type) {
@@ -193,62 +183,32 @@ export function AdditionalNotionField({
           ) : null}
         </Field>
       );
-    case "multi_select": {
-      const selected = Array.isArray(value) ? value : [];
+    case "multi_select":
       return (
-        <Fieldset
-          aria-describedby={errorId}
+        <NotionOptionField
           disabled={disabled}
-          legend={property.name}
-          spacing="stack"
-        >
-          {property.options.map((option) => (
-            <CheckboxInline
-              checked={selected.includes(option.id)}
-              key={option.id}
-              onChange={changeMultiple}
-              value={option.id}
-            >
-              {option.name}
-            </CheckboxInline>
-          ))}
-          {error ? (
-            <Hint className="hint--danger" id={errorId} role="alert">
-              {error}
-            </Hint>
-          ) : null}
-        </Fieldset>
+          error={error}
+          id={id}
+          multiple
+          onSelect={changeMultiple}
+          property={property}
+          selected={Array.isArray(value) ? value : []}
+          unselectedLabel={unselectedLabel}
+        />
       );
-    }
     case "select":
-    case "status": {
+    case "status":
       return (
-        <Field htmlFor={id} label={property.name}>
-          <Select
-            ariaDescribedBy={errorId}
-            ariaInvalid={validation["aria-invalid"]}
-            className="notion-select-trigger"
-            disabled={disabled}
-            options={[
-              { label: unselectedLabel, value: null },
-              ...property.options.map((option) => ({
-                label: option.name,
-                value: option.id,
-              })),
-            ]}
-            onValueChange={changeText}
-            triggerId={id}
-            value={text || null}
-            variant="pattern"
-          />
-          {error ? (
-            <Hint className="hint--danger" id={errorId} role="alert">
-              {error}
-            </Hint>
-          ) : null}
-        </Field>
+        <NotionOptionField
+          disabled={disabled}
+          error={error}
+          id={id}
+          onSelect={changeText}
+          property={property}
+          selected={text}
+          unselectedLabel={unselectedLabel}
+        />
       );
-    }
     default:
       return null;
   }
@@ -266,7 +226,7 @@ function hasInitialValue(entry: NotionPropertyValue | undefined): boolean {
   if (Array.isArray(entry.value)) {
     return entry.value.length > 0;
   }
-  return entry.value === true;
+  return true;
 }
 
 function primaryPropertyIds(
