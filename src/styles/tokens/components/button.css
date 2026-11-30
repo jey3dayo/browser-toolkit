@@ -35,8 +35,8 @@
 }
 
 .btn-delete {
-  color: var(--primitive-color-neutral-950);
-  background: var(--primitive-color-danger-500);
+  color: light-dark(CanvasText, var(--primitive-color-neutral-950));
+  background: var(--color-danger);
 }
 
 /* Feedback lives on the press, not on hover: a resting row of buttons should

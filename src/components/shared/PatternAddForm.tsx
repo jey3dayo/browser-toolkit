@@ -71,7 +71,7 @@ export function PatternAddForm({
           data-testid={buttonTestId}
           disabled={disabled}
           type="submit"
-          variant="ghost"
+          variant="primary"
         >
           {buttonLabel ?? t("common.add")}
         </Button>

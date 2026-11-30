@@ -135,9 +135,8 @@ export function HistoryPane(props: PopupPaneBaseProps): React.JSX.Element {
         {history.length > 0 ? (
           <Button
             onClick={handleClearHistoryClick}
-            size="small"
             type="button"
-            variant="ghost"
+            variant="danger"
           >
             {t("history.clearAll")}
           </Button>

@@ -75,7 +75,7 @@ export function NotionTokenSettings({
         <Button
           disabled={readOnly || !state.token.trim() || !state.tokenDirty}
           type="submit"
-          variant="ghost"
+          variant="primary"
         >
           {t("common.save")}
         </Button>

@@ -189,23 +189,6 @@
   border-radius: var(--radius-sm);
 }
 
-.actions-page .action-buttons .btn {
-  color: var(--actions-ink);
-  background: transparent;
-  box-shadow: none;
-}
-
-.actions-page .action-buttons .btn:hover:not(:disabled):not([data-disabled]) {
-  background: color-mix(
-    in oklab,
-    var(--actions-accent) 6%,
-    var(--actions-surface)
-  );
-  border-color: transparent;
-  box-shadow: none;
-  transform: translateY(-1px);
-}
-
 .actions-page .output-panel {
   display: grid;
   gap: 12px;
@@ -270,20 +253,6 @@
 
 .actions-page .summary-output {
   min-height: 118px;
-}
-
-.actions-page .prompt-input:focus,
-.actions-page .summary-output:focus,
-.actions-page .token-input:focus {
-  outline: none;
-  border-color: color-mix(
-    in oklab,
-    var(--actions-accent) 34%,
-    var(--actions-line)
-  );
-  box-shadow:
-    0 0 0 3px color-mix(in oklab, var(--actions-accent) 13%, transparent),
-    inset 0 1px 0 var(--primitive-alpha-white-42);
 }
 
 .actions-page .mbu-toggle-group {

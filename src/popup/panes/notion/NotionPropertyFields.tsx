@@ -357,6 +357,7 @@ export function NotionPropertyFields({
             onClick={toggleHidden}
             size="small"
             type="button"
+            variant="ghost"
           >
             <Icon
               aria-hidden="true"
