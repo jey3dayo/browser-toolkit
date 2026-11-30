@@ -1,5 +1,6 @@
 export const notionPane = {
   back: "一覧に戻る",
+  bookmark: "Bookmark",
   choices: {
     clear: "{{name}} の選択を解除",
     empty: "保存先に選択肢がありません。",
@@ -37,6 +38,7 @@ export const notionPane = {
       "保存が完了した可能性があります。再度保存する前に Notion を確認してください。",
     validation: "入力したプロパティを確認してください。",
   },
+  fixedValues: "固定値 {{count}} 件",
   format: {
     date: "有効な日付を入力してください。",
     multiSelect: "有効な選択肢を100件以内で選んでください。",
@@ -69,6 +71,7 @@ export const notionPane = {
   },
   title: "タイトル",
   titleLink: "この保存先ではタイトルにリンクを付けます。",
+  titleLinkMapping: "タイトルに元 URL",
   tokenMissing: "Notion の連携トークンを設定してください。",
   unknownDestination: "名称不明の保存先",
   unknownOutcome: {
@@ -85,5 +88,7 @@ export const notionPane = {
       "設定を読み込めないか、フォームが変更されたため、ここからは再送できません。",
     title: "記事タイトル {{title}}",
   },
+  unresolvedForms: "保存先を確認できないフォームがあります。",
   url: "元ページの URL",
+  urlColumn: "URL 列に元 URL",
 } as const;

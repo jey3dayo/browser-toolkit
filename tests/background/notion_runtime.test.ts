@@ -1,6 +1,10 @@
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
+import {
+  createNotionClipDraft,
+  readNotionTab,
+} from "@/popup/panes/notion/notionClipInput";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { createPopupTabs } from "@/popup/runtime_tabs";
 import type { NotionForm, NotionFormInput } from "@/schemas/notion";
@@ -28,13 +32,24 @@ const FORM_INPUT: NotionFormInput = {
   databaseId: DATABASE,
   dataSourceId: SOURCE,
   defaults: [],
-  destinationLabel: "Saved articles",
+  detectExistingPages: false,
   id: FORM,
-  name: "Articles",
+  schemaVersion: 1,
 };
 const STORED_FORM: NotionForm = { ...FORM_INPUT, revision: 1 };
 
 const TEST_CONNECTION = { action: "notionTestConnection" } as const;
+const READ_FORMS = { action: "notionReadForms" } as const;
+const VERSION = 1;
+
+function legacyForm(form: NotionForm, name: string) {
+  const {
+    detectExistingPages: _detect,
+    schemaVersion: _version,
+    ...legacy
+  } = form;
+  return { ...legacy, destinationLabel: "Previously named DB", name };
+}
 const CREATE_PAGE = {
   action: "notionCreatePage",
   formId: FORM,
@@ -86,16 +101,23 @@ afterEach(() => {
 });
 
 function send(
-  request: unknown,
+  request: Record<string, unknown>,
   sender: Record<string, unknown> = POPUP,
-  expectOpen = true
+  expectOpen: boolean | null = true,
+  versioned = true
 ) {
   const [listener] = listeners;
   let returnValue: unknown;
   const response = new Promise<unknown>((resolve) => {
-    returnValue = listener(request, sender, resolve);
+    returnValue = listener(
+      versioned ? { version: VERSION, ...request } : request,
+      sender,
+      resolve
+    );
   });
-  expect(returnValue).toBe(expectOpen);
+  if (expectOpen !== null) {
+    expect(returnValue).toBe(expectOpen);
+  }
   return response;
 }
 
@@ -254,15 +276,17 @@ describe("Notion runtime listener", () => {
       .mockResolvedValueOnce(Response.json(source));
 
     expect(await send({ action: "notionListDatabases" })).toEqual(
-      Result.succeed([
-        {
-          databaseId: DATABASE,
-          dataSourceId: SOURCE,
-          identifiable: true,
-          label: "Saved articles",
-          sourceName: "Saved articles",
-        },
-      ])
+      Result.succeed({
+        incomplete: false,
+        options: [
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE,
+            label: "Saved articles",
+            sourceName: "Saved articles",
+          },
+        ],
+      })
     );
     expect(
       await send({
@@ -277,6 +301,320 @@ describe("Notion runtime listener", () => {
         properties: [{ id: "title", name: "Title", type: "title" }],
       })
     );
+  });
+
+  it("migrates same-destination forms offline once and edits both in original order", async () => {
+    const second = { ...STORED_FORM, id: SECOND_FORM, revision: 7 };
+    persisted.notionForms = [
+      legacyForm(STORED_FORM, "Read later"),
+      legacyForm(second, "Research"),
+    ];
+    const reads = await Promise.all([
+      send(READ_FORMS),
+      send(READ_FORMS, OPTIONS),
+    ]);
+    expect(reads).toEqual([
+      Result.succeed([STORED_FORM, second]),
+      Result.succeed([STORED_FORM, second]),
+    ]);
+    expect(persisted.notionForms).toEqual([STORED_FORM, second]);
+    expect(chromeStub.storage.local.set).toHaveBeenCalledTimes(1);
+    expect(network).not.toHaveBeenCalled();
+
+    persisted.notionApiToken = TOKEN;
+    network.mockResolvedValueOnce(
+      Response.json({
+        data_sources: [{ id: SOURCE, name: "Web clippings" }],
+        id: DATABASE,
+        object: "database",
+        title: [{ plain_text: "Renamed database" }],
+      })
+    );
+    const destination = { databaseId: DATABASE, dataSourceId: SOURCE };
+    expect(
+      await send(
+        {
+          action: "notionResolveDestinations",
+          destinations: [destination, destination],
+        },
+        OPTIONS
+      )
+    ).toEqual(
+      Result.succeed([
+        {
+          ...destination,
+          label: "Renamed database",
+          sourceName: "Web clippings",
+        },
+      ])
+    );
+    expect(network).toHaveBeenCalledTimes(1);
+
+    const firstEdit = {
+      ...STORED_FORM,
+      defaultUrl: "https://example.test/read-later",
+    };
+    const secondEdit = {
+      ...second,
+      defaultUrl: "https://example.test/research",
+    };
+    expect(await send(updateForm(secondEdit), OPTIONS)).toEqual(
+      Result.succeed([STORED_FORM, { ...secondEdit, revision: 8 }])
+    );
+    expect(await send(updateForm(firstEdit), OPTIONS)).toEqual(
+      Result.succeed([
+        { ...firstEdit, revision: 2 },
+        { ...secondEdit, revision: 8 },
+      ])
+    );
+    expect(persisted.notionForms).toEqual([
+      { ...firstEdit, revision: 2 },
+      { ...secondEdit, revision: 8 },
+    ]);
+  });
+
+  it("preserves the full legacy array when migration cannot validate or write", async () => {
+    const first = legacyForm(STORED_FORM, "First");
+    const second = legacyForm({ ...STORED_FORM, id: SECOND_FORM }, "Second");
+    const invalid = [first, { ...second, revision: 0 }];
+    persisted.notionForms = invalid;
+    expect(await send(READ_FORMS)).toEqual(failure("storage"));
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    expect(persisted.notionForms).toEqual(invalid);
+
+    const valid = [first, second];
+    persisted.notionForms = valid;
+    chromeStub.storage.local.set.mockImplementationOnce(
+      (_, callback: () => void) => {
+        chromeStub.runtime.lastError = { message: "disk write failed" };
+        callback();
+        chromeStub.runtime.lastError = null;
+      }
+    );
+    expect(await send(READ_FORMS)).toEqual(failure("storage"));
+    expect(persisted.notionForms).toEqual(valid);
+    expect(await send(READ_FORMS)).toEqual(
+      Result.succeed([STORED_FORM, { ...STORED_FORM, id: SECOND_FORM }])
+    );
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("rejects writes from old screens before accessing storage or Notion", async () => {
+    persisted.notionApiToken = TOKEN;
+    const legacy = legacyForm(STORED_FORM, "Read later");
+    persisted.notionForms = [legacy];
+    const deleteRequest = {
+      action: "notionMutateForm",
+      mutation: { formId: FORM, operation: "delete", revision: 1 },
+    };
+    expect(await send(deleteRequest, OPTIONS, null, false)).toEqual(
+      failure("stale-form")
+    );
+    expect(persisted.notionForms).toEqual([legacy]);
+    expect(await send(READ_FORMS)).toEqual(Result.succeed([STORED_FORM]));
+    chromeStub.storage.local.get.mockClear();
+    chromeStub.storage.local.set.mockClear();
+    expect(await send(deleteRequest, OPTIONS, false, false)).toEqual(
+      failure("stale-form")
+    );
+    expect(await send(CREATE_PAGE, POPUP, false, false)).toEqual(
+      failure("stale-form")
+    );
+    expect(
+      await send(
+        {
+          action: "notionMutateForm",
+          mutation: { form: legacy, operation: "update" },
+        },
+        OPTIONS,
+        false,
+        false
+      )
+    ).toEqual(failure("stale-form"));
+    expect(
+      await send(
+        {
+          action: "notionMutateForm",
+          mutation: {
+            form: { ...legacy, id: SECOND_FORM },
+            operation: "create",
+          },
+        },
+        OPTIONS,
+        false,
+        false
+      )
+    ).toEqual(failure("stale-form"));
+    expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+    expect(persisted.notionForms).toEqual([STORED_FORM]);
+  });
+
+  it.each([
+    { active: true, useUrlColumn: true },
+    { active: false, useUrlColumn: true },
+    { active: true, useUrlColumn: false },
+    { active: false, useUrlColumn: false },
+  ])(
+    "sends the same Bookmark with tab availability $active and URL column $useUrlColumn",
+    async ({ active, useUrlColumn }) => {
+      const fallbackUrl = "https://example.test/fallback";
+      const form: NotionForm = {
+        ...STORED_FORM,
+        defaults: [
+          { propertyId: "title", type: "title", value: "Fallback title" },
+          { propertyId: "check", type: "checkbox", value: false },
+          { propertyId: "notes", type: "rich_text", value: "Fixed note" },
+          ...(useUrlColumn
+            ? [
+                {
+                  propertyId: "source",
+                  type: "url" as const,
+                  value: fallbackUrl,
+                },
+              ]
+            : []),
+        ],
+        ...(useUrlColumn
+          ? { urlPropertyId: "source" }
+          : { defaultUrl: fallbackUrl }),
+      };
+      persisted.notionForms = [legacyForm(form, "Bookmarks")];
+      expect(await send(READ_FORMS)).toEqual(Result.succeed([form]));
+      persisted.notionApiToken = TOKEN;
+      const sourceSchema = {
+        id: SOURCE,
+        in_trash: false,
+        object: "data_source",
+        parent: { database_id: DATABASE, type: "database_id" },
+        properties: {
+          Check: { checkbox: {}, id: "check", name: "Check", type: "checkbox" },
+          Notes: {
+            id: "notes",
+            name: "Notes",
+            rich_text: {},
+            type: "rich_text",
+          },
+          Source: { id: "source", name: "Source", type: "url", url: {} },
+          Title: { id: "title", name: "Title", title: {}, type: "title" },
+          Unset: { checkbox: {}, id: "unset", name: "Unset", type: "checkbox" },
+        },
+      };
+      network
+        .mockResolvedValueOnce(Response.json(sourceSchema))
+        .mockResolvedValueOnce(Response.json(sourceSchema))
+        .mockResolvedValueOnce(
+          Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+        );
+      chromeStub.runtime.sendMessage.mockImplementation((request, callback) => {
+        listeners[0](request, POPUP, callback);
+      });
+      const runtime = createPopupTabs(true);
+      const stored = await sendNotionRequest(runtime, READ_FORMS);
+      const schema = await sendNotionRequest(runtime, {
+        action: "notionGetDatabaseSchema",
+        databaseId: DATABASE,
+        dataSourceId: SOURCE,
+      });
+      expect(Result.isSuccess(stored) && Result.isSuccess(schema)).toBe(true);
+      if (Result.isFailure(stored) || Result.isFailure(schema)) {
+        return;
+      }
+      const tab = await readNotionTab(
+        {
+          ...runtime,
+          getActiveTab: async () =>
+            active
+              ? Result.succeed({
+                  title: "Tab title",
+                  url: "https://example.test/active",
+                })
+              : Result.fail("Tab unavailable"),
+        },
+        "popup"
+      );
+      const { input } = createNotionClipDraft(
+        stored.value[0],
+        schema.value,
+        tab
+      );
+      expect(
+        await sendNotionRequest(runtime, {
+          ...input,
+          action: "notionCreatePage",
+          formId: FORM,
+          revision: 1,
+        })
+      ).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      const post = network.mock.calls.find(
+        ([url, init]) =>
+          url === "https://api.notion.com/v1/pages" && init?.method === "POST"
+      );
+      const body = post?.[1]?.body;
+      expect(typeof body === "string" ? JSON.parse(body) : body).toEqual({
+        parent: { data_source_id: SOURCE, type: "data_source_id" },
+        properties: {
+          check: { checkbox: false },
+          notes: {
+            rich_text: [{ text: { content: "Fixed note" }, type: "text" }],
+          },
+          title: {
+            title: [
+              {
+                text: {
+                  content: active ? "Tab title" : "Fallback title",
+                  ...(!useUrlColumn && {
+                    link: {
+                      url: active ? "https://example.test/active" : fallbackUrl,
+                    },
+                  }),
+                },
+                type: "text",
+              },
+            ],
+          },
+          ...(useUrlColumn && {
+            source: {
+              url: active ? "https://example.test/active" : fallbackUrl,
+            },
+          }),
+        },
+      });
+    }
+  );
+
+  it("keeps the old title fallback tied to its original column", async () => {
+    const oldTitle = {
+      propertyId: "old-title",
+      type: "title",
+      value: "Old title",
+    } as const;
+    const form = { ...STORED_FORM, defaults: [oldTitle] };
+    persisted.notionForms = [legacyForm(form, "Bookmarks")];
+    expect(await send(READ_FORMS)).toEqual(Result.succeed([form]));
+    chromeStub.runtime.sendMessage.mockImplementation((request, callback) => {
+      listeners[0](request, POPUP, callback);
+    });
+    const stored = await sendNotionRequest(createPopupTabs(true), READ_FORMS);
+    if (Result.isFailure(stored)) {
+      throw new Error("Could not read migrated form");
+    }
+    const schema = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE,
+      properties: [{ id: "new-title", name: "Title", type: "title" as const }],
+    };
+    const draft = createNotionClipDraft(stored.value[0], schema, {
+      hint: "readFailed",
+    });
+    expect(draft.input.title).toBe("");
+    expect(draft.needsReview).toBe(true);
+    expect(draft.form.defaults).toEqual([oldTitle]);
+    expect(
+      createNotionClipDraft(stored.value[0], schema, { title: "Current title" })
+        .input.title
+    ).toBe("Current title");
   });
 
   it("uses the stored destination and revision when creating a page", async () => {
@@ -312,7 +650,7 @@ describe("Notion runtime listener", () => {
   });
 
   it("keeps both additions when the popup and options write concurrently", async () => {
-    const second = { ...FORM_INPUT, id: SECOND_FORM, name: "Second form" };
+    const second = { ...FORM_INPUT, id: SECOND_FORM };
     const [firstResult, secondResult] = await Promise.all([
       send(createForm(FORM_INPUT)),
       send(createForm(second), OPTIONS),
@@ -329,10 +667,19 @@ describe("Notion runtime listener", () => {
     persisted.notionForms = [STORED_FORM];
     expect(await send(createForm(FORM_INPUT))).toEqual(failure("conflict"));
 
-    const changed = { ...STORED_FORM, name: "First edit" };
+    const changed = {
+      ...STORED_FORM,
+      defaultUrl: "https://example.test/first",
+    };
     const [firstResult, secondResult] = await Promise.all([
       send(updateForm(changed)),
-      send(updateForm({ ...STORED_FORM, name: "Second edit" }), OPTIONS),
+      send(
+        updateForm({
+          ...STORED_FORM,
+          defaultUrl: "https://example.test/second",
+        }),
+        OPTIONS
+      ),
     ]);
     const saved = [{ ...changed, revision: 2 }];
     expect(firstResult).toEqual(Result.succeed(saved));

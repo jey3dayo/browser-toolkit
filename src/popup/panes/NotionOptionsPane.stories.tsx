@@ -16,9 +16,14 @@ import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRunti
 import {
   type NotionDatabaseSchema,
   type NotionForm,
+  type NotionRequest,
   NotionRequestSchema,
 } from "@/schemas/notion";
 
+const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
+const EDIT_ARTICLES = /^「記事一覧 · .*」を編集$/u;
+const DELETE_ARTICLES = /^「記事一覧 · .*」を削除$/u;
+const CONFIRM_DELETE_ARTICLES = /^「記事一覧 · .*」を削除しますか？$/u;
 const databaseId = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
 const dataSourceId = "45f3a1c2-76c0-4b39-9cdb-98da2334757b";
 const nextSourceId = "b01403fe-0cdb-49cf-860f-c244b2382ecf";
@@ -45,13 +50,19 @@ const form: NotionForm = {
     { propertyId: "published", type: "date", value: "2026-11-30" },
     { propertyId: "status", type: "status", value: "inbox" },
   ],
-  destinationLabel: "Web Clips",
+  detectExistingPages: false,
   id: "cab599e2-fed0-4506-84fa-9b00ada50792",
-  name: "読み物",
   revision: 1,
+  schemaVersion: 1,
   urlPropertyId: "source",
 };
 
+const clipsDestination = {
+  databaseId,
+  dataSourceId,
+  label: "Web Clips",
+  url: "https://app.notion.com/p/web-clips",
+};
 function storyRuntime(): PopupRuntime {
   const base = createStoryPopupRuntime({
     local: { notionApiToken: "ntn_story_dummy", notionForms: [form] },
@@ -67,6 +78,13 @@ function storyRuntime(): PopupRuntime {
       return base.sendMessageToBackground(request);
     }
     switch (parsed.output.action) {
+      case "notionReadForms":
+        return Promise.resolve(Result.succeed(Result.succeed([form])));
+      case "notionResolveDestinations":
+        return Promise.resolve(
+          Result.succeed(Result.succeed([clipsDestination]))
+        );
+
       case "notionGetDatabaseSchema":
         return Promise.resolve(
           Result.succeed(
@@ -80,45 +98,25 @@ function storyRuntime(): PopupRuntime {
       case "notionListDatabases":
         return Promise.resolve(
           Result.succeed(
-            Result.succeed([
-              {
-                databaseId,
-                dataSourceId,
-                label: "Web Clips",
-                url: "https://app.notion.com/p/web-clips",
-              },
-              {
-                databaseId: "00000000-0000-4000-8000-000000000001",
-                dataSourceId: "00000000-0000-4000-8000-000000000002",
-                identifiable: true,
-                label: "Web  Clips",
-              },
-              {
-                databaseId: "00000000-0000-4000-8000-000000000003",
-                dataSourceId: "00000000-0000-4000-8000-000000000004",
-                identifiable: true,
-                label: "Web  Clips",
-                sourceName: "Archive",
-              },
-              {
-                databaseId: "00000000-0000-4000-8000-000000000005",
-                dataSourceId: "00000000-0000-4000-8000-000000000006",
-                identifiable: true,
-                label: "Web\u3000Clips",
-              },
-              {
-                databaseId,
-                dataSourceId: nextSourceId,
-                label: `Reading Room (${nextSourceId.slice(-8)})`,
-                parentLabel: `Library (${databaseId.slice(-8)})`,
-                sourceName: `Book Notes (${nextSourceId.slice(-8)})`,
-              },
-              {
-                databaseId,
-                dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01a2b3c4d",
-                label: "1a2b3c4d",
-              },
-            ])
+            Result.succeed({
+              incomplete: false,
+              options: [
+                clipsDestination,
+                {
+                  databaseId: "00000000-0000-4000-8000-000000000003",
+                  dataSourceId: "00000000-0000-4000-8000-000000000004",
+                  label: "Web Clips",
+                  sourceName: "Archive",
+                },
+                {
+                  databaseId,
+                  dataSourceId: nextSourceId,
+                  label: "Reading Room",
+                  parentLabel: "Library",
+                  sourceName: "Book Notes",
+                },
+              ],
+            })
           )
         );
       default:
@@ -151,7 +149,7 @@ type Story = StoryObj<typeof meta>;
 
 async function openMappings(canvas: ReturnType<typeof within>) {
   await userEvent.click(
-    await canvas.findByRole("button", { name: "「読み物」を編集" })
+    await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
   );
   const memo = await canvas.findByRole("textbox", { name: "Memo" });
   await expect(memo).toHaveValue("Notes");
@@ -202,7 +200,6 @@ export const MappingsAuto: Story = {
 
 const readingRoom = /Reading Room/;
 const webClips = /^Web Clips$/;
-const wideWebClips = /^Web\u3000Clips$/u;
 const unknownDestination = /名称不明の保存先/;
 
 export const DestinationSearchDark: Story = {
@@ -219,10 +216,8 @@ export const DestinationSearchDark: Story = {
     await expect(search).toHaveFocus();
     await expect(
       canvas.queryAllByRole("option", { name: webClips })
-    ).toHaveLength(0);
-    await expect(
-      canvas.getByRole("option", { name: wideWebClips })
-    ).toBeVisible();
+    ).toHaveLength(1);
+    await expect(canvas.getByRole("option", { name: webClips })).toBeVisible();
     await expect(
       canvas.getByRole("option", { name: "Web Clips Archive" })
     ).toBeVisible();
@@ -235,9 +230,7 @@ export const DestinationSearchDark: Story = {
     await expect(readingOption).not.toHaveTextContent(databaseId.slice(-8));
     await expect(canvas.queryByText("1a2b3c4d")).not.toBeInTheDocument();
     await userEvent.type(search, "Web Clips");
-    await expect(
-      canvas.getByRole("option", { name: wideWebClips })
-    ).toBeVisible();
+    await expect(canvas.getByRole("option", { name: webClips })).toBeVisible();
     await expect(
       canvas.getByRole("option", { name: "Web Clips Archive" })
     ).toBeVisible();
@@ -288,6 +281,25 @@ function createNotionFirstFormRuntime(): PopupRuntime {
   });
   let firstSchema = true;
 
+  async function mutateStoryForms(
+    mutation: Extract<NotionRequest, { action: "notionMutateForm" }>["mutation"]
+  ) {
+    const stored = await base.storageLocalGet(["notionForms"]);
+    if (Result.isFailure(stored)) {
+      return stored;
+    }
+    const next = stored.value.notionForms ?? [];
+    const forms =
+      mutation.operation === "create"
+        ? [...next, { ...mutation.form, revision: 1 }]
+        : next.filter(
+            ({ id }) =>
+              mutation.operation !== "delete" || id !== mutation.formId
+          );
+    await base.storageLocalSet({ notionForms: forms });
+    return Result.succeed(Result.succeed(forms));
+  }
+
   function sendMessageToBackground<TRequest, TResponse>(
     message: TRequest
   ): Promise<Result.Result<TResponse, string>>;
@@ -308,6 +320,16 @@ function createNotionFirstFormRuntime(): PopupRuntime {
           })
         );
       case "notionListDatabases":
+        return Result.succeed(
+          Result.succeed({ incomplete: false, options: [notionDestination] })
+        );
+      case "notionReadForms": {
+        const stored = await base.storageLocalGet(["notionForms"]);
+        return Result.isFailure(stored)
+          ? stored
+          : Result.succeed(Result.succeed(stored.value.notionForms ?? []));
+      }
+      case "notionResolveDestinations":
         return Result.succeed(Result.succeed([notionDestination]));
       case "notionGetDatabaseSchema": {
         const notes = firstSchema
@@ -325,23 +347,8 @@ function createNotionFirstFormRuntime(): PopupRuntime {
           })
         );
       }
-      case "notionMutateForm": {
-        const { mutation } = request;
-        const stored = await base.storageLocalGet(["notionForms"]);
-        if (Result.isFailure(stored)) {
-          return stored;
-        }
-        const next = stored.value.notionForms ?? [];
-        if (mutation.operation === "create") {
-          next.push({ ...mutation.form, revision: 1 });
-        }
-        const forms =
-          mutation.operation === "delete"
-            ? next.filter(({ id }) => id !== mutation.formId)
-            : next;
-        await base.storageLocalSet({ notionForms: forms });
-        return Result.succeed(Result.succeed(forms));
-      }
+      case "notionMutateForm":
+        return mutateStoryForms(request.mutation);
       default:
         return Result.fail("Unexpected Notion story request");
     }
@@ -369,9 +376,9 @@ export const NotionForms: Story = {
       name: "最初のフォームを作成",
     });
     await userEvent.click(newForm);
-    const name = canvas.getByRole("textbox", { name: "フォーム名" });
-    await expect(name).toHaveFocus();
-    await userEvent.type(name, "読み物");
+    await expect(
+      canvas.getByRole("heading", { name: "新規フォーム" })
+    ).toHaveFocus();
     const destination = canvas.getByRole("button", { name: "保存先を選択" });
     await waitFor(() => expect(destination).toBeEnabled());
     await userEvent.click(destination);
@@ -409,7 +416,7 @@ export const NotionForms: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
 
     const edit = await canvas.findByRole("button", {
-      name: "「読み物」を編集",
+      name: EDIT_ARTICLES,
     });
     await expect(edit).toHaveFocus();
     await userEvent.click(edit);
@@ -419,10 +426,10 @@ export const NotionForms: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
 
     await userEvent.click(
-      canvas.getByRole("button", { name: "「読み物」を削除" })
+      canvas.getByRole("button", { name: DELETE_ARTICLES })
     );
     const forms = canvas.getByRole("region", { name: "フォーム" });
-    await within(forms).findByText("「読み物」を削除しますか？");
+    await within(forms).findByText(CONFIRM_DELETE_ARTICLES);
     await userEvent.click(within(forms).getByRole("button", { name: "削除" }));
     await within(forms).findByText("フォームはまだありません。");
     await expect(

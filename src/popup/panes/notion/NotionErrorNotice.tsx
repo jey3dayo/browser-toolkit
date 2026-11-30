@@ -27,11 +27,10 @@ export function NotionErrorNotice({
 }: {
   error: NotionError;
 }): React.JSX.Element {
-  const detail = [error.code, error.message].filter(Boolean).join(" — ");
   return (
     <Stack role="alert" spacing="small">
       <p className="notion-error-message">{t(ERROR_MESSAGE[error.kind])}</p>
-      {detail ? <Hint>{detail}</Hint> : null}
+      {error.code ? <Hint>{error.code}</Hint> : null}
       {error.retryAt ? (
         <Hint>
           {t("notionPane.errors.retryAt", {

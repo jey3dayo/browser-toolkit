@@ -6,7 +6,6 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { PaneSurface } from "@/popup/panes";
-import { displaySavedDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
 import { NotionDatabaseUrlSchema } from "@/schemas/notion";
@@ -14,6 +13,7 @@ import { NotionDatabaseUrlSchema } from "@/schemas/notion";
 export function NotionUnknownOutcome({
   active,
   blocked,
+  destinationName,
   isActive,
   onConfirmSaved,
   onRetry,
@@ -22,6 +22,7 @@ export function NotionUnknownOutcome({
 }: {
   active: EditingClip;
   blocked: boolean;
+  destinationName: string;
   isActive: boolean;
   onConfirmSaved: () => void;
   onRetry: () => void;
@@ -50,7 +51,7 @@ export function NotionUnknownOutcome({
       {error ? <NotionErrorNotice error={error} /> : null}
       <p ref={context} tabIndex={-1}>
         {t("notionPane.unknownOutcome.destination", {
-          name: displaySavedDestinationLabel(draft.form),
+          name: destinationName,
         })}
       </p>
       <p>

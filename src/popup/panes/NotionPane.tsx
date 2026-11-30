@@ -20,7 +20,12 @@ import type {
   PaneNavigator,
   PaneSurface,
 } from "@/popup/panes";
-import { displaySavedDestinationLabel } from "@/popup/panes/notion/destinationLabel";
+import {
+  destinationDetails,
+  displayDestinationLabel,
+  formDestinationLabel,
+  formMappingSummary,
+} from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
@@ -34,6 +39,7 @@ import {
   useNotionClip,
 } from "@/popup/panes/notion/useNotionClip";
 import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
+import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import {
   ensureNotionTokenConfigured,
@@ -43,9 +49,12 @@ import {
   type NotionCreatedPage,
   type NotionCreatePageInput,
   NotionCreatePageSuccessSchema,
+  type NotionDatabaseOption,
   type NotionError,
   type NotionForm,
 } from "@/schemas/notion";
+
+import { notionDestinationId } from "@/utils/notion_destination";
 
 type NotionPaneProps = PopupPaneBaseProps & {
   initialForm?: NotionForm;
@@ -57,12 +66,14 @@ type NotionPaneProps = PopupPaneBaseProps & {
 };
 
 type NotionFormRowProps = {
+  destination: NotionDatabaseOption;
   form: NotionForm;
   onSelect: (form: NotionForm) => void;
   registerRow: (id: string, node: HTMLElement | null) => void;
 };
 
 function NotionFormRow({
+  destination,
   form,
   onSelect,
   registerRow,
@@ -75,11 +86,15 @@ function NotionFormRow({
   return (
     <ListItemRow
       className="notion-form-row"
-      meta={displaySavedDestinationLabel(form)}
-      title={form.name}
+      meta={[destinationDetails(destination), formMappingSummary(form)]
+        .filter(Boolean)
+        .join(" · ")}
+      title={destination.label}
       actions={
         <Button
-          aria-label={t("notionPane.chooseForm", { name: form.name })}
+          aria-label={t("notionPane.chooseForm", {
+            name: formDestinationLabel(destination, form),
+          })}
           className="notion-form-select"
           onClick={select}
           ref={attach}
@@ -94,6 +109,7 @@ function NotionFormRow({
 
 type NotionListProps = {
   local: LocalClipState;
+  destinations: ReturnType<typeof useNotionDestinations>;
   createForm: () => void;
   manageRef: React.RefObject<HTMLElement | null>;
   manageForms: () => void;
@@ -103,6 +119,7 @@ type NotionListProps = {
 
 function NotionFormList({
   local,
+  destinations,
   createForm,
   manageRef,
   manageForms,
@@ -130,28 +147,49 @@ function NotionFormList({
     return (
       <PaneCard>
         <Hint>{t("notionPane.tokenMissing")}</Hint>
+        {local.forms.length ? (
+          <Hint>{t("notionPane.unresolvedForms")}</Hint>
+        ) : null}
         <ButtonRow>
           <Button onClick={openTokenSettings} type="button" variant="primary">
             {t("notionPane.openSettings")}
           </Button>
+          {local.forms.length ? (
+            <Button
+              onClick={manageForms}
+              ref={manageRef}
+              type="button"
+              variant="ghost"
+            >
+              {t("notionPane.manage")}
+            </Button>
+          ) : null}
         </ButtonRow>
       </PaneCard>
     );
   }
+  const resolved = local.forms.flatMap((form) => {
+    const destination = destinations.options?.get(notionDestinationId(form));
+    return destination ? [{ destination, form }] : [];
+  });
   return (
     <PaneCard>
-      {local.forms.length === 0 ? (
-        <Hint>{t("notionPane.empty")}</Hint>
-      ) : (
-        local.forms.map((form) => (
-          <NotionFormRow
-            key={form.id}
-            form={form}
-            onSelect={onSelect}
-            registerRow={registerRow}
-          />
-        ))
-      )}
+      {local.forms.length === 0 ? <Hint>{t("notionPane.empty")}</Hint> : null}
+      {destinations.loading ? (
+        <Hint role="status">{t("notionPane.loading")}</Hint>
+      ) : null}
+      {resolved.map(({ destination, form }) => (
+        <NotionFormRow
+          key={form.id}
+          destination={destination}
+          form={form}
+          onSelect={onSelect}
+          registerRow={registerRow}
+        />
+      ))}
+      {!destinations.loading && resolved.length < local.forms.length ? (
+        <Hint role="status">{t("notionPane.unresolvedForms")}</Hint>
+      ) : null}
       <ButtonRow>
         <Button
           onClick={createForm}
@@ -492,6 +530,16 @@ export function NotionPane({
 
   const clip = useNotionClip(runtime, surface, guardToken);
   const { back, dirty, form, loadSelection, local, returnFocus, view } = clip;
+  const destinations = useNotionDestinations(
+    runtime,
+    local.status === "ready" ? local.forms : null,
+    local.status === "ready" && local.hasToken
+  );
+  const destination = form
+    ? destinations.options?.get(notionDestinationId(form))
+    : undefined;
+  const destinationName = displayDestinationLabel(destination?.label);
+  const details = destinationDetails(destination);
   useEffect(() => {
     dirtyRef.current = dirty;
     onDirtyChange?.(dirty);
@@ -545,6 +593,7 @@ export function NotionPane({
     return (
       <NotionFormList
         createForm={createForm}
+        destinations={destinations}
         local={local}
         manageForms={manageForms}
         manageRef={manageRef}
@@ -570,7 +619,7 @@ export function NotionPane({
     <PaneCard>
       <RowBetween>
         <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
-          {form?.name}
+          {destinationName}
         </PaneTitle>
         <Button
           disabled={view.screen === "editing" && Boolean(view.busy)}
@@ -582,11 +631,7 @@ export function NotionPane({
           {t("notionPane.back")}
         </Button>
       </RowBetween>
-      {surface === "options" &&
-      form &&
-      !(view.screen === "editing" && view.error?.kind === "unknown-outcome") ? (
-        <Hint>{displaySavedDestinationLabel(form)}</Hint>
-      ) : null}
+      {details ? <Hint>{details}</Hint> : null}
       {view.screen === "loading" ? (
         <ProgressStatus label={t("notionPane.loading")} standalone />
       ) : null}
@@ -602,6 +647,7 @@ export function NotionPane({
         <NotionUnknownOutcome
           active={view}
           blocked={clip.stale || local.status !== "ready"}
+          destinationName={destinationName}
           isActive={isActive}
           onConfirmSaved={onBack ?? back}
           onRetry={clip.retrySave}

@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
-import { safeParse } from "valibot";
+import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
-import { type NotionForm, NotionFormsSchema } from "@/schemas/notion";
+import type { NotionForm } from "@/schemas/notion";
 
 export type NotionLocalState =
   | { status: "loading" | "error" }
@@ -11,21 +11,17 @@ export async function loadNotionLocalState(
   runtime: PopupRuntime
 ): Promise<NotionLocalState> {
   try {
-    const loaded = await runtime.storageLocalGet([
-      "notionApiToken",
-      "notionForms",
+    const [loaded, forms] = await Promise.all([
+      runtime.storageLocalGet(["notionApiToken"]),
+      sendNotionRequest(runtime, { action: "notionReadForms" }),
     ]);
     if (Result.isFailure(loaded)) {
       return { status: "error" };
     }
-    const { notionApiToken, notionForms } = loaded.value;
+    const { notionApiToken } = loaded.value;
     const missingTokenValue = notionApiToken === undefined ? "" : null;
-    const forms = safeParse(
-      NotionFormsSchema,
-      notionForms === undefined ? [] : notionForms
-    );
     return {
-      forms: forms.success ? forms.output : null,
+      forms: Result.isSuccess(forms) ? forms.value : null,
       status: "ready",
       token:
         typeof notionApiToken === "string"

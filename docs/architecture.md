@@ -328,6 +328,10 @@ export async function prepareAiInput(params: {
 
 `src/storage/migrations.ts` は、拡張機能のインストール・更新時に `runMigrations()` から順番に実行されます。スキーマバージョン（`schemaVersion`）と実行ログ（`migrationLog`）は `chrome.storage.local` の予約キーで管理しており、マイグレーション実行前には `backupBeforeMigration()` で `chrome.storage.sync` と `chrome.storage.local` のスナップショットを `chrome.storage.local` に保存します。
 
+### Notion フォーム
+
+popup と Options は background の `notionReadForms` で端末のフォームを読み込みます。background はフォーム更新と同じキューでスキーマを検証し、移行が必要な場合は全件を変換してから一度の書き込みで置き換えます。変換や書き込みに失敗した場合は、次の読み込みで元のデータから再試行できます。保存先の表示名は別の要求で取得します。フォームの変更と記事の保存では、通信形式の版とフォームの revision を照合します。
+
 ### 失敗時の確認と復旧方針
 
 - background のコンソールで `[migrations]` または `Failed to run storage migrations` のログを確認します。

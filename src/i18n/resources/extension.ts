@@ -224,8 +224,6 @@ export const settings = {
   model: "モデル",
   notion: {
     addField: "フィールドを追加",
-    ambiguousDestination:
-      "名前で区別できません。Notion で保存先やソースの名前を設定してください。",
     bookmark: "Bookmark",
     cancel: "キャンセル",
     changeDestination: "保存先を変更",
@@ -244,6 +242,8 @@ export const settings = {
     destination: "保存先",
     destinationChanges:
       "保存先を変更すると、次の割当や固定値が消えます。{{fields}}",
+    destinationIncomplete:
+      "一部の保存先を取得できませんでした。再取得してください。",
     destinationNoMatch: "検索に一致する保存先がありません。",
     editForm: "「{{name}}」を編集",
     editorEdit: "フォームを編集",
@@ -251,21 +251,21 @@ export const settings = {
     firstForm: "最初のフォームを作成",
     fixedValue: "固定値を設定",
     formCreated: "「{{name}}」を作成しました",
-    formName: "フォーム名",
     forms: "フォーム",
     heading: "Notion",
     initialValues: "初期値",
     mappings: "プロパティと値の割当",
     moreProperties: "ほかの項目（{{count}}件）",
-    nameRequired: "フォーム名を入力してください。",
     newForm: "新規フォーム",
-    noDestinations: "Notion で元のデータベースをこの連携に接続してください。",
+    noDestinations:
+      "選べる保存先がありません。Notion で共有設定と保存先の名前を確認してください。",
     noInitialValue: "初期値なし",
     pageTitle: "ページタイトル",
     pageUrl: "ページ URL",
     refresh: "再取得",
     removeDefault: "「{{name}}」の割当を解除",
     removeDefaultButton: "割当を解除",
+    repairDestination: "保存先の確認が必要です",
     reviewDefaults: "保存先で変更された項目の初期値を見直してください。",
     reviewUrlProperty: "元ページの URL を入れる列を選び直してください。",
     saveFirst: "変更したトークンを先に保存してください。",

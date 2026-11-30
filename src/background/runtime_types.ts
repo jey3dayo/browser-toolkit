@@ -68,8 +68,10 @@ export type NotionAction = NotionRequest["action"];
 export type NotionSuccessByAction = {
   notionCreatePage: NotionCreatedPage;
   notionGetDatabaseSchema: NotionDatabaseSchema;
-  notionListDatabases: NotionDatabaseOption[];
+  notionListDatabases: { incomplete: boolean; options: NotionDatabaseOption[] };
   notionMutateForm: NotionForm[];
+  notionReadForms: NotionForm[];
+  notionResolveDestinations: NotionDatabaseOption[];
   notionTestConnection: NotionConnection;
 };
 

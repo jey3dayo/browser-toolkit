@@ -11,6 +11,7 @@ import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
+  type NotionDatabaseOption,
   type NotionDatabaseSchema,
   type NotionForm,
   type NotionRequest,
@@ -36,17 +37,23 @@ const FORM: NotionForm = {
   dataSourceId: SOURCE_A,
   defaults: [{ propertyId: "title", type: "title", value: "初期タイトル" }],
   defaultUrl: "https://example.test/default",
-  destinationLabel: "記事一覧",
+  detectExistingPages: false,
   id: FORM_A,
-  name: "記事",
   revision: 1,
+  schemaVersion: 1,
 };
 const SECOND_FORM = {
   ...FORM,
   dataSourceId: SOURCE_B,
   id: FORM_B,
-  name: "別のフォーム",
 };
+
+const CHOOSE_ARTICLES = /^「記事一覧 · .*」を選択$/u;
+const CHOOSE_OTHER = /^「別の保存先 · .*」を選択$/u;
+
+function searchResult(options: NotionDatabaseOption[], incomplete = false) {
+  return Result.succeed({ incomplete, options });
+}
 
 const INITIAL_TAB = {
   id: 1,
@@ -151,6 +158,11 @@ function testRuntime({
   forms = [FORM],
   token = "ntn_example_for_test",
   getActive = async () => Result.succeed(INITIAL_TAB),
+  resolveDestinations = (pairs) =>
+    pairs.map((pair) => ({
+      ...pair,
+      label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
+    })),
   respond = (request) =>
     request.action === "notionGetDatabaseSchema"
       ? Result.succeed(schema(request.dataSourceId))
@@ -159,6 +171,12 @@ function testRuntime({
   forms?: NotionForm[];
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
+  resolveDestinations?: (
+    pairs: Extract<
+      NotionRequest,
+      { action: "notionResolveDestinations" }
+    >["destinations"]
+  ) => NotionDatabaseOption[];
   respond?: (request: NotionRequest) => unknown | Promise<unknown>;
 } = {}) {
   const base = createStoryPopupRuntime({
@@ -174,6 +192,19 @@ function testRuntime({
     const parsed = safeParse(NotionRequestSchema, request);
     if (!parsed.success) {
       return Result.fail("Unexpected test request");
+    }
+    if (parsed.output.action === "notionReadForms") {
+      const stored = await base.storageLocalGet(["notionForms"]);
+      return Result.succeed(
+        Result.isSuccess(stored)
+          ? Result.succeed(stored.value.notionForms ?? [])
+          : stored
+      );
+    }
+    if (parsed.output.action === "notionResolveDestinations") {
+      return Result.succeed(
+        Result.succeed(resolveDestinations(parsed.output.destinations))
+      );
     }
     return Result.succeed(await requests(parsed.output));
   }
@@ -201,11 +232,13 @@ async function render(runtime: PopupRuntime, surface: PaneSurface = "popup") {
   });
 }
 
-function getButton(label: string): HTMLButtonElement {
+function getButton(label: string | RegExp): HTMLButtonElement {
   const match = [...dom.window.document.querySelectorAll("button")].find(
-    (button) =>
-      (button.getAttribute("aria-label") ?? button.textContent?.trim()) ===
-      label
+    (button) => {
+      const name =
+        button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "";
+      return typeof label === "string" ? name === label : label.test(name);
+    }
   );
   if (!match) {
     throw new Error(`Button not found: ${label}`);
@@ -224,7 +257,7 @@ function getInput(label: string): HTMLInputElement {
   return control;
 }
 
-async function click(label: string) {
+async function click(label: string | RegExp) {
   await act(async () => {
     getButton(label).click();
     await flush(dom.window);
@@ -261,6 +294,7 @@ async function renderFormEditor(runtime: PopupRuntime, form: NotionForm) {
         onReload={noop}
         onSaved={noop}
         runtime={runtime}
+        savedToken="ntn_example_for_test"
         stale={false}
       />
     );
@@ -275,11 +309,11 @@ function editorRuntime(
   return testRuntime({
     respond: (request) => {
       if (request.action === "notionListDatabases") {
-        return Result.succeed([
+        return searchResult([
           {
             databaseId: form.databaseId,
             dataSourceId: form.dataSourceId,
-            label: form.destinationLabel,
+            label: "記事一覧",
           },
         ]);
       }
@@ -292,109 +326,41 @@ function editorRuntime(
 }
 
 describe("Notion form editor", () => {
-  it("filters unidentifiable legacy results and preserves live names ending in hex", async () => {
-    const hiddenIds = [
-      "1a2b3c4d",
-      "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
-      "a1b2c3d4",
-      "b2c3d4e5",
-    ];
+  it("searches live titles and supplemental names as displayed", async () => {
     const { runtime } = testRuntime({
-      respond: (request) => {
-        if (request.action !== "notionListDatabases") {
-          return Result.succeed(schema(request.dataSourceId));
-        }
-        return Result.succeed([
-          {
-            databaseId: DATABASE,
-            dataSourceId: SOURCE_A,
-            identifiable: true,
-            label: "Web Clips",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: "bcb3991f-d32d-44db-ac13-ab9d06cebe75",
-            identifiable: true,
-            label: "WEB CLIPS",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: SOURCE_B,
-            identifiable: false,
-            label: "区別できない保存先",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: "00000000-0000-4000-8000-00001a2b3c4d",
-            label: "1a2b3c4d",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
-            label: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: "00000000-0000-4000-8000-0000a1b2c3d4",
-            label: "Same Name (a1b2c3d4)",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: "00000000-0000-4000-8000-0000b2c3d4e5",
-            label: "Same Name (b2c3d4e5)",
-          },
-          {
-            databaseId: DATABASE,
-            dataSourceId: "00000000-0000-4000-8000-00009c0d1e2f",
-            identifiable: true,
-            label: "Reading Room (2b3c4d5e)",
-            parentLabel: "Library (5e6f7a8b)",
-            sourceName: "Book Notes (9c0d1e2f)",
-          },
-        ]);
-      },
+      respond: (request) =>
+        request.action === "notionListDatabases"
+          ? searchResult([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_A,
+                label: "Web Clips",
+              },
+              {
+                databaseId: FORM_B,
+                dataSourceId: SOURCE_B,
+                label: "Reading Room (20261130)",
+                parentLabel: "Library",
+                sourceName: "Book Notes",
+              },
+            ])
+          : Result.succeed(schema()),
     });
-
     await renderFormEditor(runtime, FORM);
     await click("保存先を変更");
     const options = () => [
       ...dom.window.document.querySelectorAll('[role="option"]'),
     ];
-    expect(options()).toHaveLength(3);
-    const names = options().map((option) => option.textContent ?? "");
-    expect(names).toContain("Web Clips");
-    expect(names).toContain("WEB CLIPS");
-    expect(names.some((name) => name.includes("Reading Room (2b3c4d5e)"))).toBe(
-      true
-    );
-    expect(dom.window.document.body.textContent).toContain(
-      "Library (5e6f7a8b)"
-    );
-    expect(dom.window.document.body.textContent).toContain(
-      "Book Notes (9c0d1e2f)"
-    );
-    expect(
-      options()
-        .map((option) => option.textContent)
-        .join(" ")
-    ).not.toContain("Same Name");
-    expect(dom.window.document.body.textContent).not.toContain(
-      "区別できない保存先"
-    );
-    expect(
-      hiddenIds.some((value) =>
-        dom.window.document.body.textContent?.includes(value)
-      )
-    ).toBe(false);
-
+    expect(options().map((option) => option.textContent)).toEqual([
+      "Web Clips",
+      "Reading Room (20261130)Book Notes · Library",
+    ]);
     await edit("保存先を検索", "web clips");
     expect(options().map((option) => option.textContent)).toEqual([
       "Web Clips",
-      "WEB CLIPS",
     ]);
-    await edit("保存先を検索", "9c0d1e2f");
-    expect(options()).toHaveLength(1);
-    expect(options()[0]?.textContent).toContain("Book Notes (9c0d1e2f)");
+    await edit("保存先を検索", "20261130");
+    expect(options()[0]?.textContent).toContain("Reading Room (20261130)");
     await edit("保存先を検索", "Book Notes");
     expect(options()).toHaveLength(1);
     expect(options()[0]?.getAttribute("aria-disabled")).not.toBe("true");
@@ -404,28 +370,25 @@ describe("Notion form editor", () => {
     const { runtime } = testRuntime({
       respond: (request) => {
         if (request.action !== "notionListDatabases") {
-          return Result.succeed(schema(request.dataSourceId));
+          return Result.succeed(schema());
         }
-        return Result.succeed([
+        return searchResult([
           {
             databaseId: DATABASE,
             dataSourceId: SOURCE_A,
-            identifiable: true,
             label: "Web Clips",
             sourceName: "Articles",
           },
           {
             databaseId: FORM_B,
             dataSourceId: SOURCE_B,
-            identifiable: true,
             label: "Web Clips",
             sourceName: "Videos",
           },
           {
             databaseId: DATABASE,
             dataSourceId: "00000000-0000-4000-8000-000000001234",
-            identifiable: true,
-            label: "Web Clips / Notes（Library）",
+            label: "Web Clips",
             parentLabel: "Library",
             sourceName: "Notes",
           },
@@ -442,7 +405,7 @@ describe("Notion form editor", () => {
     expect(options().map((option) => option.textContent)).toEqual([
       "Web ClipsArticles",
       "Web ClipsVideos",
-      "Web Clips / Notes（Library）",
+      "Web ClipsNotes · Library",
     ]);
 
     await edit("保存先を検索", "videos");
@@ -450,86 +413,47 @@ describe("Notion form editor", () => {
     expect(options()[0]?.textContent).toBe("Web ClipsVideos");
   });
 
-  it("keeps a confirmed title matching the ID suffix in the saved popup list", async () => {
+  it("keeps a live title ending in digits for both forms with the same destination", async () => {
     const dataSourceId = "00000000-0000-4000-8000-000020261130";
-    const destinationLabel = "Web Clips (20261130)";
-    const form = { ...FORM, dataSourceId, destinationLabel };
-    const legacyForm: NotionForm = {
-      ...form,
-      destinationLabel: "Legacy Clips (20261130)",
-      id: FORM_B,
-      name: "既存フォーム",
-    };
+    const label = "Web Clips (20261130)";
+    const form = { ...FORM, dataSourceId };
+    const other = { ...form, id: FORM_B };
     const { runtime } = testRuntime({
-      forms: [form, legacyForm],
-      respond: async (request) => {
-        switch (request.action) {
-          case "notionListDatabases":
-            return Result.succeed([
-              {
-                databaseId: DATABASE,
-                dataSourceId,
-                identifiable: true,
-                label: destinationLabel,
-              },
-            ]);
-          case "notionGetDatabaseSchema":
-            return Result.succeed(schema(dataSourceId));
-          case "notionMutateForm": {
-            if (request.mutation.operation !== "update") {
-              return Result.fail({ kind: "invalid-request" });
-            }
-            const updated = { ...request.mutation.form, revision: 2 };
-            const forms = [updated, legacyForm];
-            await runtime.storageLocalSet({ notionForms: forms });
-            return Result.succeed(forms);
-          }
-          default:
-            return Result.fail({ kind: "invalid-request" });
-        }
-      },
+      forms: [form, other],
+      resolveDestinations: () => [
+        { databaseId: DATABASE, dataSourceId, label },
+      ],
     });
-
-    await renderFormEditor(runtime, form);
-    expect(dom.window.document.body.textContent).toContain(destinationLabel);
-    await click("フォームを保存");
-
     await render(runtime);
     expect(
-      getButton("「記事」を選択").closest(".notion-form-row")?.textContent
-    ).toContain(destinationLabel);
-    const legacyRow = getButton("「既存フォーム」を選択").closest(
-      ".notion-form-row"
-    );
-    expect(legacyRow?.textContent).toContain("Legacy Clips");
-    expect(legacyRow?.textContent).not.toContain("20261130");
+      [...dom.window.document.querySelectorAll(".notion-form-row")].map(
+        (row) => row.textContent
+      )
+    ).toEqual([expect.stringContaining(label), expect.stringContaining(label)]);
   });
 
-  it("keeps a selected legacy destination label safe if a refresh omits its ID", async () => {
-    const form: NotionForm = {
-      ...FORM,
-      defaults: [],
-      defaultUrl: undefined,
-    };
+  it("retains the selected parent title when search no longer includes the destination", async () => {
     const dataSourceId = "00000000-0000-4000-8000-000000001234";
-    let refreshCount = 0;
+    const destination = {
+      databaseId: DATABASE,
+      dataSourceId,
+      label: "Saved articles",
+      parentLabel: "Library",
+      sourceName: "Alternate source",
+    };
+    let searches = 0;
+    const form = { ...FORM, defaults: [], defaultUrl: undefined };
     const { runtime } = testRuntime({
+      resolveDestinations: (pairs) =>
+        pairs.map((pair) =>
+          pair.dataSourceId === dataSourceId
+            ? destination
+            : { ...pair, label: "記事一覧" }
+        ),
       respond: (request) => {
         if (request.action === "notionListDatabases") {
-          refreshCount += 1;
-          return Result.succeed(
-            refreshCount === 1
-              ? [
-                  {
-                    databaseId: DATABASE,
-                    dataSourceId,
-                    label: "Saved articles (00001234)",
-                    parentLabel: `Library (${DATABASE.slice(-8)})`,
-                    sourceName: "Alternate source (00001234)",
-                  },
-                ]
-              : []
-          );
+          searches += 1;
+          return searchResult(searches === 1 ? [destination] : []);
         }
         if (request.action === "notionGetDatabaseSchema") {
           return Result.succeed(schema(request.dataSourceId));
@@ -554,95 +478,65 @@ describe("Notion form editor", () => {
     expect(dom.window.document.body.textContent).toContain(
       "Alternate source · Library"
     );
-    expect(dom.window.document.body.textContent).not.toContain("00001234");
     expect(dom.window.document.body.textContent).not.toContain(
-      DATABASE.slice(-8)
+      dataSourceId.slice(-8)
     );
   });
 
-  it.each(["", "1a2b3c4d"])(
-    "preserves a saved destination label and URL when lookup returns %s",
-    async (label) => {
-      const savedForm: NotionForm = {
-        ...FORM,
-        ...(label === "1a2b3c4d" && {
-          dataSourceId: "00000000-0000-4000-8000-00001a2b3c4d",
-        }),
-        defaults: [
-          { propertyId: "title", type: "title", value: "Saved title" },
-        ],
-        destinationLabel: "Known saved destination",
-        urlPropertyId: undefined,
-      };
-      const savedUrl = "https://app.notion.com/p/saved-destination";
-      const { requests, runtime } = testRuntime({
-        respond: (request) => {
-          if (request.action === "notionListDatabases") {
-            return Result.succeed([
-              {
-                databaseId: savedForm.databaseId,
-                dataSourceId: savedForm.dataSourceId,
-                label,
-                url: savedUrl,
-              },
-            ]);
-          }
-          if (request.action === "notionGetDatabaseSchema") {
-            return Result.succeed(schema(request.dataSourceId));
-          }
-          return Result.succeed([savedForm]);
-        },
-      });
-      await renderFormEditor(runtime, savedForm);
-      expect(dom.window.document.body.textContent).toContain(
-        "Known saved destination"
-      );
-      expect(
-        dom.window.document.querySelector<HTMLAnchorElement>(
-          'a[href="https://app.notion.com/p/saved-destination"]'
-        )
-      ).not.toBeNull();
-      await click("フォームを保存");
-      const update = requests.mock.calls
-        .map(([request]) => request)
-        .find((request) => request.action === "notionMutateForm")?.mutation;
-      expect(update).toMatchObject({
-        form: { destinationLabel: "Known saved destination" },
-        operation: "update",
-      });
-    }
-  );
+  it("shows the repair action when saved destination resolution fails and reflects a renamed database on retry", async () => {
+    let options: NotionDatabaseOption[] = [];
+    const liveOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_A,
+      label: "Renamed database",
+      url: "https://app.notion.com/p/saved-destination",
+    };
+    const { requests, runtime } = testRuntime({
+      resolveDestinations: () => options,
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema())
+          : Result.succeed([FORM]),
+    });
+    await renderFormEditor(runtime, FORM);
+    expect(dom.window.document.body.textContent).toContain(
+      "保存先の確認が必要です"
+    );
+    expect(getButton("フォームを保存").disabled).toBe(true);
+    options = [liveOption];
+    await click("再取得");
+    expect(dom.window.document.body.textContent).toContain("Renamed database");
+    expect(
+      dom.window.document.querySelector(
+        'a[href="https://app.notion.com/p/saved-destination"]'
+      )
+    ).not.toBeNull();
+    await click("フォームを保存");
+    expect(requests.mock.calls.map(([request]) => request)).toContainEqual({
+      action: "notionMutateForm",
+      mutation: { form: FORM, operation: "update" },
+      version: 1,
+    });
+  });
 
   it.each([
     {
-      message: "Notion で元のデータベースをこの連携に接続してください。",
+      incomplete: false,
+      message:
+        "選べる保存先がありません。Notion で共有設定と保存先の名前を確認してください。",
       name: "Notion returns no destinations",
-      options: [],
     },
     {
-      message:
-        "名前で区別できません。Notion で保存先やソースの名前を設定してください。",
-      name: "every returned name is unidentifiable",
-      options: [
-        {
-          databaseId: DATABASE,
-          dataSourceId: SOURCE_B,
-          identifiable: false,
-          label: "Shared name",
-        },
-        {
-          databaseId: DATABASE,
-          dataSourceId: "00000000-0000-4000-8000-0000f6a7b8c9",
-          label: "f6a7b8c9",
-        },
-      ],
+      incomplete: true,
+      message: "一部の保存先を取得できませんでした。再取得してください。",
+      name: "Notion search is incomplete",
     },
-  ])("guides the user when $name", async ({ message, options }) => {
+  ])("guides the user when $name", async ({ message, incomplete }) => {
     const { runtime } = testRuntime({
       respond: (request) =>
         request.action === "notionListDatabases"
-          ? Result.succeed(options)
-          : Result.succeed(schema(request.dataSourceId)),
+          ? searchResult([], incomplete)
+          : Result.succeed(schema()),
     });
     await renderFormEditor(runtime, FORM);
     await click("保存先を変更");
@@ -674,6 +568,7 @@ describe("Notion form editor", () => {
         },
         operation: "update",
       },
+      version: 1,
     });
   });
 
@@ -741,7 +636,7 @@ describe("Notion form editor", () => {
               : Result.succeed(PAGE),
         });
         await render(clip.runtime);
-        await click("「記事」を選択");
+        await click(CHOOSE_ARTICLES);
         await click("保存");
         expect(pageCreates(clip.requests)).toMatchObject([
           {
@@ -785,7 +680,7 @@ describe("Notion form editor", () => {
       respond: (request) => {
         switch (request.action) {
           case "notionListDatabases":
-            return Result.succeed([
+            return searchResult([
               {
                 databaseId: DATABASE,
                 dataSourceId: SOURCE_A,
@@ -883,6 +778,7 @@ describe("Notion form editor", () => {
         },
         operation: "update",
       },
+      version: 1,
     });
   });
 });
@@ -895,7 +791,7 @@ describe("Notion Options management", () => {
       respond: async (request) => {
         switch (request.action) {
           case "notionListDatabases":
-            return Result.succeed([
+            return searchResult([
               {
                 databaseId: DATABASE,
                 dataSourceId: SOURCE_A,
@@ -930,8 +826,7 @@ describe("Notion Options management", () => {
       await flush(dom.window);
     });
     await click("最初のフォームを作成");
-    expect(dom.window.document.activeElement).toBe(getInput("フォーム名"));
-    await edit("フォーム名", "あとで読む");
+    expect(dom.window.document.activeElement?.textContent).toBe("新規フォーム");
     await click("保存先を選択");
     const option =
       dom.window.document.querySelector<HTMLElement>('[role="option"]');
@@ -943,7 +838,7 @@ describe("Notion Options management", () => {
     await click("フォームを保存");
     expect(pageCreates(requests)).toHaveLength(0);
     await click("このフォームでクリップ");
-    expect(heading()).toBe("あとで読む");
+    expect(heading()).toBe("記事一覧");
     expect(dom.window.document.body.textContent).toContain(
       "タイトルと URL は手入力できます。"
     );
@@ -978,8 +873,8 @@ describe("Notion clip pane", () => {
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
     expect(requests).not.toHaveBeenCalled();
 
-    await click("「記事」を選択");
-    expect(heading()).toBe("記事");
+    await click(CHOOSE_ARTICLES);
+    expect(heading()).toBe("記事一覧");
     expect(dom.window.document.activeElement?.tagName).toBe("H2");
     expect(runtime.getActiveTab).toHaveBeenCalledWith({
       fallbackToWebTab: false,
@@ -989,6 +884,7 @@ describe("Notion clip pane", () => {
       databaseId: DATABASE,
       dataSourceId: SOURCE_A,
       includeDatabaseUrl: true,
+      version: 1,
     });
 
     await act(async () => {
@@ -1022,6 +918,7 @@ describe("Notion clip pane", () => {
         title: "編集したタイトル",
         url: "https://example.test/edited",
         values: [],
+        version: 1,
       },
     ]);
     await act(async () => {
@@ -1037,7 +934,7 @@ describe("Notion clip pane", () => {
     await click("Notion で開く");
     expect(runtime.openUrl).toHaveBeenCalledWith(PAGE.url);
     await click("一覧に戻る");
-    expect(dom.window.document.activeElement).toBe(getButton("「記事」を選択"));
+    expect(dom.window.document.activeElement).toBe(getButton(CHOOSE_ARTICLES));
   });
 
   it("collapses additional properties beyond the first three behind a toggle", async () => {
@@ -1052,7 +949,7 @@ describe("Notion clip pane", () => {
       respond: () => Result.succeed(schema(SOURCE_A, extra)),
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     const fieldLabels = () =>
       [...dom.window.document.querySelectorAll("label")].map((label) =>
         label.textContent?.trim()
@@ -1087,9 +984,9 @@ describe("Notion clip pane", () => {
           : Result.succeed(schema(SOURCE_B)),
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     await click("一覧に戻る");
-    await click("「別のフォーム」を選択");
+    await click(CHOOSE_OTHER);
     expect(getInput("タイトル").value).toBe("2番目のタブ");
     await edit("タイトル", "編集中");
     await act(async () => {
@@ -1097,7 +994,7 @@ describe("Notion clip pane", () => {
       oldTab.complete(Result.succeed(INITIAL_TAB));
       await flush(dom.window);
     });
-    expect(heading()).toBe("別のフォーム");
+    expect(heading()).toBe("別の保存先");
     expect(getInput("タイトル").value).toBe("編集中");
   });
 
@@ -1107,7 +1004,7 @@ describe("Notion clip pane", () => {
         Result.succeed({ id: 1, title: "設定", url: "chrome://settings" }),
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     expect(getInput("タイトル").value).toBe("初期タイトル");
     expect(getInput("元ページの URL").value).toBe(FORM.defaultUrl);
     expect(dom.window.document.body.textContent).toContain(
@@ -1121,7 +1018,7 @@ describe("Notion clip pane", () => {
   it("permits the existing web-tab fallback on Options and explains where the values came from", async () => {
     const { runtime } = testRuntime();
     await render(runtime, "options");
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     expect(runtime.getActiveTab).toHaveBeenCalledWith();
     expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
     expect(dom.window.document.body.textContent).toContain(
@@ -1129,10 +1026,33 @@ describe("Notion clip pane", () => {
     );
   });
 
+  it("omits unavailable destinations and sends the user to Options to repair them", async () => {
+    const { runtime, requests } = testRuntime({
+      forms: [FORM, SECOND_FORM],
+      resolveDestinations: () => [
+        { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+      ],
+    });
+    await render(runtime);
+    expect(getButton(CHOOSE_ARTICLES)).toBeDefined();
+    expect(
+      dom.window.document.querySelectorAll(".notion-form-row")
+    ).toHaveLength(1);
+    expect(dom.window.document.body.textContent).toContain(
+      "保存先を確認できないフォームがあります。"
+    );
+    await click("フォームを管理");
+    expect(navigate).toHaveBeenCalledWith("pane-notion", {
+      focus: "notion-forms",
+      surface: "options",
+    });
+    expect(requests).not.toHaveBeenCalled();
+  });
+
   it("offers token settings and prevents the save when the token disappears during editing", async () => {
     const { runtime, requests } = testRuntime();
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     await edit("タイトル", "トークン変更前の入力");
     await runtime.storageLocalRemove("notionApiToken");
     await click("保存");
@@ -1163,7 +1083,7 @@ describe("Notion clip pane", () => {
           : Result.succeed(PAGE),
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     expect(dom.window.document.body.textContent).toContain(
       "保存先の項目が変更されました。入力内容を見直してください。"
     );
@@ -1177,6 +1097,7 @@ describe("Notion clip pane", () => {
         title: INITIAL_TAB.title,
         url: INITIAL_TAB.url,
         values: [{ propertyId: "tags", type: "multi_select", value: ["keep"] }],
+        version: 1,
       },
     ]);
   });
@@ -1186,7 +1107,7 @@ describe("Notion clip pane", () => {
       forms: [{ ...FORM, urlPropertyId: "removed" }],
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
     expect(getButton("保存").getAttribute("aria-disabled")).toBe("true");
     expect(dom.window.document.body.textContent).toContain(
@@ -1203,7 +1124,7 @@ describe("Notion clip pane", () => {
   it("shows field errors before sending malformed input", async () => {
     const { runtime, requests } = testRuntime();
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     await edit("タイトル", "");
     await edit("元ページの URL", "javascript:bad()");
     await click("保存");
@@ -1223,7 +1144,7 @@ describe("Notion clip pane", () => {
           : Result.succeed({ ...PAGE, url: "http://example.test/untrusted" }),
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     await edit("タイトル", "消えない入力");
     await click("保存");
 
@@ -1264,7 +1185,7 @@ describe("Notion clip pane", () => {
         },
       });
       await render(runtime, "options");
-      await click("「記事」を選択");
+      await click(CHOOSE_ARTICLES);
       await edit("タイトル", "送信した記事");
       await click("保存");
 
@@ -1294,7 +1215,7 @@ describe("Notion clip pane", () => {
       await click(decision);
       if (decision === "保存済み") {
         expect(pageCreates(requests)).toHaveLength(1);
-        expect(getButton("「記事」を選択")).toBeDefined();
+        expect(getButton(CHOOSE_ARTICLES)).toBeDefined();
       } else {
         expect(pageCreates(requests)[1]).toMatchObject({
           title: "送信した記事",
@@ -1333,7 +1254,7 @@ describe("Notion clip pane", () => {
       },
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     expect(getInput("状態").value).toBe("旧状態");
     await edit("タイトル", "維持するタイトル");
     await click("保存");
@@ -1358,13 +1279,12 @@ describe("Notion clip pane", () => {
           : Result.succeed(PAGE),
     });
     await render(runtime);
-    await click("「記事」を選択");
+    await click(CHOOSE_ARTICLES);
     await edit("タイトル", "自分の入力");
     await edit("関連 URL", "https://example.test/related");
     const latest = {
       ...FORM,
       dataSourceId: SOURCE_B,
-      name: "新しいフォーム名",
       revision: 2,
     };
     await act(async () => {
@@ -1380,7 +1300,7 @@ describe("Notion clip pane", () => {
     expect(getInput("タイトル").value).toBe("自分の入力");
     expect(getButton("保存").getAttribute("aria-disabled")).toBe("true");
     await click("フォームを再読み込み");
-    expect(heading()).toBe("新しいフォーム名");
+    expect(heading()).toBe("別の保存先");
     expect(getInput("タイトル").value).toBe("自分の入力");
     expect(getInput("関連 URL").value).toBe("https://example.test/related");
     expect(runtime.getActiveTab).toHaveBeenCalledTimes(1);

@@ -409,10 +409,10 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         dataSourceId: "7a0f31ae-5cca-42d9-9ef5-0235c21b9508",
         defaults: [{ propertyId: "title", type: "title", value: "記事名" }],
         defaultUrl: "https://example.test/article",
-        destinationLabel: "記事一覧",
+        detectExistingPages: false,
         id: "b7c65d60-0c76-4482-b715-2a42e98070fe",
-        name: "記事",
         revision: 1,
+        schemaVersion: 1,
       };
       const completeSaves: ((result: unknown) => void)[] = [];
       chromeStub.storage.local.get.mockImplementation(
@@ -422,7 +422,22 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       chromeStub.runtime.sendMessage.mockImplementation(
         (message: unknown, respond: (data: unknown) => void) => {
           const parsed = safeParse(NotionRequestSchema, message);
-          if (
+          if (parsed.success && parsed.output.action === "notionReadForms") {
+            respond(Result.succeed([form]));
+          } else if (
+            parsed.success &&
+            parsed.output.action === "notionResolveDestinations"
+          ) {
+            respond(
+              Result.succeed([
+                {
+                  databaseId: form.databaseId,
+                  dataSourceId: form.dataSourceId,
+                  label: "記事一覧",
+                },
+              ])
+            );
+          } else if (
             parsed.success &&
             parsed.output.action === "notionGetDatabaseSchema"
           ) {
@@ -491,7 +506,11 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           dom.window.document.querySelector('[data-pane="pane-notion"]')
         ).toBeNull();
         await click(railTab("notion"));
-        await click(paneButton("「記事」を選択"));
+        await click(
+          paneButton(
+            "「記事一覧 · Bookmark · タイトルに元 URL · 固定値 0 件」を選択"
+          )
+        );
         await click(paneButton("保存"));
         expect(completeSaves).toHaveLength(1);
         const tableTab = railTab("table");

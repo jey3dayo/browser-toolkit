@@ -12,6 +12,7 @@ import {
   maxLength,
   maxValue,
   minValue,
+  never,
   nonEmpty,
   nullish,
   number,
@@ -173,19 +174,22 @@ const NotionPropertyValueSchema = variant("type", [
   }),
 ]);
 
-const FormFields = {
+const BookmarkFields = {
   ...NotionDatabaseDestinationSchema.entries,
   clipAction: literal("bookmark"),
   defaults: array(NotionPropertyValueSchema),
   defaultUrl: optional(NotionWebUrlSchema),
-  destinationLabel: IdSchema,
-  destinationLabelResolved: optional(literal(true)),
   id: UuidSchema,
-  name: pipe(string(), trim(), nonEmpty()),
   urlPropertyId: optional(IdSchema),
 };
-const NotionFormInputSchema = object(FormFields);
-const NotionFormSchema = object({
+export const NOTION_FORM_SCHEMA_VERSION = 1;
+const FormFields = {
+  ...BookmarkFields,
+  detectExistingPages: literal(false),
+  schemaVersion: literal(NOTION_FORM_SCHEMA_VERSION),
+};
+const NotionFormInputSchema = strictObject(FormFields);
+const NotionFormSchema = strictObject({
   ...FormFields,
   revision: RevisionSchema,
 });
@@ -193,30 +197,72 @@ export const NotionFormsSchema = pipe(
   array(NotionFormSchema),
   check((forms) => new Set(forms.map(({ id }) => id)).size === forms.length)
 );
+const LegacyNotionFormSchema = object({
+  ...BookmarkFields,
+  destinationLabel: IdSchema,
+  destinationLabelResolved: optional(literal(true)),
+  name: pipe(string(), trim(), nonEmpty()),
+  revision: RevisionSchema,
+  schemaVersion: optional(never()),
+});
+export const MigratingNotionFormsSchema = pipe(
+  array(
+    union([
+      NotionFormSchema,
+      pipe(
+        LegacyNotionFormSchema,
+        transform(
+          ({
+            name: _name,
+            destinationLabel: _label,
+            destinationLabelResolved: _resolved,
+            schemaVersion: _version,
+            ...form
+          }) => ({
+            ...form,
+            detectExistingPages: false as const,
+            schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+          })
+        )
+      ),
+    ])
+  ),
+  NotionFormsSchema
+);
 export const NotionCreatePageInputSchema = object({
   title: string(),
   url: string(),
   values: array(NotionPropertyValueSchema),
 });
 
+export const NOTION_PROTOCOL_VERSION = 1;
+const VersionedRequestFields = {
+  version: literal(NOTION_PROTOCOL_VERSION),
+};
+
 const NotionTestConnectionRequestSchema = strictObject({
   action: literal("notionTestConnection"),
+  version: optional(literal(NOTION_PROTOCOL_VERSION)),
 });
 const NotionListDatabasesRequestSchema = strictObject({
+  ...VersionedRequestFields,
   action: literal("notionListDatabases"),
 });
 const NotionGetDatabaseSchemaRequestSchema = strictObject({
+  ...VersionedRequestFields,
   ...NotionDatabaseDestinationSchema.entries,
   action: literal("notionGetDatabaseSchema"),
   includeDatabaseUrl: optional(boolean()),
 });
 const NotionCreatePageRequestSchema = strictObject({
+  ...VersionedRequestFields,
   ...NotionCreatePageInputSchema.entries,
   action: literal("notionCreatePage"),
   formId: UuidSchema,
   revision: RevisionSchema,
 });
 const NotionMutateFormRequestSchema = strictObject({
+  ...VersionedRequestFields,
   action: literal("notionMutateForm"),
   mutation: variant("operation", [
     strictObject({
@@ -231,12 +277,23 @@ const NotionMutateFormRequestSchema = strictObject({
     }),
   ]),
 });
+const NotionReadFormsRequestSchema = strictObject({
+  ...VersionedRequestFields,
+  action: literal("notionReadForms"),
+});
+const NotionResolveDestinationsRequestSchema = strictObject({
+  ...VersionedRequestFields,
+  action: literal("notionResolveDestinations"),
+  destinations: array(NotionDatabaseDestinationSchema),
+});
 export const NotionRequestSchema = variant("action", [
   NotionTestConnectionRequestSchema,
   NotionListDatabasesRequestSchema,
   NotionGetDatabaseSchemaRequestSchema,
   NotionCreatePageRequestSchema,
   NotionMutateFormRequestSchema,
+  NotionReadFormsRequestSchema,
+  NotionResolveDestinationsRequestSchema,
 ]);
 
 export const NotionTestConnectionSuccessSchema = object({
@@ -245,16 +302,18 @@ export const NotionTestConnectionSuccessSchema = object({
 });
 const NotionDatabaseOptionSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
-  identifiable: optional(boolean()),
   label: string(),
   parentLabel: optional(string()),
   sourceName: optional(string()),
-  unnamed: optional(boolean()),
   url: optional(NotionDatabaseUrlSchema),
 });
-export const NotionListDatabasesSuccessSchema = array(
+export const NotionResolvedDestinationsSchema = array(
   NotionDatabaseOptionSchema
 );
+export const NotionListDatabasesSuccessSchema = object({
+  incomplete: boolean(),
+  options: NotionResolvedDestinationsSchema,
+});
 export const NotionGetDatabaseSchemaSuccessSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
   databaseUrl: fallback(optional(NotionDatabaseUrlSchema), undefined),
@@ -347,6 +406,7 @@ export const NotionApiDatabaseSchema = object({
     array(object({ id: UuidSchema, name: optional(string()) }))
   ),
   id: UuidSchema,
+  in_trash: optional(boolean()),
   object: literal("database"),
   parent: optional(object({ page_id: optional(UuidSchema), type: IdSchema })),
   title: optional(array(object({ plain_text: string() }))),
