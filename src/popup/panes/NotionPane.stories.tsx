@@ -15,6 +15,8 @@ import {
   NotionRequestSchema,
 } from "@/schemas/notion";
 
+const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
+
 const schema: NotionDatabaseSchema = {
   databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
   dataSourceId: "45f3a1c2-76c0-4b39-9cdb-98da2334757b",
@@ -31,10 +33,10 @@ const form: NotionForm = {
   dataSourceId: schema.dataSourceId,
   defaults: [],
   defaultUrl: "https://example.test/default",
-  destinationLabel: "記事データベース",
+  detectExistingPages: false,
   id: "cab599e2-fed0-4506-84fa-9b00ada50792",
-  name: "読み物",
   revision: 1,
+  schemaVersion: 1,
 };
 
 const savedPage = {
@@ -83,6 +85,25 @@ function createNotionStoryRuntime(
     if (!request.success) {
       return base.sendMessageToBackground(message);
     }
+    if (request.output.action === "notionReadForms") {
+      return Promise.resolve(
+        Result.succeed(Result.succeed(scenario === "empty" ? [] : [form]))
+      );
+    }
+    if (request.output.action === "notionResolveDestinations") {
+      return Promise.resolve(
+        Result.succeed(
+          Result.succeed([
+            {
+              connectionId: "a".repeat(64),
+              databaseId: schema.databaseId,
+              dataSourceId: schema.dataSourceId,
+              label: "記事データベース",
+            },
+          ])
+        )
+      );
+    }
     if (request.output.action === "notionGetDatabaseSchema") {
       return Promise.resolve(Result.succeed(Result.succeed(schemaOverride)));
     }
@@ -126,7 +147,9 @@ function storyArgs(scenario: Scenario) {
 
 async function selectForm(canvas: ReturnType<typeof within>): Promise<void> {
   await userEvent.click(
-    await canvas.findByRole("button", { name: "「読み物」を選択" })
+    await canvas.findByRole("button", {
+      name: CHOOSE_ARTICLES,
+    })
   );
   await canvas.findByRole("textbox", { name: "タイトル" });
 }
@@ -137,7 +160,9 @@ export const Saved: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    await expect(canvas.getByRole("heading", { name: "読み物" })).toHaveFocus();
+    await expect(
+      canvas.getByRole("heading", { name: "記事データベース" })
+    ).toHaveFocus();
     await userEvent.tab();
     await expect(
       canvas.getByRole("button", { name: "一覧に戻る" })
@@ -164,7 +189,7 @@ export const Saved: Story = {
     await expect(args.runtime.openUrl).toHaveBeenCalledWith(savedPage.url);
     await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
     await expect(
-      canvas.getByRole("button", { name: "「読み物」を選択" })
+      canvas.getByRole("button", { name: CHOOSE_ARTICLES })
     ).toHaveFocus();
   },
 };

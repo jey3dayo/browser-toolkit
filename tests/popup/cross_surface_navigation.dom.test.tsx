@@ -2,8 +2,10 @@ import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PopupApp } from "@/popup/App";
+import { NotionRequestSchema } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import {
   createPopupChromeStub,
@@ -145,6 +147,14 @@ describe("popup cross-surface navigation", () => {
     if (!rootEl) {
       throw new Error("missing #root");
     }
+    chromeStub.runtime.sendMessage.mockImplementation((message, respond) => {
+      const parsed = safeParse(NotionRequestSchema, message);
+      respond(
+        parsed.success && parsed.output.action === "notionReadForms"
+          ? Result.succeed([])
+          : { ok: true }
+      );
+    });
     dom.window.location.hash = "#pane-notion";
     const root = createRoot(rootEl);
     await act(async () => {

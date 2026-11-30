@@ -19,13 +19,13 @@ import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
 import {
   notionDestinationDetails,
-  notionDestinationKey,
+  notionDestinationId,
 } from "@/utils/notion_destination";
 
 export type DestinationLookup =
   | { status: "loading" }
   | { status: "error"; error: NotionError }
-  | { status: "ready"; value: NotionDatabaseOption[] };
+  | { status: "ready"; incomplete: boolean; value: NotionDatabaseOption[] };
 
 type DestinationPickerProps = {
   current: NotionDatabaseOption | null;
@@ -41,36 +41,18 @@ type SelectableDestination = {
   option: NotionDatabaseOption;
 };
 
-function destinationKey(destination: SelectableDestination): string {
-  return notionDestinationKey(destination.label, destination.details);
-}
-
 function selectableDestinations(
   options: NotionDatabaseOption[]
 ): SelectableDestination[] {
-  const normalized = options.flatMap((option) => {
-    if (option.identifiable === false || option.unnamed === true) {
-      return [];
-    }
-    const { label } = option;
-    if (!label) {
-      return [];
-    }
-    const details = notionDestinationDetails(
-      label,
+  return options.map((option) => ({
+    details: notionDestinationDetails(
+      option.label,
       option.sourceName,
       option.parentLabel
-    );
-    return [{ details, label, option }];
-  });
-  const visibleLabels = new Map<string, number>();
-  for (const destination of normalized) {
-    const key = destinationKey(destination);
-    visibleLabels.set(key, (visibleLabels.get(key) ?? 0) + 1);
-  }
-  return normalized.filter(
-    (destination) => visibleLabels.get(destinationKey(destination)) === 1
-  );
+    ),
+    label: option.label,
+    option,
+  }));
 }
 
 function searchableDestinationText(text: string): string {
@@ -199,7 +181,7 @@ function NotionDestinationSearch({
   const select = useCallback(
     (value: string) => {
       const destination = matches.find(
-        ({ option }) => option.dataSourceId === value
+        ({ option }) => notionDestinationId(option) === value
       );
       if (destination) {
         onChoose(destination.option);
@@ -238,14 +220,16 @@ function NotionDestinationSearch({
         optionClassName="notion-destination-option"
         options={matches.map(({ details, label, option }) => ({
           label: <NotionDestinationOption details={details} label={label} />,
-          text: label,
-          value: option.dataSourceId,
+          text: [label, details].filter(Boolean).join(" · "),
+          value: notionDestinationId(option),
         }))}
         query={query}
       />
+      {destinations.status === "ready" && destinations.incomplete ? (
+        <Hint role="status">{t("settings.notion.destinationIncomplete")}</Hint>
+      ) : null}
       <NotionDestinationSearchFeedback
         lookup={destinations}
-        hasCandidates={candidates.length > 0}
         hasMatches={matches.length > 0}
       />
       <ButtonRow>
@@ -276,11 +260,9 @@ function NotionDestinationSearch({
 
 function NotionDestinationSearchFeedback({
   lookup,
-  hasCandidates,
   hasMatches,
 }: {
   lookup: DestinationLookup;
-  hasCandidates: boolean;
   hasMatches: boolean;
 }): React.JSX.Element | null {
   switch (lookup.status) {
@@ -289,16 +271,11 @@ function NotionDestinationSearchFeedback({
     case "error":
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":
-      if (!hasCandidates) {
-        return (
-          <Hint role="status">
-            {t(
-              lookup.value.length === 0
-                ? "settings.notion.noDestinations"
-                : "settings.notion.ambiguousDestination"
-            )}
-          </Hint>
-        );
+      if (lookup.incomplete && !hasMatches) {
+        return null;
+      }
+      if (!lookup.value.length) {
+        return <Hint role="status">{t("settings.notion.noDestinations")}</Hint>;
       }
       return hasMatches ? null : (
         <Hint role="status">{t("settings.notion.destinationNoMatch")}</Hint>

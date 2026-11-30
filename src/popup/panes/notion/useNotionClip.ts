@@ -17,6 +17,7 @@ import {
   validateNotionPropertyInput,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionCreatedPage,
@@ -25,9 +26,16 @@ import type {
   NotionForm,
 } from "@/schemas/notion";
 
+import { notionDestinationId } from "@/utils/notion_destination";
+
 export type LocalClipState =
   | { status: "loading" | "error" }
-  | { status: "ready"; hasToken: boolean; forms: NotionForm[] };
+  | {
+      status: "ready";
+      token: string;
+      forms: NotionForm[];
+      connectionRevision: number;
+    };
 
 export type EditingClip = {
   screen: "editing";
@@ -50,21 +58,26 @@ type ClipView =
   | EditingClip
   | { screen: "saved"; form: NotionForm; page: NotionCreatedPage };
 
-type TokenGuard = () => Promise<"storage" | "token-missing" | undefined>;
+type TokenGuard = () => Promise<
+  Result.Result<string, "storage" | "token-missing">
+>;
 
 function useLocalClipState(runtime: PopupRuntime) {
   const [local, setLocal] = useState<LocalClipState>({ status: "loading" });
   const readCounter = useRef(0);
+  const connectionRevision = useRef(0);
   const reload = useCallback(async (): Promise<LocalClipState> => {
     readCounter.current += 1;
     const id = readCounter.current;
+    const revision = connectionRevision.current;
     const result = await loadNotionLocalState(runtime);
     const next: LocalClipState =
       result.status === "ready" && result.forms && result.token !== null
         ? {
+            connectionRevision: revision,
             forms: result.forms,
-            hasToken: Boolean(result.token),
             status: "ready",
+            token: result.token,
           }
         : { status: "error" };
     if (id === readCounter.current) {
@@ -83,11 +96,14 @@ function useLocalClipState(runtime: PopupRuntime) {
       changed: Record<string, chrome.storage.StorageChange>,
       area: string
     ) => {
-      if (
-        area === "local" &&
-        (Object.hasOwn(changed, "notionForms") ||
-          Object.hasOwn(changed, "notionApiToken"))
-      ) {
+      if (area !== "local") {
+        return;
+      }
+      if (Object.hasOwn(changed, "notionApiToken")) {
+        connectionRevision.current += 1;
+        setLocal({ status: "loading" });
+        reload();
+      } else if (Object.hasOwn(changed, "notionForms")) {
         reload();
       }
     };
@@ -102,7 +118,7 @@ function useLocalClipState(runtime: PopupRuntime) {
     setLocal({ status: "loading" });
     reload();
   }, [reload]);
-  return { local, reload, retryLocal };
+  return { connectionRevision, local, reload, retryLocal };
 }
 
 function couldBeSchemaChange(error: NotionError): boolean {
@@ -145,7 +161,7 @@ async function restoreSchemaAfterFailure(
 ): Promise<NotionClipDraft> {
   if (error.kind === "token-missing") {
     await guardToken();
-  } else if (error.kind === "stale-form") {
+  } else if (error.kind === "stale-form" || error.kind === "stale-connection") {
     await reload();
   } else if (couldBeSchemaChange(error)) {
     const schema = await readNotionClipSchema(runtime, draft.form);
@@ -156,17 +172,62 @@ async function restoreSchemaAfterFailure(
   return draft;
 }
 
+function sameConnection(
+  expected: Extract<LocalClipState, { status: "ready" }>,
+  revision: number,
+  token: string
+): boolean {
+  return expected.connectionRevision === revision && expected.token === token;
+}
+
+function preserveUnknownOutcome(
+  error: NotionError,
+  previous?: NotionError
+): NotionError {
+  return error.kind === "stale-connection" && previous ? previous : error;
+}
+
+function editingClipAfterFailure(
+  view: EditingClip,
+  draft: NotionClipDraft,
+  error: NotionError
+): EditingClip {
+  return {
+    draft,
+    error,
+    initialInput:
+      draft === view.draft
+        ? view.initialInput
+        : updateNotionClipSchema(
+            { ...view.draft, input: view.initialInput },
+            draft.form,
+            draft.schema
+          ).input,
+    screen: "editing",
+  };
+}
+
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
   guardToken: TokenGuard
 ) {
-  const { local, reload, retryLocal } = useLocalClipState(runtime);
+  const { connectionRevision, local, reload, retryLocal } =
+    useLocalClipState(runtime);
   const [view, setView] = useState<ClipView>({ screen: "list" });
   const [returnFocus, setReturnFocus] = useState<{ id: string } | null>(null);
   const serial = useRef(0);
   const busy = useRef<boolean>(false);
   const form = selectedForm(view);
+  const destinations = useNotionDestinations(
+    runtime,
+    local.status === "ready" ? local.forms : null,
+    local.status === "ready" ? local.token : null
+  );
+  const destination = form
+    ? destinations.options?.get(notionDestinationId(form))
+    : undefined;
+  const destinationLoading = local.status === "loading" || destinations.loading;
   const latest = currentForm({ formId: form?.id, local });
   const stale = Boolean(
     form && local.status === "ready" && latest?.revision !== form.revision
@@ -305,7 +366,10 @@ export function useNotionClip(
     }
   }, [guardToken, reload, runtime, view]);
 
-  const canSave = !stale && local.status === "ready";
+  const saveConnection =
+    !stale && destination && local.status === "ready"
+      ? { ...local, connectionId: destination.connectionId }
+      : undefined;
   const recoveryError =
     view.screen === "editing" && view.error?.kind === "unknown-outcome"
       ? view.error
@@ -314,7 +378,7 @@ export function useNotionClip(
     if (
       busy.current ||
       view.screen !== "editing" ||
-      !canSave ||
+      !saveConnection ||
       !canUseNotionUrlColumn(view.draft)
     ) {
       return;
@@ -336,17 +400,25 @@ export function useNotionClip(
       busy: { kind: "save", startedAt: performance.now() },
     });
     try {
-      const tokenIssue = await guardToken();
+      const token = await guardToken();
       if (request !== serial.current) {
         return;
       }
-      if (tokenIssue) {
-        setView({ ...view, error: recoveryError ?? { kind: tokenIssue } });
+      if (Result.isFailure(token)) {
+        setView({ ...view, error: recoveryError ?? { kind: token.error } });
+        return;
+      }
+      if (
+        !sameConnection(saveConnection, connectionRevision.current, token.value)
+      ) {
+        setView(view);
+        await reload();
         return;
       }
       const result = await sendNotionRequest(runtime, {
         ...draft.input,
         action: "notionCreatePage",
+        connectionId: saveConnection.connectionId,
         formId: draft.form.id,
         revision: draft.form.revision,
       });
@@ -368,23 +440,25 @@ export function useNotionClip(
       if (request !== serial.current) {
         return;
       }
-      setView({
-        draft: current,
-        error,
-        initialInput:
-          current === draft
-            ? view.initialInput
-            : updateNotionClipSchema(
-                { ...draft, input: view.initialInput },
-                current.form,
-                current.schema
-              ).input,
-        screen: "editing",
-      });
+      setView(
+        editingClipAfterFailure(
+          view,
+          current,
+          preserveUnknownOutcome(error, recoveryError)
+        )
+      );
     } finally {
       busy.current = false;
     }
-  }, [canSave, guardToken, recoveryError, reload, runtime, view]);
+  }, [
+    connectionRevision,
+    guardToken,
+    recoveryError,
+    reload,
+    runtime,
+    saveConnection,
+    view,
+  ]);
   const save = useCallback(() => {
     if (!recoveryError) {
       return submit();
@@ -398,7 +472,11 @@ export function useNotionClip(
 
   return {
     back,
+    canSave: Boolean(saveConnection),
     changeInput,
+    destination,
+    destinationLoading,
+    destinations,
     dirty:
       view.screen === "editing" &&
       !sameNotionInput(view.initialInput, view.draft.input),

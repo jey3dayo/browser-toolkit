@@ -152,7 +152,14 @@ describe("popup Settings pane", () => {
     );
     chromeStub.runtime.sendMessage.mockImplementation(
       (request: unknown, callback: (response: unknown) => void) => {
-        expect(request).toEqual({ action: "notionTestConnection" });
+        if (
+          JSON.stringify(request) ===
+          JSON.stringify({ action: "notionReadForms", version: 1 })
+        ) {
+          callback(Result.succeed([]));
+          return;
+        }
+        expect(request).toEqual({ action: "notionTestConnection", version: 1 });
         callbacks.push(callback);
       }
     );

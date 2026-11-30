@@ -206,7 +206,7 @@ describe("ensureNotionTokenConfigured", () => {
         showNotification,
         storageLocalGet,
       })
-    ).toEqual(Result.succeed());
+    ).toEqual(Result.succeed("test"));
     expect(storageLocalGet).toHaveBeenCalledWith(["notionApiToken"]);
     expect(showNotification).not.toHaveBeenCalled();
   });

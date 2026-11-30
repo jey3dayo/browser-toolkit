@@ -4,6 +4,7 @@ import {
   createNotionPage,
   getNotionDatabaseSchema,
   listNotionDatabases,
+  resolveNotionDestinations,
   testNotionConnection,
 } from "@/background/notion";
 import type {
@@ -13,6 +14,8 @@ import type {
 } from "@/background/runtime_types";
 import { storageLocalGetTyped, storageLocalSet } from "@/background/storage";
 import {
+  MigratingNotionFormsSchema,
+  type NotionDatabaseDestination,
   type NotionError,
   type NotionForm,
   NotionFormsSchema,
@@ -50,14 +53,43 @@ function parseStoredToken(value: unknown): NotionResult<string> {
   return token ? Result.succeed(token) : Result.fail({ kind: "token-missing" });
 }
 
-function parseStoredForms(value: unknown): NotionResult<NotionForm[]> {
-  if (value === undefined) {
-    return Result.succeed([]);
+async function readStoredForms(): Promise<
+  NotionResult<{ forms: NotionForm[]; migrated: boolean }>
+> {
+  const loaded = await loadNotionStorage(["notionForms"]);
+  if (Result.isFailure(loaded)) {
+    return loaded;
   }
-  const parsed = safeParse(NotionFormsSchema, value);
-  return parsed.success
-    ? Result.succeed(parsed.output)
+  const value =
+    loaded.value.notionForms === undefined ? [] : loaded.value.notionForms;
+  const current = safeParse(NotionFormsSchema, value);
+  if (current.success) {
+    return Result.succeed({ forms: current.output, migrated: false });
+  }
+  const migrated = safeParse(MigratingNotionFormsSchema, value);
+  return migrated.success
+    ? Result.succeed({ forms: migrated.output, migrated: true })
     : Result.fail(STORAGE_ERROR);
+}
+
+async function persistForms(
+  forms: NotionForm[]
+): Promise<NotionResult<NotionForm[]>> {
+  try {
+    await storageLocalSet({ notionForms: forms });
+    return Result.succeed(forms);
+  } catch {
+    return Result.fail(STORAGE_ERROR);
+  }
+}
+
+async function readForms(): Promise<NotionResult<NotionForm[]>> {
+  const stored = await readStoredForms();
+  if (Result.isFailure(stored)) {
+    return stored;
+  }
+  const { forms, migrated } = stored.value;
+  return migrated ? persistForms(forms) : Result.succeed(forms);
 }
 
 async function withToken<T>(
@@ -71,18 +103,40 @@ async function withToken<T>(
   return Result.isSuccess(token) ? execute(token.value) : token;
 }
 
+async function notionConnectionId(
+  token: string,
+  { databaseId, dataSourceId }: NotionDatabaseDestination
+): Promise<string> {
+  const input = new TextEncoder().encode(
+    JSON.stringify(["notion-destination", token, databaseId, dataSourceId])
+  );
+  const digest = await crypto.subtle.digest("SHA-256", input);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+async function resolveDestinationsForConnection(
+  token: string,
+  destinations: NotionDatabaseDestination[]
+): Promise<NotionResponse<"notionResolveDestinations">> {
+  const resolved = await resolveNotionDestinations(token, destinations);
+  if (Result.isFailure(resolved)) {
+    return resolved;
+  }
+  const options = await Promise.all(
+    resolved.value.map(async (option) => ({
+      ...option,
+      connectionId: await notionConnectionId(token, option),
+    }))
+  );
+  return Result.succeed(options);
+}
+
 async function createPageForForm(
   request: RequestFor<"notionCreatePage">
 ): Promise<NotionResponse<"notionCreatePage">> {
-  const loaded = await loadNotionStorage(["notionApiToken", "notionForms"]);
-  if (Result.isFailure(loaded)) {
-    return loaded;
-  }
-  const token = parseStoredToken(loaded.value.notionApiToken);
-  if (Result.isFailure(token)) {
-    return token;
-  }
-  const forms = parseStoredForms(loaded.value.notionForms);
+  const forms = await queueFormOperation(readForms);
   if (Result.isFailure(forms)) {
     return forms;
   }
@@ -90,7 +144,12 @@ async function createPageForForm(
   if (form?.revision !== request.revision) {
     return Result.fail({ kind: "stale-form" });
   }
-  return createNotionPage(token.value, form, request);
+  return withToken(async (token) => {
+    if (request.connectionId !== (await notionConnectionId(token, form))) {
+      return Result.fail({ kind: "stale-connection" });
+    }
+    return createNotionPage(token, form, request);
+  });
 }
 
 function applyFormMutation(
@@ -128,34 +187,18 @@ function applyFormMutation(
 async function mutateForms(
   mutation: FormMutation
 ): Promise<NotionResponse<"notionMutateForm">> {
-  const loaded = await loadNotionStorage(["notionForms"]);
-  if (Result.isFailure(loaded)) {
-    return loaded;
+  const stored = await readStoredForms();
+  if (Result.isFailure(stored)) {
+    return stored;
   }
-  const forms = parseStoredForms(loaded.value.notionForms);
-  if (Result.isFailure(forms)) {
-    return forms;
-  }
-  const updated = applyFormMutation(forms.value, mutation);
-  if (Result.isFailure(updated)) {
-    return updated;
-  }
-  try {
-    await storageLocalSet({ notionForms: updated.value });
-    return updated;
-  } catch {
-    return Result.fail(STORAGE_ERROR);
-  }
+  const updated = applyFormMutation(stored.value.forms, mutation);
+  return Result.isSuccess(updated) ? persistForms(updated.value) : updated;
 }
 
 let mutationQueue: Promise<unknown> = Promise.resolve();
 
-function queueFormMutation(
-  mutation: FormMutation
-): Promise<NotionResponse<"notionMutateForm">> {
-  const operation = mutationQueue
-    .catch(() => undefined)
-    .then(() => mutateForms(mutation));
+function queueFormOperation<T>(execute: () => Promise<T>): Promise<T> {
+  const operation = mutationQueue.then(execute, execute);
   mutationQueue = operation;
   return operation;
 }
@@ -205,9 +248,23 @@ const notionRuntimeHandlers: {
     sendResponse: RuntimeSendResponse
   ) =>
     sendNotionResponse(
-      queueFormMutation(request.mutation),
+      queueFormOperation(() => mutateForms(request.mutation)),
       sendResponse,
       STORAGE_ERROR
+    ),
+  notionReadForms: (_request, sendResponse) =>
+    sendNotionResponse(
+      queueFormOperation(readForms),
+      sendResponse,
+      STORAGE_ERROR
+    ),
+  notionResolveDestinations: (request, sendResponse) =>
+    sendNotionResponse(
+      withToken((token) =>
+        resolveDestinationsForConnection(token, request.destinations)
+      ),
+      sendResponse,
+      { kind: "network" }
     ),
   notionTestConnection: (
     _request: RequestFor<"notionTestConnection">,

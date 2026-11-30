@@ -30,7 +30,7 @@ export function PaneSubtitle({
   children,
   className,
   ...props
-}: SubheadingProps): React.JSX.Element {
+}: ComponentPropsWithRef<"h3">): React.JSX.Element {
   return (
     <h3 className={cva("pane-subtitle")({ className })} {...props}>
       {children}

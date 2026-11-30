@@ -1,8 +1,11 @@
+import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PopupApp } from "@/popup/App";
+import { NotionRequestSchema } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import { inputValue } from "../helpers/forms";
 import {
@@ -113,28 +116,81 @@ describe("options surface token focus", () => {
     }
   );
 
-  it("deep-links to the form name and protects edits when leaving the pane", async () => {
+  it("focuses the new-form heading and protects edits when leaving the pane", async () => {
     mountDom(
       "chrome-extension://test/options.html#pane-notion?focus=notion-new-form"
     );
     chromeStub.storage.local.get.mockImplementation((_keys, callback) => {
       callback({ notionApiToken: "ntn_example_for_test" });
     });
+    const destination = {
+      databaseId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+      dataSourceId: "7a0f31ae-5cca-42d9-9ef5-0235c21b9508",
+      label: "記事一覧",
+    };
+    chromeStub.runtime.sendMessage.mockImplementation((message, respond) => {
+      const parsed = safeParse(NotionRequestSchema, message);
+      switch (parsed.success ? parsed.output.action : null) {
+        case "notionReadForms":
+          respond(Result.succeed([]));
+          break;
+        case "notionListDatabases":
+          respond(
+            Result.succeed({ incomplete: false, options: [destination] })
+          );
+          break;
+        case "notionResolveDestinations":
+          respond(
+            Result.succeed([{ ...destination, connectionId: "a".repeat(64) }])
+          );
+          break;
+        case "notionGetDatabaseSchema":
+          respond(
+            Result.succeed({
+              ...destination,
+              properties: [{ id: "title", name: "Title", type: "title" }],
+            })
+          );
+          break;
+        default:
+          respond({ ok: true });
+      }
+    });
     const root = await renderOptions();
-    const name = dom.window.document.querySelector<HTMLInputElement>(
-      '[data-pane="pane-notion"] input[required]'
+    const pane = dom.window.document.querySelector('[data-pane="pane-notion"]');
+    const heading = pane?.querySelector("h3");
+    expect(heading?.textContent).toBe("新規フォーム");
+    expect(dom.window.document.activeElement).toBe(heading);
+
+    const picker = pane?.querySelector<HTMLButtonElement>(
+      "button[aria-expanded]"
     );
-    expect(name).not.toBeNull();
-    expect(dom.window.document.activeElement).toBe(name);
-    if (!name) {
-      throw new Error("Missing form name");
+    expect(picker?.textContent).toBe("保存先を選択");
+    await act(async () => {
+      picker?.click();
+      await flush(dom.window);
+    });
+    const candidate = pane?.querySelector<HTMLElement>('[role="option"]');
+    expect(candidate?.textContent).toBe("記事一覧");
+    await act(async () => {
+      candidate?.click();
+      await flush(dom.window);
+    });
+    const title = [
+      ...(pane?.querySelectorAll<HTMLLabelElement>("label") ?? []),
+    ].find(
+      (label) => label.textContent === "取得できない場合のタイトル"
+    )?.control;
+    if (!(title instanceof dom.window.HTMLInputElement)) {
+      throw new Error("Missing title fallback field");
     }
     const settingsTab = dom.window.document.querySelector<HTMLButtonElement>(
       '[role="tab"][data-value="pane-settings"]'
     );
     expect(settingsTab).not.toBeNull();
     await act(async () => {
-      inputValue(dom.window, name, "編集中");
+      title.focus();
+      inputValue(dom.window, title, "編集中");
       await flush(dom.window);
     });
     await act(async () => {
@@ -151,8 +207,8 @@ describe("options surface token focus", () => {
       await flush(dom.window);
     });
     expect(dom.window.location.hash).toBe("#pane-notion");
-    expect(name.value).toBe("編集中");
-    expect(dom.window.document.activeElement).toBe(name);
+    expect(title.value).toBe("編集中");
+    expect(dom.window.document.activeElement).toBe(title);
     await act(async () => {
       settingsTab?.click();
       await flush(dom.window);

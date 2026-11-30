@@ -1,17 +1,19 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Form } from "@/components/shared/Form";
-import { Input } from "@/components/shared/Input";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { Select } from "@/components/shared/Select";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import {
-  displaySavedDestinationLabel,
-  normalizeDestinationOption,
-} from "@/popup/panes/notion/destinationLabel";
 import {
   type DestinationLookup,
   NotionDestinationPicker,
@@ -26,9 +28,11 @@ import {
   validateNotionPropertyInput,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionCreatePageInput,
+  NotionDatabaseDestination,
   NotionDatabaseOption,
   NotionDatabaseSchema,
   NotionError,
@@ -37,6 +41,8 @@ import type {
   NotionProperty,
   NotionPropertyValue,
 } from "@/schemas/notion";
+import { NOTION_FORM_SCHEMA_VERSION } from "@/schemas/notion";
+import { notionDestinationId } from "@/utils/notion_destination";
 
 type SchemaLookup =
   | { status: "loading" }
@@ -45,6 +51,7 @@ type SchemaLookup =
 
 type NotionFormEditorProps = {
   form?: NotionForm;
+  savedToken: string | null;
   stale: boolean;
   onReload: () => void;
   confirmDestinationChange: (proceed: () => void, description: string) => void;
@@ -56,14 +63,12 @@ type NotionFormEditorProps = {
 
 function useNotionFormLookups(
   runtime: PopupRuntime,
-  selection: NotionDatabaseOption | null
+  selection: NotionDatabaseDestination | null,
+  savedToken: string | null
 ) {
   const [destinations, setDestinations] = useState<DestinationLookup>({
     status: "loading",
   });
-  const [lastDestinations, setLastDestinations] = useState<
-    NotionDatabaseOption[]
-  >([]);
   const [schema, setSchema] = useState<SchemaLookup>({ status: "loading" });
   const [lastSchema, setLastSchema] = useState<NotionDatabaseSchema | null>(
     null
@@ -85,15 +90,17 @@ function useNotionFormLookups(
           setDestinations({ error: result.error, status: "error" });
           return;
         }
-        const options = result.value.map(normalizeDestinationOption);
-        setLastDestinations(options);
-        setDestinations({ status: "ready", value: options });
+        setDestinations({
+          incomplete: result.value.incomplete,
+          status: "ready",
+          value: result.value.options,
+        });
       }
     );
     return () => {
       active = false;
     };
-  }, [destinationsAttempt, runtime]);
+  }, [destinationsAttempt, runtime, savedToken]);
 
   useEffect(() => {
     if (!selection) {
@@ -126,7 +133,7 @@ function useNotionFormLookups(
     return () => {
       active = false;
     };
-  }, [runtime, schemaAttempt, selection]);
+  }, [runtime, savedToken, schemaAttempt, selection]);
 
   const refreshDestinations = useCallback(() => {
     setDestinations({ status: "loading" });
@@ -147,7 +154,6 @@ function useNotionFormLookups(
     clearSchema,
     destinations,
     knownProperties,
-    lastDestinations,
     lastSchema,
     refreshDestinations,
     schema,
@@ -303,54 +309,54 @@ function useNotionFormEditor({
   onDirtyChange,
   onSaved,
   runtime,
+  savedToken,
   stale,
 }: NotionFormEditorProps) {
   const id = useId();
   const headingId = `${id}-heading`;
-  const nameRef = useRef<HTMLInputElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const saving = useRef<boolean>(false);
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState<NotionError | null>(null);
-  const [name, setName] = useState(form?.name ?? "");
   const [inputDraft, setInputDraft] = useState<NotionCreatePageInput | null>(
     null
   );
   const [selectedUrlId, setSelectedUrlId] = useState<string | null | undefined>(
     form ? (form.urlPropertyId ?? null) : undefined
   );
-  const [selection, setSelection] = useState<NotionDatabaseOption | null>(() =>
-    form
-      ? {
-          databaseId: form.databaseId,
-          dataSourceId: form.dataSourceId,
-          label: displaySavedDestinationLabel(form),
-        }
-      : null
+  const [selection, setSelection] = useState<NotionDatabaseDestination | null>(
+    () =>
+      form
+        ? {
+            databaseId: form.databaseId,
+            dataSourceId: form.dataSourceId,
+          }
+        : null
   );
   useEffect(() => {
-    nameRef.current?.focus();
+    headingRef.current?.focus();
   }, []);
 
   const {
     clearSchema,
     destinations,
     knownProperties,
-    lastDestinations,
     lastSchema,
     refreshDestinations,
     schema,
-  } = useNotionFormLookups(runtime, selection);
-  const selectedCandidate = lastDestinations.find((destination) =>
-    sameDestination(destination, selection)
-  );
+  } = useNotionFormLookups(runtime, selection, savedToken);
+  const pairs = useMemo(() => (selection ? [selection] : null), [selection]);
+  const resolved = useNotionDestinations(runtime, pairs, savedToken);
+  const resolvedDestination = selection
+    ? resolved.options?.get(notionDestinationId(selection))
+    : undefined;
   const currentDestination =
-    selectedCandidate && selection
-      ? {
-          ...selectedCandidate,
-          label: selectedCandidate.label || selection.label,
-        }
-      : selection;
+    resolvedDestination ?? (selection && { ...selection, label: "" });
+  const refresh = useCallback(() => {
+    resolved.refresh();
+    refreshDestinations();
+  }, [resolved.refresh, refreshDestinations]);
   const currentSchema = sameDestination(lastSchema, selection)
     ? lastSchema
     : null;
@@ -371,9 +377,7 @@ function useNotionFormEditor({
     selectedUrlId,
   });
   const errors = validateNotionPropertyInput(input, properties, false);
-  const nameError = submitted && !name.trim();
   const dirty =
-    name !== (form?.name ?? "") ||
     !sameDestination(selection, form ?? null) ||
     selectedUrlId !== (form ? (form.urlPropertyId ?? null) : undefined) ||
     Boolean(
@@ -397,7 +401,10 @@ function useNotionFormEditor({
         return;
       }
       const proceed = () => {
-        setSelection(next);
+        setSelection({
+          databaseId: next.databaseId,
+          dataSourceId: next.dataSourceId,
+        });
         clearSchema();
         setSelectedUrlId(undefined);
         setInputDraft(EMPTY_NOTION_INPUT);
@@ -468,12 +475,11 @@ function useNotionFormEditor({
   );
 
   const formUnavailable =
-    !currentSchema || schema.status !== "ready" || needsUrlColumn || stale;
-  const valid =
-    name.trim().length > 0 &&
-    !errors.title &&
-    !errors.url &&
-    errors.properties.size === 0;
+    !(resolvedDestination && currentSchema) ||
+    schema.status !== "ready" ||
+    needsUrlColumn ||
+    stale;
+  const valid = !(errors.title || errors.url) && errors.properties.size === 0;
 
   const submit = useCallback(async () => {
     setSubmitted(true);
@@ -483,24 +489,15 @@ function useNotionFormEditor({
     saving.current = true;
     setPending(true);
     setSaveError(null);
-    const listedDestination = selectedCandidate?.label
-      ? selectedCandidate
-      : undefined;
-    const destination = listedDestination ?? selection;
-    const savedDestination = listedDestination ? undefined : destinationForm;
-    const labelResolved = savedDestination
-      ? savedDestination.destinationLabelResolved
-      : destination.identifiable !== undefined;
     const formInput: NotionFormInput = {
       clipAction: "bookmark",
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      destinationLabel: savedDestination?.destinationLabel ?? destination.label,
-      ...(labelResolved && { destinationLabelResolved: labelResolved }),
+      detectExistingPages: false,
       id: form?.id ?? crypto.randomUUID(),
-      name: name.trim(),
+      schemaVersion: NOTION_FORM_SCHEMA_VERSION,
       urlPropertyId,
     };
     const result = await sendNotionRequest(runtime, {
@@ -520,15 +517,12 @@ function useNotionFormEditor({
     }
     onSaved(result.value, formInput.id);
   }, [
-    destinationForm,
     form,
     formUnavailable,
     input,
-    name,
     onSaved,
     properties,
     runtime,
-    selectedCandidate,
     selection,
     urlPropertyId,
     valid,
@@ -542,20 +536,18 @@ function useNotionFormEditor({
     errors,
     formUnavailable,
     headingId,
+    headingRef,
     id,
     input,
     lostDefaults,
-    name,
-    nameError,
-    nameRef,
     pending,
     properties,
-    refreshDestinations,
+    refresh,
+    resolving: resolved.loading,
     saveError,
     schema,
     selection,
     setInputDraft,
-    setName,
     submit,
     submitted,
     urlPropertyId,
@@ -575,20 +567,18 @@ export function NotionFormEditor(
     errors,
     formUnavailable,
     headingId,
+    headingRef,
     id,
     input,
-    name,
-    nameError,
-    nameRef,
     lostDefaults,
     pending,
     properties,
-    refreshDestinations,
+    refresh,
+    resolving,
     saveError,
     schema,
     selection,
     setInputDraft,
-    setName,
     submit,
     submitted,
     urlPropertyId,
@@ -603,7 +593,7 @@ export function NotionFormEditor(
       onFormSubmit={submit}
       variant="stack"
     >
-      <PaneSubtitle id={headingId}>
+      <PaneSubtitle id={headingId} ref={headingRef} tabIndex={-1}>
         {t(form ? "settings.notion.editorEdit" : "settings.notion.newForm")}
       </PaneSubtitle>
       {stale || saveError?.kind === "stale-form" ? (
@@ -616,32 +606,26 @@ export function NotionFormEditor(
           </ButtonRow>
         </Stack>
       ) : null}
-      <Field htmlFor={`${id}-name`} label={t("settings.notion.formName")}>
-        <Input
-          aria-describedby={nameError ? `${id}-name-error` : undefined}
-          aria-invalid={nameError || undefined}
-          disabled={pending}
-          id={`${id}-name`}
-          onValueChange={setName}
-          ref={nameRef}
-          required
-          value={name}
-        />
-        {nameError ? (
-          <Hint className="hint--danger" id={`${id}-name-error`} role="alert">
-            {t("settings.notion.nameRequired")}
-          </Hint>
-        ) : null}
-      </Field>
       <NotionDestinationPicker
         current={currentDestination}
         destinations={destinations}
         disabled={pending}
         onChoose={changeDestination}
-        onRefresh={refreshDestinations}
+        onRefresh={refresh}
       />
+      {selection &&
+      !resolving &&
+      !currentDestination?.label &&
+      schema.status !== "error" ? (
+        <Stack spacing="small">
+          <Hint role="status">{t("settings.notion.repairDestination")}</Hint>
+          <Button onClick={refresh} type="button" variant="ghost">
+            {t("settings.notion.refresh")}
+          </Button>
+        </Stack>
+      ) : null}
       {selection ? (
-        <NotionSchemaFeedback onRetry={refreshDestinations} schema={schema} />
+        <NotionSchemaFeedback onRetry={refresh} schema={schema} />
       ) : null}
       {lostDefaults.length > 0 ? (
         <Hint role="status">

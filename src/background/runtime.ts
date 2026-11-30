@@ -7,7 +7,7 @@ import {
 } from "@/background/runtime_notion_handlers";
 import type { RuntimeSendResponse } from "@/background/runtime_types";
 import { t } from "@/i18n";
-import { NotionRequestSchema } from "@/schemas/notion";
+import { NOTION_PROTOCOL_VERSION, NotionRequestSchema } from "@/schemas/notion";
 import { isRecord } from "@/utils/guards";
 
 const NOTION_SENDER_PAGES = ["popup.html", "options.html"];
@@ -61,6 +61,15 @@ export function registerRuntimeMessageHandlers(): void {
       if (isNotionRuntimeAction(request.action)) {
         if (!isAllowedNotionSender(sender)) {
           sendResponse(Result.fail({ kind: "forbidden" }));
+          return false;
+        }
+        if (
+          (request.action === "notionMutateForm" ||
+            request.action === "notionCreatePage") &&
+          (!("version" in request) ||
+            request.version !== NOTION_PROTOCOL_VERSION)
+        ) {
+          sendResponse(Result.fail({ kind: "stale-form" }));
           return false;
         }
         const parsed = safeParse(NotionRequestSchema, request);

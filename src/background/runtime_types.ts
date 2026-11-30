@@ -14,6 +14,7 @@ import type {
   NotionError,
   NotionForm,
   NotionRequest,
+  NotionResolvedDestination,
 } from "@/schemas/notion";
 import type { SearchBlocklistRuleMutation } from "@/search-blocklist/rules";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
@@ -68,8 +69,10 @@ export type NotionAction = NotionRequest["action"];
 export type NotionSuccessByAction = {
   notionCreatePage: NotionCreatedPage;
   notionGetDatabaseSchema: NotionDatabaseSchema;
-  notionListDatabases: NotionDatabaseOption[];
+  notionListDatabases: { incomplete: boolean; options: NotionDatabaseOption[] };
   notionMutateForm: NotionForm[];
+  notionReadForms: NotionForm[];
+  notionResolveDestinations: NotionResolvedDestination[];
   notionTestConnection: NotionConnection;
 };
 
