@@ -413,6 +413,51 @@ describe("Notion API", () => {
     expect(network).toHaveBeenCalledTimes(cases.length);
   });
 
+  it.each([
+    {
+      matches: true,
+      name: "verified Notion URL",
+      url: "https://www.notion.so/bookmarks",
+    },
+    {
+      matches: false,
+      name: "external URL",
+      url: "https://example.test/bookmarks",
+    },
+  ])("supplies status groups and filters a $name", async ({ url, matches }) => {
+    network
+      .mockResolvedValueOnce(
+        Response.json(
+          source({
+            properties: {
+              ...properties,
+              Status: {
+                ...properties.Status,
+                status: {
+                  ...properties.Status.status,
+                  groups: [
+                    { id: "pending", name: "Pending", option_ids: ["on%2B"] },
+                  ],
+                },
+              },
+            },
+          })
+        )
+      )
+      .mockResolvedValueOnce(database({ url }));
+
+    const result = await getNotionDatabaseSchema(TOKEN, FORM_DATA, true);
+    if (Result.isFailure(result)) {
+      throw new Error(result.error.kind);
+    }
+    expect(
+      result.value.properties.find(({ id }) => id === "status")
+    ).toMatchObject({
+      groups: [{ name: "Pending", option_ids: ["on%2B"] }],
+    });
+    expect(result.value.databaseUrl).toBe(matches ? url : undefined);
+  });
+
   it("returns typed writable properties and preserves encoded IDs and existing option IDs", async () => {
     network.mockResolvedValueOnce(Response.json(source()));
     expect(await getNotionDatabaseSchema(TOKEN, FORM_DATA)).toEqual({

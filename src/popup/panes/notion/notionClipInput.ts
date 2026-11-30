@@ -62,6 +62,7 @@ export async function readNotionClipSchema(
     action: "notionGetDatabaseSchema",
     databaseId,
     dataSourceId,
+    includeDatabaseUrl: true,
   });
   if (
     Result.isSuccess(result) &&

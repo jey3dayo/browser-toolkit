@@ -242,19 +242,27 @@ async function fetchParentPageTitle(
   return "";
 }
 
+async function fetchNotionDatabase(token: string, databaseId: string) {
+  const result = await requestNotion(token, `/v1/databases/${databaseId}`);
+  if (Result.isFailure(result) || !result.value.response.ok) {
+    return;
+  }
+  const parsed = safeParse(NotionApiDatabaseSchema, result.value.json);
+  if (!parsed.success || parsed.output.id !== databaseId) {
+    return;
+  }
+  return parsed.output;
+}
+
 async function fetchNotionDatabaseInfo(
   token: string,
   databaseId: string
 ): Promise<NotionDatabaseInfo | undefined> {
-  const result = await requestNotion(token, `/v1/databases/${databaseId}`);
-  if (Result.isFailure(result) || !result.value.response.ok) {
+  const database = await fetchNotionDatabase(token, databaseId);
+  if (!database) {
     return undefined;
   }
-  const parsed = safeParse(NotionApiDatabaseSchema, result.value.json);
-  if (!parsed.success || parsed.output.id !== databaseId) {
-    return undefined;
-  }
-  const { data_sources, parent, title, url } = parsed.output;
+  const { data_sources, parent, title, url } = database;
   const sourceNames = new Map<string, string>();
   for (const source of data_sources ?? []) {
     const name = source.name?.trim() ?? "";
@@ -394,7 +402,8 @@ export function listNotionDatabases(
 
 export async function getNotionDatabaseSchema(
   token: string,
-  destination: NotionDatabaseDestination
+  destination: NotionDatabaseDestination,
+  includeDatabaseUrl = false
 ): Promise<NotionResult<NotionDatabaseSchema>> {
   const target = safeParse(NotionDatabaseDestinationSchema, destination);
   if (!target.success) {
@@ -428,10 +437,14 @@ export async function getNotionDatabaseSchema(
   ) {
     return Result.fail({ kind: "invalid-response" });
   }
+  const databaseUrl = includeDatabaseUrl
+    ? (await fetchNotionDatabase(token, databaseId))?.url
+    : undefined;
   return Result.succeed({
     databaseId,
     dataSourceId,
     properties: source.properties,
+    ...(databaseUrl && { databaseUrl }),
   });
 }
 

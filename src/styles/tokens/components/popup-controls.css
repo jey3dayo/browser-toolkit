@@ -143,6 +143,56 @@
   opacity: 1;
 }
 
+.mbu-choice-select-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.mbu-choice-select-chips input {
+  flex: 1 1 100%;
+}
+
+.mbu-choice-select-chips .chip {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mbu-choice-select-input {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+}
+
+.mbu-choice-select-input input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mbu-choice-select-remove {
+  padding: var(--spacing-xs);
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.mbu-choice-select-remove:focus-visible,
+.mbu-choice-select-remove:hover {
+  background: var(--color-surface-hover);
+}
+
+.mbu-choice-select-group {
+  padding: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-sub);
+}
+
+.mbu-choice-select-popup .mbu-select-list {
+  max-height: min(280px, calc(var(--available-height) - 12px));
+}
+
 .pattern-input::placeholder,
 .token-input::placeholder {
   color: var(--input-placeholder);

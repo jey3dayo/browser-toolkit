@@ -13,6 +13,7 @@ const sourceRoot = path.join(projectRoot, "src");
 const allowedBaseUiImportFiles = new Set([
   "src/components/shared/Accordion.tsx",
   "src/components/shared/Button.tsx",
+  "src/components/shared/ChoiceSelect.tsx",
   "src/components/shared/Dialog.tsx",
   "src/components/shared/Fieldset.tsx",
   "src/components/shared/Form.tsx",

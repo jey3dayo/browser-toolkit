@@ -100,7 +100,7 @@ export const NotionMultiSelectSchema = pipe(
   check((ids) => new Set(ids).size === ids.length)
 );
 
-const NotionDatabaseUrlSchema = pipe(
+export const NotionDatabaseUrlSchema = pipe(
   string(),
   check((value) => {
     if (!isWebUrl(value, true)) {
@@ -118,6 +118,9 @@ const NotionDatabaseUrlSchema = pipe(
 );
 
 const OptionSchema = object(NamedPropertySchema);
+const StatusGroupsSchema = array(
+  object({ ...NamedPropertySchema, option_ids: array(IdSchema) })
+);
 const WritablePropertyTypes = [
   "title",
   "url",
@@ -129,9 +132,7 @@ const WritablePropertyTypes = [
   "date",
 ] as const;
 
-function propertyWithOptions<T extends "select" | "multi_select" | "status">(
-  type: T
-) {
+function propertyWithOptions<T extends "select" | "multi_select">(type: T) {
   return object({
     ...NamedPropertySchema,
     options: array(OptionSchema),
@@ -146,7 +147,12 @@ const NotionPropertySchema = variant("type", [
   }),
   propertyWithOptions("select"),
   propertyWithOptions("multi_select"),
-  propertyWithOptions("status"),
+  object({
+    ...NamedPropertySchema,
+    groups: optional(StatusGroupsSchema),
+    options: array(OptionSchema),
+    type: literal("status"),
+  }),
 ]);
 
 const NotionPropertyValueSchema = variant("type", [
@@ -201,6 +207,7 @@ const NotionListDatabasesRequestSchema = strictObject({
 const NotionGetDatabaseSchemaRequestSchema = strictObject({
   ...NotionDatabaseDestinationSchema.entries,
   action: literal("notionGetDatabaseSchema"),
+  includeDatabaseUrl: optional(boolean()),
 });
 const NotionCreatePageRequestSchema = strictObject({
   ...NotionCreatePageInputSchema.entries,
@@ -249,6 +256,7 @@ export const NotionListDatabasesSuccessSchema = array(
 );
 export const NotionGetDatabaseSchemaSuccessSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
+  databaseUrl: fallback(optional(NotionDatabaseUrlSchema), undefined),
   properties: array(NotionPropertySchema),
 });
 export const NotionCreatePageSuccessSchema = object({
@@ -411,12 +419,16 @@ const ApiPropertySchema = union([
     pipe(
       object({
         ...NamedPropertySchema,
-        status: OptionsConfigSchema,
+        status: object({
+          ...OptionsConfigSchema.entries,
+          groups: fallback(optional(StatusGroupsSchema), undefined),
+        }),
         type: literal("status"),
       }),
       transform(({ id, name, status, type }) => ({
         id,
         name,
+        ...(status.groups && { groups: status.groups }),
         options: status.options,
         type,
       }))

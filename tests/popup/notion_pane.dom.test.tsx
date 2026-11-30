@@ -397,6 +397,28 @@ describe("Notion form editor", () => {
     }
   );
 
+  it("reopens an explicit off default and can remove it independently", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaults: [{ propertyId: "pinned", type: "checkbox", value: false }],
+    };
+    const { requests, runtime } = editorRuntime(form, [
+      { id: "pinned", name: "Pinned", type: "checkbox" },
+    ]);
+    await renderFormEditor(runtime, form);
+    expect(getInput("Pinned").checked).toBe(false);
+    await click("「Pinned」の割当を解除");
+    await click("フォームを保存");
+
+    const update = requests.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.action === "notionMutateForm")?.mutation;
+    expect(update).toMatchObject({
+      form: { defaults: [] },
+      operation: "update",
+    });
+  });
+
   it("disables the open destination picker while the form is being saved", async () => {
     const pending = deferred<unknown>();
     const { requests, runtime } = testRuntime({
@@ -606,6 +628,7 @@ describe("Notion clip pane", () => {
       action: "notionGetDatabaseSchema",
       databaseId: DATABASE,
       dataSourceId: SOURCE_A,
+      includeDatabaseUrl: true,
     });
 
     await act(async () => {
@@ -831,30 +854,96 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toHaveLength(0);
   });
 
-  it("keeps the user's draft and focus when the save response cannot be verified", async () => {
+  it("offers a verified destination link and stops popup resubmission after an unverified response", async () => {
+    const databaseUrl = "https://www.notion.so/bookmarks";
     const { runtime, requests } = testRuntime({
       respond: (request) =>
         request.action === "notionGetDatabaseSchema"
-          ? Result.succeed(schema())
+          ? Result.succeed({ ...schema(), databaseUrl })
           : Result.succeed({ ...PAGE, url: "http://example.test/untrusted" }),
     });
     await render(runtime);
     await click("「記事」を選択");
     await edit("タイトル", "消えない入力");
+    await click("保存");
+
+    const { body } = dom.window.document;
+    expect(body.textContent).toContain("保存先 記事一覧");
+    expect(body.textContent).toContain("記事タイトル 消えない入力");
+    expect(body.textContent).toContain("ポップアップが閉じます");
+    expect(body.textContent).not.toContain("未作成を確認して再送");
+    expect(body.querySelector("form")).toBeNull();
     await act(async () => {
-      getButton("保存").focus();
-      getButton("保存").click();
+      dom.window.document.activeElement?.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", { bubbles: true, key: "Enter" })
+      );
+      dom.window.dispatchEvent(new dom.window.Event("online"));
       await flush(dom.window);
     });
-    expect(getInput("タイトル").value).toBe("消えない入力");
-    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
-    expect(dom.window.document.body.textContent).toContain(
-      "再度保存する前に Notion を確認"
-    );
-    expect(dom.window.document.activeElement).toBe(getButton("保存"));
     expect(pageCreates(requests)).toHaveLength(1);
     expect(runtime.openUrl).not.toHaveBeenCalled();
+    await click("Notion で保存先を確認");
+    expect(runtime.openUrl).toHaveBeenCalledWith(databaseUrl);
   });
+
+  it.each(["保存済み", "未作成を確認して再送"])(
+    "keeps the Options clip unsent until the user chooses %s",
+    async (decision) => {
+      const saveResult = vi
+        .fn<() => unknown>()
+        .mockReturnValue(Result.fail({ kind: "unknown-outcome" }));
+      const { runtime, requests } = testRuntime({
+        respond: (request) => {
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed({
+              ...schema(),
+              databaseUrl: "https://example.test/unverified",
+            });
+          }
+          return saveResult();
+        },
+      });
+      await render(runtime, "options");
+      await click("「記事」を選択");
+      await edit("タイトル", "送信した記事");
+      await click("保存");
+
+      const { body } = dom.window.document;
+      expect(body.textContent).toContain("保存先名を検索");
+      expect(body.textContent).not.toContain("Notion で保存先を確認");
+      saveResult.mockReturnValue(Result.succeed(PAGE));
+      await act(async () => {
+        dom.window.dispatchEvent(new dom.window.Event("online"));
+        await flush(dom.window);
+      });
+      expect(pageCreates(requests)).toHaveLength(1);
+      if (decision === "未作成を確認して再送") {
+        await runtime.storageLocalRemove("notionApiToken");
+        await click(decision);
+        expect(notify.error).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Notion の連携トークンを設定してください。",
+          })
+        );
+        await runtime.storageLocalSet({
+          notionApiToken: "ntn_recovered_for_test",
+        });
+        expect(pageCreates(requests)).toHaveLength(1);
+        expect(body.querySelector("form")).toBeNull();
+      }
+      await click(decision);
+      if (decision === "保存済み") {
+        expect(pageCreates(requests)).toHaveLength(1);
+        expect(getButton("「記事」を選択")).toBeDefined();
+      } else {
+        expect(pageCreates(requests)[1]).toMatchObject({
+          title: "送信した記事",
+          url: INITIAL_TAB.url,
+        });
+        expect(heading()).toBe("Notion に保存しました");
+      }
+    }
+  );
 
   it("updates stale schema fields without repeating a POST or replacing the title and URL", async () => {
     let refreshed = false;
@@ -885,10 +974,10 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click("「記事」を選択");
-    expect(dom.window.document.body.textContent).toContain("旧状態");
+    expect(getInput("状態").value).toBe("旧状態");
     await edit("タイトル", "維持するタイトル");
     await click("保存");
-    expect(dom.window.document.body.textContent).not.toContain("旧状態");
+    expect(getInput("状態").value).toBe("");
     expect(dom.window.document.body.textContent).toContain(
       "入力内容を見直してください"
     );
