@@ -1,0 +1,230 @@
+import { Result } from "@praha/byethrow";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { safeParse } from "valibot";
+import { NotionPane } from "@/popup/panes/NotionPane";
+import type { PopupRuntime } from "@/popup/runtime";
+import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
+import {
+  type NotionDatabaseSchema,
+  type NotionForm,
+  NotionRequestSchema,
+} from "@/schemas/notion";
+
+const schema: NotionDatabaseSchema = {
+  databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
+  dataSourceId: "45f3a1c2-76c0-4b39-9cdb-98da2334757b",
+  properties: [
+    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "notes", name: "メモ", type: "rich_text" },
+    { id: "done", name: "確認済み", type: "checkbox" },
+  ],
+};
+
+const form: NotionForm = {
+  clipAction: "bookmark",
+  databaseId: schema.databaseId,
+  dataSourceId: schema.dataSourceId,
+  defaults: [],
+  defaultUrl: "https://example.test/default",
+  destinationLabel: "記事データベース",
+  id: "cab599e2-fed0-4506-84fa-9b00ada50792",
+  name: "読み物",
+  revision: 1,
+};
+
+const savedPage = {
+  pageId: "0ea6f42e-b942-40dc-8392-07b79563c2b0",
+  url: "https://www.notion.so/story-page",
+};
+
+type Scenario = "success" | "unconfigured" | "empty" | "forbidden" | "pending";
+
+function createNotionStoryRuntime(scenario: Scenario): PopupRuntime {
+  const base = createStoryPopupRuntime({
+    activeTab: {
+      id: 17,
+      title: "タブのタイトル",
+      url: "https://example.test/article",
+    },
+    local: {
+      notionApiToken:
+        scenario === "unconfigured" ? undefined : "ntn_story_dummy",
+      notionForms: scenario === "empty" ? [] : [form],
+    },
+  });
+  function sendMessageToBackground<TRequest, TResponse>(
+    message: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    message: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const request = safeParse(NotionRequestSchema, message);
+    if (!request.success) {
+      return base.sendMessageToBackground(message);
+    }
+    if (request.output.action === "notionGetDatabaseSchema") {
+      return Promise.resolve(Result.succeed(Result.succeed(schema)));
+    }
+    if (request.output.action !== "notionCreatePage") {
+      return Promise.resolve(Result.fail("Unexpected Notion story request"));
+    }
+    if (scenario === "pending") {
+      return new Promise(() => undefined);
+    }
+    const result =
+      scenario === "forbidden"
+        ? Result.fail({ kind: "forbidden", status: 403 })
+        : Result.succeed(savedPage);
+    return Promise.resolve(Result.succeed(result));
+  }
+  return { ...base, openUrl: fn(), sendMessageToBackground };
+}
+
+const meta = {
+  argTypes: {
+    navigate: { control: false },
+    notify: { control: false },
+    runtime: { control: false },
+  },
+  component: NotionPane,
+  tags: ["test"],
+  title: "Popup/Panes/Notion",
+} satisfies Meta<typeof NotionPane>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+function storyArgs(scenario: Scenario) {
+  return {
+    navigate: fn(),
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionStoryRuntime(scenario),
+    surface: "popup" as const,
+  };
+}
+
+async function selectForm(canvas: ReturnType<typeof within>): Promise<void> {
+  await userEvent.click(
+    await canvas.findByRole("button", { name: "「読み物」を選択" })
+  );
+  await canvas.findByRole("textbox", { name: "タイトル" });
+}
+
+export const Saved: Story = {
+  args: storyArgs("success"),
+  globals: { theme: "light" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(canvas.getByRole("heading", { name: "読み物" })).toHaveFocus();
+    await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: "一覧に戻る" })
+    ).toHaveFocus();
+    await userEvent.tab();
+    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    await expect(title).toHaveFocus();
+    await expect(title).toHaveValue("タブのタイトル");
+    await userEvent.clear(title);
+    await userEvent.type(title, "保存するタイトル");
+
+    const save = canvas.getByRole("button", { name: "保存" });
+    save.focus();
+    await userEvent.keyboard("{Enter}");
+    const heading = await canvas.findByRole("heading", {
+      name: "Notion に保存しました",
+    });
+    await expect(heading).toHaveFocus();
+    await expect(canvas.getByText(savedPage.url)).toBeVisible();
+    await expect(args.runtime.openUrl).not.toHaveBeenCalled();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Notion で開く" })
+    );
+    await expect(args.runtime.openUrl).toHaveBeenCalledWith(savedPage.url);
+    await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
+    await expect(
+      canvas.getByRole("button", { name: "「読み物」を選択" })
+    ).toHaveFocus();
+  },
+};
+
+export const TokenMissing: Story = {
+  args: storyArgs("unconfigured"),
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText("Notion の連携トークンを設定してください。")
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "設定を開く" }));
+    await expect(args.navigate).toHaveBeenCalledWith("pane-settings", {
+      focus: "notion-token",
+    });
+  },
+};
+
+export const NoForms: Story = {
+  args: storyArgs("empty"),
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "フォームを作成" })
+    );
+    await expect(args.navigate).toHaveBeenCalledWith("pane-settings", {
+      focus: "notion-forms",
+    });
+  },
+};
+
+export const Forbidden: Story = {
+  args: storyArgs("forbidden"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "残る入力");
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent(
+      "Notion の権限と保存先の共有設定を確認してください。"
+    );
+    await expect(title).toHaveValue("残る入力");
+    await expect(canvas.getByRole("button", { name: "保存" })).toHaveFocus();
+  },
+};
+
+export const SavingDark: Story = {
+  args: storyArgs("pending"),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    const save = canvas.getByRole("button", { name: "保存" });
+    const before = save.getBoundingClientRect();
+    await userEvent.click(save);
+    const status = await canvas.findByRole("status");
+    await expect(status).toHaveTextContent("保存中");
+    await expect(
+      canvas.getByRole("button", { name: "保存中" })
+    ).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      canvas.getByRole("button", { name: "一覧に戻る" })
+    ).toBeDisabled();
+    await expect(title).toHaveValue("タブのタイトル");
+    await expect(save.getBoundingClientRect().top).toBe(before.top);
+    const elapsed = status.querySelector(".mbu-overlay-status-elapsed");
+    await expect(elapsed).toHaveAttribute("aria-hidden", "true");
+    await expect(
+      status.querySelector(".mbu-overlay-loader-grid")
+    ).toHaveAttribute("aria-hidden", "true");
+    await waitFor(() => {
+      expect(elapsed?.textContent).not.toBe("0.0秒");
+    });
+    await expect(canvasElement.ownerDocument.documentElement).toHaveAttribute(
+      "data-theme",
+      "dark"
+    );
+  },
+};

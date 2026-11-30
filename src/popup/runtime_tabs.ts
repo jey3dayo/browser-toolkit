@@ -66,7 +66,7 @@ export type PopupTabsRuntime = Pick<
 >;
 
 export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
-  const getActiveTab: PopupRuntime["getActiveTab"] = async () => {
+  const getActiveTab: PopupRuntime["getActiveTab"] = async (options) => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
       return Result.succeed(null);
     }
@@ -110,6 +110,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             return;
           }
           const url = tab?.url;
+          if (options?.fallbackToWebTab === false && !isWebPageUrl(url)) {
+            resolve(null);
+            return;
+          }
           if (
             url === undefined ||
             url.startsWith(extensionUrlPrefix) ||

@@ -91,7 +91,9 @@ export type PopupRuntime = {
   storageLocalRemove: (
     keys: (keyof LocalStorageData)[] | keyof LocalStorageData
   ) => Result.ResultAsync<void, string>;
-  getActiveTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
+  getActiveTab: (options?: {
+    fallbackToWebTab?: boolean;
+  }) => Result.ResultAsync<ActiveTabInfo | null, string>;
   getActiveTabId: () => Result.ResultAsync<number | null, string>;
   getSearchResultTabId: () => Result.ResultAsync<number | null, string>;
   matchesFocusOverridePatterns: (patterns: string[], url: string) => boolean;

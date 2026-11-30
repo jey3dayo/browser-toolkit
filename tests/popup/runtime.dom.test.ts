@@ -250,6 +250,23 @@ describe("createPopupRuntime", () => {
       }
     });
 
+    it.each(["chrome://settings", "file:///Users/test/file.html", undefined])(
+      "ignores an unsupported active page (%s) with web fallback disabled",
+      async (url) => {
+        chromeStub.tabs.query.mockImplementation(
+          (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
+            chromeStub.runtime.lastError = null;
+            callback?.([{ id: 1, title: "Internal page", url }]);
+          }
+        );
+        const runtime = createPopupRuntime();
+        expect(await runtime.getActiveTab({ fallbackToWebTab: false })).toEqual(
+          Result.succeed(null)
+        );
+        expect(chromeStub.tabs.query).toHaveBeenCalledTimes(1);
+      }
+    );
+
     it("keeps the active tab when it is already a web page", async () => {
       chromeStub.tabs.query.mockImplementation(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {

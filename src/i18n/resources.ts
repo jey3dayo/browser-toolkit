@@ -321,6 +321,8 @@ export const resources = {
         downloadSuccess: "ダウンロードしました",
       },
       notionPane: {
+        back: "一覧に戻る",
+        chooseForm: "「{{name}}」を選択",
         createForm: "フォームを作成",
         empty: "保存先のフォームを作成してください。",
         errors: {
@@ -356,8 +358,22 @@ export const resources = {
         loading: "読み込み中",
         manage: "フォームを管理",
         noSelection: "未選択",
+        openPage: "Notion で開く",
         openSettings: "設定を開く",
+        reloadForm: "フォームを再読み込み",
         retry: "再試行",
+        reviewProperties:
+          "保存先の項目が変更されました。入力内容を見直してください。",
+        saved: "Notion に保存しました",
+        saving: "保存中",
+        selectForm: "選択",
+        tab: {
+          fallback: "同じウィンドウの直近の Web タブから入力",
+          readFailed:
+            "タブ情報を取得できませんでした。タイトルと URL を確認してください。",
+          unsupported:
+            "Web タブの情報を取得できませんでした。タイトルと URL は手入力できます。",
+        },
         title: "タイトル",
         titleLink: "この保存先ではタイトルにリンクを付けます。",
         tokenMissing: "Notion の連携トークンを設定してください。",
