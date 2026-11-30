@@ -10,11 +10,11 @@ export type SelectOption = {
   value: string | null;
 };
 
-const selectTriggerVariants = cva("", {
+const selectTriggerVariants = cva("form-control mbu-select-trigger", {
   variants: {
     variant: {
-      pattern: "pattern-input mbu-select-trigger",
-      token: "token-input mbu-select-trigger",
+      pattern: "pattern-input",
+      token: "token-input",
     },
   },
 });
@@ -176,6 +176,7 @@ export function SearchSelect({
     >
       <Field htmlFor={id} label={label}>
         <BaseCombobox.Input
+          className="form-control mbu-search-select-input"
           id={id}
           onKeyDown={preventSearchSubmit}
           ref={inputRef}

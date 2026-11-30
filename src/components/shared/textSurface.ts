@@ -12,9 +12,9 @@ export const textSurfaceVariants = cva("", {
       overlayChatText: "mbu-overlay-chat-text",
       overlayPrimaryText: "mbu-overlay-primary-text",
       overlaySecondaryText: "mbu-overlay-secondary-text",
-      pattern: "pattern-input",
-      prompt: "prompt-input",
-      summary: "summary-output",
+      pattern: "form-control pattern-input",
+      prompt: "form-control prompt-input",
+      summary: "form-control summary-output",
     },
   },
 });

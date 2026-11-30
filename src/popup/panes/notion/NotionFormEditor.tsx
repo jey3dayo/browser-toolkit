@@ -8,7 +8,10 @@ import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { Select } from "@/components/shared/Select";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
+import {
+  displaySavedDestinationLabel,
+  normalizeDestinationOption,
+} from "@/popup/panes/notion/destinationLabel";
 import {
   type DestinationLookup,
   NotionDestinationPicker,
@@ -75,16 +78,16 @@ function useNotionFormLookups(
     let active = true;
     sendNotionRequest(runtime, { action: "notionListDatabases" }).then(
       (result) => {
-        if (active) {
-          if (Result.isSuccess(result)) {
-            setLastDestinations(result.value);
-          }
-          setDestinations(
-            Result.isSuccess(result)
-              ? { status: "ready", value: result.value }
-              : { error: result.error, status: "error" }
-          );
+        if (!active) {
+          return;
         }
+        if (Result.isFailure(result)) {
+          setDestinations({ error: result.error, status: "error" });
+          return;
+        }
+        const options = result.value.map(normalizeDestinationOption);
+        setLastDestinations(options);
+        setDestinations({ status: "ready", value: options });
       }
     );
     return () => {
@@ -321,7 +324,7 @@ function useNotionFormEditor({
       ? {
           databaseId: form.databaseId,
           dataSourceId: form.dataSourceId,
-          label: displayDestinationLabel(form.destinationLabel),
+          label: displaySavedDestinationLabel(form),
         }
       : null
   );
@@ -341,6 +344,13 @@ function useNotionFormEditor({
   const selectedCandidate = lastDestinations.find((destination) =>
     sameDestination(destination, selection)
   );
+  const currentDestination =
+    selectedCandidate && selection
+      ? {
+          ...selectedCandidate,
+          label: selectedCandidate.label || selection.label,
+        }
+      : selection;
   const currentSchema = sameDestination(lastSchema, selection)
     ? lastSchema
     : null;
@@ -473,15 +483,22 @@ function useNotionFormEditor({
     saving.current = true;
     setPending(true);
     setSaveError(null);
+    const listedDestination = selectedCandidate?.label
+      ? selectedCandidate
+      : undefined;
+    const destination = listedDestination ?? selection;
+    const savedDestination = listedDestination ? undefined : destinationForm;
+    const labelResolved = savedDestination
+      ? savedDestination.destinationLabelResolved
+      : destination.identifiable !== undefined;
     const formInput: NotionFormInput = {
       clipAction: "bookmark",
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      destinationLabel: displayDestinationLabel(
-        selectedCandidate?.label ?? selection.label
-      ),
+      destinationLabel: savedDestination?.destinationLabel ?? destination.label,
+      ...(labelResolved && { destinationLabelResolved: labelResolved }),
       id: form?.id ?? crypto.randomUUID(),
       name: name.trim(),
       urlPropertyId,
@@ -503,6 +520,7 @@ function useNotionFormEditor({
     }
     onSaved(result.value, formInput.id);
   }, [
+    destinationForm,
     form,
     formUnavailable,
     input,
@@ -519,6 +537,7 @@ function useNotionFormEditor({
   return {
     changeDestination,
     changeUrlColumn,
+    currentDestination,
     destinations,
     errors,
     formUnavailable,
@@ -534,7 +553,6 @@ function useNotionFormEditor({
     refreshDestinations,
     saveError,
     schema,
-    selectedCandidate,
     selection,
     setInputDraft,
     setName,
@@ -552,6 +570,7 @@ export function NotionFormEditor(
   const {
     changeDestination,
     changeUrlColumn,
+    currentDestination,
     destinations,
     errors,
     formUnavailable,
@@ -568,7 +587,6 @@ export function NotionFormEditor(
     saveError,
     schema,
     selection,
-    selectedCandidate,
     setInputDraft,
     setName,
     submit,
@@ -616,7 +634,7 @@ export function NotionFormEditor(
         ) : null}
       </Field>
       <NotionDestinationPicker
-        current={selectedCandidate ?? selection}
+        current={currentDestination}
         destinations={destinations}
         disabled={pending}
         onChoose={changeDestination}

@@ -58,7 +58,6 @@ export function SettingsPromptSection({
           <Button
             data-testid="prompt-save"
             onClick={handleFormSubmit}
-            size="small"
             type="button"
             variant="primary"
           >

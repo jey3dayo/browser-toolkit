@@ -124,26 +124,6 @@
   margin: 0;
 }
 
-.btn-delete {
-  padding: var(--button-padding-sm);
-  color: color-mix(in oklab, var(--color-danger) 65%, var(--color-text));
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--button-radius-sm);
-}
-
-.btn-delete:disabled,
-.btn-delete[data-disabled] {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.btn-delete:hover:not(:disabled):not([data-disabled]) {
-  background: color-mix(in oklab, var(--color-danger) 12%, transparent);
-}
-
-.btn-delete:focus-visible,
 .btn-edit:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
@@ -157,15 +137,7 @@
 .prompt-input,
 .summary-output {
   width: 100%;
-  padding: 12px;
-  font: inherit;
-  font-size: var(--font-size-md);
-  line-height: 1.5;
-  color: var(--input-text);
   resize: vertical;
-  background: var(--input-bg);
-  border: var(--input-border);
-  border-radius: var(--input-radius);
 }
 
 .prompt-input {
@@ -207,10 +179,6 @@
 
 input[type="checkbox"] {
   accent-color: var(--color-primary);
-}
-
-.btn-delete:active {
-  background-color: var(--color-danger);
 }
 
 .empty-message {
@@ -668,30 +636,9 @@ input[type="checkbox"] {
   gap: 7px;
 }
 
-.notion-editor-inputs input:not([type="checkbox"]),
-.notion-editor-inputs textarea,
-.notion-editor-inputs .notion-select-trigger {
-  width: 100%;
-  padding: var(--input-padding);
-  font: inherit;
-  font-size: var(--font-size-md);
-  color: var(--input-text);
-  background: var(--input-bg);
-  border: var(--input-border);
-  border-radius: var(--input-radius);
-}
-
 .notion-editor-inputs textarea {
   min-height: 56px;
   resize: vertical;
-}
-
-.notion-editor-inputs .notion-select-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  cursor: pointer;
 }
 
 .notion-editor-inputs input:focus,
@@ -714,7 +661,8 @@ input[type="checkbox"] {
   outline-offset: var(--focus-ring-offset);
 }
 
-.notion-editor-inputs :is(input, textarea, button)[aria-invalid="true"] {
+.notion-editor-inputs .form-control[aria-invalid="true"],
+.notion-editor-inputs .notion-select-trigger[aria-invalid="true"] {
   border-color: var(--color-danger);
 }
 

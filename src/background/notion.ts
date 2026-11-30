@@ -30,6 +30,11 @@ import {
   NotionTitleSchema,
   NotionWebUrlSchema,
 } from "@/schemas/notion";
+import {
+  normalizeNotionDestinationText,
+  notionDestinationDetails,
+  notionDestinationKey,
+} from "@/utils/notion_destination";
 
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
@@ -277,6 +282,15 @@ async function fetchNotionDatabaseInfo(
   return { parentLabel, sourceNames, title: joinPlainText(title), url };
 }
 
+function visibleDestinationName(option: NotionDatabaseOption): string {
+  const details = notionDestinationDetails(
+    option.label,
+    option.sourceName,
+    option.parentLabel
+  );
+  return notionDestinationKey(option.label, details);
+}
+
 function composeDestinationLabels(
   sources: readonly RawNotionSource[],
   infos: ReadonlyMap<string, NotionDatabaseInfo | undefined>
@@ -295,7 +309,8 @@ function composeDestinationLabels(
       databaseTitle &&
       (siblingCounts.get(source.databaseId) ?? 0) > 1 &&
       resolvedSourceName &&
-      resolvedSourceName !== databaseTitle
+      normalizeNotionDestinationText(resolvedSourceName) !==
+        normalizeNotionDestinationText(databaseTitle)
     ) {
       label = `${databaseTitle} / ${resolvedSourceName}`;
     }
@@ -314,20 +329,28 @@ function composeDestinationLabels(
   });
   const labelCounts = new Map<string, number>();
   for (const { label } of composed) {
-    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+    const visibleLabel = normalizeNotionDestinationText(label);
+    labelCounts.set(visibleLabel, (labelCounts.get(visibleLabel) ?? 0) + 1);
   }
   const withParents = composed.map((option) =>
-    (labelCounts.get(option.label) ?? 0) > 1 && option.parentLabel
+    (labelCounts.get(normalizeNotionDestinationText(option.label)) ?? 0) > 1 &&
+    option.parentLabel
       ? { ...option, label: `${option.label}（${option.parentLabel}）` }
       : option
   );
-  const finalCounts = new Map<string, number>();
-  for (const { label } of withParents) {
-    finalCounts.set(label, (finalCounts.get(label) ?? 0) + 1);
+  const visibleNameCounts = new Map<string, number>();
+  for (const option of withParents) {
+    const visibleName = visibleDestinationName(option);
+    visibleNameCounts.set(
+      visibleName,
+      (visibleNameCounts.get(visibleName) ?? 0) + 1
+    );
   }
   return withParents.map((option) => ({
     ...option,
-    identifiable: !option.unnamed && finalCounts.get(option.label) === 1,
+    identifiable:
+      !option.unnamed &&
+      visibleNameCounts.get(visibleDestinationName(option)) === 1,
   }));
 }
 

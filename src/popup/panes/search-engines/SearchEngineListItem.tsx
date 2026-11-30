@@ -43,6 +43,7 @@ export function SearchEngineListItem(
             <Button
               data-testid={`remove-engine-${engine.id}`}
               onClick={handleRemove}
+              size="small"
               type="button"
               variant="danger"
             >

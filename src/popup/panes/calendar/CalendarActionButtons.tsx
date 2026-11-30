@@ -23,7 +23,6 @@ export function CalendarActionButtons(props: Props): React.JSX.Element {
       <Button
         data-testid="calendar-run"
         onClick={props.onRun}
-        size="small"
         type="button"
         variant="primary"
       >
@@ -33,7 +32,6 @@ export function CalendarActionButtons(props: Props): React.JSX.Element {
         data-testid="calendar-copy"
         disabled={!props.copyState.enabled}
         onClick={props.onCopy}
-        size="small"
         type="button"
         variant="ghost"
       >
@@ -44,7 +42,6 @@ export function CalendarActionButtons(props: Props): React.JSX.Element {
           data-testid="calendar-open-google"
           disabled={!props.googleState.enabled}
           onClick={props.onOpenCalendar}
-          size="small"
           type="button"
           variant="ghost"
         >
@@ -56,7 +53,6 @@ export function CalendarActionButtons(props: Props): React.JSX.Element {
           data-testid="calendar-download-ics"
           disabled={!props.icsState.enabled}
           onClick={props.onDownloadIcs}
-          size="small"
           type="button"
           variant="ghost"
         >

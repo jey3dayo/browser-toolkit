@@ -90,6 +90,26 @@ export const Populated: Story = {
         "自動"
       );
     });
+
+    const prompt = canvas.getByTestId("custom-prompt");
+    const save = canvas.getByTestId("prompt-save");
+    const clear = canvas.getByTestId("prompt-clear");
+
+    await waitFor(() => {
+      expect(getComputedStyle(prompt).borderRadius).toBe("12px");
+      expect(getComputedStyle(prompt).padding).toBe("10px 12px");
+      expect(getComputedStyle(save).borderRadius).toBe("12px");
+      expect(getComputedStyle(save).padding).toBe("10px 14px");
+      expect(getComputedStyle(clear).borderRadius).toBe("12px");
+      expect(getComputedStyle(clear).padding).toBe("10px 14px");
+      expect(getComputedStyle(clear).backgroundColor).toBe(
+        "rgb(240, 113, 120)"
+      );
+      const saveHeight = save.getBoundingClientRect().height;
+      const clearHeight = clear.getBoundingClientRect().height;
+      expect(saveHeight).toBeGreaterThan(0);
+      expect(saveHeight).toBe(clearHeight);
+    });
   },
 };
 

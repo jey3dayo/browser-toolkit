@@ -254,7 +254,6 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
           data-testid="create-link-copy"
           disabled={!canCopy}
           onClick={handleCopyClick}
-          size="small"
           type="button"
           variant="primary"
         >

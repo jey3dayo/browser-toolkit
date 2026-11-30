@@ -88,17 +88,35 @@ function storyRuntime(): PopupRuntime {
                 url: "https://app.notion.com/p/web-clips",
               },
               {
-                databaseId,
-                dataSourceId: nextSourceId,
-                label: "Reading Room",
-                parentLabel: "Library",
-                sourceName: "Book Notes",
+                databaseId: "00000000-0000-4000-8000-000000000001",
+                dataSourceId: "00000000-0000-4000-8000-000000000002",
+                identifiable: true,
+                label: "Web  Clips",
+              },
+              {
+                databaseId: "00000000-0000-4000-8000-000000000003",
+                dataSourceId: "00000000-0000-4000-8000-000000000004",
+                identifiable: true,
+                label: "Web  Clips",
+                sourceName: "Archive",
+              },
+              {
+                databaseId: "00000000-0000-4000-8000-000000000005",
+                dataSourceId: "00000000-0000-4000-8000-000000000006",
+                identifiable: true,
+                label: "Web\u3000Clips",
               },
               {
                 databaseId,
-                dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01be80dc5",
-                identifiable: false,
-                label: "",
+                dataSourceId: nextSourceId,
+                label: `Reading Room (${nextSourceId.slice(-8)})`,
+                parentLabel: `Library (${databaseId.slice(-8)})`,
+                sourceName: `Book Notes (${nextSourceId.slice(-8)})`,
+              },
+              {
+                databaseId,
+                dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01a2b3c4d",
+                label: "1a2b3c4d",
               },
             ])
           )
@@ -182,8 +200,10 @@ export const MappingsAuto: Story = {
   },
 };
 
-const unknownDestination = /名称不明の保存先/;
 const readingRoom = /Reading Room/;
+const webClips = /^Web Clips$/;
+const wideWebClips = /^Web\u3000Clips$/u;
+const unknownDestination = /名称不明の保存先/;
 
 export const DestinationSearchDark: Story = {
   globals: { theme: "dark" },
@@ -198,8 +218,30 @@ export const DestinationSearchDark: Story = {
     const search = canvas.getByRole("combobox", { name: "保存先を検索" });
     await expect(search).toHaveFocus();
     await expect(
-      canvas.getByRole("option", { name: unknownDestination })
-    ).toHaveAttribute("aria-disabled", "true");
+      canvas.queryAllByRole("option", { name: webClips })
+    ).toHaveLength(0);
+    await expect(
+      canvas.getByRole("option", { name: wideWebClips })
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("option", { name: "Web Clips Archive" })
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("option", { name: unknownDestination })
+    ).not.toBeInTheDocument();
+    const readingOption = canvas.getByRole("option", { name: readingRoom });
+    await expect(readingOption).toBeVisible();
+    await expect(readingOption).not.toHaveTextContent(nextSourceId.slice(-8));
+    await expect(readingOption).not.toHaveTextContent(databaseId.slice(-8));
+    await expect(canvas.queryByText("1a2b3c4d")).not.toBeInTheDocument();
+    await userEvent.type(search, "Web Clips");
+    await expect(
+      canvas.getByRole("option", { name: wideWebClips })
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("option", { name: "Web Clips Archive" })
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "検索をクリア" }));
     await userEvent.type(search, "見つからない");
     await expect(
       canvas.getByText("検索に一致する保存先がありません。")

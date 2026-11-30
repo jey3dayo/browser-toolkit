@@ -1,8 +1,11 @@
 .btn {
   padding: var(--button-padding);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
   font-weight: var(--button-font-weight);
+  line-height: 1;
   cursor: pointer;
-  border: none;
+  border: 1px solid transparent;
   border-radius: var(--button-radius);
   transition:
     transform var(--motion-duration-fast) ease,
@@ -29,6 +32,11 @@
   color: var(--button-text-ghost);
   background: var(--button-bg-ghost);
   border: var(--button-border-ghost);
+}
+
+.btn-delete {
+  color: light-dark(CanvasText, var(--primitive-color-neutral-950));
+  background: var(--color-danger);
 }
 
 /* Feedback lives on the press, not on hover: a resting row of buttons should

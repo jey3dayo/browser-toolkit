@@ -103,6 +103,7 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
   const input = (
     <Combobox.Input
       aria-describedby={errorId}
+      className="form-control"
       aria-invalid={errorId ? true : undefined}
       id={id}
       onKeyDown={preventSubmit}

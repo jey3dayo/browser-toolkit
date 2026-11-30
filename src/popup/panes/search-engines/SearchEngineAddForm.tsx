@@ -75,9 +75,8 @@ export function SearchEngineAddForm(
         <Button
           data-testid="add-search-engine"
           onClick={submitAddEngine}
-          size="small"
           type="button"
-          variant="ghost"
+          variant="primary"
         >
           {t("common.add")}
         </Button>

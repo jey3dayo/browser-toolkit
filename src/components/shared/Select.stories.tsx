@@ -80,6 +80,10 @@ export const Token: Story = {
 
     expect(trigger.className).toContain("token-input");
     expect(trigger.getAttribute("aria-expanded")).not.toBe("true");
+    await waitFor(() => {
+      expect(getComputedStyle(trigger).borderRadius).toBe("12px");
+      expect(getComputedStyle(trigger).padding).toBe("10px 12px");
+    });
 
     await userEvent.click(trigger);
 
@@ -93,6 +97,10 @@ export const Token: Story = {
         throw new Error("select popup not found");
       }
       return el;
+    });
+
+    await waitFor(() => {
+      expect(getComputedStyle(popup).borderRadius).toBe("12px");
     });
 
     const rect = popup.getBoundingClientRect();

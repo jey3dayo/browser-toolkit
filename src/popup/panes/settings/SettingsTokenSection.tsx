@@ -104,7 +104,6 @@ export function SettingsTokenSection({
           <Button
             data-testid="token-save"
             onClick={handleSaveToken}
-            size="small"
             type="button"
             variant="primary"
           >
@@ -113,7 +112,6 @@ export function SettingsTokenSection({
           <Button
             data-testid="token-test"
             onClick={handleTestToken}
-            size="small"
             type="button"
             variant="ghost"
           >
@@ -126,7 +124,6 @@ export function SettingsTokenSection({
             <Button
               data-testid="token-clear"
               onClick={handleClearToken}
-              size="small"
               type="button"
               variant="danger"
             >

@@ -175,6 +175,7 @@ export function AdditionalNotionField({
             onChange={changeRichText}
             rows={2}
             value={text}
+            variant="pattern"
           />
           {error ? (
             <Hint className="hint--danger" id={errorId} role="alert">
@@ -356,6 +357,7 @@ export function NotionPropertyFields({
             onClick={toggleHidden}
             size="small"
             type="button"
+            variant="ghost"
           >
             <Icon
               aria-hidden="true"

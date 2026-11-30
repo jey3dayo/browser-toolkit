@@ -51,6 +51,16 @@ export const Basic: Story = {
       expect(canvas.getByRole("button", { name: "要約" })).toBeTruthy();
     });
 
+    const titleInput = canvas.getByTestId("action-editor-title");
+    await userEvent.click(titleInput);
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    await expect(titleInput).toHaveFocus();
+    expect(titleInput.matches(":focus-visible")).toBe(true);
+    const titleFocusStyle = window.getComputedStyle(titleInput);
+    expect(titleFocusStyle.outlineStyle).not.toBe("none");
+    expect(Number.parseFloat(titleFocusStyle.outlineWidth)).toBeGreaterThan(0);
+
     await userEvent.click(canvas.getByRole("button", { name: "要約" }));
     await waitFor(() => {
       expect(args.notify.success).toHaveBeenCalledWith("完了しました");

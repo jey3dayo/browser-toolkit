@@ -292,6 +292,366 @@ function editorRuntime(
 }
 
 describe("Notion form editor", () => {
+  it("filters unidentifiable legacy results and preserves live names ending in hex", async () => {
+    const hiddenIds = [
+      "1a2b3c4d",
+      "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+      "a1b2c3d4",
+      "b2c3d4e5",
+    ];
+    const { runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionListDatabases") {
+          return Result.succeed(schema(request.dataSourceId));
+        }
+        return Result.succeed([
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE_A,
+            identifiable: true,
+            label: "Web Clips",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "bcb3991f-d32d-44db-ac13-ab9d06cebe75",
+            identifiable: true,
+            label: "WEB CLIPS",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE_B,
+            identifiable: false,
+            label: "区別できない保存先",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "00000000-0000-4000-8000-00001a2b3c4d",
+            label: "1a2b3c4d",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+            label: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "00000000-0000-4000-8000-0000a1b2c3d4",
+            label: "Same Name (a1b2c3d4)",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "00000000-0000-4000-8000-0000b2c3d4e5",
+            label: "Same Name (b2c3d4e5)",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "00000000-0000-4000-8000-00009c0d1e2f",
+            identifiable: true,
+            label: "Reading Room (2b3c4d5e)",
+            parentLabel: "Library (5e6f7a8b)",
+            sourceName: "Book Notes (9c0d1e2f)",
+          },
+        ]);
+      },
+    });
+
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    const options = () => [
+      ...dom.window.document.querySelectorAll('[role="option"]'),
+    ];
+    expect(options()).toHaveLength(3);
+    const names = options().map((option) => option.textContent ?? "");
+    expect(names).toContain("Web Clips");
+    expect(names).toContain("WEB CLIPS");
+    expect(names.some((name) => name.includes("Reading Room (2b3c4d5e)"))).toBe(
+      true
+    );
+    expect(dom.window.document.body.textContent).toContain(
+      "Library (5e6f7a8b)"
+    );
+    expect(dom.window.document.body.textContent).toContain(
+      "Book Notes (9c0d1e2f)"
+    );
+    expect(
+      options()
+        .map((option) => option.textContent)
+        .join(" ")
+    ).not.toContain("Same Name");
+    expect(dom.window.document.body.textContent).not.toContain(
+      "区別できない保存先"
+    );
+    expect(
+      hiddenIds.some((value) =>
+        dom.window.document.body.textContent?.includes(value)
+      )
+    ).toBe(false);
+
+    await edit("保存先を検索", "web clips");
+    expect(options().map((option) => option.textContent)).toEqual([
+      "Web Clips",
+      "WEB CLIPS",
+    ]);
+    await edit("保存先を検索", "9c0d1e2f");
+    expect(options()).toHaveLength(1);
+    expect(options()[0]?.textContent).toContain("Book Notes (9c0d1e2f)");
+    await edit("保存先を検索", "Book Notes");
+    expect(options()).toHaveLength(1);
+    expect(options()[0]?.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("shows same-titled databases when source names distinguish them", async () => {
+    const { runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionListDatabases") {
+          return Result.succeed(schema(request.dataSourceId));
+        }
+        return Result.succeed([
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE_A,
+            identifiable: true,
+            label: "Web Clips",
+            sourceName: "Articles",
+          },
+          {
+            databaseId: FORM_B,
+            dataSourceId: SOURCE_B,
+            identifiable: true,
+            label: "Web Clips",
+            sourceName: "Videos",
+          },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "00000000-0000-4000-8000-000000001234",
+            identifiable: true,
+            label: "Web Clips / Notes（Library）",
+            parentLabel: "Library",
+            sourceName: "Notes",
+          },
+        ]);
+      },
+    });
+
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    const options = () => [
+      ...dom.window.document.querySelectorAll('[role="option"]'),
+    ];
+    expect(options()).toHaveLength(3);
+    expect(options().map((option) => option.textContent)).toEqual([
+      "Web ClipsArticles",
+      "Web ClipsVideos",
+      "Web Clips / Notes（Library）",
+    ]);
+
+    await edit("保存先を検索", "videos");
+    expect(options()).toHaveLength(1);
+    expect(options()[0]?.textContent).toBe("Web ClipsVideos");
+  });
+
+  it("keeps a confirmed title matching the ID suffix in the saved popup list", async () => {
+    const dataSourceId = "00000000-0000-4000-8000-000020261130";
+    const destinationLabel = "Web Clips (20261130)";
+    const form = { ...FORM, dataSourceId, destinationLabel };
+    const legacyForm: NotionForm = {
+      ...form,
+      destinationLabel: "Legacy Clips (20261130)",
+      id: FORM_B,
+      name: "既存フォーム",
+    };
+    const { runtime } = testRuntime({
+      forms: [form, legacyForm],
+      respond: async (request) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return Result.succeed([
+              {
+                databaseId: DATABASE,
+                dataSourceId,
+                identifiable: true,
+                label: destinationLabel,
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema(dataSourceId));
+          case "notionMutateForm": {
+            if (request.mutation.operation !== "update") {
+              return Result.fail({ kind: "invalid-request" });
+            }
+            const updated = { ...request.mutation.form, revision: 2 };
+            const forms = [updated, legacyForm];
+            await runtime.storageLocalSet({ notionForms: forms });
+            return Result.succeed(forms);
+          }
+          default:
+            return Result.fail({ kind: "invalid-request" });
+        }
+      },
+    });
+
+    await renderFormEditor(runtime, form);
+    expect(dom.window.document.body.textContent).toContain(destinationLabel);
+    await click("フォームを保存");
+
+    await render(runtime);
+    expect(
+      getButton("「記事」を選択").closest(".notion-form-row")?.textContent
+    ).toContain(destinationLabel);
+    const legacyRow = getButton("「既存フォーム」を選択").closest(
+      ".notion-form-row"
+    );
+    expect(legacyRow?.textContent).toContain("Legacy Clips");
+    expect(legacyRow?.textContent).not.toContain("20261130");
+  });
+
+  it("keeps a selected legacy destination label safe if a refresh omits its ID", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaults: [],
+      defaultUrl: undefined,
+    };
+    const dataSourceId = "00000000-0000-4000-8000-000000001234";
+    let refreshCount = 0;
+    const { runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action === "notionListDatabases") {
+          refreshCount += 1;
+          return Result.succeed(
+            refreshCount === 1
+              ? [
+                  {
+                    databaseId: DATABASE,
+                    dataSourceId,
+                    label: "Saved articles (00001234)",
+                    parentLabel: `Library (${DATABASE.slice(-8)})`,
+                    sourceName: "Alternate source (00001234)",
+                  },
+                ]
+              : []
+          );
+        }
+        if (request.action === "notionGetDatabaseSchema") {
+          return Result.succeed(schema(request.dataSourceId));
+        }
+        return Result.succeed([form]);
+      },
+    });
+    await renderFormEditor(runtime, form);
+    await click("保存先を変更");
+    const option =
+      dom.window.document.querySelector<HTMLElement>('[role="option"]');
+    expect(option?.textContent).toBe(
+      "Saved articlesAlternate source · Library"
+    );
+    await act(async () => {
+      option?.click();
+      await flush(dom.window);
+    });
+    await click("保存先を変更");
+    await click("再取得");
+    expect(dom.window.document.body.textContent).toContain("Saved articles");
+    expect(dom.window.document.body.textContent).toContain(
+      "Alternate source · Library"
+    );
+    expect(dom.window.document.body.textContent).not.toContain("00001234");
+    expect(dom.window.document.body.textContent).not.toContain(
+      DATABASE.slice(-8)
+    );
+  });
+
+  it.each(["", "1a2b3c4d"])(
+    "preserves a saved destination label and URL when lookup returns %s",
+    async (label) => {
+      const savedForm: NotionForm = {
+        ...FORM,
+        ...(label === "1a2b3c4d" && {
+          dataSourceId: "00000000-0000-4000-8000-00001a2b3c4d",
+        }),
+        defaults: [
+          { propertyId: "title", type: "title", value: "Saved title" },
+        ],
+        destinationLabel: "Known saved destination",
+        urlPropertyId: undefined,
+      };
+      const savedUrl = "https://app.notion.com/p/saved-destination";
+      const { requests, runtime } = testRuntime({
+        respond: (request) => {
+          if (request.action === "notionListDatabases") {
+            return Result.succeed([
+              {
+                databaseId: savedForm.databaseId,
+                dataSourceId: savedForm.dataSourceId,
+                label,
+                url: savedUrl,
+              },
+            ]);
+          }
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed(schema(request.dataSourceId));
+          }
+          return Result.succeed([savedForm]);
+        },
+      });
+      await renderFormEditor(runtime, savedForm);
+      expect(dom.window.document.body.textContent).toContain(
+        "Known saved destination"
+      );
+      expect(
+        dom.window.document.querySelector<HTMLAnchorElement>(
+          'a[href="https://app.notion.com/p/saved-destination"]'
+        )
+      ).not.toBeNull();
+      await click("フォームを保存");
+      const update = requests.mock.calls
+        .map(([request]) => request)
+        .find((request) => request.action === "notionMutateForm")?.mutation;
+      expect(update).toMatchObject({
+        form: { destinationLabel: "Known saved destination" },
+        operation: "update",
+      });
+    }
+  );
+
+  it.each([
+    {
+      message: "Notion で元のデータベースをこの連携に接続してください。",
+      name: "Notion returns no destinations",
+      options: [],
+    },
+    {
+      message:
+        "名前で区別できません。Notion で保存先やソースの名前を設定してください。",
+      name: "every returned name is unidentifiable",
+      options: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE_B,
+          identifiable: false,
+          label: "Shared name",
+        },
+        {
+          databaseId: DATABASE,
+          dataSourceId: "00000000-0000-4000-8000-0000f6a7b8c9",
+          label: "f6a7b8c9",
+        },
+      ],
+    },
+  ])("guides the user when $name", async ({ message, options }) => {
+    const { runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionListDatabases"
+          ? Result.succeed(options)
+          : Result.succeed(schema(request.dataSourceId)),
+    });
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    expect(
+      dom.window.document.querySelectorAll('[role="option"]')
+    ).toHaveLength(0);
+    expect(dom.window.document.body.textContent).toContain(message);
+  });
+
   it("calls out stale defaults in an existing form and preserves valid choices", async () => {
     const { form, properties } = STALE_DEFAULTS;
     const { requests, runtime } = editorRuntime(form, properties);

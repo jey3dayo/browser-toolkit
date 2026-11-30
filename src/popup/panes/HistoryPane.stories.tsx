@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { fn } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
@@ -52,5 +52,18 @@ export const Populated: Story = {
         ],
       },
     }),
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const preview = await within(canvasElement).findByText(
+      "選択したテキストの要約結果がここに表示されます。"
+    );
+
+    await waitFor(() => {
+      const style = getComputedStyle(preview);
+      expect(style.borderRadius).toBe("12px");
+      expect(style.padding).toBe("10px 12px");
+      expect(style.backgroundColor).toBe("rgb(42, 43, 49)");
+    });
   },
 };

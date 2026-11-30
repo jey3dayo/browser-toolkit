@@ -44,7 +44,6 @@ export function TemplateEditForm(props: {
         <Button
           data-testid="save-template"
           onClick={props.onSave}
-          size="small"
           type="button"
           variant="ghost"
         >
@@ -53,7 +52,6 @@ export function TemplateEditForm(props: {
         <Button
           data-testid="cancel-edit"
           onClick={props.onCancel}
-          size="small"
           type="button"
           variant="ghost"
         >

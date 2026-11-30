@@ -17,6 +17,10 @@ import { t } from "@/i18n";
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
+import {
+  notionDestinationDetails,
+  notionDestinationKey,
+} from "@/utils/notion_destination";
 
 export type DestinationLookup =
   | { status: "loading" }
@@ -31,26 +35,55 @@ type DestinationPickerProps = {
   onRefresh: () => void;
 };
 
-function destinationDetails({
-  label,
-  parentLabel,
-  sourceName,
-}: NotionDatabaseOption): string {
-  return [sourceName, parentLabel]
-    .filter((name) => name && !label.includes(name))
-    .join(" · ");
+type SelectableDestination = {
+  details: string;
+  label: string;
+  option: NotionDatabaseOption;
+};
+
+function destinationKey(destination: SelectableDestination): string {
+  return notionDestinationKey(destination.label, destination.details);
+}
+
+function selectableDestinations(
+  options: NotionDatabaseOption[]
+): SelectableDestination[] {
+  const normalized = options.flatMap((option) => {
+    if (option.identifiable === false || option.unnamed === true) {
+      return [];
+    }
+    const { label } = option;
+    if (!label) {
+      return [];
+    }
+    const details = notionDestinationDetails(
+      label,
+      option.sourceName,
+      option.parentLabel
+    );
+    return [{ details, label, option }];
+  });
+  const visibleLabels = new Map<string, number>();
+  for (const destination of normalized) {
+    const key = destinationKey(destination);
+    visibleLabels.set(key, (visibleLabels.get(key) ?? 0) + 1);
+  }
+  return normalized.filter(
+    (destination) => visibleLabels.get(destinationKey(destination)) === 1
+  );
+}
+
+function searchableDestinationText(text: string): string {
+  return text.replace(/\s+/gu, " ").trim().toLocaleLowerCase();
 }
 
 function matchesDestination(
-  option: NotionDatabaseOption,
+  destination: SelectableDestination,
   query: string
 ): boolean {
-  const needle = query.trim().toLocaleLowerCase();
-  return [
-    displayDestinationLabel(option.label),
-    option.sourceName,
-    option.parentLabel,
-  ].some((label) => label?.toLocaleLowerCase().includes(needle));
+  return searchableDestinationText(
+    `${destination.label} ${destination.details}`
+  ).includes(searchableDestinationText(query));
 }
 
 export function NotionDestinationPicker({
@@ -88,7 +121,13 @@ export function NotionDestinationPicker({
         {current ? (
           <ListItemRow
             leading={<Icon aria-hidden="true" name="table" size={16} />}
-            meta={destinationDetails(current) || undefined}
+            meta={
+              notionDestinationDetails(
+                displayDestinationLabel(current.label),
+                current.sourceName,
+                current.parentLabel
+              ) || undefined
+            }
             title={displayDestinationLabel(current.label)}
             actions={
               current.url ? (
@@ -150,17 +189,20 @@ function NotionDestinationSearch({
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
-  const candidates = destinations.status === "ready" ? destinations.value : [];
-  const matches = candidates.filter((option) =>
-    matchesDestination(option, query)
+  const candidates =
+    destinations.status === "ready"
+      ? selectableDestinations(destinations.value)
+      : [];
+  const matches = candidates.filter((destination) =>
+    matchesDestination(destination, query)
   );
   const select = useCallback(
     (value: string) => {
       const destination = matches.find(
-        ({ dataSourceId }) => dataSourceId === value
+        ({ option }) => option.dataSourceId === value
       );
       if (destination) {
-        onChoose(destination);
+        onChoose(destination.option);
       }
     },
     [matches, onChoose]
@@ -194,16 +236,16 @@ function NotionDestinationSearch({
         onSearch={setQuery}
         onSelect={select}
         optionClassName="notion-destination-option"
-        options={matches.map((option) => ({
-          disabled: option.identifiable === false,
-          label: <NotionDestinationOption option={option} />,
-          text: displayDestinationLabel(option.label),
+        options={matches.map(({ details, label, option }) => ({
+          label: <NotionDestinationOption details={details} label={label} />,
+          text: label,
           value: option.dataSourceId,
         }))}
         query={query}
       />
       <NotionDestinationSearchFeedback
         lookup={destinations}
+        hasCandidates={candidates.length > 0}
         hasMatches={matches.length > 0}
       />
       <ButtonRow>
@@ -234,9 +276,11 @@ function NotionDestinationSearch({
 
 function NotionDestinationSearchFeedback({
   lookup,
+  hasCandidates,
   hasMatches,
 }: {
   lookup: DestinationLookup;
+  hasCandidates: boolean;
   hasMatches: boolean;
 }): React.JSX.Element | null {
   switch (lookup.status) {
@@ -245,8 +289,16 @@ function NotionDestinationSearchFeedback({
     case "error":
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":
-      if (lookup.value.length === 0) {
-        return <Hint role="status">{t("settings.notion.noDestinations")}</Hint>;
+      if (!hasCandidates) {
+        return (
+          <Hint role="status">
+            {t(
+              lookup.value.length === 0
+                ? "settings.notion.noDestinations"
+                : "settings.notion.ambiguousDestination"
+            )}
+          </Hint>
+        );
       }
       return hasMatches ? null : (
         <Hint role="status">{t("settings.notion.destinationNoMatch")}</Hint>
@@ -257,20 +309,18 @@ function NotionDestinationSearchFeedback({
 }
 
 function NotionDestinationOption({
-  option,
+  details,
+  label,
 }: {
-  option: NotionDatabaseOption;
+  details: string;
+  label: string;
 }): React.JSX.Element {
-  const details = destinationDetails(option);
   return (
     <>
       <Icon aria-hidden="true" name="table" size={16} />
       <Stack spacing="small">
-        <span>{displayDestinationLabel(option.label)}</span>
+        <span>{label}</span>
         {details ? <Hint>{details}</Hint> : null}
-        {option.identifiable === false ? (
-          <Hint>{t("settings.notion.ambiguousDestination")}</Hint>
-        ) : null}
       </Stack>
     </>
   );

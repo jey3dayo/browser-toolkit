@@ -11,6 +11,7 @@ import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
 const TOKEN = "ntn_dummy_test_token";
 const ORIGIN = "https://api.notion.com";
 const DATABASE = "00000000-0000-4000-8000-000000000001";
+const SECOND_DATABASE = "00000000-0000-4000-8000-000000000007";
 const SOURCE = "00000000-0000-4000-8000-000000000002";
 const SECOND_SOURCE = "00000000-0000-4000-8000-000000000003";
 const THIRD_SOURCE = "00000000-0000-4000-8000-000000000004";
@@ -269,6 +270,89 @@ describe("Notion API", () => {
         },
       ],
     });
+  });
+
+  it("identifies same-titled databases by visible source names", async () => {
+    network
+      .mockResolvedValueOnce(
+        search([
+          source({ title: [] }),
+          source({
+            id: SECOND_SOURCE,
+            parent: { database_id: SECOND_DATABASE, type: "database_id" },
+            title: [],
+          }),
+        ])
+      )
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [{ id: SOURCE, name: "Articles" }],
+          title: [{ plain_text: "Web Clips" }],
+        })
+      )
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [{ id: SECOND_SOURCE, name: "Videos" }],
+          id: SECOND_DATABASE,
+          title: [{ plain_text: "Web Clips" }],
+        })
+      );
+
+    expect(await listNotionDatabases(TOKEN)).toEqual({
+      type: "Success",
+      value: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          identifiable: true,
+          label: "Web Clips",
+          sourceName: "Articles",
+        },
+        {
+          databaseId: SECOND_DATABASE,
+          dataSourceId: SECOND_SOURCE,
+          identifiable: true,
+          label: "Web Clips",
+          sourceName: "Videos",
+        },
+      ],
+    });
+  });
+
+  it("keeps distinguishing supplemental names that are substrings of the database title", async () => {
+    network
+      .mockResolvedValueOnce(
+        search([
+          source({ title: [] }),
+          source({
+            id: SECOND_SOURCE,
+            parent: { database_id: SECOND_DATABASE, type: "database_id" },
+            title: [],
+          }),
+        ])
+      )
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [{ id: SOURCE, name: "Clips" }],
+          title: [{ plain_text: "Web Clips" }],
+        })
+      )
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [{ id: SECOND_SOURCE, name: "Web" }],
+          id: SECOND_DATABASE,
+          title: [{ plain_text: "Web Clips" }],
+        })
+      );
+
+    const result = await listNotionDatabases(TOKEN);
+    expect(Result.isSuccess(result)).toBe(true);
+    if (Result.isSuccess(result)) {
+      expect(result.value.map(({ identifiable }) => identifiable)).toEqual([
+        true,
+        true,
+      ]);
+    }
   });
 
   it.each([
