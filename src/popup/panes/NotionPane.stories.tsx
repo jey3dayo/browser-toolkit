@@ -38,9 +38,25 @@ const savedPage = {
   url: "https://www.notion.so/story-page",
 };
 
+const manyFieldsSchema: NotionDatabaseSchema = {
+  databaseId: schema.databaseId,
+  dataSourceId: schema.dataSourceId,
+  properties: [
+    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "notes", name: "メモ", type: "rich_text" },
+    { id: "summary", name: "要約", type: "rich_text" },
+    { id: "source", name: "出典", type: "rich_text" },
+    { id: "impression", name: "感想", type: "rich_text" },
+    { id: "quote", name: "引用", type: "rich_text" },
+  ],
+};
+
 type Scenario = "success" | "unconfigured" | "empty" | "forbidden" | "pending";
 
-function createNotionStoryRuntime(scenario: Scenario): PopupRuntime {
+function createNotionStoryRuntime(
+  scenario: Scenario,
+  schemaOverride: NotionDatabaseSchema = schema
+): PopupRuntime {
   const base = createStoryPopupRuntime({
     activeTab: {
       id: 17,
@@ -64,7 +80,7 @@ function createNotionStoryRuntime(scenario: Scenario): PopupRuntime {
       return base.sendMessageToBackground(message);
     }
     if (request.output.action === "notionGetDatabaseSchema") {
-      return Promise.resolve(Result.succeed(Result.succeed(schema)));
+      return Promise.resolve(Result.succeed(Result.succeed(schemaOverride)));
     }
     if (request.output.action !== "notionCreatePage") {
       return Promise.resolve(Result.fail("Unexpected Notion story request"));
@@ -226,5 +242,30 @@ export const SavingDark: Story = {
       "data-theme",
       "dark"
     );
+  },
+};
+
+export const ManyFields: Story = {
+  args: {
+    navigate: fn(),
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionStoryRuntime("success", manyFieldsSchema),
+    surface: "popup" as const,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(
+      canvas.getByRole("button", { name: "さらに2件のフィールド" })
+    ).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole("textbox", { name: "感想" })
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "さらに2件のフィールド" })
+    );
+    await expect(
+      canvas.getByRole("textbox", { name: "感想" })
+    ).toBeInTheDocument();
   },
 };
