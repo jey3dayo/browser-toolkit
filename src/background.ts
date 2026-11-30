@@ -11,7 +11,7 @@ import { syncFocusOverrideContentScript } from "@/background/focus_override_regi
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { runMigrations } from "@/storage/migrations";
 import { debugLog } from "@/utils/debug_log";
-import { ignoreRejection } from "@/utils/ignore_rejection";
+import { debugLogSilently, ignoreRejection } from "@/utils/ignore_rejection";
 
 // Development-only auto-reload
 if (process.env.NODE_ENV === "development") {
@@ -121,18 +121,39 @@ syncFocusOverrideContentScript().catch(() => {
   // no-op
 });
 
-// Service Worker 定期ウェイク
-// MV3 の Service Worker は約30秒のアイドルでスリープする。chrome.alarms の
-// 最小間隔は1分のため、この alarm は30秒のアイドルタイムアウトを継続的に
-// 防ぐものではない（間隔中に SW はスリープしうる）。イベントリスナーが必要時に
-// SW を起こすため機能上の問題はなく、この alarm は定期的な heartbeat ログ用途で残している。
-if (typeof chrome !== "undefined" && chrome.alarms) {
-  chrome.alarms.create("keep-alive", { periodInMinutes: 1 });
-  chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === "keep-alive") {
-      debugLog("background", "Service Worker keep-alive ping").catch(() => {
-        // no-op
+if (chrome.alarms) {
+  const alarmName = "keep-alive";
+  let alarmSync = Promise.resolve();
+
+  const syncKeepAliveAlarm = () => {
+    alarmSync = alarmSync
+      .then(async () => {
+        const { debugMode } = await chrome.storage.local.get("debugMode");
+        if (debugMode !== true) {
+          await chrome.alarms.clear(alarmName);
+          return;
+        }
+
+        if (!(await chrome.alarms.get(alarmName))) {
+          await chrome.alarms.create(alarmName, { periodInMinutes: 1 });
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to sync the heartbeat alarm:", error);
       });
+  };
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === alarmName) {
+      debugLogSilently("background", "Service Worker keep-alive ping");
     }
   });
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "local" && "debugMode" in changes) {
+      syncKeepAliveAlarm();
+    }
+  });
+
+  syncKeepAliveAlarm();
 }
