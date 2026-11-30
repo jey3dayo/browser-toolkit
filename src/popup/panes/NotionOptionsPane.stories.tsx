@@ -88,6 +88,19 @@ function storyRuntime(): PopupRuntime {
                 url: "https://app.notion.com/p/web-clips",
               },
               {
+                databaseId: "00000000-0000-4000-8000-000000000001",
+                dataSourceId: "00000000-0000-4000-8000-000000000002",
+                identifiable: true,
+                label: "Web  Clips",
+              },
+              {
+                databaseId: "00000000-0000-4000-8000-000000000003",
+                dataSourceId: "00000000-0000-4000-8000-000000000004",
+                identifiable: true,
+                label: "Web  Clips",
+                sourceName: "Archive",
+              },
+              {
                 databaseId,
                 dataSourceId: nextSourceId,
                 label: `Reading Room (${nextSourceId.slice(-8)})`,
@@ -182,6 +195,7 @@ export const MappingsAuto: Story = {
 };
 
 const readingRoom = /Reading Room/;
+const webClips = /^Web Clips$/;
 const unknownDestination = /名称不明の保存先/;
 
 export const DestinationSearchDark: Story = {
@@ -197,6 +211,12 @@ export const DestinationSearchDark: Story = {
     const search = canvas.getByRole("combobox", { name: "保存先を検索" });
     await expect(search).toHaveFocus();
     await expect(
+      canvas.queryAllByRole("option", { name: webClips })
+    ).toHaveLength(0);
+    await expect(
+      canvas.getByRole("option", { name: "Web Clips Archive" })
+    ).toBeVisible();
+    await expect(
       canvas.queryByRole("option", { name: unknownDestination })
     ).not.toBeInTheDocument();
     const readingOption = canvas.getByRole("option", { name: readingRoom });
@@ -204,6 +224,11 @@ export const DestinationSearchDark: Story = {
     await expect(readingOption).not.toHaveTextContent(nextSourceId.slice(-8));
     await expect(readingOption).not.toHaveTextContent(databaseId.slice(-8));
     await expect(canvas.queryByText("1a2b3c4d")).not.toBeInTheDocument();
+    await userEvent.type(search, "Web Clips");
+    await expect(
+      canvas.getByRole("option", { name: "Web Clips Archive" })
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "検索をクリア" }));
     await userEvent.type(search, "見つからない");
     await expect(
       canvas.getByText("検索に一致する保存先がありません。")

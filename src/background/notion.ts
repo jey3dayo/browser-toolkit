@@ -31,6 +31,7 @@ import {
   NotionWebUrlSchema,
 } from "@/schemas/notion";
 import {
+  normalizeNotionDestinationText,
   notionDestinationDetails,
   notionDestinationKey,
 } from "@/utils/notion_destination";
@@ -308,7 +309,8 @@ function composeDestinationLabels(
       databaseTitle &&
       (siblingCounts.get(source.databaseId) ?? 0) > 1 &&
       resolvedSourceName &&
-      resolvedSourceName !== databaseTitle
+      normalizeNotionDestinationText(resolvedSourceName) !==
+        normalizeNotionDestinationText(databaseTitle)
     ) {
       label = `${databaseTitle} / ${resolvedSourceName}`;
     }
@@ -327,10 +329,12 @@ function composeDestinationLabels(
   });
   const labelCounts = new Map<string, number>();
   for (const { label } of composed) {
-    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+    const visibleLabel = normalizeNotionDestinationText(label);
+    labelCounts.set(visibleLabel, (labelCounts.get(visibleLabel) ?? 0) + 1);
   }
   const withParents = composed.map((option) =>
-    (labelCounts.get(option.label) ?? 0) > 1 && option.parentLabel
+    (labelCounts.get(normalizeNotionDestinationText(option.label)) ?? 0) > 1 &&
+    option.parentLabel
       ? { ...option, label: `${option.label}（${option.parentLabel}）` }
       : option
   );

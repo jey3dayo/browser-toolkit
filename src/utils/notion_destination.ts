@@ -1,3 +1,7 @@
+export function normalizeNotionDestinationText(text: string): string {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
 export function notionDestinationDetails(
   label: string,
   sourceName: string | undefined,
@@ -8,16 +12,26 @@ export function notionDestinationDetails(
   const mainLabel = hasParentSuffix
     ? label.slice(0, -parentSuffix.length)
     : label;
-  const isRepresented = (name: string) =>
-    name === label ||
-    name === mainLabel ||
-    mainLabel.endsWith(` / ${name}`) ||
-    (hasParentSuffix && name === parentLabel);
+  const visibleLabel = normalizeNotionDestinationText(label);
+  const visibleMainLabel = normalizeNotionDestinationText(mainLabel);
+  const visibleParent = normalizeNotionDestinationText(parentLabel ?? "");
+  const isRepresented = (name: string) => {
+    const visibleName = normalizeNotionDestinationText(name);
+    return (
+      visibleName === visibleLabel ||
+      visibleName === visibleMainLabel ||
+      visibleMainLabel.endsWith(` / ${visibleName}`) ||
+      (hasParentSuffix && visibleName === visibleParent)
+    );
+  };
   return [sourceName, parentLabel]
     .filter((name): name is string => Boolean(name && !isRepresented(name)))
     .join(" · ");
 }
 
 export function notionDestinationKey(label: string, details: string): string {
-  return JSON.stringify([label, details]);
+  return JSON.stringify([
+    normalizeNotionDestinationText(label),
+    normalizeNotionDestinationText(details),
+  ]);
 }

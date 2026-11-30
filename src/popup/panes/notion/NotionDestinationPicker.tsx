@@ -18,6 +18,7 @@ import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
 import {
+  normalizeNotionDestinationText,
   notionDestinationDetails,
   notionDestinationKey,
 } from "@/utils/notion_destination";
@@ -77,8 +78,10 @@ function matchesDestination(
   destination: SelectableDestination,
   query: string
 ): boolean {
-  const needle = query.trim().toLocaleLowerCase();
-  return `${destination.label} ${destination.details}`
+  const needle = normalizeNotionDestinationText(query).toLocaleLowerCase();
+  return normalizeNotionDestinationText(
+    `${destination.label} ${destination.details}`
+  )
     .toLocaleLowerCase()
     .includes(needle);
 }
