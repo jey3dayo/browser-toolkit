@@ -217,13 +217,13 @@ export const NotionTestConnectionSuccessSchema = object({
   botId: UuidSchema,
   name: optional(string()),
 });
-export const NOTION_UNKNOWN_DESTINATION_LABEL = "名称不明の保存先";
 const NotionDatabaseOptionSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
   identifiable: optional(boolean()),
-  label: IdSchema,
+  label: string(),
   parentLabel: optional(string()),
   sourceName: optional(string()),
+  unnamed: optional(boolean()),
 });
 export const NotionListDatabasesSuccessSchema = array(
   NotionDatabaseOptionSchema

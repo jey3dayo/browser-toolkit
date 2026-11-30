@@ -291,7 +291,9 @@ function useNotionFormEditor({
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      destinationLabel: selectedCandidate?.label ?? selection.label,
+      destinationLabel: displayDestinationLabel(
+        selectedCandidate?.label ?? selection.label
+      ),
       id: form?.id ?? crypto.randomUUID(),
       name: name.trim(),
       urlPropertyId,
@@ -441,7 +443,7 @@ export function NotionFormEditor(
               disabled:
                 option.identifiable === false &&
                 option.dataSourceId !== selection?.dataSourceId,
-              label: option.label,
+              label: displayDestinationLabel(option.label),
               value: option.dataSourceId,
             })),
           ]}

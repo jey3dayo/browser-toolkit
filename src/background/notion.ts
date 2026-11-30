@@ -5,7 +5,6 @@ import {
   NOTION_API_ORIGIN,
 } from "@/constants/api-endpoints";
 import {
-  NOTION_UNKNOWN_DESTINATION_LABEL,
   NotionApiBotSchema,
   NotionApiDatabaseSchema,
   NotionApiErrorSchema,
@@ -297,9 +296,10 @@ function composeDestinationLabels(
     return {
       databaseId: source.databaseId,
       dataSourceId: source.dataSourceId,
-      label: label || NOTION_UNKNOWN_DESTINATION_LABEL,
+      label,
       ...(info?.parentLabel && { parentLabel: info.parentLabel }),
       ...(resolvedSourceName && { sourceName: resolvedSourceName }),
+      ...(label ? {} : { unnamed: true }),
     };
   });
   const labelCounts = new Map<string, number>();
@@ -317,9 +317,7 @@ function composeDestinationLabels(
   }
   return withParents.map((option) => ({
     ...option,
-    identifiable:
-      option.label !== NOTION_UNKNOWN_DESTINATION_LABEL &&
-      finalCounts.get(option.label) === 1,
+    identifiable: !option.unnamed && finalCounts.get(option.label) === 1,
   }));
 }
 

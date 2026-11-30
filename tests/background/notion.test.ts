@@ -291,7 +291,8 @@ describe("Notion API", () => {
           databaseId: DATABASE,
           dataSourceId: SECOND_SOURCE,
           identifiable: false,
-          label: "名称不明の保存先",
+          label: "",
+          unnamed: true,
         },
       ],
     });
