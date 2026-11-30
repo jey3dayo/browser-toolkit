@@ -355,8 +355,10 @@ export const resources = {
           title: "タイトルを1行、2,000文字以内で入力してください。",
           url: "HTTP(S) の URL を2,000文字以内で入力してください。",
         },
+        lessFields: "フィールドを閉じる",
         loading: "読み込み中",
         manage: "フォームを管理",
+        moreFields: "さらに{{count}}件のフィールド",
         noSelection: "未選択",
         openPage: "Notion で開く",
         openSettings: "設定を開く",
@@ -366,7 +368,6 @@ export const resources = {
           "保存先の項目が変更されました。入力内容を見直してください。",
         saved: "Notion に保存しました",
         saving: "保存中",
-        selectForm: "選択",
         tab: {
           fallback: "同じウィンドウの直近の Web タブから入力",
           readFailed:

@@ -437,6 +437,34 @@ describe("Notion clip pane", () => {
     expect(dom.window.document.activeElement).toBe(getButton("「記事」を選択"));
   });
 
+  it("collapses additional properties beyond the first three behind a toggle", async () => {
+    const extra: NotionDatabaseSchema["properties"] = [1, 2, 3, 4, 5].map(
+      (index) => ({
+        id: `field-${index}`,
+        name: `フィールド${index}`,
+        type: "rich_text",
+      })
+    );
+    const { runtime } = testRuntime({
+      respond: () => Result.succeed(schema(SOURCE_A, extra)),
+    });
+    await render(runtime);
+    await click("「記事」を選択");
+    const fieldLabels = () =>
+      [...dom.window.document.querySelectorAll("label")].map((label) =>
+        label.textContent?.trim()
+      );
+    expect(fieldLabels()).toContain("フィールド1");
+    expect(fieldLabels()).toContain("フィールド3");
+    expect(fieldLabels()).not.toContain("フィールド4");
+    expect(fieldLabels()).not.toContain("フィールド5");
+    await click("さらに2件のフィールド");
+    expect(fieldLabels()).toContain("フィールド4");
+    expect(fieldLabels()).toContain("フィールド5");
+    await click("フィールドを閉じる");
+    expect(fieldLabels()).not.toContain("フィールド4");
+  });
+
   it("discards late schema and tab results after returning and selecting a new form", async () => {
     const oldSchema = deferred<unknown>();
     const oldTab = deferred<Result.Result<typeof INITIAL_TAB, string>>();

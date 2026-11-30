@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { useCallback, useEffect, useId, useRef } from "react";
 import { is } from "valibot";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Form } from "@/components/shared/Form";
 import {
@@ -60,17 +61,18 @@ function NotionFormRow({
   );
   return (
     <ListItemRow
+      className="notion-form-row"
       meta={form.destinationLabel}
       title={form.name}
       actions={
         <Button
           aria-label={t("notionPane.chooseForm", { name: form.name })}
+          className="notion-form-select"
           onClick={select}
           ref={attach}
-          size="small"
           type="button"
         >
-          {t("notionPane.selectForm")}
+          <Icon aria-hidden="true" name="chevron-right" size={16} />
         </Button>
       }
     />
@@ -306,30 +308,33 @@ function NotionEditor({
           onChange={changeInput}
           required
         />
-        <ButtonRow>
+        <div className="notion-editor-footer">
+          <div className="notion-editor-status">
+            <ProgressStatus
+              label={
+                busy
+                  ? t(
+                      busy.kind === "save"
+                        ? "notionPane.saving"
+                        : "notionPane.loading"
+                    )
+                  : undefined
+              }
+              standalone
+              startedAt={busy?.startedAt}
+            />
+          </div>
           <Button
             aria-disabled={Boolean(busy) || blocked}
+            className="notion-save-button"
             ref={saveButton}
             type="submit"
             variant="primary"
           >
             {t(busy?.kind === "save" ? "notionPane.saving" : "common.save")}
           </Button>
-        </ButtonRow>
+        </div>
       </Form>
-      <ProgressStatus
-        label={
-          busy
-            ? t(
-                busy.kind === "save"
-                  ? "notionPane.saving"
-                  : "notionPane.loading"
-              )
-            : undefined
-        }
-        standalone
-        startedAt={busy?.startedAt}
-      />
       {draft.needsReview && !busy ? (
         <Hint role="status">{t("notionPane.reviewProperties")}</Hint>
       ) : null}

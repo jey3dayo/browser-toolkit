@@ -1,4 +1,6 @@
-import { type ChangeEvent, useCallback, useId } from "react";
+import { type ChangeEvent, useCallback, useId, useState } from "react";
+import { Icon } from "@/components/icon";
+import { Button } from "@/components/shared/Button";
 import { CheckboxInline } from "@/components/shared/Checkbox";
 import { Field } from "@/components/shared/Field";
 import { Fieldset } from "@/components/shared/Fieldset";
@@ -249,6 +251,44 @@ function AdditionalNotionField({
   }
 }
 
+const PRIMARY_PROPERTY_LIMIT = 3;
+
+function hasInitialValue(entry: NotionPropertyValue | undefined): boolean {
+  if (!entry) {
+    return false;
+  }
+  if (typeof entry.value === "string") {
+    return entry.value.trim() !== "";
+  }
+  if (Array.isArray(entry.value)) {
+    return entry.value.length > 0;
+  }
+  return entry.value === true;
+}
+
+function primaryPropertyIds(
+  additional: NotionProperty[],
+  input: NotionCreatePageInput
+): Set<string> {
+  return new Set(
+    additional
+      .filter(
+        (property, index) =>
+          index < PRIMARY_PROPERTY_LIMIT ||
+          hasInitialValue(
+            input.values.find(({ propertyId }) => propertyId === property.id)
+          )
+      )
+      .map((property) => property.id)
+  );
+}
+
+type AdditionalSection = {
+  expanded: boolean;
+  key: string;
+  primaryIds: Set<string>;
+};
+
 export function NotionPropertyFields({
   properties,
   urlPropertyId,
@@ -259,6 +299,37 @@ export function NotionPropertyFields({
   required = false,
 }: NotionPropertyFieldsProps): React.JSX.Element {
   const id = useId();
+  const additional = properties.filter(
+    (property) => property.type !== "title" && property.id !== urlPropertyId
+  );
+  const sectionKey = additional.map((property) => property.id).join("|");
+  const [section, setSection] = useState<AdditionalSection>(() => ({
+    expanded: false,
+    key: sectionKey,
+    primaryIds: primaryPropertyIds(additional, input),
+  }));
+  if (section.key !== sectionKey) {
+    setSection({
+      expanded: false,
+      key: sectionKey,
+      primaryIds: primaryPropertyIds(additional, input),
+    });
+  }
+  const primary = additional.filter((property) =>
+    section.primaryIds.has(property.id)
+  );
+  const hidden = additional.filter(
+    (property) => !section.primaryIds.has(property.id)
+  );
+  const hiddenHasError = hidden.some((property) =>
+    errors?.properties.has(property.id)
+  );
+  const showHidden = section.expanded || hiddenHasError;
+  const toggleHidden = useCallback(
+    () =>
+      setSection((current) => ({ ...current, expanded: !current.expanded })),
+    []
+  );
   const changeTitle = useCallback(
     (title: string) => onChange({ ...input, title }),
     [input, onChange]
@@ -302,23 +373,51 @@ export function NotionPropertyFields({
         type="url"
         value={input.url}
       />
-      {properties
-        .filter(
-          (property) =>
-            property.type !== "title" && property.id !== urlPropertyId
-        )
-        .map((property) => (
-          <AdditionalNotionField
-            key={property.id}
-            disabled={disabled}
-            entry={input.values.find(
-              ({ propertyId }) => propertyId === property.id
-            )}
-            error={errors?.properties.get(property.id)}
-            property={property}
-            onChange={changeAdditional}
-          />
-        ))}
+      {primary.map((property) => (
+        <AdditionalNotionField
+          key={property.id}
+          disabled={disabled}
+          entry={input.values.find(
+            ({ propertyId }) => propertyId === property.id
+          )}
+          error={errors?.properties.get(property.id)}
+          property={property}
+          onChange={changeAdditional}
+        />
+      ))}
+      {hidden.length > 0 ? (
+        <>
+          <Button
+            aria-expanded={showHidden}
+            onClick={toggleHidden}
+            size="small"
+            type="button"
+          >
+            <Icon
+              aria-hidden="true"
+              name={showHidden ? "chevron-down" : "chevron-right"}
+              size={14}
+            />
+            {t(showHidden ? "notionPane.lessFields" : "notionPane.moreFields", {
+              count: hidden.length,
+            })}
+          </Button>
+          {showHidden
+            ? hidden.map((property) => (
+                <AdditionalNotionField
+                  key={property.id}
+                  disabled={disabled}
+                  entry={input.values.find(
+                    ({ propertyId }) => propertyId === property.id
+                  )}
+                  error={errors?.properties.get(property.id)}
+                  property={property}
+                  onChange={changeAdditional}
+                />
+              ))
+            : null}
+        </>
+      ) : null}
     </Stack>
   );
 }
