@@ -646,8 +646,8 @@ input[type="checkbox"] {
 
 .notion-editor .checkbox-inline {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   padding: 5px 0;
   font-size: var(--font-size-md);
   color: var(--text);
