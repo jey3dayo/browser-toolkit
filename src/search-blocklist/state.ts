@@ -12,8 +12,9 @@ import { ignoreRejection } from "@/utils/ignore_rejection";
 import {
   type CompiledSearchBlocklistPattern,
   compileSearchBlocklistPattern,
-  matchesCompiledSearchBlocklistPattern,
+  matchesCompiledSearchBlocklistSchemeAndPath,
   normalizeSearchBlocklistPattern,
+  parseSearchBlocklistUrl,
   partitionStoredSearchBlocklistRules,
   validateSearchBlocklistRules,
 } from "./rules";
@@ -80,6 +81,16 @@ type CompiledRule = {
   compiled: CompiledSearchBlocklistPattern;
 };
 
+type IndexedRule = {
+  ordinal: number;
+  rule: CompiledRule;
+};
+
+type CompiledRuleIndex = {
+  exact: Map<string, IndexedRule[]>;
+  wildcard: Map<string, IndexedRule[]>;
+};
+
 function validateStoredRules(
   data: unknown
 ): Result.Result<SearchBlocklistRule[], string> {
@@ -135,6 +146,76 @@ function compileRules(rules: SearchBlocklistRule[]): CompiledRule[] {
   return compiled;
 }
 
+function createRuleIndex(rules: CompiledRule[]): CompiledRuleIndex {
+  const index: CompiledRuleIndex = {
+    exact: new Map(),
+    wildcard: new Map(),
+  };
+
+  for (const [ordinal, rule] of rules.entries()) {
+    const hostIndex = rule.compiled.hostWildcard ? index.wildcard : index.exact;
+    const hostKey = rule.compiled.hostLabels.join(".");
+    const bucket = hostIndex.get(hostKey);
+    const indexedRule = { ordinal, rule };
+
+    if (bucket) {
+      bucket.push(indexedRule);
+    } else {
+      hostIndex.set(hostKey, [indexedRule]);
+    }
+  }
+
+  return index;
+}
+
+function findMatchingRules(
+  index: CompiledRuleIndex,
+  url: string
+): CompiledRule[] {
+  if (index.exact.size === 0 && index.wildcard.size === 0) {
+    return [];
+  }
+
+  const parsed = parseSearchBlocklistUrl(url);
+  if (!parsed) {
+    return [];
+  }
+
+  const hostname = parsed.hostLabels.join(".");
+  const matchingCandidates: IndexedRule[] = [];
+  const addMatchingCandidates = (rules: IndexedRule[] | undefined): void => {
+    if (!rules) {
+      return;
+    }
+    for (const indexedRule of rules) {
+      if (
+        matchesCompiledSearchBlocklistSchemeAndPath(
+          indexedRule.rule.compiled,
+          parsed
+        )
+      ) {
+        matchingCandidates.push(indexedRule);
+      }
+    }
+  };
+
+  addMatchingCandidates(index.exact.get(hostname));
+
+  let suffixStart = 0;
+  while (suffixStart <= hostname.length) {
+    addMatchingCandidates(index.wildcard.get(hostname.slice(suffixStart)));
+    const separatorIndex = hostname.indexOf(".", suffixStart);
+    if (separatorIndex === -1) {
+      break;
+    }
+    suffixStart = separatorIndex + 1;
+  }
+
+  matchingCandidates.sort((left, right) => left.ordinal - right.ordinal);
+
+  return matchingCandidates.map(({ rule }) => rule);
+}
+
 export function createBlocklistState(
   engineId: string,
   initialRulesPromise: Promise<
@@ -142,7 +223,7 @@ export function createBlocklistState(
   >,
   findResults: () => SearchResultEntry[]
 ): BlocklistStateController {
-  let compiledRules: CompiledRule[] = [];
+  let compiledRuleIndex = createRuleIndex([]);
   let ruleRevision = 0;
   let revealed = false;
   const entries = new Map<HTMLElement, BlocklistEntry>();
@@ -184,7 +265,7 @@ export function createBlocklistState(
   }
 
   function setRules(nextRules: SearchBlocklistRule[]): void {
-    compiledRules = compileRules(nextRules);
+    compiledRuleIndex = createRuleIndex(compileRules(nextRules));
     ruleRevision += 1;
     refreshSnapshot();
   }
@@ -220,9 +301,7 @@ export function createBlocklistState(
       return;
     }
 
-    const matchedRules = compiledRules.filter((rule) =>
-      matchesCompiledSearchBlocklistPattern(rule.compiled, result.url)
-    );
+    const matchedRules = findMatchingRules(compiledRuleIndex, result.url);
     const matchedRuleIds = matchedRules.map((rule) => rule.id);
     const matchedPatterns = matchedRules.map((rule) => rule.pattern);
     const blocked = matchedRuleIds.length > 0;

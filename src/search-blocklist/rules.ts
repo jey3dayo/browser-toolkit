@@ -20,6 +20,12 @@ export type CompiledSearchBlocklistPattern = {
   pathPattern: string;
 };
 
+export type ParsedSearchBlocklistUrl = {
+  scheme: "http" | "https";
+  hostLabels: string[];
+  pathname: string;
+};
+
 function isRegexLiteral(pattern: string): boolean {
   return (
     pattern.length >= 2 && pattern.startsWith("/") && pattern.endsWith("/")
@@ -444,30 +450,53 @@ function globMatch(pattern: string, text: string): boolean {
   return patternIndex === pattern.length;
 }
 
-export function matchesCompiledSearchBlocklistPattern(
-  compiled: CompiledSearchBlocklistPattern,
+export function parseSearchBlocklistUrl(
   url: string
-): boolean {
+): ParsedSearchBlocklistUrl | undefined {
   if (url.length > SEARCH_BLOCKLIST_URL_MAX_LENGTH) {
-    return false;
+    return undefined;
   }
 
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
+    return undefined;
+  }
+
+  const scheme = parsed.protocol.replace(":", "");
+  if (scheme !== "http" && scheme !== "https") {
+    return undefined;
+  }
+
+  return {
+    hostLabels: parsed.hostname.toLowerCase().split("."),
+    pathname: parsed.pathname || "/",
+    scheme,
+  };
+}
+
+export function matchesCompiledSearchBlocklistSchemeAndPath(
+  compiled: CompiledSearchBlocklistPattern,
+  parsed: ParsedSearchBlocklistUrl
+): boolean {
+  if (compiled.scheme !== "any" && compiled.scheme !== parsed.scheme) {
     return false;
   }
 
-  const urlScheme = parsed.protocol.replace(":", "");
-  if (urlScheme !== "http" && urlScheme !== "https") {
-    return false;
-  }
-  if (compiled.scheme !== "any" && compiled.scheme !== urlScheme) {
+  return globMatch(compiled.pathPattern, parsed.pathname);
+}
+
+export function matchesCompiledSearchBlocklistPattern(
+  compiled: CompiledSearchBlocklistPattern,
+  url: string
+): boolean {
+  const parsed = parseSearchBlocklistUrl(url);
+  if (!parsed) {
     return false;
   }
 
-  const urlHostLabels = parsed.hostname.toLowerCase().split(".");
+  const urlHostLabels = parsed.hostLabels;
   if (compiled.hostWildcard) {
     if (compiled.hostLabels.length > urlHostLabels.length) {
       return false;
@@ -482,7 +511,7 @@ export function matchesCompiledSearchBlocklistPattern(
     return false;
   }
 
-  return globMatch(compiled.pathPattern, parsed.pathname || "/");
+  return matchesCompiledSearchBlocklistSchemeAndPath(compiled, parsed);
 }
 
 export function matchesSearchBlocklistPattern(

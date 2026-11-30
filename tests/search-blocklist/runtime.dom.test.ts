@@ -175,6 +175,136 @@ describe("createBlocklistState rule loading", () => {
 
     expect(container.hasAttribute(BLOCKLIST_BLOCKED_ATTR)).toBe(false);
   });
+
+  it("preserves ordered rule matches across host, scheme, and path cases after reload", async () => {
+    const wildcardDocsPattern = "*://*.example.com/docs/*";
+    const exactApexPattern = "https://example.com/docs/*";
+    const privateHttpsPattern = "https://*.example.com/private/*";
+    const trailingDotPattern = "*://*.com./docs/*";
+    const replacementDocsPattern = "https://*.example.com/docs/*";
+    const replacementPrivatePattern = "http://*.example.com/private/*";
+    const wildcardDocs: SearchBlocklistRule = {
+      createdAt: 0,
+      id: "wildcard-docs",
+      pattern: wildcardDocsPattern,
+    };
+    const exactApex: SearchBlocklistRule = {
+      createdAt: 1,
+      id: "exact-apex",
+      pattern: exactApexPattern,
+    };
+    const privateHttps: SearchBlocklistRule = {
+      createdAt: 2,
+      id: "private-https",
+      pattern: privateHttpsPattern,
+    };
+    const replacementDocs: SearchBlocklistRule = {
+      createdAt: 4,
+      id: "replacement-docs",
+      pattern: replacementDocsPattern,
+    };
+    const replacementPrivate: SearchBlocklistRule = {
+      createdAt: 5,
+      id: "replacement-private",
+      pattern: replacementPrivatePattern,
+    };
+    const trailingDotWildcard: SearchBlocklistRule = {
+      createdAt: 3,
+      id: "trailing-dot-wildcard",
+      pattern: trailingDotPattern,
+    };
+    const initialRules = [
+      wildcardDocs,
+      exactApex,
+      privateHttps,
+      wildcardDocs,
+      trailingDotWildcard,
+    ];
+    const replacementRules = [replacementDocs, replacementPrivate];
+    const noRules: SearchBlocklistRule[] = [];
+    const cases: {
+      title: string;
+      url: string;
+      initial: SearchBlocklistRule[];
+      replacement: SearchBlocklistRule[];
+    }[] = [
+      {
+        initial: [wildcardDocs, exactApex, wildcardDocs],
+        replacement: [replacementDocs],
+        title: "Apex",
+        url: "https://example.com/docs/start",
+      },
+      {
+        initial: [wildcardDocs, wildcardDocs],
+        replacement: [replacementDocs],
+        title: "Nested",
+        url: "https://a.b.example.com/docs/start",
+      },
+      {
+        initial: noRules,
+        replacement: noRules,
+        title: "False suffix",
+        url: "https://notexample.com/docs/start",
+      },
+      {
+        initial: noRules,
+        replacement: [replacementPrivate],
+        title: "Scheme mismatch",
+        url: "http://a.b.example.com/private/entry",
+      },
+      {
+        initial: noRules,
+        replacement: noRules,
+        title: "Path mismatch",
+        url: "https://a.b.example.com/elsewhere",
+      },
+      {
+        initial: [privateHttps],
+        replacement: noRules,
+        title: "Private page",
+        url: "https://a.b.example.com/private/entry",
+      },
+      {
+        initial: [trailingDotWildcard],
+        replacement: noRules,
+        title: "Trailing dot",
+        url: "https://example.com./docs/start",
+      },
+    ];
+    const storage = mockChromeStorage(initialRules);
+    const results = cases.map(({ title, url }) => ({
+      container: createContainer(),
+      title,
+      url,
+    }));
+    const loaded = storageLocalGet<StoredSearchBlocklistData>([
+      "searchBlocklistRules",
+    ]);
+    const state = createBlocklistState("google", loaded, () => results);
+    await state.ready;
+
+    const projectMatches = () =>
+      state
+        .getSnapshot()
+        .entries.map(({ url, matchedRuleIds, matchedPatterns }) => ({
+          ids: matchedRuleIds,
+          patterns: matchedPatterns ?? [],
+          url,
+        }));
+    const expectedFor = (projection: "initial" | "replacement") =>
+      cases.map(({ url, [projection]: rules }) => ({
+        ids: rules.map((rule) => rule.id),
+        patterns: rules.map((rule) => rule.pattern),
+        url,
+      }));
+
+    expect(projectMatches()).toEqual(expectedFor("initial"));
+
+    storage.store.set("searchBlocklistRules", replacementRules);
+    await state.reloadRulesFromStorage();
+
+    expect(projectMatches()).toEqual(expectedFor("replacement"));
+  });
 });
 
 describe("createBlocklistState snapshots", () => {
