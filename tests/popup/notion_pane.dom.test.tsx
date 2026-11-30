@@ -841,6 +841,40 @@ describe("Notion form editor", () => {
   });
 });
 
+describe.each([
+  { label: "popup", renderSurface: render, suffix: "を選択" },
+  { label: "Options", renderSurface: renderOptions, suffix: "を削除" },
+])("Notion form labels in $label", ({ renderSurface, suffix }) => {
+  it.each([
+    { blocked: true, separator: "\n", whitespace: "a line break" },
+    { blocked: false, separator: "\u3000", whitespace: "a full-width space" },
+  ])(
+    "compares $whitespace to a regular space by how it displays",
+    async ({ blocked, separator }) => {
+      const note = { id: "note", name: "備考", type: "rich_text" } as const;
+      const { runtime } = testRuntime({
+        forms: [separator, " "].map((space, index) => ({
+          ...FORM,
+          defaults: [
+            { propertyId: note.id, type: note.type, value: `優先${space}確認` },
+          ],
+          id: index === 0 ? FORM_A : FORM_B,
+        })),
+        respond: () => Result.succeed(schema(SOURCE_A, [note])),
+      });
+      await renderSurface(runtime);
+      const buttons = [
+        ...dom.window.document.querySelectorAll("button"),
+      ].filter((button) => button.getAttribute("aria-label")?.endsWith(suffix));
+
+      expect(buttons.map(({ disabled }) => disabled)).toEqual([
+        blocked,
+        blocked,
+      ]);
+    }
+  );
+});
+
 describe("Notion Options management", () => {
   it("blocks deletion of indistinguishable unresolved destinations, including an open confirmation", async () => {
     const otherDatabase = "00000000-0000-4000-8000-000000000144";

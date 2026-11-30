@@ -268,7 +268,7 @@ function detailsForComparison(
   loading: boolean
 ): string {
   if (properties) {
-    return describeMappings(form, properties);
+    return normalizeNotionDestinationText(describeMappings(form, properties));
   }
   return t(
     loading ? "notionPane.loadingMappings" : "notionPane.unavailableMappings"
