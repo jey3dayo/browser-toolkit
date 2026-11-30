@@ -323,7 +323,6 @@ describe("popup navigation (React + Base UI Tabs)", () => {
   it.each([{ finishesWhileAway: false }, { finishesWhileAway: true }])(
     "retains a Notion save across rail navigation (finishes while away: $finishesWhileAway)",
     async ({ finishesWhileAway }) => {
-      dom.window.location.hash = "#pane-notion";
       const form: NotionForm = {
         clipAction: "bookmark",
         databaseId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
@@ -408,6 +407,10 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           root.render(<PopupApp />);
           await flush(dom.window);
         });
+        expect(
+          dom.window.document.querySelector('[data-pane="pane-notion"]')
+        ).toBeNull();
+        await click(railTab("notion"));
         await click(paneButton("「記事」を選択"));
         await click(paneButton("保存"));
         expect(completeSaves).toHaveLength(1);

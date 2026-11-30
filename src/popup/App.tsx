@@ -68,6 +68,11 @@ export function PopupApp({
   const [tabValue, setTabValue] = useState<PaneId>(() =>
     resolvePaneIdForSurface(initialHash.paneId, surface)
   );
+  const isNotionActive = tabValue === "pane-notion";
+  const [hasOpenedNotion, setHasOpenedNotion] = useState(isNotionActive);
+  if (isNotionActive && !hasOpenedNotion) {
+    setHasOpenedNotion(true);
+  }
   const tokenInputRef = useRef<HTMLInputElement | null>(null);
   const notionTokenInputRef = useRef<HTMLInputElement | null>(null);
   const notionFormsRef = useRef<HTMLElement | null>(null);
@@ -234,9 +239,9 @@ export function PopupApp({
                 runtime={runtime}
               />
             </TabsPanel>
-            <TabsPanel keepMounted value="pane-notion">
+            <TabsPanel keepMounted={hasOpenedNotion} value="pane-notion">
               <NotionPane
-                isActive={tabValue === "pane-notion"}
+                isActive={isNotionActive}
                 navigate={navigate}
                 notify={notifications.notify}
                 runtime={runtime}
