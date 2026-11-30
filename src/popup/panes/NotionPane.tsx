@@ -295,6 +295,7 @@ function NotionEditor({
       ) : null}
       <Form
         aria-labelledby={headingId}
+        className="notion-editor"
         noValidate
         onFormSubmit={submit}
         variant="stack"

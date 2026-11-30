@@ -581,7 +581,84 @@ input[type="checkbox"] {
 }
 
 .notion-editor-status {
+  display: flex;
+  align-items: center;
   min-height: 28px;
+}
+
+.notion-fields {
+  gap: 14px;
+}
+
+.notion-editor .field {
+  gap: 7px;
+}
+
+.notion-editor .field-name {
+  font-weight: 550;
+  color: var(--text);
+}
+
+.notion-editor input:not([type="checkbox"]),
+.notion-editor textarea,
+.notion-editor .notion-select-trigger {
+  width: 100%;
+  padding: var(--input-padding);
+  font: inherit;
+  font-size: var(--font-size-md);
+  color: var(--input-text);
+  background: var(--input-bg);
+  border: var(--input-border);
+  border-radius: var(--input-radius);
+}
+
+.notion-editor textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+
+.notion-editor .notion-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notion-editor input:focus,
+.notion-editor textarea:focus,
+.notion-editor .notion-select-trigger:focus {
+  outline: none;
+  border-color: color-mix(
+    in oklab,
+    var(--color-primary) 34%,
+    var(--color-border)
+  );
+  box-shadow: 0 0 0 3px
+    color-mix(in oklab, var(--color-primary) 13%, transparent);
+}
+
+.notion-editor input:disabled,
+.notion-editor textarea:disabled,
+.notion-editor .notion-select-trigger:disabled {
+  opacity: 0.55;
+}
+
+.notion-editor .checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: var(--font-size-md);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.notion-editor input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
 }
 
 .notion-save-button {

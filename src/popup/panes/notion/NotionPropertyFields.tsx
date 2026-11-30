@@ -225,6 +225,7 @@ function AdditionalNotionField({
           <Select
             ariaDescribedBy={errorId}
             ariaInvalid={validation["aria-invalid"]}
+            className="notion-select-trigger"
             disabled={disabled}
             options={[
               { label: t("notionPane.noSelection"), value: null },
@@ -352,7 +353,7 @@ export function NotionPropertyFields({
     [input, onChange]
   );
   return (
-    <Stack spacing="small">
+    <Stack className="notion-fields" spacing="small">
       <NotionTextField
         disabled={disabled}
         error={errors?.title}
