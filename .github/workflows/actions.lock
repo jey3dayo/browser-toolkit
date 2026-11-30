@@ -7,12 +7,12 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
-        - 'jdx/jactionlint@v2.3.0'
-        - 'jdx/mise-action@v5.2.4'
+        - 'jdx/jactionlint@v2.6.0'
+        - 'jdx/mise-action@v5.3.0'
         - 'pnpm/action-setup@v6.1.0'
     '.github/workflows/pr-insights-labeler.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jey3dayo/pr-insights-labeler@v1.15.1'
+        - 'jey3dayo/pr-insights-labeler@v1.15.4'
     '.github/workflows/publish-cws.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -39,21 +39,21 @@ dependencies:
         commit: 'sha1-2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
         owner_id: 9919
         repo_id: 259445878
-    'jdx/jactionlint@v2.3.0':
-        ref: 'v2.3.0'
-        commit: 'sha1-a65ab044e916760429068fe5794b8306abdfcbb9'
+    'jdx/jactionlint@v2.6.0':
+        ref: 'v2.6.0'
+        commit: 'sha1-72c00452809bcca05b8bc12acdcf15dd7a9c1c5e'
         owner_id: 216188
         repo_id: 1404951382
         uses:
             - 'github/codeql-action@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
-    'jdx/mise-action@v5.2.4':
-        ref: 'v5.2.4'
-        commit: 'sha1-6be3c7ed4c21d4f76b208d351d95aac273ebb76d'
+    'jdx/mise-action@v5.3.0':
+        ref: 'v5.3.0'
+        commit: 'sha1-924e7c586e33d7d4bae9c14e26c5d22e2beb6e78'
         owner_id: 216188
         repo_id: 738284564
-    'jey3dayo/pr-insights-labeler@v1.15.1':
-        ref: 'v1.15.1'
-        commit: 'sha1-19045111c0318d811e60d49706878074df2c3593'
+    'jey3dayo/pr-insights-labeler@v1.15.4':
+        ref: 'v1.15.4'
+        commit: 'sha1-2f0c18bd6feea5cc51d9c2b889200e1e50cf73aa'
         owner_id: 16203828
         repo_id: 1076550331
     'pnpm/action-setup@v6.1.0':
