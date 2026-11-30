@@ -179,6 +179,7 @@ const FormFields = {
   defaults: array(NotionPropertyValueSchema),
   defaultUrl: optional(NotionWebUrlSchema),
   destinationLabel: IdSchema,
+  destinationLabelResolved: optional(literal(true)),
   id: UuidSchema,
   name: pipe(string(), trim(), nonEmpty()),
   urlPropertyId: optional(IdSchema),

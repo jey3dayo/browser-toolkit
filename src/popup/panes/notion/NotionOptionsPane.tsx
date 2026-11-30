@@ -19,7 +19,7 @@ import { Hint, PaneSubtitle, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionFocusRequest, PaneNavigator } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
-import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
+import { displaySavedDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
@@ -555,7 +555,7 @@ function NotionFormRow({
 
   return (
     <ListItemRow
-      meta={displayDestinationLabel(form.destinationLabel, form.dataSourceId)}
+      meta={displaySavedDestinationLabel(form)}
       title={form.name}
       actions={
         <>

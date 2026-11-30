@@ -9,7 +9,7 @@ import { Select } from "@/components/shared/Select";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import {
-  displayDestinationLabel,
+  displaySavedDestinationLabel,
   normalizeDestinationOption,
 } from "@/popup/panes/notion/destinationLabel";
 import {
@@ -324,10 +324,7 @@ function useNotionFormEditor({
       ? {
           databaseId: form.databaseId,
           dataSourceId: form.dataSourceId,
-          label: displayDestinationLabel(
-            form.destinationLabel,
-            form.dataSourceId
-          ),
+          label: displaySavedDestinationLabel(form),
         }
       : null
   );
@@ -486,17 +483,22 @@ function useNotionFormEditor({
     saving.current = true;
     setPending(true);
     setSaveError(null);
+    const listedDestination = selectedCandidate?.label
+      ? selectedCandidate
+      : undefined;
+    const destination = listedDestination ?? selection;
+    const savedDestination = listedDestination ? undefined : destinationForm;
+    const labelResolved = savedDestination
+      ? savedDestination.destinationLabelResolved
+      : destination.identifiable !== undefined;
     const formInput: NotionFormInput = {
       clipAction: "bookmark",
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      destinationLabel:
-        selectedCandidate?.label ||
-        (form && sameDestination(form, selection)
-          ? form.destinationLabel
-          : (currentDestination?.label ?? "")),
+      destinationLabel: savedDestination?.destinationLabel ?? destination.label,
+      ...(labelResolved && { destinationLabelResolved: labelResolved }),
       id: form?.id ?? crypto.randomUUID(),
       name: name.trim(),
       urlPropertyId,
@@ -518,6 +520,7 @@ function useNotionFormEditor({
     }
     onSaved(result.value, formInput.id);
   }, [
+    destinationForm,
     form,
     formUnavailable,
     input,
@@ -525,7 +528,7 @@ function useNotionFormEditor({
     onSaved,
     properties,
     runtime,
-    currentDestination,
+    selectedCandidate,
     selection,
     urlPropertyId,
     valid,

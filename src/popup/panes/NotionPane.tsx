@@ -20,7 +20,7 @@ import type {
   PaneNavigator,
   PaneSurface,
 } from "@/popup/panes";
-import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
+import { displaySavedDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
@@ -75,7 +75,7 @@ function NotionFormRow({
   return (
     <ListItemRow
       className="notion-form-row"
-      meta={displayDestinationLabel(form.destinationLabel, form.dataSourceId)}
+      meta={displaySavedDestinationLabel(form)}
       title={form.name}
       actions={
         <Button
@@ -585,9 +585,7 @@ export function NotionPane({
       {surface === "options" &&
       form &&
       !(view.screen === "editing" && view.error?.kind === "unknown-outcome") ? (
-        <Hint>
-          {displayDestinationLabel(form.destinationLabel, form.dataSourceId)}
-        </Hint>
+        <Hint>{displaySavedDestinationLabel(form)}</Hint>
       ) : null}
       {view.screen === "loading" ? (
         <ProgressStatus label={t("notionPane.loading")} standalone />

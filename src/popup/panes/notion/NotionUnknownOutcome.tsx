@@ -6,7 +6,7 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { PaneSurface } from "@/popup/panes";
-import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
+import { displaySavedDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
 import { NotionDatabaseUrlSchema } from "@/schemas/notion";
@@ -50,10 +50,7 @@ export function NotionUnknownOutcome({
       {error ? <NotionErrorNotice error={error} /> : null}
       <p ref={context} tabIndex={-1}>
         {t("notionPane.unknownOutcome.destination", {
-          name: displayDestinationLabel(
-            draft.form.destinationLabel,
-            draft.form.dataSourceId
-          ),
+          name: displaySavedDestinationLabel(draft.form),
         })}
       </p>
       <p>

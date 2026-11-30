@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import type { NotionDatabaseOption } from "@/schemas/notion";
+import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 
 function removeLegacyIdentity(
   value: string,
@@ -56,5 +56,17 @@ export function displayDestinationLabel(
   return (
     readDestinationName(label, dataSourceId) ??
     t("notionPane.unknownDestination")
+  );
+}
+
+export function displaySavedDestinationLabel(
+  form: Pick<
+    NotionForm,
+    "dataSourceId" | "destinationLabel" | "destinationLabelResolved"
+  >
+): string {
+  return displayDestinationLabel(
+    form.destinationLabel,
+    form.destinationLabelResolved ? undefined : form.dataSourceId
   );
 }

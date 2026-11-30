@@ -450,49 +450,59 @@ describe("Notion form editor", () => {
     expect(options()[0]?.textContent).toBe("Web ClipsVideos");
   });
 
-  it("keeps a live destination name when it matches its data source identity", async () => {
+  it("keeps a confirmed title matching the ID suffix in the saved popup list", async () => {
     const dataSourceId = "00000000-0000-4000-8000-000020261130";
-    const form = {
-      ...FORM,
-      dataSourceId,
-      destinationLabel: "Web Clips (20261130)",
+    const destinationLabel = "Web Clips (20261130)";
+    const form = { ...FORM, dataSourceId, destinationLabel };
+    const legacyForm: NotionForm = {
+      ...form,
+      destinationLabel: "Legacy Clips (20261130)",
+      id: FORM_B,
+      name: "既存フォーム",
     };
-    const { requests, runtime } = testRuntime({
-      respond: (request) => {
-        if (request.action === "notionListDatabases") {
-          return Result.succeed([
-            {
-              databaseId: DATABASE,
-              dataSourceId,
-              identifiable: true,
-              label: "Web Clips (20261130)",
-              sourceName: "Articles",
-            },
-          ]);
+    const { runtime } = testRuntime({
+      forms: [form, legacyForm],
+      respond: async (request) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return Result.succeed([
+              {
+                databaseId: DATABASE,
+                dataSourceId,
+                identifiable: true,
+                label: destinationLabel,
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema(dataSourceId));
+          case "notionMutateForm": {
+            if (request.mutation.operation !== "update") {
+              return Result.fail({ kind: "invalid-request" });
+            }
+            const updated = { ...request.mutation.form, revision: 2 };
+            const forms = [updated, legacyForm];
+            await runtime.storageLocalSet({ notionForms: forms });
+            return Result.succeed(forms);
+          }
+          default:
+            return Result.fail({ kind: "invalid-request" });
         }
-        if (request.action === "notionGetDatabaseSchema") {
-          return Result.succeed(schema(dataSourceId));
-        }
-        return Result.succeed([form]);
       },
     });
 
     await renderFormEditor(runtime, form);
-    expect(dom.window.document.body.textContent).toContain(
-      "Web Clips (20261130)"
-    );
+    expect(dom.window.document.body.textContent).toContain(destinationLabel);
     await click("フォームを保存");
-    expect(requests.mock.calls.map(([request]) => request)).toContainEqual(
-      expect.objectContaining({
-        action: "notionMutateForm",
-        mutation: expect.objectContaining({
-          form: expect.objectContaining({
-            destinationLabel: "Web Clips (20261130)",
-          }),
-          operation: "update",
-        }),
-      })
+
+    await render(runtime);
+    expect(
+      getButton("「記事」を選択").closest(".notion-form-row")?.textContent
+    ).toContain(destinationLabel);
+    const legacyRow = getButton("「既存フォーム」を選択").closest(
+      ".notion-form-row"
     );
+    expect(legacyRow?.textContent).toContain("Legacy Clips");
+    expect(legacyRow?.textContent).not.toContain("20261130");
   });
 
   it("keeps a selected legacy destination label safe if a refresh omits its ID", async () => {
