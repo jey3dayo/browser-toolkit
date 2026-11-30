@@ -46,7 +46,6 @@ const DEFAULT_PANE_BY_SURFACE: Record<PaneSurface, PaneId> = {
   popup: "pane-actions",
 };
 
-/** Debug moved into the Settings pane; keep old hash links working. */
 const LEGACY_PANE_IDS: Record<string, PaneId> = {
   "pane-debug": "pane-settings",
 };

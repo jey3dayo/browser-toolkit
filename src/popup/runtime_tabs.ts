@@ -72,7 +72,6 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     }
     const extensionUrlPrefix = chrome.runtime.getURL("");
     return await wrapChromeApi<ActiveTabInfo | null>((resolve, reject) => {
-      // options.html is itself the active tab; target the last web tab instead
       const resolveFromWebTabs = (): void => {
         chrome.tabs.query({ currentWindow: true }, (tabs) => {
           const fallbackErr = chrome.runtime.lastError;

@@ -1,7 +1,6 @@
 import { t } from "@/i18n";
 
 export function formatElapsed(ms: number): string {
-  // Truncate before splitting into minutes to keep the displayed seconds below 60.
   const totalTenths = Math.floor(ms / 100);
   const totalSeconds = totalTenths / 10;
   if (totalSeconds < 60) {
