@@ -13,6 +13,7 @@ const ERROR_MESSAGE: Record<NotionError["kind"], TranslationKey> = {
   "not-found": "notionPane.errors.notFound",
   overloaded: "notionPane.errors.overloaded",
   "rate-limited": "notionPane.errors.rateLimited",
+  "stale-connection": "notionPane.errors.staleConnection",
   "stale-form": "notionPane.errors.staleForm",
   storage: "notionPane.errors.storage",
   "token-missing": "notionPane.tokenMissing",

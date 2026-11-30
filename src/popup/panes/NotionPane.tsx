@@ -301,6 +301,33 @@ function clipDestinationState(
     : "unavailable";
 }
 
+function NotionDestinationRecovery({
+  state,
+  ...actions
+}: Omit<RecoveryProps, "error"> & { state: DestinationState }) {
+  switch (state) {
+    case "loading":
+      return <Hint role="status">{t("notionPane.loading")}</Hint>;
+    case "unavailable":
+      return (
+        <NotionRecovery
+          error={{ kind: "unavailable-destination" }}
+          {...actions}
+        />
+      );
+    case "token-missing":
+      return (
+        <NotionRecovery
+          error={{ kind: "token-missing" }}
+          {...actions}
+          retry={undefined}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
 type NotionEditorProps = {
   active: EditingClip;
   changed: boolean;
@@ -402,6 +429,16 @@ function NotionClipOrigin({
   );
 }
 
+function shouldRetryDestination(
+  state: DestinationState,
+  error?: NotionError
+): boolean {
+  return (
+    error?.kind === "stale-connection" ||
+    (state === "unavailable" && error?.kind === "unavailable-destination")
+  );
+}
+
 function NotionEditor({
   active,
   changed,
@@ -436,12 +473,12 @@ function NotionEditor({
     issueKind === "not-found" ||
     issueKind === "forbidden" ||
     issueKind === "unavailable-destination" ||
+    issueKind === "stale-connection" ||
     localUnavailable;
 
-  const retryEditor =
-    destinationState === "unavailable" && !changed && !localUnavailable
-      ? retryDestination
-      : refreshForm;
+  const retryEditor = shouldRetryDestination(destinationState, error)
+    ? retryDestination
+    : refreshForm;
 
   const { saveButton, submit } = useNotionSaveFocus(
     save,
@@ -717,6 +754,14 @@ export function NotionPane({
           active={view}
           blocked={!clip.canSave}
           destinationName={destinationName}
+          destinationRecovery={
+            <NotionDestinationRecovery
+              state={destinationState}
+              manageForms={manageForms}
+              openTokenSettings={openTokenSettings}
+              retry={destinations.refresh}
+            />
+          }
           isActive={isActive}
           onConfirmSaved={onBack ?? back}
           onRetry={clip.retrySave}

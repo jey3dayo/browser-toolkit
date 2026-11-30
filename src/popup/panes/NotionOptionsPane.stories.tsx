@@ -82,7 +82,11 @@ function storyRuntime(): PopupRuntime {
         return Promise.resolve(Result.succeed(Result.succeed([form])));
       case "notionResolveDestinations":
         return Promise.resolve(
-          Result.succeed(Result.succeed([clipsDestination]))
+          Result.succeed(
+            Result.succeed([
+              { ...clipsDestination, connectionId: "a".repeat(64) },
+            ])
+          )
         );
 
       case "notionGetDatabaseSchema":
@@ -330,7 +334,11 @@ function createNotionFirstFormRuntime(): PopupRuntime {
           : Result.succeed(Result.succeed(stored.value.notionForms ?? []));
       }
       case "notionResolveDestinations":
-        return Result.succeed(Result.succeed([notionDestination]));
+        return Result.succeed(
+          Result.succeed([
+            { ...notionDestination, connectionId: "a".repeat(64) },
+          ])
+        );
       case "notionGetDatabaseSchema": {
         const notes = firstSchema
           ? [{ id: "notes", name: "メモ", type: "rich_text" }]

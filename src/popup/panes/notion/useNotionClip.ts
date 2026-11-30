@@ -161,7 +161,7 @@ async function restoreSchemaAfterFailure(
 ): Promise<NotionClipDraft> {
   if (error.kind === "token-missing") {
     await guardToken();
-  } else if (error.kind === "stale-form") {
+  } else if (error.kind === "stale-form" || error.kind === "stale-connection") {
     await reload();
   } else if (couldBeSchemaChange(error)) {
     const schema = await readNotionClipSchema(runtime, draft.form);
@@ -178,6 +178,13 @@ function sameConnection(
   token: string
 ): boolean {
   return expected.connectionRevision === revision && expected.token === token;
+}
+
+function preserveUnknownOutcome(
+  error: NotionError,
+  previous?: NotionError
+): NotionError {
+  return error.kind === "stale-connection" && previous ? previous : error;
 }
 
 function editingClipAfterFailure(
@@ -360,7 +367,9 @@ export function useNotionClip(
   }, [guardToken, reload, runtime, view]);
 
   const saveConnection =
-    !stale && destination && local.status === "ready" ? local : undefined;
+    !stale && destination && local.status === "ready"
+      ? { ...local, connectionId: destination.connectionId }
+      : undefined;
   const recoveryError =
     view.screen === "editing" && view.error?.kind === "unknown-outcome"
       ? view.error
@@ -409,6 +418,7 @@ export function useNotionClip(
       const result = await sendNotionRequest(runtime, {
         ...draft.input,
         action: "notionCreatePage",
+        connectionId: saveConnection.connectionId,
         formId: draft.form.id,
         revision: draft.form.revision,
       });
@@ -430,7 +440,13 @@ export function useNotionClip(
       if (request !== serial.current) {
         return;
       }
-      setView(editingClipAfterFailure(view, current, error));
+      setView(
+        editingClipAfterFailure(
+          view,
+          current,
+          preserveUnknownOutcome(error, recoveryError)
+        )
+      );
     } finally {
       busy.current = false;
     }

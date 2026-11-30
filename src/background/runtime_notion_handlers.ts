@@ -15,6 +15,7 @@ import type {
 import { storageLocalGetTyped, storageLocalSet } from "@/background/storage";
 import {
   MigratingNotionFormsSchema,
+  type NotionDatabaseDestination,
   type NotionError,
   type NotionForm,
   NotionFormsSchema,
@@ -102,6 +103,36 @@ async function withToken<T>(
   return Result.isSuccess(token) ? execute(token.value) : token;
 }
 
+async function notionConnectionId(
+  token: string,
+  { databaseId, dataSourceId }: NotionDatabaseDestination
+): Promise<string> {
+  const input = new TextEncoder().encode(
+    JSON.stringify(["notion-destination", token, databaseId, dataSourceId])
+  );
+  const digest = await crypto.subtle.digest("SHA-256", input);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+async function resolveDestinationsForConnection(
+  token: string,
+  destinations: NotionDatabaseDestination[]
+): Promise<NotionResponse<"notionResolveDestinations">> {
+  const resolved = await resolveNotionDestinations(token, destinations);
+  if (Result.isFailure(resolved)) {
+    return resolved;
+  }
+  const options = await Promise.all(
+    resolved.value.map(async (option) => ({
+      ...option,
+      connectionId: await notionConnectionId(token, option),
+    }))
+  );
+  return Result.succeed(options);
+}
+
 async function createPageForForm(
   request: RequestFor<"notionCreatePage">
 ): Promise<NotionResponse<"notionCreatePage">> {
@@ -113,7 +144,12 @@ async function createPageForForm(
   if (form?.revision !== request.revision) {
     return Result.fail({ kind: "stale-form" });
   }
-  return withToken((token) => createNotionPage(token, form, request));
+  return withToken(async (token) => {
+    if (request.connectionId !== (await notionConnectionId(token, form))) {
+      return Result.fail({ kind: "stale-connection" });
+    }
+    return createNotionPage(token, form, request);
+  });
 }
 
 function applyFormMutation(
@@ -225,7 +261,7 @@ const notionRuntimeHandlers: {
   notionResolveDestinations: (request, sendResponse) =>
     sendNotionResponse(
       withToken((token) =>
-        resolveNotionDestinations(token, request.destinations)
+        resolveDestinationsForConnection(token, request.destinations)
       ),
       sendResponse,
       { kind: "network" }

@@ -65,6 +65,19 @@ function canRetryDestinations(
   return hasToken && !loading && Boolean(failed);
 }
 
+function getDeletionAvailability(
+  comparisons: ReadonlyMap<string, NotionFormComparison>,
+  pending: NotionForm | null,
+  forms: NotionForm[] | null
+) {
+  const comparison = comparisons.get(pending?.id ?? "");
+  return {
+    blocked:
+      comparison?.blocked ?? !forms?.some((form) => form.id === pending?.id),
+    comparison,
+  };
+}
+
 export function NotionOptionsPane({
   focusRequest,
   navigationGuard,
@@ -126,6 +139,8 @@ export function NotionOptionsPane({
     forms,
     destinations.options
   );
+  const { blocked: deleteBlocked, comparison: pendingComparison } =
+    getDeletionAvailability(comparisons, pendingDeletion, forms);
   const destinationFor = (form: NotionForm) =>
     destinations.options?.get(notionDestinationId(form));
   const ready = state.local.status === "ready";
@@ -223,10 +238,7 @@ export function NotionOptionsPane({
 
   const deleteForm = useCallback(async () => {
     const form = pendingDeletion;
-    if (!form) {
-      return;
-    }
-    if (deletePending.current) {
+    if (!form || deleteBlocked || deletePending.current) {
       return;
     }
     deletePending.current = true;
@@ -251,7 +263,7 @@ export function NotionOptionsPane({
     setForms(result.value);
     setPendingDeletion(null);
     setReturnFocus({ formId: result.value[index]?.id });
-  }, [forms, pendingDeletion, runtime, setForms]);
+  }, [deleteBlocked, forms, pendingDeletion, runtime, setForms]);
 
   const openNewEditor = useCallback(() => {
     if (hasToken) {
@@ -443,7 +455,8 @@ export function NotionOptionsPane({
         ))}
         {pendingDeletion ? (
           <NotionDeleteConfirmation
-            comparison={comparisons.get(pendingDeletion.id)}
+            blocked={deleteBlocked}
+            comparison={pendingComparison}
             deleting={deleting}
             destination={destinationFor(pendingDeletion)}
             error={deletionError}
@@ -555,6 +568,7 @@ function CreatedNotionForm({
 }
 
 function NotionDeleteConfirmation({
+  blocked,
   cancelRef,
   comparison,
   deleting,
@@ -564,6 +578,7 @@ function NotionDeleteConfirmation({
   onCancel,
   onDelete,
 }: {
+  blocked: boolean;
   cancelRef: React.RefObject<HTMLButtonElement | null>;
   comparison?: NotionFormComparison;
   deleting: boolean;
@@ -583,7 +598,7 @@ function NotionDeleteConfirmation({
       {error ? <NotionErrorNotice error={error} /> : null}
       <ButtonRow>
         <Button
-          disabled={deleting || comparison?.blocked}
+          disabled={deleting || blocked}
           onClick={onDelete}
           size="small"
           type="button"

@@ -4,7 +4,7 @@ import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionDatabaseDestination,
-  NotionDatabaseOption,
+  NotionResolvedDestination,
 } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
@@ -18,7 +18,7 @@ export function useNotionDestinations(
     attempt: number;
     connection: typeof connection;
     destinations: typeof destinations;
-    options: ReadonlyMap<string, NotionDatabaseOption>;
+    options: ReadonlyMap<string, NotionResolvedDestination>;
     runtime: PopupRuntime;
   } | null>(null);
   const refresh = useCallback(() => setAttempt((previous) => previous + 1), []);

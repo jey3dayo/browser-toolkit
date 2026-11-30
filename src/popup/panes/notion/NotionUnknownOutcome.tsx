@@ -13,6 +13,7 @@ import { NotionDatabaseUrlSchema } from "@/schemas/notion";
 export function NotionUnknownOutcome({
   active,
   blocked,
+  destinationRecovery,
   destinationName,
   isActive,
   onConfirmSaved,
@@ -23,6 +24,7 @@ export function NotionUnknownOutcome({
   active: EditingClip;
   blocked: boolean;
   destinationName: string;
+  destinationRecovery: React.ReactNode;
   isActive: boolean;
   onConfirmSaved: () => void;
   onRetry: () => void;
@@ -79,6 +81,7 @@ export function NotionUnknownOutcome({
           </Button>
         </ButtonRow>
       ) : null}
+      {destinationRecovery}
       {surface === "options" ? (
         <>
           <ButtonRow>

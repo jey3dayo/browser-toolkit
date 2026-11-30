@@ -1,4 +1,5 @@
 export const notionPane = {
+  ambiguousForm: "保存先を区別できません。再取得してから削除してください。",
   back: "一覧に戻る",
   bookmark: "Bookmark",
   checkboxOff: "オフ",
@@ -31,6 +32,8 @@ export const notionPane = {
     overloaded: "Notion が混み合っています。時間をおいてお試しください。",
     rateLimited: "Notion の利用上限に達しました。時間をおいてお試しください。",
     retryAt: "{{date}} 以降にお試しください。",
+    staleConnection:
+      "Notion の接続が変わりました。保存先を再取得してください。",
     staleForm: "フォームが変更されました。再読み込みしてください。",
     storage: "Notion の設定を読み込めませんでした。",
     unauthorized: "Notion の連携トークンを確認してください。",

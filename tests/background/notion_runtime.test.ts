@@ -51,6 +51,7 @@ const VERSION = 1;
 
 const CREATE_PAGE = {
   action: "notionCreatePage",
+  connectionId: "0".repeat(64),
   formId: FORM,
   revision: 1,
   title: "An article",
@@ -118,6 +119,40 @@ function send(
     expect(returnValue).toBe(expectOpen);
   }
   return response;
+}
+
+async function resolveConnectionId(): Promise<string> {
+  network.mockResolvedValueOnce(
+    Response.json({
+      data_sources: [{ id: SOURCE, name: "Articles" }],
+      id: DATABASE,
+      object: "database",
+      title: [{ plain_text: "Bookmarks" }],
+    })
+  );
+  chromeStub.runtime.sendMessage.mockImplementation((request, callback) => {
+    listeners[0](request, POPUP, callback);
+  });
+  const result = await sendNotionRequest(createPopupTabs(true), {
+    action: "notionResolveDestinations",
+    destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
+  });
+  if (Result.isFailure(result) || !result.value[0]) {
+    throw new Error("Could not resolve the destination connection");
+  }
+  return result.value[0].connectionId;
+}
+
+function notionTitleSource() {
+  return Response.json({
+    id: SOURCE,
+    in_trash: false,
+    object: "data_source",
+    parent: { database_id: DATABASE, type: "database_id" },
+    properties: {
+      Title: { id: "title", name: "Title", title: {}, type: "title" },
+    },
+  });
 }
 
 function createForm(form: NotionFormInput) {
@@ -339,6 +374,7 @@ describe("Notion runtime listener", () => {
       Result.succeed([
         {
           ...destination,
+          connectionId: expect.any(String),
           label: "Renamed database",
           sourceName: "Web clippings",
         },
@@ -484,6 +520,7 @@ describe("Notion runtime listener", () => {
       ];
       expect(await send(READ_FORMS)).toEqual(Result.succeed([form]));
       persisted.notionApiToken = TOKEN;
+      const connectionId = await resolveConnectionId();
       const sourceSchema = {
         id: SOURCE,
         in_trash: false,
@@ -544,6 +581,7 @@ describe("Notion runtime listener", () => {
         await sendNotionRequest(runtime, {
           ...input,
           action: "notionCreatePage",
+          connectionId,
           formId: FORM,
           revision: 1,
         })
@@ -621,33 +659,69 @@ describe("Notion runtime listener", () => {
   it("uses the stored destination and revision when creating a page", async () => {
     persisted.notionApiToken = TOKEN;
     persisted.notionForms = [STORED_FORM];
-    network
-      .mockResolvedValueOnce(
-        Response.json({
-          id: SOURCE,
-          in_trash: false,
-          object: "data_source",
-          parent: { database_id: DATABASE, type: "database_id" },
-          properties: {
-            Title: { id: "title", name: "Title", title: {}, type: "title" },
-          },
-        })
-      )
-      .mockResolvedValueOnce(
-        Response.json({ id: PAGE, object: "page", url: PAGE_URL })
-      );
-
     expect(await send({ ...CREATE_PAGE, revision: 2 })).toEqual(
       failure("stale-form")
     );
     expect(network).not.toHaveBeenCalled();
 
-    expect(await send(CREATE_PAGE)).toEqual(
+    const connectionId = await resolveConnectionId();
+    network.mockClear();
+    network
+      .mockResolvedValueOnce(notionTitleSource())
+      .mockResolvedValueOnce(
+        Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+      );
+
+    expect(await send({ ...CREATE_PAGE, connectionId })).toEqual(
       Result.succeed({ pageId: PAGE, url: PAGE_URL })
     );
     const [[schemaUrl], [pageUrl]] = network.mock.calls;
     expect(schemaUrl).toBe(`https://api.notion.com/v1/data_sources/${SOURCE}`);
     expect(pageUrl).toBe("https://api.notion.com/v1/pages");
+  });
+
+  it("rejects a save when the token changes after sending and before reading the form", async () => {
+    persisted.notionApiToken = TOKEN;
+    persisted.notionForms = [STORED_FORM];
+    const connectionId = await resolveConnectionId();
+    network.mockClear();
+
+    let finishRead: () => void = () => undefined;
+    const reading = new Promise<void>((resolve) => {
+      chromeStub.storage.local.get.mockImplementationOnce((_, callback) => {
+        finishRead = () => callback({ notionForms: [STORED_FORM] });
+        resolve();
+      });
+    });
+    const response = send({ ...CREATE_PAGE, connectionId });
+    await reading;
+    persisted.notionApiToken = "ntn_different_test_token";
+    finishRead();
+    expect(await response).toEqual(failure("stale-connection"));
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("uses the same verified token for schema lookup and POST even if storage changes in between", async () => {
+    persisted.notionApiToken = TOKEN;
+    persisted.notionForms = [STORED_FORM];
+    const connectionId = await resolveConnectionId();
+    network.mockClear();
+    network
+      .mockImplementationOnce(() => {
+        persisted.notionApiToken = "ntn_different_test_token";
+        return Promise.resolve(notionTitleSource());
+      })
+      .mockResolvedValueOnce(
+        Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+      );
+
+    expect(await send({ ...CREATE_PAGE, connectionId })).toEqual(
+      Result.succeed({ pageId: PAGE, url: PAGE_URL })
+    );
+    const post = network.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(new Headers(post?.[1]?.headers).get("Authorization")).toBe(
+      `Bearer ${TOKEN}`
+    );
   });
 
   it("keeps both additions when the popup and options write concurrently", async () => {

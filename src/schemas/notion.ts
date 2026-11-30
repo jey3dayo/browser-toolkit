@@ -36,6 +36,7 @@ import {
 export const NOTION_TEXT_LIMIT = 2000;
 const NOTION_MULTI_SELECT_LIMIT = 100;
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
+const NOTION_CONNECTION_ID = /^[a-f0-9]{64}$/u;
 const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/u;
 
 const IdSchema = pipe(string(), nonEmpty());
@@ -254,10 +255,12 @@ const NotionGetDatabaseSchemaRequestSchema = strictObject({
   action: literal("notionGetDatabaseSchema"),
   includeDatabaseUrl: optional(boolean()),
 });
+const NotionConnectionIdSchema = pipe(string(), regex(NOTION_CONNECTION_ID));
 const NotionCreatePageRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...NotionCreatePageInputSchema.entries,
   action: literal("notionCreatePage"),
+  connectionId: NotionConnectionIdSchema,
   formId: UuidSchema,
   revision: RevisionSchema,
 });
@@ -307,12 +310,19 @@ const NotionDatabaseOptionSchema = object({
   sourceName: optional(string()),
   url: optional(NotionDatabaseUrlSchema),
 });
+const NotionResolvedDestinationSchema = object({
+  ...NotionDatabaseOptionSchema.entries,
+  connectionId: NotionConnectionIdSchema,
+});
+export type NotionResolvedDestination = InferOutput<
+  typeof NotionResolvedDestinationSchema
+>;
 export const NotionResolvedDestinationsSchema = array(
-  NotionDatabaseOptionSchema
+  NotionResolvedDestinationSchema
 );
 export const NotionListDatabasesSuccessSchema = object({
   incomplete: boolean(),
-  options: NotionResolvedDestinationsSchema,
+  options: array(NotionDatabaseOptionSchema),
 });
 export const NotionGetDatabaseSchemaSuccessSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
@@ -331,6 +341,7 @@ export const NotionErrorSchema = object({
     "storage",
     "invalid-request",
     "stale-form",
+    "stale-connection",
     "unauthorized",
     "forbidden",
     "not-found",

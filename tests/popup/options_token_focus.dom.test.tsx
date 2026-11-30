@@ -140,7 +140,9 @@ describe("options surface token focus", () => {
           );
           break;
         case "notionResolveDestinations":
-          respond(Result.succeed([destination]));
+          respond(
+            Result.succeed([{ ...destination, connectionId: "a".repeat(64) }])
+          );
           break;
         case "notionGetDatabaseSchema":
           respond(

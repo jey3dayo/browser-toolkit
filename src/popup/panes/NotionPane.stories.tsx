@@ -95,6 +95,7 @@ function createNotionStoryRuntime(
         Result.succeed(
           Result.succeed([
             {
+              connectionId: "a".repeat(64),
               databaseId: schema.databaseId,
               dataSourceId: schema.dataSourceId,
               label: "記事データベース",

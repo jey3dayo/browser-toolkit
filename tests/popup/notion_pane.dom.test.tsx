@@ -48,6 +48,7 @@ const SECOND_FORM = {
   id: FORM_B,
 };
 
+const CONNECTION_ID = "a".repeat(64);
 const CHOOSE_ARTICLES = /^「記事一覧 · .*」を選択$/u;
 const CHOOSE_OTHER = /^「別の保存先 · .*」を選択$/u;
 
@@ -78,6 +79,8 @@ const STATUS_COLUMNS = [
 const CHOOSE_UNREAD = /状態 = 未読.*を選択/u;
 const CHOOSE_REFERENCE = /状態 = 資料.*を選択/u;
 const DELETE_REFERENCE = /状態 = 資料.*を削除/u;
+
+const DELETE_ARTICLES = /^「記事一覧 · .*」を削除$/u;
 
 const INITIAL_TAB = {
   id: 1,
@@ -227,7 +230,11 @@ function testRuntime({
     }
     if (parsed.output.action === "notionResolveDestinations") {
       return Result.succeed(
-        Result.succeed(await resolveDestinations(parsed.output.destinations))
+        Result.succeed(
+          (await resolveDestinations(parsed.output.destinations)).map(
+            (destination) => ({ ...destination, connectionId: CONNECTION_ID })
+          )
+        )
       );
     }
     return Result.succeed(await requests(parsed.output));
@@ -669,8 +676,10 @@ describe("Notion form editor", () => {
       expect(pageCreates(requests)).toHaveLength(0);
       const mutation = requests.mock.calls
         .map(([request]) => request)
-        .find((request) => request.action === "notionMutateForm")?.mutation;
-      if (mutation?.operation !== "update") {
+        .find((request) => request.action === "notionMutateForm")?.mutation ?? {
+        operation: "missing" as const,
+      };
+      if (mutation.operation !== "update") {
         throw new Error("Missing form update");
       }
       const stored = mutation.form;
@@ -833,6 +842,55 @@ describe("Notion form editor", () => {
 });
 
 describe("Notion Options management", () => {
+  it("blocks deletion of indistinguishable unresolved destinations, including an open confirmation", async () => {
+    const otherDatabase = "00000000-0000-4000-8000-000000000144";
+    const second = { ...SECOND_FORM, databaseId: otherDatabase };
+    const onlineOptions = [
+      { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+      { databaseId: otherDatabase, dataSourceId: SOURCE_B, label: "研究資料" },
+    ];
+    let options: NotionDatabaseOption[] = [];
+    const { runtime, requests } = testRuntime({
+      forms: [FORM, second],
+      resolveDestinations: () => options,
+      respond: () => Result.succeed([second]),
+    });
+    const deletions = () =>
+      requests.mock.calls.flatMap(([request]) =>
+        request.action === "notionMutateForm" &&
+        request.mutation.operation === "delete"
+          ? [request.mutation]
+          : []
+      );
+    await renderOptions(runtime);
+    const deleteButtons = [
+      ...dom.window.document.querySelectorAll("button"),
+    ].filter((button) => button.getAttribute("aria-label")?.endsWith("を削除"));
+    expect(deleteButtons.map((button) => button.disabled)).toEqual([
+      true,
+      true,
+    ]);
+    expect(dom.window.document.body.textContent).toContain(
+      "保存先を区別できません"
+    );
+    options = onlineOptions;
+    await click("再取得");
+    await click(DELETE_ARTICLES);
+
+    options = [];
+    await replaceToken(runtime, "ntn_offline_connection_test");
+    expect(getButton("削除").disabled).toBe(true);
+    await click("削除");
+    expect(deletions()).toEqual([]);
+
+    options = onlineOptions;
+    await click("再取得");
+    await click("削除");
+    expect(deletions()).toEqual([
+      { formId: FORM_A, operation: "delete", revision: 1 },
+    ]);
+  });
+
   it("shows the selected fixed status before confirming deletion of only that form", async () => {
     const { runtime, requests } = testRuntime({
       forms: STATUS_FORMS,
@@ -1051,6 +1109,7 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toEqual([
       {
         action: "notionCreatePage",
+        connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
         title: "編集したタイトル",
@@ -1230,6 +1289,7 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toEqual([
       {
         action: "notionCreatePage",
+        connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
         title: INITIAL_TAB.title,
@@ -1303,6 +1363,40 @@ describe("Notion clip pane", () => {
     expect(runtime.openUrl).not.toHaveBeenCalled();
     await click("Notion で保存先を確認");
     expect(runtime.openUrl).toHaveBeenCalledWith(databaseUrl);
+  });
+
+  it("recovers the destination name on the unknown-outcome screen without resending the article", async () => {
+    const baseOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_A,
+      label: "記事一覧",
+    };
+    let options = [baseOption];
+    const { runtime, requests } = testRuntime({
+      resolveDestinations: () => options,
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema())
+          : Result.fail({ kind: "unknown-outcome" }),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("タイトル", "送信した記事のタイトル");
+    await click("保存");
+    options = [];
+    await replaceToken(runtime, "ntn_changed_connection_test");
+    expect(dom.window.document.body.textContent).toContain("名称不明の保存先");
+    expect(getButton("フォームを管理")).toBeDefined();
+
+    options = [{ ...baseOption, label: "改名後の記事一覧" }];
+    await click("再試行");
+    expect(dom.window.document.body.textContent).toContain(
+      "保存先 改名後の記事一覧"
+    );
+    expect(dom.window.document.body.textContent).toContain(
+      "送信した記事のタイトル"
+    );
+    expect(pageCreates(requests)).toHaveLength(1);
   });
 
   it.each(["保存済み", "未作成を確認して再送"])(

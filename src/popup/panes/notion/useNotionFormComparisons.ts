@@ -1,7 +1,10 @@
 import { Result } from "@praha/byethrow";
 import { useEffect, useMemo, useState } from "react";
 import { t } from "@/i18n";
-import { formMappingSummary } from "@/popup/panes/notion/destinationLabel";
+import {
+  formDestinationLabel,
+  formMappingSummary,
+} from "@/popup/panes/notion/destinationLabel";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
@@ -10,7 +13,10 @@ import type {
   NotionProperty,
   NotionPropertyValue,
 } from "@/schemas/notion";
-import { notionDestinationId } from "@/utils/notion_destination";
+import {
+  normalizeNotionDestinationText,
+  notionDestinationId,
+} from "@/utils/notion_destination";
 
 function groupMatchingSummaries(forms: readonly NotionForm[]) {
   const grouped = new Map<string, NotionForm[]>();
@@ -177,12 +183,50 @@ export function useNotionFormComparisons(
       comparisons.set(id, comparison);
     }
   }
+  blockIndistinguishableForms(forms ?? [], destinations, comparisons);
   return {
     comparisons,
     failed: [...comparisons.values()].some(
       ({ blocked, loading }) => blocked && !loading
     ),
   };
+}
+
+function blockIndistinguishableForms(
+  forms: readonly NotionForm[],
+  destinations: ReadonlyMap<string, NotionDatabaseOption> | undefined,
+  comparisons: Map<string, NotionFormComparison>
+): void {
+  const byLabel = new Map<string, Array<{ id: string; pair: string }>>();
+  for (const form of forms) {
+    const pair = notionDestinationId(form);
+    const label = normalizeNotionDestinationText(
+      formDestinationLabel(
+        destinations?.get(pair),
+        form,
+        comparisons.get(form.id)?.text
+      )
+    );
+    const group = byLabel.get(label) ?? [];
+    group.push({ id: form.id, pair });
+    byLabel.set(label, group);
+  }
+
+  for (const group of byLabel.values()) {
+    if (new Set(group.map(({ pair }) => pair)).size < 2) {
+      continue;
+    }
+    for (const { id } of group) {
+      const existing = comparisons.get(id);
+      comparisons.set(id, {
+        blocked: true,
+        loading: existing?.loading ?? false,
+        text: [existing?.text, t("notionPane.ambiguousForm")]
+          .filter(Boolean)
+          .join(" · "),
+      });
+    }
+  }
 }
 
 function compareGroup(

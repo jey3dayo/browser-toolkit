@@ -431,6 +431,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
             respond(
               Result.succeed([
                 {
+                  connectionId: "a".repeat(64),
                   databaseId: form.databaseId,
                   dataSourceId: form.dataSourceId,
                   label: "記事一覧",
