@@ -1,6 +1,8 @@
 export const notionPane = {
   back: "一覧に戻る",
   bookmark: "Bookmark",
+  checkboxOff: "オフ",
+  checkboxOn: "オン",
   choices: {
     clear: "{{name}} の選択を解除",
     empty: "保存先に選択肢がありません。",
@@ -38,6 +40,8 @@ export const notionPane = {
       "保存が完了した可能性があります。再度保存する前に Notion を確認してください。",
     validation: "入力したプロパティを確認してください。",
   },
+  fallbackMapping: "{{name}} の初期値 = {{value}}",
+  fixedMapping: "{{name}} = {{value}}",
   fixedValues: "固定値 {{count}} 件",
   format: {
     date: "有効な日付を入力してください。",
@@ -50,15 +54,18 @@ export const notionPane = {
   keepEditing: "編集に戻る",
   lessFields: "フィールドを閉じる",
   loading: "読み込み中",
+  loadingMappings: "割当を読み込み中",
   manage: "フォームを管理",
   moreFields: "さらに{{count}}件のフィールド",
   noSelection: "未選択",
   openPage: "Notion で開く",
   openSettings: "設定を開く",
+  originMapping: "元 URL → {{name}}",
   reloadForm: "フォームを再読み込み",
   retry: "再試行",
   reviewProperties:
     "保存先の項目が変更されました。入力内容を見直してください。",
+  sameFormResult: "同じ設定のフォームと保存結果は同じです",
   saved: "Notion に保存しました",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
@@ -73,6 +80,7 @@ export const notionPane = {
   titleLink: "この保存先ではタイトルにリンクを付けます。",
   titleLinkMapping: "タイトルに元 URL",
   tokenMissing: "Notion の連携トークンを設定してください。",
+  unavailableMappings: "割当を確認できません。再取得してください。",
   unknownDestination: "名称不明の保存先",
   unknownOutcome: {
     confirmSaved: "保存済み",

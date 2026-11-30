@@ -8,6 +8,13 @@ import {
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { createPopupTabs } from "@/popup/runtime_tabs";
 import type { NotionForm, NotionFormInput } from "@/schemas/notion";
+import {
+  legacyReadLaterForm,
+  legacyResearchForm,
+  legacyTitleLinkForm,
+  legacyUrlColumnForm,
+  legacyWithdrawnTitleForm,
+} from "../fixtures/notionLegacyForms";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -42,14 +49,6 @@ const TEST_CONNECTION = { action: "notionTestConnection" } as const;
 const READ_FORMS = { action: "notionReadForms" } as const;
 const VERSION = 1;
 
-function legacyForm(form: NotionForm, name: string) {
-  const {
-    detectExistingPages: _detect,
-    schemaVersion: _version,
-    ...legacy
-  } = form;
-  return { ...legacy, destinationLabel: "Previously named DB", name };
-}
 const CREATE_PAGE = {
   action: "notionCreatePage",
   formId: FORM,
@@ -305,10 +304,7 @@ describe("Notion runtime listener", () => {
 
   it("migrates same-destination forms offline once and edits both in original order", async () => {
     const second = { ...STORED_FORM, id: SECOND_FORM, revision: 7 };
-    persisted.notionForms = [
-      legacyForm(STORED_FORM, "Read later"),
-      legacyForm(second, "Research"),
-    ];
+    persisted.notionForms = [legacyReadLaterForm, legacyResearchForm];
     const reads = await Promise.all([
       send(READ_FORMS),
       send(READ_FORMS, OPTIONS),
@@ -374,8 +370,8 @@ describe("Notion runtime listener", () => {
   });
 
   it("preserves the full legacy array when migration cannot validate or write", async () => {
-    const first = legacyForm(STORED_FORM, "First");
-    const second = legacyForm({ ...STORED_FORM, id: SECOND_FORM }, "Second");
+    const first = legacyReadLaterForm;
+    const second = legacyResearchForm;
     const invalid = [first, { ...second, revision: 0 }];
     persisted.notionForms = invalid;
     expect(await send(READ_FORMS)).toEqual(failure("storage"));
@@ -394,14 +390,17 @@ describe("Notion runtime listener", () => {
     expect(await send(READ_FORMS)).toEqual(failure("storage"));
     expect(persisted.notionForms).toEqual(valid);
     expect(await send(READ_FORMS)).toEqual(
-      Result.succeed([STORED_FORM, { ...STORED_FORM, id: SECOND_FORM }])
+      Result.succeed([
+        STORED_FORM,
+        { ...STORED_FORM, id: SECOND_FORM, revision: 7 },
+      ])
     );
     expect(network).not.toHaveBeenCalled();
   });
 
   it("rejects writes from old screens before accessing storage or Notion", async () => {
     persisted.notionApiToken = TOKEN;
-    const legacy = legacyForm(STORED_FORM, "Read later");
+    const legacy = legacyReadLaterForm;
     persisted.notionForms = [legacy];
     const deleteRequest = {
       action: "notionMutateForm",
@@ -480,7 +479,9 @@ describe("Notion runtime listener", () => {
           ? { urlPropertyId: "source" }
           : { defaultUrl: fallbackUrl }),
       };
-      persisted.notionForms = [legacyForm(form, "Bookmarks")];
+      persisted.notionForms = [
+        useUrlColumn ? legacyUrlColumnForm : legacyTitleLinkForm,
+      ];
       expect(await send(READ_FORMS)).toEqual(Result.succeed([form]));
       persisted.notionApiToken = TOKEN;
       const sourceSchema = {
@@ -591,7 +592,7 @@ describe("Notion runtime listener", () => {
       value: "Old title",
     } as const;
     const form = { ...STORED_FORM, defaults: [oldTitle] };
-    persisted.notionForms = [legacyForm(form, "Bookmarks")];
+    persisted.notionForms = [legacyWithdrawnTitleForm];
     expect(await send(READ_FORMS)).toEqual(Result.succeed([form]));
     chromeStub.runtime.sendMessage.mockImplementation((request, callback) => {
       listeners[0](request, POPUP, callback);

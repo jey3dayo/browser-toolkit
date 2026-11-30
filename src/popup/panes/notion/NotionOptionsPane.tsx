@@ -23,7 +23,7 @@ import {
   destinationDetails,
   displayDestinationLabel,
   formDestinationLabel,
-  formMappingSummary,
+  formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
@@ -31,6 +31,10 @@ import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
+import {
+  type NotionFormComparison,
+  useNotionFormComparisons,
+} from "@/popup/panes/notion/useNotionFormComparisons";
 import { useNotionSettings } from "@/popup/panes/notion/useNotionSettings";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type {
@@ -52,6 +56,14 @@ type NotionOptionsPaneProps = PopupPaneBaseProps & {
   navigationGuard: React.RefObject<NavigationGuard | null>;
   navigate: PaneNavigator;
 };
+
+function canRetryDestinations(
+  hasToken: boolean,
+  loading: boolean,
+  failed: boolean | undefined
+): boolean {
+  return hasToken && !loading && Boolean(failed);
+}
 
 export function NotionOptionsPane({
   focusRequest,
@@ -109,13 +121,19 @@ export function NotionOptionsPane({
   const { forms, reload, setForms } = state;
   const hasToken = Boolean(state.savedToken);
   const destinations = useNotionDestinations(runtime, forms, state.savedToken);
+  const { comparisons, failed } = useNotionFormComparisons(
+    runtime,
+    forms,
+    destinations.options
+  );
   const destinationFor = (form: NotionForm) =>
     destinations.options?.get(notionDestinationId(form));
   const ready = state.local.status === "ready";
-  const needsDestinationRefresh =
-    hasToken &&
-    !destinations.loading &&
-    forms?.some((form) => !destinationFor(form));
+  const needsDestinationRefresh = canRetryDestinations(
+    hasToken,
+    destinations.loading,
+    failed || forms?.some((form) => !destinationFor(form))
+  );
 
   useEffect(() => {
     if (ready) {
@@ -411,6 +429,7 @@ export function NotionOptionsPane({
         {forms?.map((form) => (
           <NotionFormRow
             activeDeletion={pendingDeletion?.id === form.id}
+            comparison={comparisons.get(form.id)}
             destination={destinationFor(form)}
             form={form}
             loading={destinations.loading}
@@ -424,6 +443,7 @@ export function NotionOptionsPane({
         ))}
         {pendingDeletion ? (
           <NotionDeleteConfirmation
+            comparison={comparisons.get(pendingDeletion.id)}
             deleting={deleting}
             destination={destinationFor(pendingDeletion)}
             error={deletionError}
@@ -536,6 +556,7 @@ function CreatedNotionForm({
 
 function NotionDeleteConfirmation({
   cancelRef,
+  comparison,
   deleting,
   destination,
   error,
@@ -544,6 +565,7 @@ function NotionDeleteConfirmation({
   onDelete,
 }: {
   cancelRef: React.RefObject<HTMLButtonElement | null>;
+  comparison?: NotionFormComparison;
   deleting: boolean;
   destination?: NotionDatabaseOption;
   error: NotionError | null;
@@ -555,13 +577,13 @@ function NotionDeleteConfirmation({
     <Stack spacing="small">
       <Hint>
         {t("settings.notion.deleteConfirm", {
-          name: formDestinationLabel(destination, form),
+          name: formDestinationLabel(destination, form, comparison?.text),
         })}
       </Hint>
       {error ? <NotionErrorNotice error={error} /> : null}
       <ButtonRow>
         <Button
-          disabled={deleting}
+          disabled={deleting || comparison?.blocked}
           onClick={onDelete}
           size="small"
           type="button"
@@ -585,6 +607,7 @@ function NotionDeleteConfirmation({
 }
 
 type NotionFormRowProps = {
+  comparison?: NotionFormComparison;
   activeDeletion: boolean;
   destination?: NotionDatabaseOption;
   form: NotionForm;
@@ -598,6 +621,7 @@ type NotionFormRowProps = {
 
 function NotionFormRow({
   activeDeletion,
+  comparison,
   destination,
   form,
   loading,
@@ -618,12 +642,10 @@ function NotionFormRow({
     [form.id, registerRow]
   );
 
-  const label = formDestinationLabel(destination, form);
+  const label = formDestinationLabel(destination, form, comparison?.text);
   return (
     <ListItemRow
-      meta={[destinationDetails(destination), formMappingSummary(form)]
-        .filter(Boolean)
-        .join(" · ")}
+      meta={formDestinationSummary(destination, form, comparison?.text)}
       title={
         destination?.label ||
         t(loading ? "notionPane.loading" : "settings.notion.repairDestination")
@@ -632,7 +654,7 @@ function NotionFormRow({
         <>
           <Button
             aria-label={t("settings.notion.clipNamedForm", { name: label })}
-            disabled={locked || !destination}
+            disabled={locked || !destination || comparison?.blocked}
             onClick={clip}
             size="small"
             type="button"
@@ -654,7 +676,7 @@ function NotionFormRow({
           <Button
             aria-label={t("settings.notion.deleteForm", { name: label })}
             aria-expanded={activeDeletion}
-            disabled={locked}
+            disabled={locked || comparison?.blocked}
             onClick={requestDeletion}
             size="small"
             type="button"

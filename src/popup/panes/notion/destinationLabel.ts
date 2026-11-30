@@ -32,14 +32,24 @@ export function formMappingSummary(form: NotionForm): string {
   ].join(" · ");
 }
 
+export function formDestinationSummary(
+  destination: NotionDatabaseOption | undefined,
+  form: NotionForm,
+  comparison?: string
+): string {
+  return [destinationDetails(destination), formMappingSummary(form), comparison]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function formDestinationLabel(
   destination: NotionDatabaseOption | undefined,
-  form: NotionForm
+  form: NotionForm,
+  comparison?: string
 ): string {
   return [
     displayDestinationLabel(destination?.label),
-    destinationDetails(destination),
-    formMappingSummary(form),
+    formDestinationSummary(destination, form, comparison),
   ]
     .filter(Boolean)
     .join(" · ");

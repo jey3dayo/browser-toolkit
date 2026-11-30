@@ -477,6 +477,121 @@ describe("Notion API", () => {
     ]);
   });
 
+  it("distinguishes same-titled databases inside blocks by their containing pages", async () => {
+    const firstBlock = "00000000-0000-4000-8000-000000000011";
+    const secondBlock = "00000000-0000-4000-8000-000000000012";
+    const nestedBlock = "00000000-0000-4000-8000-000000000013";
+    const secondPage = "00000000-0000-4000-8000-000000000014";
+    function containingPage(id: string, label: string) {
+      return Response.json({
+        id,
+        object: "page",
+        properties: { Name: { title: [{ plain_text: label }], type: "title" } },
+      });
+    }
+    const routes = new Map([
+      [
+        "/v1/search",
+        search([
+          source(),
+          source({
+            id: SECOND_SOURCE,
+            parent: { database_id: SECOND_DATABASE, type: "database_id" },
+          }),
+        ]),
+      ],
+      [
+        `/v1/databases/${DATABASE}`,
+        database({
+          data_sources: [{ id: SOURCE, name: "Articles" }],
+          parent: { block_id: firstBlock, type: "block_id" },
+        }),
+      ],
+      [
+        `/v1/databases/${SECOND_DATABASE}`,
+        database({
+          data_sources: [{ id: SECOND_SOURCE, name: "Articles" }],
+          id: SECOND_DATABASE,
+          parent: { block_id: secondBlock, type: "block_id" },
+        }),
+      ],
+      [
+        `/v1/blocks/${firstBlock}`,
+        Response.json({
+          id: firstBlock,
+          object: "block",
+          parent: { page_id: PAGE, type: "page_id" },
+        }),
+      ],
+      [
+        `/v1/blocks/${secondBlock}`,
+        Response.json({
+          id: secondBlock,
+          object: "block",
+          parent: { block_id: nestedBlock, type: "block_id" },
+        }),
+      ],
+      [
+        `/v1/blocks/${nestedBlock}`,
+        Response.json({
+          id: nestedBlock,
+          object: "block",
+          parent: { page_id: secondPage, type: "page_id" },
+        }),
+      ],
+      [`/v1/pages/${PAGE}`, containingPage(PAGE, "Editorial")],
+      [`/v1/pages/${secondPage}`, containingPage(secondPage, "Research")],
+    ]);
+    network.mockImplementation(
+      async (url) =>
+        routes.get(String(url).slice(ORIGIN.length)) ??
+        apiError(404, "object_not_found")
+    );
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.succeed({
+        incomplete: false,
+        options: [
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE,
+            label: "Bookmarks",
+            parentLabel: "Editorial",
+            sourceName: "Articles",
+          },
+          {
+            databaseId: SECOND_DATABASE,
+            dataSourceId: SECOND_SOURCE,
+            label: "Bookmarks",
+            parentLabel: "Research",
+            sourceName: "Articles",
+          },
+        ],
+      })
+    );
+  });
+
+  it("signals incomplete discovery if a containing block is inaccessible", async () => {
+    network
+      .mockResolvedValueOnce(search([source()]))
+      .mockResolvedValueOnce(
+        database({ parent: { block_id: PAGE, type: "block_id" } })
+      )
+      .mockResolvedValueOnce(apiError(403, "restricted_resource"));
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.succeed({
+        incomplete: true,
+        options: [
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE,
+            label: "Bookmarks",
+            sourceName: "記事",
+          },
+        ],
+      })
+    );
+  });
+
   it.each([
     { cases: [search([], true)], label: "missing cursor" },
     {

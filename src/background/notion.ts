@@ -1,10 +1,11 @@
 import { Result } from "@praha/byethrow";
-import { is, safeParse } from "valibot";
+import { type InferOutput, is, safeParse } from "valibot";
 import {
   isAllowedApiOrigin,
   NOTION_API_ORIGIN,
 } from "@/constants/api-endpoints";
 import {
+  NotionApiBlockSchema,
   NotionApiBotSchema,
   NotionApiDatabaseSchema,
   NotionApiErrorSchema,
@@ -39,6 +40,7 @@ import {
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
 const NOTION_MAX_BODY_BYTES = 500_000;
+const MAX_NOTION_PARENT_BLOCKS = 10;
 const HTTP_SECONDS = /^\d+$/u;
 const HTTP_DATE = /^[a-z]{3}, \d{2} [a-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/iu;
 const SECRET_IN_MESSAGE =
@@ -50,6 +52,7 @@ type NotionPath =
   | "/v1/users/me"
   | "/v1/search"
   | "/v1/pages"
+  | `/v1/blocks/${string}`
   | `/v1/databases/${string}`
   | `/v1/data_sources/${string}`
   | `/v1/pages/${string}`;
@@ -236,7 +239,7 @@ async function fetchParentPageTitle(
     return undefined;
   }
   const parsed = safeParse(NotionApiPageTitleSchema, result.value.json);
-  if (!parsed.success) {
+  if (!parsed.success || parsed.output.id !== pageId) {
     return undefined;
   }
   for (const property of Object.values(parsed.output.properties)) {
@@ -245,6 +248,42 @@ async function fetchParentPageTitle(
     }
   }
   return "";
+}
+
+async function fetchContainingPageTitle(
+  token: string,
+  parent: InferOutput<typeof NotionApiDatabaseSchema>["parent"],
+  visited = new Set<string>()
+): Promise<string | undefined> {
+  if (!parent || parent.type === "workspace") {
+    return "";
+  }
+  if (parent.type === "page_id" && parent.page_id) {
+    return fetchParentPageTitle(token, parent.page_id);
+  }
+  const blockId = parent.block_id;
+  if (
+    parent.type !== "block_id" ||
+    !blockId ||
+    visited.has(blockId) ||
+    visited.size >= MAX_NOTION_PARENT_BLOCKS
+  ) {
+    return undefined;
+  }
+  visited.add(blockId);
+  const result = await requestNotion(token, `/v1/blocks/${blockId}`);
+  if (Result.isFailure(result) || !result.value.response.ok) {
+    return undefined;
+  }
+  const parsed = safeParse(NotionApiBlockSchema, result.value.json);
+  if (
+    !parsed.success ||
+    parsed.output.id !== blockId ||
+    parsed.output.in_trash
+  ) {
+    return undefined;
+  }
+  return fetchContainingPageTitle(token, parsed.output.parent, visited);
 }
 
 async function fetchNotionDatabase(token: string, databaseId: string) {
@@ -277,10 +316,7 @@ async function fetchNotionDatabaseInfo(
     const name = source.name?.trim() ?? "";
     sourceNames.set(source.id, name);
   }
-  const parentLabel =
-    parent?.type === "page_id" && parent.page_id
-      ? await fetchParentPageTitle(token, parent.page_id)
-      : "";
+  const parentLabel = await fetchContainingPageTitle(token, parent);
   return { parentLabel, sourceNames, title: joinPlainText(title), url };
 }
 

@@ -55,6 +55,30 @@ function searchResult(options: NotionDatabaseOption[], incomplete = false) {
   return Result.succeed({ incomplete, options });
 }
 
+const fixedStatus = { propertyId: "state", type: "status" } as const;
+const STATUS_FORMS = [
+  { ...FORM, defaults: [{ ...fixedStatus, value: "unread-id" }] },
+  {
+    ...FORM,
+    defaults: [{ ...fixedStatus, value: "reference-id" }],
+    id: FORM_B,
+  },
+] satisfies NotionForm[];
+const STATUS_COLUMNS = [
+  {
+    id: "state",
+    name: "状態",
+    options: [
+      { id: "unread-id", name: "未読" },
+      { id: "reference-id", name: "資料" },
+    ],
+    type: "status",
+  },
+] satisfies NotionDatabaseSchema["properties"];
+const CHOOSE_UNREAD = /状態 = 未読.*を選択/u;
+const CHOOSE_REFERENCE = /状態 = 資料.*を選択/u;
+const DELETE_REFERENCE = /状態 = 資料.*を削除/u;
+
 const INITIAL_TAB = {
   id: 1,
   title: "現在のタブ",
@@ -176,7 +200,7 @@ function testRuntime({
       NotionRequest,
       { action: "notionResolveDestinations" }
     >["destinations"]
-  ) => NotionDatabaseOption[];
+  ) => NotionDatabaseOption[] | Promise<NotionDatabaseOption[]>;
   respond?: (request: NotionRequest) => unknown | Promise<unknown>;
 } = {}) {
   const base = createStoryPopupRuntime({
@@ -203,7 +227,7 @@ function testRuntime({
     }
     if (parsed.output.action === "notionResolveDestinations") {
       return Result.succeed(
-        Result.succeed(resolveDestinations(parsed.output.destinations))
+        Result.succeed(await resolveDestinations(parsed.output.destinations))
       );
     }
     return Result.succeed(await requests(parsed.output));
@@ -228,6 +252,31 @@ async function render(runtime: PopupRuntime, surface: PaneSurface = "popup") {
         surface={surface}
       />
     );
+    await flush(dom.window);
+  });
+}
+
+async function renderOptions(runtime: PopupRuntime) {
+  await act(async () => {
+    root.render(
+      <NotionOptionsPane
+        focusRequest={null}
+        navigationGuard={{ current: null }}
+        navigate={navigate}
+        notify={notify}
+        runtime={runtime}
+      />
+    );
+    await flush(dom.window);
+  });
+}
+
+async function replaceToken(runtime: PopupRuntime, token: string) {
+  await act(async () => {
+    await runtime.storageLocalSet({ notionApiToken: token });
+    for (const listener of storageChangeListeners) {
+      listener({ notionApiToken: { newValue: token } }, "local");
+    }
     await flush(dom.window);
   });
 }
@@ -784,6 +833,32 @@ describe("Notion form editor", () => {
 });
 
 describe("Notion Options management", () => {
+  it("shows the selected fixed status before confirming deletion of only that form", async () => {
+    const { runtime, requests } = testRuntime({
+      forms: STATUS_FORMS,
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, STATUS_COLUMNS))
+          : Result.succeed([STATUS_FORMS[0]]),
+    });
+    await renderOptions(runtime);
+    expect(dom.window.document.body.textContent).toContain("状態 = 未読");
+    expect(dom.window.document.body.textContent).toContain("状態 = 資料");
+    await click(DELETE_REFERENCE);
+    const confirmation = [...dom.window.document.querySelectorAll("p")].find(
+      (element) => element.textContent?.endsWith("を削除しますか？")
+    );
+    expect(confirmation?.textContent).toContain("状態 = 資料");
+    expect(confirmation?.textContent).not.toContain("状態 = 未読");
+    await click("削除");
+    expect(requests.mock.calls.map(([request]) => request)).toContainEqual(
+      expect.objectContaining({
+        action: "notionMutateForm",
+        mutation: { formId: FORM_B, operation: "delete", revision: 1 },
+      })
+    );
+  });
+
   it("starts a clip on the same pane after creating a form and sends only on clip save", async () => {
     const { runtime, requests } = testRuntime({
       forms: [],
@@ -813,18 +888,7 @@ describe("Notion Options management", () => {
         }
       },
     });
-    await act(async () => {
-      root.render(
-        <NotionOptionsPane
-          focusRequest={null}
-          navigationGuard={{ current: null }}
-          navigate={navigate}
-          notify={notify}
-          runtime={runtime}
-        />
-      );
-      await flush(dom.window);
-    });
+    await renderOptions(runtime);
     await click("最初のフォームを作成");
     expect(dom.window.document.activeElement?.textContent).toBe("新規フォーム");
     await click("保存先を選択");
@@ -858,6 +922,80 @@ describe("Notion Options management", () => {
 });
 
 describe("Notion clip pane", () => {
+  it("distinguishes colliding fixed values before selection and displays identical save results", async () => {
+    const sameUnread = {
+      ...STATUS_FORMS[0],
+      id: "910dede1-2bba-4e79-8e83-0369f2713545",
+    };
+    const { runtime, requests } = testRuntime({
+      forms: [...STATUS_FORMS, sameUnread],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, STATUS_COLUMNS))
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    const unread = getButton(CHOOSE_UNREAD).getAttribute("aria-label");
+    expect(unread).toContain("同じ設定のフォームと保存結果は同じです");
+    expect(
+      getButton(CHOOSE_REFERENCE).getAttribute("aria-label")
+    ).not.toContain("保存結果は同じ");
+    expect(dom.window.document.body.textContent).not.toContain("reference-id");
+    await click(CHOOSE_REFERENCE);
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      { formId: FORM_B, values: [{ ...fixedStatus, value: "reference-id" }] },
+    ]);
+  });
+
+  it("keeps draft edits and blocks all submissions while the changed connection cannot resolve the database", async () => {
+    const pending = deferred<NotionDatabaseOption[]>();
+    const liveOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_A,
+      label: "記事一覧",
+    };
+    let lookup: NotionDatabaseOption[] | Promise<NotionDatabaseOption[]> = [
+      liveOption,
+    ];
+    const { runtime, requests } = testRuntime({
+      resolveDestinations: () => lookup,
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("タイトル", "維持するタイトル");
+    lookup = pending.promise;
+    await replaceToken(runtime, "ntn_reconnected_for_test");
+
+    async function attemptSubmit() {
+      expect(getButton("保存").getAttribute("aria-disabled")).toBe("true");
+      await act(async () => {
+        dom.window.document
+          .querySelector("form")
+          ?.dispatchEvent(
+            new dom.window.Event("submit", { bubbles: true, cancelable: true })
+          );
+        await flush(dom.window);
+      });
+      expect(pageCreates(requests)).toHaveLength(0);
+    }
+
+    await attemptSubmit();
+    await act(async () => {
+      pending.complete([]);
+      await flush(dom.window);
+    });
+    await attemptSubmit();
+    expect(getInput("タイトル").value).toBe("維持するタイトル");
+    expect(getButton("フォームを管理")).toBeDefined();
+    lookup = [liveOption];
+    await click("再試行");
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      { title: "維持するタイトル" },
+    ]);
+  });
+
   it("selects once, preloads in parallel, sends edited data only once and opens the confirmed URL on request", async () => {
     const schemaResponse = deferred<unknown>();
     const tabResponse = deferred<Result.Result<typeof INITIAL_TAB, string>>();
@@ -1206,9 +1344,7 @@ describe("Notion clip pane", () => {
             title: "Notion の連携トークンを設定してください。",
           })
         );
-        await runtime.storageLocalSet({
-          notionApiToken: "ntn_recovered_for_test",
-        });
+        await replaceToken(runtime, "ntn_recovered_for_test");
         expect(pageCreates(requests)).toHaveLength(1);
         expect(body.querySelector("form")).toBeNull();
       }

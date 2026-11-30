@@ -401,6 +401,18 @@ export const NotionApiSearchSchema = object({
   ),
 });
 
+const NotionApiParentSchema = object({
+  block_id: optional(UuidSchema),
+  page_id: optional(UuidSchema),
+  type: IdSchema,
+});
+export const NotionApiBlockSchema = object({
+  id: UuidSchema,
+  in_trash: optional(boolean()),
+  object: literal("block"),
+  parent: NotionApiParentSchema,
+});
+
 export const NotionApiDatabaseSchema = object({
   data_sources: optional(
     array(object({ id: UuidSchema, name: optional(string()) }))
@@ -408,7 +420,7 @@ export const NotionApiDatabaseSchema = object({
   id: UuidSchema,
   in_trash: optional(boolean()),
   object: literal("database"),
-  parent: optional(object({ page_id: optional(UuidSchema), type: IdSchema })),
+  parent: optional(NotionApiParentSchema),
   title: optional(array(object({ plain_text: string() }))),
   url: fallback(optional(NotionDatabaseUrlSchema), undefined),
 });

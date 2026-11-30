@@ -94,7 +94,7 @@ export async function ensureOpenAiTokenConfigured(
 
 export async function ensureNotionTokenConfigured(
   deps: TokenGuardDeps
-): Result.ResultAsync<void, EnsureOpenAiTokenConfiguredError> {
+): Result.ResultAsync<string, EnsureOpenAiTokenConfiguredError> {
   const result = await Result.try({
     catch: () => "storage-error" as const,
     try: () => deps.storageLocalGet(["notionApiToken"]),
@@ -104,7 +104,7 @@ export async function ensureNotionTokenConfigured(
       ? result.value.value.notionApiToken
       : null;
   if (typeof token === "string" && token.trim()) {
-    return Result.succeed();
+    return Result.succeed(token.trim());
   }
   if (token !== undefined && typeof token !== "string") {
     deps.showNotification(t("notionPane.errors.storage"), "error");
