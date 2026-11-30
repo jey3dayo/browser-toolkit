@@ -40,7 +40,7 @@ type TextFieldProps = {
   hint?: string;
 };
 
-function NotionTextField({
+export function NotionTextField({
   id,
   label,
   value,
@@ -82,17 +82,19 @@ function NotionTextField({
 type AdditionalFieldProps = {
   property: NotionProperty;
   entry: NotionPropertyValue | undefined;
+  unselectedLabel?: string;
   onChange: (value: NotionPropertyValue) => void;
   disabled?: boolean;
   error?: string;
 };
 
-function AdditionalNotionField({
+export function AdditionalNotionField({
   property,
   entry,
   onChange,
   disabled,
   error,
+  unselectedLabel = t("notionPane.noSelection"),
 }: AdditionalFieldProps): React.JSX.Element | null {
   const id = useId();
   const { id: propertyId, type } = property;
@@ -228,7 +230,7 @@ function AdditionalNotionField({
             className="notion-select-trigger"
             disabled={disabled}
             options={[
-              { label: t("notionPane.noSelection"), value: null },
+              { label: unselectedLabel, value: null },
               ...property.options.map((option) => ({
                 label: option.name,
                 value: option.id,

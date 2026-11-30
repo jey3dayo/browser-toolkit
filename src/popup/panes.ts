@@ -15,11 +15,19 @@ export type PaneId = (typeof PANE_IDS)[number];
 
 export type PaneSurface = "popup" | "options";
 
-const PANE_FOCUS_TARGETS = ["token", "notion-token", "notion-forms"] as const;
+const NOTION_FOCUS_TARGETS = [
+  "notion-token",
+  "notion-forms",
+  "notion-new-form",
+] as const;
+export type NotionFocusTarget = (typeof NOTION_FOCUS_TARGETS)[number];
+export type NotionFocusRequest = { target: NotionFocusTarget };
+const PANE_FOCUS_TARGETS = ["token", ...NOTION_FOCUS_TARGETS] as const;
 export type PaneFocusTarget = (typeof PANE_FOCUS_TARGETS)[number];
 
 export type PaneNavigateOptions = {
   focus?: PaneFocusTarget;
+  surface?: PaneSurface;
 };
 
 export type PaneNavigator = (
@@ -103,9 +111,15 @@ export function parsePaneHash(hash: string): PaneHash {
   const query = separatorIndex === -1 ? "" : raw.slice(separatorIndex + 1);
 
   const value = new URLSearchParams(query).get("focus");
+  const focus = PANE_FOCUS_TARGETS.find((target) => target === value) ?? null;
+  const paneId = resolvePaneId(paneValue);
   return {
-    focus: PANE_FOCUS_TARGETS.find((target) => target === value) ?? null,
-    paneId: resolvePaneId(paneValue),
+    focus,
+    paneId:
+      paneId === "pane-settings" &&
+      (focus === "notion-token" || focus === "notion-forms")
+        ? "pane-notion"
+        : paneId,
   };
 }
 

@@ -219,6 +219,7 @@ type NotionDatabaseInfo = {
   parentLabel: string;
   sourceNames: Map<string, string>;
   title: string;
+  url?: string;
 };
 
 async function fetchParentPageTitle(
@@ -250,10 +251,10 @@ async function fetchNotionDatabaseInfo(
     return undefined;
   }
   const parsed = safeParse(NotionApiDatabaseSchema, result.value.json);
-  if (!parsed.success) {
+  if (!parsed.success || parsed.output.id !== databaseId) {
     return undefined;
   }
-  const { data_sources, parent, title } = parsed.output;
+  const { data_sources, parent, title, url } = parsed.output;
   const sourceNames = new Map<string, string>();
   for (const source of data_sources ?? []) {
     const name = source.name?.trim() ?? "";
@@ -265,7 +266,7 @@ async function fetchNotionDatabaseInfo(
     parent?.type === "page_id" && parent.page_id
       ? await fetchParentPageTitle(token, parent.page_id)
       : "";
-  return { parentLabel, sourceNames, title: joinPlainText(title) };
+  return { parentLabel, sourceNames, title: joinPlainText(title), url };
 }
 
 function composeDestinationLabels(
@@ -298,6 +299,7 @@ function composeDestinationLabels(
       dataSourceId: source.dataSourceId,
       label,
       ...(info?.parentLabel && { parentLabel: info.parentLabel }),
+      ...(info?.url && { url: info.url }),
       ...(resolvedSourceName && { sourceName: resolvedSourceName }),
       ...(label ? {} : { unnamed: true }),
     };

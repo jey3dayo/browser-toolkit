@@ -223,8 +223,9 @@ describe("ensureNotionTokenConfigured", () => {
     const [[notification]] = showNotification.mock.calls;
     expect(notification).toMatchObject({ action: { label: "設定を開く" } });
     notification.action.onClick();
-    expect(navigate).toHaveBeenCalledWith("pane-settings", {
+    expect(navigate).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-token",
+      surface: "options",
     });
   });
 

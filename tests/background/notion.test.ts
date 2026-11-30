@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createNotionPage,
@@ -269,6 +270,29 @@ describe("Notion API", () => {
       ],
     });
   });
+
+  it.each([
+    {
+      expected: "https://app.notion.com/p/web-clips",
+      url: "https://app.notion.com/p/web-clips",
+    },
+    {
+      expected: undefined,
+      url: "https://www.notion.so.example.test/web-clips",
+    },
+  ])(
+    "only gives the picker a URL from a verified Notion host",
+    async ({ url, expected }) => {
+      network
+        .mockResolvedValueOnce(search([source()]))
+        .mockResolvedValueOnce(database({ url }));
+      const result = await listNotionDatabases(TOKEN);
+      expect(Result.isSuccess(result)).toBe(true);
+      if (Result.isSuccess(result)) {
+        expect(result.value[0]?.url).toBe(expected);
+      }
+    }
+  );
 
   it("falls back to the source title when the database cannot be read and never exposes an ID", async () => {
     network

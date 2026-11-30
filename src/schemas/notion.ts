@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   custom,
+  fallback,
   type InferOutput,
   integer,
   isoDate,
@@ -97,6 +98,23 @@ export const NotionMultiSelectSchema = pipe(
   array(IdSchema),
   maxLength(NOTION_MULTI_SELECT_LIMIT),
   check((ids) => new Set(ids).size === ids.length)
+);
+
+const NotionDatabaseUrlSchema = pipe(
+  string(),
+  check((value) => {
+    if (!isWebUrl(value, true)) {
+      return false;
+    }
+    const url = new URL(value);
+    return (
+      !url.port &&
+      (url.hostname === "app.notion.com" ||
+        url.hostname === "notion.so" ||
+        url.hostname === "www.notion.so" ||
+        url.hostname.endsWith(".notion.site"))
+    );
+  })
 );
 
 const OptionSchema = object(NamedPropertySchema);
@@ -224,6 +242,7 @@ const NotionDatabaseOptionSchema = object({
   parentLabel: optional(string()),
   sourceName: optional(string()),
   unnamed: optional(boolean()),
+  url: optional(NotionDatabaseUrlSchema),
 });
 export const NotionListDatabasesSuccessSchema = array(
   NotionDatabaseOptionSchema
@@ -323,6 +342,7 @@ export const NotionApiDatabaseSchema = object({
   object: literal("database"),
   parent: optional(object({ page_id: optional(UuidSchema), type: IdSchema })),
   title: optional(array(object({ plain_text: string() }))),
+  url: fallback(optional(NotionDatabaseUrlSchema), undefined),
 });
 
 export const NotionApiPageTitleSchema = object({

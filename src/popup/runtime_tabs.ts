@@ -279,7 +279,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     const focusQuery = options?.focus
       ? `?${new URLSearchParams({ focus: options.focus })}`
       : "";
-    const page = getPaneSurfacePage(paneId);
+    const page =
+      options?.surface === "options"
+        ? "options.html"
+        : getPaneSurfacePage(paneId);
     return await wrapChromeApi<void>((resolve, reject) => {
       chrome.tabs.create(
         { url: chrome.runtime.getURL(`${page}#${paneId}${focusQuery}`) },

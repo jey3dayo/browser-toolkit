@@ -1,0 +1,379 @@
+import "@/styles/tokens/primitives.css";
+import "@/styles/tokens/semantic.css";
+import "@/styles/base.css";
+import "@/styles/layout.css";
+import "@/styles/utilities.css";
+import "@/styles/tokens/components.css";
+
+import { Result } from "@praha/byethrow";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { safeParse } from "valibot";
+import { PopupContentBody } from "@/popup/components/PopupLayout";
+import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
+import type { PopupRuntime } from "@/popup/runtime";
+import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
+import {
+  type NotionDatabaseSchema,
+  type NotionForm,
+  NotionRequestSchema,
+} from "@/schemas/notion";
+
+const databaseId = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
+const dataSourceId = "45f3a1c2-76c0-4b39-9cdb-98da2334757b";
+const nextSourceId = "b01403fe-0cdb-49cf-860f-c244b2382ecf";
+const properties: NotionDatabaseSchema["properties"] = [
+  { id: "title", name: "Name", type: "title" },
+  { id: "source", name: "Original URL", type: "url" },
+  { id: "memo", name: "Memo", type: "rich_text" },
+  { id: "published", name: "Published", type: "date" },
+  {
+    id: "status",
+    name: "Status",
+    options: [{ id: "inbox", name: "Inbox" }],
+    type: "status",
+  },
+  { id: "pinned", name: "Pinned", type: "checkbox" },
+];
+const form: NotionForm = {
+  clipAction: "bookmark",
+  databaseId,
+  dataSourceId,
+  defaults: [
+    { propertyId: "memo", type: "rich_text", value: "Notes" },
+    { propertyId: "pinned", type: "checkbox", value: false },
+    { propertyId: "published", type: "date", value: "2026-11-30" },
+    { propertyId: "status", type: "status", value: "inbox" },
+  ],
+  destinationLabel: "Web Clips",
+  id: "cab599e2-fed0-4506-84fa-9b00ada50792",
+  name: "読み物",
+  revision: 1,
+  urlPropertyId: "source",
+};
+
+function storyRuntime(): PopupRuntime {
+  const base = createStoryPopupRuntime({
+    local: { notionApiToken: "ntn_story_dummy", notionForms: [form] },
+  });
+  function sendMessageToBackground<TRequest, TResponse>(
+    request: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    request: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, request);
+    if (!parsed.success) {
+      return base.sendMessageToBackground(request);
+    }
+    switch (parsed.output.action) {
+      case "notionGetDatabaseSchema":
+        return Promise.resolve(
+          Result.succeed(
+            Result.succeed({
+              databaseId,
+              dataSourceId: parsed.output.dataSourceId,
+              properties,
+            })
+          )
+        );
+      case "notionListDatabases":
+        return Promise.resolve(
+          Result.succeed(
+            Result.succeed([
+              {
+                databaseId,
+                dataSourceId,
+                label: "Web Clips",
+                url: "https://app.notion.com/p/web-clips",
+              },
+              {
+                databaseId,
+                dataSourceId: nextSourceId,
+                label: "Reading Room",
+                parentLabel: "Library",
+                sourceName: "Book Notes",
+              },
+              {
+                databaseId,
+                dataSourceId: "fed2e5ad-d16b-4a50-b624-6cb01be80dc5",
+                identifiable: false,
+                label: "",
+              },
+            ])
+          )
+        );
+      default:
+        return Promise.resolve(Result.fail("Unexpected Notion story request"));
+    }
+  }
+  return { ...base, sendMessageToBackground };
+}
+
+const meta = {
+  args: {
+    focusRequest: null,
+    navigate: fn(),
+    navigationGuard: { current: null },
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: storyRuntime(),
+  },
+  component: NotionOptionsPane,
+  render: (args) => (
+    <PopupContentBody style={{ maxHeight: "70vh", minHeight: 0 }}>
+      <NotionOptionsPane {...args} />
+    </PopupContentBody>
+  ),
+  tags: ["test"],
+  title: "Popup/Panes/Notion Options",
+} satisfies Meta<typeof NotionOptionsPane>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+async function openMappings(canvas: ReturnType<typeof within>) {
+  await userEvent.click(
+    await canvas.findByRole("button", { name: "「読み物」を編集" })
+  );
+  const memo = await canvas.findByRole("textbox", { name: "Memo" });
+  await expect(memo).toHaveValue("Notes");
+  await expect(
+    canvas.getByRole("checkbox", { name: "Pinned" })
+  ).not.toBeChecked();
+  await expect(
+    canvas.getByRole("combobox", { name: "Status" })
+  ).toHaveTextContent("Inbox");
+  const styles = getComputedStyle(memo);
+  await expect(styles.borderTopStyle).toBe("solid");
+  await expect(styles.borderTopLeftRadius).toBe(
+    styles.getPropertyValue("--radius-md").trim()
+  );
+}
+
+const mappings: Story["play"] = async ({ canvasElement }) => {
+  await openMappings(within(canvasElement));
+};
+
+export const MappingsLight: Story = {
+  globals: { theme: "light" },
+  play: mappings,
+};
+export const MappingsAuto: Story = {
+  globals: { theme: "auto" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openMappings(canvas);
+    const memo = canvas.getByRole("textbox", { name: "Memo" });
+    await userEvent.clear(memo);
+    await expect(memo).toHaveFocus();
+    await userEvent.type(memo, "Replacement");
+    await expect(memo).toHaveValue("Replacement");
+  },
+};
+
+const unknownDestination = /名称不明の保存先/;
+const readingRoom = /Reading Room/;
+
+export const DestinationSearchDark: Story = {
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openMappings(canvas);
+    await expect(
+      canvas.getByRole("link", { name: "Notion で開く" })
+    ).toHaveAttribute("href", "https://app.notion.com/p/web-clips");
+    const trigger = canvas.getByRole("button", { name: "保存先を変更" });
+    await userEvent.click(trigger);
+    const search = canvas.getByRole("combobox", { name: "保存先を検索" });
+    await expect(search).toHaveFocus();
+    await expect(
+      canvas.getByRole("option", { name: unknownDestination })
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.type(search, "見つからない");
+    await expect(
+      canvas.getByText("検索に一致する保存先がありません。")
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "検索をクリア" }));
+    await userEvent.type(search, "Library");
+    await expect(
+      canvas.getByRole("option", { name: readingRoom })
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await expect(canvas.getByRole("textbox", { name: "Memo" })).toHaveValue(
+      "Notes"
+    );
+    await userEvent.click(trigger);
+    await userEvent.type(
+      canvas.getByRole("combobox", { name: "保存先を検索" }),
+      "Book Notes"
+    );
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole(
+      "dialog"
+    );
+    await expect(dialog).toHaveTextContent("Memo");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "編集に戻る" })
+    );
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await expect(canvas.getByRole("textbox", { name: "Memo" })).toHaveValue(
+      "Notes"
+    );
+  },
+};
+
+const notionDestination = {
+  databaseId: "4e51a10d-bce0-4b9f-9f09-2b5f0965ac0e",
+  dataSourceId: "93d2ca1e-d2a7-4a11-9486-c8e8471a4b42",
+  label: "記事一覧",
+};
+
+function createNotionFirstFormRuntime(): PopupRuntime {
+  const base = createStoryPopupRuntime({
+    local: { notionApiToken: "ntn_story_dummy" },
+  });
+  let firstSchema = true;
+
+  function sendMessageToBackground<TRequest, TResponse>(
+    message: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  async function sendMessageToBackground(
+    message: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, message);
+    if (!parsed.success) {
+      return base.sendMessageToBackground(message);
+    }
+    const request = parsed.output;
+    switch (request.action) {
+      case "notionTestConnection":
+        return Result.succeed(
+          Result.succeed({
+            botId: "55ebfb63-8350-4f6a-ae53-f9a35a07c42e",
+            name: "Story Bot",
+          })
+        );
+      case "notionListDatabases":
+        return Result.succeed(Result.succeed([notionDestination]));
+      case "notionGetDatabaseSchema": {
+        const notes = firstSchema
+          ? [{ id: "notes", name: "メモ", type: "rich_text" }]
+          : [];
+        firstSchema = false;
+        return Result.succeed(
+          Result.succeed({
+            databaseId: notionDestination.databaseId,
+            dataSourceId: notionDestination.dataSourceId,
+            properties: [
+              { id: "title", name: "記事タイトル", type: "title" },
+              ...notes,
+            ],
+          })
+        );
+      }
+      case "notionMutateForm": {
+        const { mutation } = request;
+        const stored = await base.storageLocalGet(["notionForms"]);
+        if (Result.isFailure(stored)) {
+          return stored;
+        }
+        const next = stored.value.notionForms ?? [];
+        if (mutation.operation === "create") {
+          next.push({ ...mutation.form, revision: 1 });
+        }
+        const forms =
+          mutation.operation === "delete"
+            ? next.filter(({ id }) => id !== mutation.formId)
+            : next;
+        await base.storageLocalSet({ notionForms: forms });
+        return Result.succeed(Result.succeed(forms));
+      }
+      default:
+        return Result.fail("Unexpected Notion story request");
+    }
+  }
+
+  return { ...base, sendMessageToBackground };
+}
+
+export const NotionForms: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "連携トークンの設定" })
+    );
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "接続テスト" })
+    );
+    await canvas.findByText("Story Bot に接続できました。");
+
+    const newForm = canvas.getByRole("button", {
+      name: "最初のフォームを作成",
+    });
+    await userEvent.click(newForm);
+    const name = canvas.getByRole("textbox", { name: "フォーム名" });
+    await expect(name).toHaveFocus();
+    await userEvent.type(name, "読み物");
+    const destination = canvas.getByRole("button", { name: "保存先を選択" });
+    await waitFor(() => expect(destination).toBeEnabled());
+    await userEvent.click(destination);
+    await userEvent.click(
+      await canvas.findByRole("option", { name: "記事一覧" })
+    );
+    await canvas.findByText("この保存先ではタイトルにリンクを付けます。");
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "取得できない場合の URL" }),
+      "https://example.test/bookmark"
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "フィールドを追加" })
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "メモ" }));
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "メモ" }),
+      "Old note"
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "保存先を変更" }));
+    await userEvent.click(canvas.getByRole("button", { name: "再取得" }));
+    await canvas.findByText(
+      "保存先で変更された項目の初期値を見直してください。 メモ"
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.queryByRole("textbox", { name: "メモ" })).toBeNull();
+    await expect(
+      canvas.getByRole("textbox", { name: "取得できない場合の URL" })
+    ).toHaveValue("https://example.test/bookmark");
+    const editor = canvas.getByRole("form", { name: "新規フォーム" });
+    await userEvent.click(
+      within(editor).getByRole("button", { name: "フォームを保存" })
+    );
+    await canvas.findByRole("button", { name: "このフォームでクリップ" });
+    await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
+
+    const edit = await canvas.findByRole("button", {
+      name: "「読み物」を編集",
+    });
+    await expect(edit).toHaveFocus();
+    await userEvent.click(edit);
+    await expect(
+      await canvas.findByRole("textbox", { name: "取得できない場合の URL" })
+    ).toHaveValue("https://example.test/bookmark");
+    await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「読み物」を削除" })
+    );
+    const forms = canvas.getByRole("region", { name: "フォーム" });
+    await within(forms).findByText("「読み物」を削除しますか？");
+    await userEvent.click(within(forms).getByRole("button", { name: "削除" }));
+    await within(forms).findByText("フォームはまだありません。");
+    await expect(
+      within(forms).getByRole("button", { name: "最初のフォームを作成" })
+    ).toHaveFocus();
+  },
+};

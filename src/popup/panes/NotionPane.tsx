@@ -15,16 +15,24 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { TextOutput } from "@/components/shared/TextOutput";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import type { PaneNavigator, PaneSurface } from "@/popup/panes";
+import type {
+  NotionFocusTarget,
+  PaneNavigator,
+  PaneSurface,
+} from "@/popup/panes";
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
-import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
+import {
+  canUseNotionUrlColumn,
+  type NotionTabInput,
+} from "@/popup/panes/notion/notionClipInput";
 import {
   type EditingClip,
   type LocalClipState,
   useNotionClip,
 } from "@/popup/panes/notion/useNotionClip";
+import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import {
   ensureNotionTokenConfigured,
@@ -39,7 +47,10 @@ import {
 } from "@/schemas/notion";
 
 type NotionPaneProps = PopupPaneBaseProps & {
+  initialForm?: NotionForm;
   isActive?: boolean;
+  onBack?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
   navigate: PaneNavigator;
   surface: PaneSurface;
 };
@@ -82,6 +93,7 @@ function NotionFormRow({
 
 type NotionListProps = {
   local: LocalClipState;
+  createForm: () => void;
   manageRef: React.RefObject<HTMLElement | null>;
   manageForms: () => void;
   openTokenSettings: () => void;
@@ -90,6 +102,7 @@ type NotionListProps = {
 
 function NotionFormList({
   local,
+  createForm,
   manageRef,
   manageForms,
   openTokenSettings,
@@ -140,14 +153,19 @@ function NotionFormList({
       )}
       <ButtonRow>
         <Button
-          onClick={manageForms}
-          ref={manageRef}
+          onClick={createForm}
           type="button"
           variant={local.forms.length ? "ghost" : "primary"}
         >
-          {t(
-            local.forms.length ? "notionPane.manage" : "notionPane.createForm"
-          )}
+          {t("notionPane.createForm")}
+        </Button>
+        <Button
+          onClick={manageForms}
+          ref={manageRef}
+          type="button"
+          variant="ghost"
+        >
+          {t("notionPane.manage")}
         </Button>
       </ButtonRow>
     </PaneCard>
@@ -211,6 +229,7 @@ type NotionEditorProps = {
   headingId: string;
   isActive: boolean;
   localUnavailable: boolean;
+  surface: PaneSurface;
   changeInput: (input: NotionCreatePageInput) => void;
   manageForms: () => void;
   openTokenSettings: () => void;
@@ -267,6 +286,37 @@ function useNotionSaveFocus(
   return { saveButton, submit };
 }
 
+function NotionClipOrigin({
+  saving,
+  surface,
+  tab,
+}: {
+  saving: boolean;
+  surface: PaneSurface;
+  tab: NotionTabInput;
+}): React.JSX.Element {
+  return (
+    <>
+      {tab.hint ? <Hint>{t(`notionPane.tab.${tab.hint}`)}</Hint> : null}
+      {surface === "options" && tab.url ? (
+        <Stack spacing="small" className="notion-tab-source">
+          <Hint>{tab.title}</Hint>
+          <Hint>{tab.url}</Hint>
+        </Stack>
+      ) : null}
+      {surface === "popup" ? (
+        <Hint>
+          {t(
+            saving
+              ? "notionPane.savingWhenClosed"
+              : "notionPane.draftWhenClosed"
+          )}
+        </Hint>
+      ) : null}
+    </>
+  );
+}
+
 function NotionEditor({
   active,
   changed,
@@ -279,6 +329,7 @@ function NotionEditor({
   openTokenSettings,
   refreshForm,
   save,
+  surface,
 }: NotionEditorProps): React.JSX.Element {
   const { busy, draft } = active;
   const blocked = changed || localUnavailable || !canUseNotionUrlColumn(draft);
@@ -300,12 +351,14 @@ function NotionEditor({
 
   return (
     <Stack>
-      {draft.tabHint ? (
-        <Hint>{t(`notionPane.tab.${draft.tabHint}`)}</Hint>
-      ) : null}
+      <NotionClipOrigin
+        saving={busy?.kind === "save"}
+        surface={surface}
+        tab={draft.tab}
+      />
       <Form
         aria-labelledby={headingId}
-        className="notion-editor"
+        className="notion-editor notion-editor-inputs"
         noValidate
         onFormSubmit={submit}
         variant="stack"
@@ -363,9 +416,12 @@ function NotionEditor({
 }
 
 export function NotionPane({
+  initialForm,
   isActive = true,
   navigate,
   notify,
+  onBack,
+  onDirtyChange,
   runtime,
   surface,
 }: NotionPaneProps): React.JSX.Element {
@@ -373,13 +429,36 @@ export function NotionPane({
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const manageRef = useRef<HTMLElement | null>(null);
   const rows = useRef(new Map<string, HTMLElement>());
+  const dirtyRef = useRef<boolean>(false);
+  const { confirm, confirmation } = useNotionConfirmation();
+  const goToOptions = useCallback(
+    (focus: NotionFocusTarget) => {
+      const proceed = () =>
+        navigate("pane-notion", { focus, surface: "options" });
+      if (surface === "popup" && dirtyRef.current) {
+        confirm(proceed);
+      } else {
+        proceed();
+      }
+    },
+    [confirm, navigate, surface]
+  );
+
   const openTokenSettings = useCallback(
-    () => navigate("pane-settings", { focus: "notion-token" }),
-    [navigate]
+    () => goToOptions("notion-token"),
+    [goToOptions]
   );
   const manageForms = useCallback(
-    () => navigate("pane-settings", { focus: "notion-forms" }),
-    [navigate]
+    () => goToOptions("notion-forms"),
+    [goToOptions]
+  );
+  const createForm = useCallback(
+    () => goToOptions("notion-new-form"),
+    [goToOptions]
+  );
+  const navigateFromGuard = useCallback<PaneNavigator>(
+    () => openTokenSettings(),
+    [openTokenSettings]
   );
   const showGuardNotification = useCallback<TokenGuardDeps["showNotification"]>(
     (options) => {
@@ -404,17 +483,34 @@ export function NotionPane({
   );
   const guardToken = useCallback(async () => {
     const token = await ensureNotionTokenConfigured({
-      navigate,
+      navigate: navigateFromGuard,
       showNotification: showGuardNotification,
       storageLocalGet: runtime.storageLocalGet,
     });
     if (Result.isFailure(token)) {
       return token.error === "missing-token" ? "token-missing" : "storage";
     }
-  }, [navigate, runtime, showGuardNotification]);
+  }, [navigateFromGuard, runtime, showGuardNotification]);
 
   const clip = useNotionClip(runtime, surface, guardToken);
-  const { form, local, returnFocus, view } = clip;
+  const { back, dirty, form, loadSelection, local, returnFocus, view } = clip;
+  useEffect(() => {
+    dirtyRef.current = dirty;
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (initialForm) {
+      loadSelection(initialForm);
+    }
+  }, [initialForm, loadSelection]);
+  const handleBack = useCallback(() => {
+    const leave = onBack ?? back;
+    if (dirty) {
+      confirm(leave);
+    } else {
+      leave();
+    }
+  }, [back, confirm, dirty, onBack]);
   const formId = form?.id;
   const saved = view.screen === "saved";
   const registerRow = useCallback((id: string, node: HTMLElement | null) => {
@@ -445,8 +541,12 @@ export function NotionPane({
   }, [formId, isActive, returnFocus, saved]);
 
   if (view.screen === "list") {
+    if (initialForm) {
+      return <ProgressStatus label={t("notionPane.loading")} standalone />;
+    }
     return (
       <NotionFormList
+        createForm={createForm}
         local={local}
         manageForms={manageForms}
         manageRef={manageRef}
@@ -460,7 +560,7 @@ export function NotionPane({
   if (view.screen === "saved") {
     return (
       <NotionSavedPage
-        back={clip.back}
+        back={handleBack}
         headingRef={headingRef}
         openPage={openPage}
         page={view.page}
@@ -476,7 +576,7 @@ export function NotionPane({
         </PaneTitle>
         <Button
           disabled={view.screen === "editing" && Boolean(view.busy)}
-          onClick={clip.back}
+          onClick={handleBack}
           size="small"
           type="button"
           variant="ghost"
@@ -484,6 +584,9 @@ export function NotionPane({
           {t("notionPane.back")}
         </Button>
       </RowBetween>
+      {surface === "options" && form ? (
+        <Hint>{displayDestinationLabel(form.destinationLabel)}</Hint>
+      ) : null}
       {view.screen === "loading" ? (
         <ProgressStatus label={t("notionPane.loading")} standalone />
       ) : null}
@@ -508,8 +611,10 @@ export function NotionPane({
           openTokenSettings={openTokenSettings}
           refreshForm={clip.refreshForm}
           save={clip.save}
+          surface={surface}
         />
       ) : null}
+      {confirmation}
     </PaneCard>
   );
 }

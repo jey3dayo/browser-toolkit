@@ -23,6 +23,29 @@ export const EMPTY_NOTION_INPUT: NotionCreatePageInput = {
   values: [],
 };
 
+export function sameNotionInput(
+  left: NotionCreatePageInput,
+  right: NotionCreatePageInput
+): boolean {
+  const byProperty = (input: NotionCreatePageInput) =>
+    input.values
+      .filter(
+        ({ value }) =>
+          value !== "" && (!Array.isArray(value) || value.length > 0)
+      )
+      .map(({ propertyId, type, value }) => ({
+        propertyId,
+        type,
+        value: Array.isArray(value) ? [...value].sort() : value,
+      }))
+      .sort((a, b) => a.propertyId.localeCompare(b.propertyId));
+  return (
+    left.title === right.title &&
+    left.url === right.url &&
+    JSON.stringify(byProperty(left)) === JSON.stringify(byProperty(right))
+  );
+}
+
 export function readNotionPropertyInput(
   values: NotionPropertyValue[],
   properties: NotionProperty[],
