@@ -1,0 +1,245 @@
+export const background = {
+  actionExecutor: {
+    emptyPrompt: "プロンプトが空です",
+  },
+  contextActions: {
+    actionFailedTitle: "{{title}}に失敗しました",
+    actionMissing:
+      "アクションが見つかりません（ポップアップで再保存してください）",
+    calendarFailedTitle: "カレンダー登録に失敗しました",
+    calendarInitialTitle: "カレンダー登録（{{source}}）",
+    calendarTargetMissing:
+      "カレンダー登録先が未選択です（ポップアップの「カレンダー」タブで設定してください）",
+    selectionPrefix: "選択範囲:\n{{text}}",
+    source: {
+      page: "ページ本文",
+      selection: "選択範囲",
+    },
+    summarizeFailed: "要約に失敗しました",
+  },
+  copyTitleLink: {
+    badgeTitle:
+      "{{appName}}: このページではコピーできません\n{{pageLabel}}\n（ポップアップ「リンク作成」からコピーできます）",
+    copied: "コピーしました",
+    copyFailed: "コピーに失敗しました",
+    emptyContent: "コピーする内容がありません",
+    fallbackHint: "ポップアップの「リンク作成」タブからコピーできます。",
+    fallbackPage: "このページ",
+    fallbackSecondary:
+      "自動コピーに失敗しました。上のボタンでコピーしてください。",
+    title: "タイトルとリンクをコピー",
+  },
+  debug: {
+    clearFailed: "デバッグログのクリアに失敗しました",
+    downloadFailed: "デバッグログのダウンロードに失敗しました",
+    getLogsFailed: "デバッグログの取得に失敗しました",
+    statsFailed: "デバッグログ統計の取得に失敗しました",
+  },
+  geminiResearch: {
+    copyFallbackSuccess:
+      "Geminiへの自動入力に失敗したため、プロンプトをコピーしました",
+  },
+  messaging: {
+    pageUnavailable: "このページでは実行できません（{{message}}）",
+  },
+  qrCode: {
+    displayFailed: "QRコードの表示に失敗しました",
+    missingUrl: "このページのURLを取得できませんでした",
+    pageUnavailable: "このページではQRコードを表示できませんでした",
+    reloadAndRetry: "ページを再読み込みしてから、もう一度お試しください。",
+    unavailableTitle: "QRコードを表示できません",
+  },
+  runtime: {
+    actionFailed: "アクションの実行に失敗しました",
+    actionFailedTitle: "{{title}}に失敗しました",
+    actionMissing:
+      "アクションが見つかりません（ポップアップで再保存してください）",
+    chatFailed: "チャット応答に失敗しました",
+    eventSummaryFailed: "イベント要約に失敗しました",
+    openSettingsFailed: "設定画面を開けませんでした",
+    tokenHint:
+      "OpenAI API Tokenが未設定の場合は、拡張機能のポップアップ「設定」タブで設定してください。",
+    tokenTestFailed: "トークン確認に失敗しました",
+    unknownAction: "不明なアクションです",
+  },
+  storage: {
+    quotaFallbackMessage:
+      "設定データが多すぎます。同期されないローカルストレージに保存されました。",
+    quotaMessage:
+      "設定データが大きすぎます ({{key}}: {{sizeKB}}KB)。同期されないローカルストレージに保存されました。",
+    quotaTitle: "ストレージ制限",
+  },
+} as const;
+
+export const common = {
+  add: "追加",
+  cancel: "キャンセル",
+  close: "閉じる",
+  copy: "コピー",
+  delete: "削除",
+  dragToReorder: "ドラッグして並び替え",
+  edit: "編集",
+  resetToDefaults: "デフォルトに戻す",
+  save: "保存",
+  unknownError: "不明なエラー",
+} as const;
+
+export const content = {
+  messageHandlers: {
+    copyFailed: "コピーに失敗しました",
+    pasteTemplateFailed: "テンプレートの貼り付けに失敗しました",
+  },
+  overlay: {
+    chatFailed: "チャット応答に失敗しました",
+    chatResponseFailed: "応答の取得に失敗しました",
+    errorPrefix: "エラー: {{message}}",
+  },
+  summaryTarget: {
+    omitted: "(以下略)",
+  },
+} as const;
+
+export const contextMenu = {
+  batchSearch: "まとめて検索",
+  calendar: "カレンダー登録",
+  copyTitleLink: "タイトルとリンクをコピー",
+  geminiResearch: "Geminiで要約",
+  qrCode: "QRコードを表示",
+  search: "検索",
+  settings: "設定",
+  templates: "テンプレートを貼り付け",
+} as const;
+
+export const debug = {
+  clear: "クリア",
+  description: "開発者向けのデバッグ機能です",
+  disabledDescription: "OFFの場合は、通常のconsole.logのように動作します。",
+  download: "ダウンロード",
+  emptyLogs: "(ログが空です)",
+  enabledDescription:
+    "ONにすると、デバッグログをストレージに保存しファイルとしてダウンロードできます。",
+  errors: {
+    loadFailed: "ログの読み込みに失敗しました",
+    saveFailed: "保存に失敗しました",
+    statsLoadFailed: "ログ統計の読み込みに失敗しました",
+  },
+  logActions: "ログ操作",
+  logContent: "ログ内容",
+  mode: "デバッグモード",
+  modeToggle: "デバッグモードを有効にする",
+  searchBlocklist: {
+    blockedCount: "ブロック件数",
+    detectedCount: "検出件数",
+    empty: "対象のタブでは検索結果ブロックが動作していません",
+    engineId: "エンジン",
+    loading: "確認中です…",
+    noSearchTab: "Google 検索結果のタブが開いていません",
+    ruleRevision: "ルール世代",
+    title: "検索結果ブロック診断",
+    unavailable: "取得できませんでした",
+  },
+  showLogs: "ログを表示",
+  stats: "現在のログエントリ数: {{entryCount}} / 1000 (サイズ: {{sizeKB}}KB)",
+  success: {
+    cleared: "クリアしました",
+    downloaded: "ダウンロードしました",
+    saved: "保存しました",
+  },
+} as const;
+
+export const navigation = {
+  actions: "アクション",
+  calendar: "カレンダー",
+  createLink: "リンク作成",
+  history: "履歴",
+  historyAria: "アクション履歴",
+  searchBlocklist: "検索ブロック",
+  searchEngines: "検索エンジン",
+  searchGroups: "まとめて検索",
+  settings: "設定",
+  table: "サイト別機能",
+  templates: "テンプレート",
+} as const;
+
+export const notifications = {
+  copyFailed: "コピーに失敗しました",
+  copySuccess: "コピーしました",
+  downloadFailed: "ダウンロードに失敗しました",
+  downloadSuccess: "ダウンロードしました",
+} as const;
+
+export const popup = {
+  actions: {
+    invalidBackgroundResponse: "バックグラウンドの応答が不正です",
+    invalidResultFormat: "結果の形式が不正です",
+  },
+  summaryTarget: {
+    activeTabMissing: "有効なタブが見つかりません",
+    fetchFailed: "対象テキストの取得に失敗しました",
+  },
+  tokenGuard: {
+    loadFailed: "AI設定の読み込みに失敗しました。",
+    missingToken: "API Tokenが未設定です",
+    openSettings: "→ 設定を開く",
+  },
+} as const;
+
+export const settings = {
+  apiToken: "{{provider}} API トークン",
+  chatgpt: {
+    errors: {
+      failedFallback: "サインインに失敗しました",
+    },
+    failedTitle: "サインインできませんでした",
+    legend: "ChatGPT プラン",
+    loading: "確認中です…",
+    manageUsage: "利用状況を管理",
+    manageUsageLabel: "利用状況を管理（新しいタブで開く）",
+    openingBrowser: "ブラウザを開いています…",
+    pendingTitle: "ブラウザでサインインを続けてください",
+    reopenSignIn: "サインイン画面を開く",
+    retrySignIn: "もう一度サインイン",
+    signedInHint: "利用状況と上限は ChatGPT の設定で管理できます。",
+    signedInTitle: "ChatGPT プランを使用中",
+    signedOutDescription:
+      "API キーの代わりに、ChatGPT（Plus / Pro）の利用枠で AI 機能を使います。",
+    signIn: "ChatGPT で続行",
+    signOut: "サインアウト",
+    signOutRevokeUnconfirmed:
+      "サインアウトしました。OpenAI 側での失効は確認できなかったため、必要なら ChatGPT の設定から接続を解除してください。",
+    signOutSuccess: "サインアウトしました",
+    testConnection: "接続テスト",
+  },
+  customPrompt: "追加指示",
+  customPromptLegend: "追加指示（オプション）",
+  debugSection: "デバッグ",
+  description: "AI設定はこの端末のみ（同期されません）",
+  errors: {
+    deleteFailed: "削除に失敗しました",
+    invalidBackgroundResponse: "バックグラウンドの応答が不正です",
+    saveFailed: "保存に失敗しました",
+  },
+  hideToken: "トークンを隠す",
+  model: "モデル",
+  provider: "AIプロバイダー",
+  showToken: "トークンを表示する",
+  success: {
+    deleted: "削除しました",
+    saved: "保存しました",
+    tokenOk: "トークンOK",
+  },
+  testToken: "トークン確認",
+  theme: "テーマ",
+  token: "トークン",
+} as const;
+
+export const sidebar = {
+  menu: "メニュー",
+} as const;
+
+export const theme = {
+  auto: "自動",
+  buttonLabel: "テーマ: {{current}}（クリックで{{next}}へ）",
+  dark: "ダーク",
+  light: "ライト",
+} as const;
