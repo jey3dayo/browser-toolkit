@@ -50,7 +50,7 @@
     "class-variance-authority": "^0.7.1",
     "date-fns": "^4.4.0",
     "encoding-japanese": "^2.5.0",
-    "i18next": "^27.2.4",
+    "i18next": "^27.2.6",
     "lucide-react": "^1.78.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
