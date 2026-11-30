@@ -45,7 +45,10 @@ async function startWorker(debugMode?: boolean, legacyAlarm = false) {
       onAlarm: { addListener: onAlarm },
     },
   });
+  const registry = await import("@/background/context_menu_registry");
+  const recoverySpy = vi.spyOn(registry, "scheduleContextMenuRecovery");
   await import("@/background");
+  await recoverySpy.mock.results[0]?.value;
 
   return {
     fireAlarm: () =>
@@ -92,9 +95,14 @@ describe("background heartbeat alarm", () => {
     worker.fireAlarm();
 
     await vi.waitFor(() => {
-      expect(worker.getLogs()).toMatchObject([
-        { context: "background", message: "Service Worker keep-alive ping" },
-      ]);
+      expect(worker.getLogs()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            context: "background",
+            message: "Service Worker keep-alive ping",
+          }),
+        ])
+      );
     });
   });
 

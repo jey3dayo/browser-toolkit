@@ -33,7 +33,10 @@ import {
   CONTEXT_MENU_TEMPLATE_SEPARATOR_ID,
 } from "@/background/context_menu_ids";
 import { handleQrCodeContextMenuClick } from "@/background/context_menu_qrcode";
-import { reconcileContextMenus } from "@/background/context_menu_reconciler";
+import {
+  hasValidContextMenuSnapshot,
+  reconcileContextMenus,
+} from "@/background/context_menu_reconciler";
 import {
   ensureContextActionsInitialized,
   ensureSearchEngineGroupsInitialized,
@@ -220,8 +223,14 @@ export function registerContextMenuHandlers(): void {
   );
 }
 
-export async function refreshContextMenus(): Promise<boolean> {
+async function updateContextMenus(
+  mode: "refresh" | "recover"
+): Promise<boolean> {
   try {
+    if (mode === "recover" && (await hasValidContextMenuSnapshot())) {
+      return true;
+    }
+
     const [searchEngines, templates, actions] = await Promise.all([
       ensureSearchEnginesInitialized(),
       ensureTextTemplatesInitialized(),
@@ -364,24 +373,36 @@ export async function refreshContextMenus(): Promise<boolean> {
   }
 }
 
-export function scheduleRefreshContextMenus(): Promise<void> {
+export function refreshContextMenus(): Promise<boolean> {
+  return updateContextMenus("refresh");
+}
+
+function scheduleContextMenus(mode: "refresh" | "recover"): Promise<void> {
   contextMenuRefreshQueue = contextMenuRefreshQueue
     .catch((error) => {
       debugLogSilently(
-        "scheduleRefreshContextMenus",
+        "scheduleContextMenus",
         "recovered from previous refresh failure",
         { error }
       );
     })
     .then(async () => {
-      const succeeded = await refreshContextMenus();
+      const succeeded = await updateContextMenus(mode);
       if (!succeeded) {
         await refreshContextMenus();
       }
     });
   ignoreRejection(
     contextMenuRefreshQueue,
-    "context_menu_registry: refresh queue error"
+    "context_menu_registry: scheduled refresh queue error"
   );
   return contextMenuRefreshQueue;
+}
+
+export function scheduleRefreshContextMenus(): Promise<void> {
+  return scheduleContextMenus("refresh");
+}
+
+export function scheduleContextMenuRecovery(): Promise<void> {
+  return scheduleContextMenus("recover");
 }

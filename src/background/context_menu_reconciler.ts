@@ -64,10 +64,16 @@ function findMenuTreeError(items: readonly MenuItem[]): string | undefined {
 function readSnapshot(): Promise<MenuItem[] | undefined> {
   return chrome.storage.session.get(SNAPSHOT_KEY).then((stored) => {
     const result = safeParse(MENU_ITEMS_SCHEMA, stored[SNAPSHOT_KEY]);
-    return result.success && findMenuTreeError(result.output) === undefined
+    return result.success &&
+      result.output.length > 0 &&
+      findMenuTreeError(result.output) === undefined
       ? result.output
       : undefined;
   });
+}
+
+export async function hasValidContextMenuSnapshot(): Promise<boolean> {
+  return (await readSnapshot()) !== undefined;
 }
 
 function hasChangedProperties(existing: MenuItem, desired: MenuItem): boolean {

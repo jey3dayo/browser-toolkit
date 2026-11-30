@@ -13,6 +13,8 @@ import {
   CONTEXT_MENU_SEARCH_PREFIX,
   CONTEXT_MENU_SEARCH_SEPARATOR_ID,
   CONTEXT_MENU_SETTINGS_ID,
+  CONTEXT_MENU_TEMPLATE_PREFIX,
+  CONTEXT_MENU_TEMPLATE_ROOT_ID,
 } from "@/background/context_menu_ids";
 import { DEFAULT_SEARCH_ENGINE_GROUPS } from "@/search_engine_groups";
 import { createChromeStub } from "../helpers/chromeStub";
@@ -30,6 +32,12 @@ type SearchEngine = {
   id: string;
   name: string;
   urlTemplate: string;
+};
+
+const REORDERABLE_ACTIONS = {
+  a: { id: "action:a", kind: "text", prompt: "A", title: "Action A" },
+  b: { id: "action:b", kind: "text", prompt: "B", title: "Action B" },
+  c: { id: "action:c", kind: "text", prompt: "C", title: "Action C" },
 };
 
 function createState() {
@@ -168,6 +176,22 @@ function clearMenuCalls(state: ReturnType<typeof createState>): void {
   state.chrome.contextMenus.update.mockClear();
 }
 
+function clearStorageCalls(state: ReturnType<typeof createState>): void {
+  state.chrome.storage.session.get.mockClear();
+  state.chrome.storage.session.remove.mockClear();
+  state.chrome.storage.session.set.mockClear();
+  state.chrome.storage.sync.get.mockClear();
+  state.chrome.storage.sync.set.mockClear();
+}
+
+async function importBackgroundAndAwaitRecovery(): Promise<void> {
+  const registry = await import("@/background/context_menu_registry");
+  const recoverySpy = vi.spyOn(registry, "scheduleContextMenuRecovery");
+  await import("@/background.ts");
+  expect(recoverySpy).toHaveBeenCalledTimes(1);
+  await recoverySpy.mock.results[0]?.value;
+}
+
 function setCustomSettings(
   state: ReturnType<typeof createState>
 ): SearchEngine[] {
@@ -275,6 +299,173 @@ describe("context menu registry reconciliation", () => {
     expect(state.chrome.contextMenus.create).not.toHaveBeenCalled();
     expect(state.chrome.contextMenus.update).not.toHaveBeenCalled();
     expect(state.chrome.contextMenus.remove).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("skips configuration reads and menu writes on a warm background import", async () => {
+    setCustomSettings(state);
+    const registry = await import("@/background/context_menu_registry");
+    await expect(registry.refreshContextMenus()).resolves.toBe(true);
+
+    vi.resetModules();
+    clearMenuCalls(state);
+    clearStorageCalls(state);
+    await importBackgroundAndAwaitRecovery();
+
+    expect(state.chrome.storage.session.get).toHaveBeenCalledTimes(1);
+    const menuConfigKeys = [
+      "contextActions",
+      "searchEngines",
+      "searchEngineGroups",
+      "textTemplates",
+    ];
+    const syncReadKeys = state.chrome.storage.sync.get.mock.calls.flatMap(
+      ([keys]) => (Array.isArray(keys) ? keys : [keys]).map(String)
+    );
+    expect(syncReadKeys.some((key) => menuConfigKeys.includes(key))).toBe(
+      false
+    );
+    expect(state.chrome.storage.session.remove).not.toHaveBeenCalled();
+    expect(state.chrome.storage.session.set).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.create).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.update).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.remove).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+  });
+
+  it.each(["missing", "empty"] as const)(
+    "recovers a partial menu after background import with a %s snapshot",
+    async (snapshotState) => {
+      const engines = setCustomSettings(state);
+      const registry = await import("@/background/context_menu_registry");
+      await expect(registry.refreshContextMenus()).resolves.toBe(true);
+      const rootsBefore = menuIds(state, CONTEXT_MENU_ROOT_ID);
+      const templateChildrenBefore = menuIds(
+        state,
+        CONTEXT_MENU_TEMPLATE_ROOT_ID
+      );
+
+      state.syncValues.contextActions = [
+        {
+          id: "action:primary",
+          kind: "text",
+          prompt: "First",
+          title: "Primary",
+        },
+        {
+          id: "action:secondary",
+          kind: "text",
+          prompt: "Second",
+          title: "Secondary",
+        },
+        { id: "action:new", kind: "text", prompt: "New", title: "New action" },
+      ];
+      state.syncValues.searchEngines = [
+        { ...engines[0], name: "Alpha recovered" },
+        engines[1],
+      ];
+      clearMenuCalls(state);
+      state.chrome.contextMenus.create.mockImplementationOnce(
+        (
+          _properties: chrome.contextMenus.CreateProperties,
+          callback?: () => void
+        ) => {
+          state.chrome.runtime.lastError = {
+            message: "simulated Service Worker interruption",
+          };
+          callback?.();
+          state.chrome.runtime.lastError = null;
+        }
+      );
+      await expect(registry.refreshContextMenus()).resolves.toBe(false);
+
+      expect(state.chrome.contextMenus.update).toHaveBeenCalledWith(
+        `${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`,
+        expect.objectContaining({ title: "Alpha recovered" }),
+        expect.any(Function)
+      );
+      expect(state.chrome.contextMenus.create).toHaveBeenCalledTimes(1);
+      expect(state.menus.has(CONTEXT_MENU_TEMPLATE_ROOT_ID)).toBe(false);
+      expect(state.chrome.storage.session.remove).toHaveBeenCalledWith(
+        "contextMenuRegistrySnapshot"
+      );
+
+      if (snapshotState === "empty") {
+        await state.chrome.storage.session.set({
+          contextMenuRegistrySnapshot: [],
+        });
+      }
+
+      vi.resetModules();
+      clearMenuCalls(state);
+      clearStorageCalls(state);
+      const newActionId = `${CONTEXT_MENU_ACTION_PREFIX}action:new`;
+      const expectedRoots = rootsBefore.flatMap((id) =>
+        id === CONTEXT_MENU_CUSTOM_SEPARATOR_ID ? [newActionId, id] : [id]
+      );
+      await import("@/background.ts");
+      await vi.waitFor(() => {
+        expect(menuIds(state, CONTEXT_MENU_ROOT_ID)).toEqual(expectedRoots);
+        expect(menuIds(state, CONTEXT_MENU_TEMPLATE_ROOT_ID)).toEqual(
+          templateChildrenBefore
+        );
+      });
+      expect(
+        state.menus.get(`${CONTEXT_MENU_TEMPLATE_PREFIX}template:custom`)
+      ).toMatchObject({ title: "Custom template" });
+      expect(state.chrome.storage.sync.get).toHaveBeenCalled();
+      expect(state.chrome.contextMenus.removeAll).toHaveBeenCalledTimes(1);
+      expect(state.chrome.contextMenus.create).toHaveBeenCalledWith(
+        expect.objectContaining({ id: newActionId }),
+        expect.any(Function)
+      );
+    }
+  );
+
+  it("reorders context actions without removeAll and rebuilds template children", async () => {
+    setCustomSettings(state);
+    state.syncValues.contextActions = [
+      REORDERABLE_ACTIONS.a,
+      REORDERABLE_ACTIONS.b,
+      REORDERABLE_ACTIONS.c,
+    ];
+    const { refreshContextMenus } = await import(
+      "@/background/context_menu_registry"
+    );
+    await expect(refreshContextMenus()).resolves.toBe(true);
+    const rootsBefore = menuIds(state, CONTEXT_MENU_ROOT_ID);
+    const templateChildrenBefore = menuIds(
+      state,
+      CONTEXT_MENU_TEMPLATE_ROOT_ID
+    );
+
+    state.syncValues.contextActions = [
+      REORDERABLE_ACTIONS.b,
+      REORDERABLE_ACTIONS.a,
+      REORDERABLE_ACTIONS.c,
+    ];
+    clearMenuCalls(state);
+    await expect(refreshContextMenus()).resolves.toBe(true);
+
+    const actionA = `${CONTEXT_MENU_ACTION_PREFIX}action:a`;
+    const actionB = `${CONTEXT_MENU_ACTION_PREFIX}action:b`;
+    const actionAIndex = rootsBefore.indexOf(actionA);
+    expect(menuIds(state, CONTEXT_MENU_ROOT_ID)).toEqual([
+      ...rootsBefore.slice(0, actionAIndex),
+      actionB,
+      actionA,
+      ...rootsBefore.slice(actionAIndex + 2),
+    ]);
+    expect(menuIds(state, CONTEXT_MENU_TEMPLATE_ROOT_ID)).toEqual(
+      templateChildrenBefore
+    );
+    expect(state.chrome.contextMenus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: templateChildrenBefore[0],
+        parentId: CONTEXT_MENU_TEMPLATE_ROOT_ID,
+      }),
+      expect.any(Function)
+    );
     expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
   });
 

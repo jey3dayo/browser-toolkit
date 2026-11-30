@@ -5,6 +5,7 @@ import {
 } from "@/background/chatgpt_session";
 import {
   registerContextMenuHandlers,
+  scheduleContextMenuRecovery,
   scheduleRefreshContextMenus,
 } from "@/background/context_menu_registry";
 import { syncFocusOverrideContentScript } from "@/background/focus_override_registration";
@@ -50,7 +51,7 @@ chrome.runtime.onStartup.addListener(() => {
     debugLog("background", "extension startup"),
     "background: extension startup"
   );
-  scheduleRefreshContextMenus();
+  scheduleContextMenuRecovery();
   ignoreRejection(
     syncFocusOverrideContentScript(),
     "background: sync focus override on startup"
@@ -113,10 +114,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   );
 });
 
-// メニュー登録はブラウザプロセス側に永続化されるため、SW復帰のたびに
-// 再構築する必要はない（removeAll から再作成までの間にメニューが
-// 空/部分的になるウィンドウが生じ、右クリックメニュー消失の原因になる）。
-// 再構築は onInstalled / onStartup / storage.onChanged のみで行う。
+scheduleContextMenuRecovery();
+
 syncFocusOverrideContentScript().catch(() => {
   // no-op
 });
