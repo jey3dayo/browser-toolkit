@@ -17,6 +17,11 @@ export type ChromeStub = {
       set: ReturnType<typeof vi.fn>;
       remove: ReturnType<typeof vi.fn>;
     };
+    session: {
+      get: ReturnType<typeof vi.fn>;
+      set: ReturnType<typeof vi.fn>;
+      remove: ReturnType<typeof vi.fn>;
+    };
     sync: {
       get: ReturnType<typeof vi.fn>;
       set: ReturnType<typeof vi.fn>;
@@ -57,6 +62,7 @@ export function createChromeStub(options: Options = {}): ChromeStub {
   const tabsSendMessageResponse = options.tabsSendMessageResponse ?? {
     ok: true,
   };
+  const sessionValues = new Map<string, unknown>();
 
   const runtime = {
     lastError: null as { message: string } | null,
@@ -134,6 +140,23 @@ export function createChromeStub(options: Options = {}): ChromeStub {
       },
       onChanged: {
         addListener: vi.fn(),
+      },
+      session: {
+        get: vi.fn((key: string) =>
+          Promise.resolve(
+            sessionValues.has(key) ? { [key]: sessionValues.get(key) } : {}
+          )
+        ),
+        remove: vi.fn((key: string) => {
+          sessionValues.delete(key);
+          return Promise.resolve();
+        }),
+        set: vi.fn((items: Record<string, unknown>) => {
+          for (const [key, value] of Object.entries(items)) {
+            sessionValues.set(key, value);
+          }
+          return Promise.resolve();
+        }),
       },
       sync: {
         get: vi.fn((_keys: unknown, callback?: (items: unknown) => void) => {

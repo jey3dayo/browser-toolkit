@@ -1,89 +1,543 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  CONTEXT_MENU_ACTION_PREFIX,
+  CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
+  CONTEXT_MENU_BATCH_SEARCH_PREFIX,
+  CONTEXT_MENU_BUILTIN_SEPARATOR_ID,
+  CONTEXT_MENU_CALENDAR_ID,
+  CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
+  CONTEXT_MENU_GEMINI_RESEARCH_ID,
+  CONTEXT_MENU_QR_CODE_ID,
+  CONTEXT_MENU_ROOT_ID,
+  CONTEXT_MENU_SEARCH_PARENT_ID,
+  CONTEXT_MENU_SEARCH_PREFIX,
+  CONTEXT_MENU_SEARCH_SEPARATOR_ID,
+  CONTEXT_MENU_SETTINGS_ID,
+} from "@/background/context_menu_ids";
+import { DEFAULT_SEARCH_ENGINE_GROUPS } from "@/search_engine_groups";
+import { createChromeStub } from "../helpers/chromeStub";
 
-describe("context_menu_registry queue recovery", () => {
-  let chromeStub: {
-    contextMenus: {
-      removeAll: ReturnType<typeof vi.fn>;
-      create: ReturnType<typeof vi.fn>;
-    };
-    storage: {
-      sync: {
-        get: ReturnType<typeof vi.fn>;
-      };
-    };
-    runtime: {
-      lastError: null | { message: string };
-    };
-    i18n: {
-      getMessage: ReturnType<typeof vi.fn>;
-    };
-  };
+type MenuItem = {
+  id: string;
+  parentId?: string;
+  contexts?: readonly string[];
+  title?: string;
+  type?: string;
+};
+
+type SearchEngine = {
+  enabled: boolean;
+  id: string;
+  name: string;
+  urlTemplate: string;
+};
+
+function createState() {
+  const menus = new Map<string, MenuItem>();
+  const syncValues: Record<string, unknown> = {};
+  const chrome = Object.assign(createChromeStub(), {
+    i18n: { getMessage: vi.fn((key: string) => key) },
+  });
+
+  function finish(callback?: () => void, message?: string): void {
+    chrome.runtime.lastError = message ? { message } : null;
+    callback?.();
+    chrome.runtime.lastError = null;
+  }
+
+  function removeTree(id: string): void {
+    for (const child of [...menus.values()]) {
+      if (child.parentId === id) {
+        removeTree(child.id);
+      }
+    }
+    menus.delete(id);
+  }
+
+  chrome.contextMenus.create = vi.fn(
+    (
+      properties: chrome.contextMenus.CreateProperties,
+      callback?: () => void
+    ) => {
+      if (typeof properties.id !== "string") {
+        finish(callback, "Menu item ID is required");
+        return;
+      }
+      if (menus.has(properties.id)) {
+        finish(
+          callback,
+          `Cannot create item with duplicate id ${properties.id}`
+        );
+        return;
+      }
+      if (
+        properties.parentId !== undefined &&
+        !menus.has(String(properties.parentId))
+      ) {
+        finish(callback, "Parent item not found");
+        return;
+      }
+      menus.set(properties.id, {
+        contexts: properties.contexts,
+        id: properties.id,
+        parentId:
+          properties.parentId === undefined
+            ? undefined
+            : String(properties.parentId),
+        title: properties.title,
+        type: properties.type,
+      });
+      finish(callback);
+    }
+  );
+  chrome.contextMenus.update = vi.fn(
+    (
+      id: string | number,
+      properties: Omit<chrome.contextMenus.CreateProperties, "id">,
+      callback?: () => void
+    ) => {
+      const key = String(id);
+      const existing = menus.get(key);
+      if (!existing) {
+        finish(callback, `Cannot find menu item ${key}`);
+        return;
+      }
+      menus.set(key, {
+        ...existing,
+        contexts: properties.contexts ?? existing.contexts,
+        parentId:
+          properties.parentId === undefined
+            ? existing.parentId
+            : String(properties.parentId),
+        title: properties.title ?? existing.title,
+        type: properties.type ?? existing.type,
+      });
+      finish(callback);
+    }
+  );
+  chrome.contextMenus.remove = vi.fn(
+    (id: string | number, callback?: () => void) => {
+      const key = String(id);
+      if (!menus.has(key)) {
+        finish(callback, `Cannot find menu item ${key}`);
+        return;
+      }
+      removeTree(key);
+      finish(callback);
+    }
+  );
+  chrome.contextMenus.removeAll = vi.fn((callback?: () => void) => {
+    menus.clear();
+    finish(callback);
+  });
+
+  chrome.storage.sync.get = vi.fn(
+    (keys: unknown, callback?: (items: unknown) => void) => {
+      const result: Record<string, unknown> = {};
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        if (typeof key === "string" && key in syncValues) {
+          result[key] = syncValues[key];
+        }
+      }
+      callback?.(result);
+    }
+  );
+  chrome.storage.sync.set = vi.fn((items: unknown, callback?: () => void) => {
+    if (typeof items === "object" && items !== null) {
+      Object.assign(syncValues, items);
+    }
+    callback?.();
+  });
+
+  return { chrome, menus, syncValues };
+}
+
+function menuIds(
+  state: ReturnType<typeof createState>,
+  parentId: string
+): string[] {
+  return [...state.menus.values()]
+    .filter((item) => item.parentId === parentId)
+    .map((item) => item.id);
+}
+
+function clearMenuCalls(state: ReturnType<typeof createState>): void {
+  state.chrome.contextMenus.create.mockClear();
+  state.chrome.contextMenus.remove.mockClear();
+  state.chrome.contextMenus.removeAll.mockClear();
+  state.chrome.contextMenus.update.mockClear();
+}
+
+function setCustomSettings(
+  state: ReturnType<typeof createState>
+): SearchEngine[] {
+  const engines: SearchEngine[] = [
+    {
+      enabled: true,
+      id: "engine:alpha",
+      name: "Alpha",
+      urlTemplate: "https://alpha.example/search?q={query}",
+    },
+    {
+      enabled: true,
+      id: "engine:beta",
+      name: "Beta",
+      urlTemplate: "https://beta.example/search?q={query}",
+    },
+  ];
+  Object.assign(state.syncValues, {
+    contextActions: [
+      { id: "action:primary", kind: "text", prompt: "First", title: "Primary" },
+      {
+        id: "action:secondary",
+        kind: "text",
+        prompt: "Second",
+        title: "Secondary",
+      },
+    ],
+    searchEngineGroups: [
+      {
+        enabled: true,
+        engineIds: ["engine:alpha"],
+        id: "group:custom",
+        name: "Custom batch",
+      },
+    ],
+    searchEngines: engines,
+    textTemplates: [
+      {
+        content: "Template content",
+        hidden: false,
+        id: "template:custom",
+        title: "Custom template",
+      },
+    ],
+  });
+  return engines;
+}
+
+describe("context menu registry reconciliation", () => {
+  let state: ReturnType<typeof createState>;
 
   beforeEach(() => {
-    chromeStub = {
-      contextMenus: {
-        create: vi.fn(),
-        removeAll: vi.fn(),
-      },
-      i18n: {
-        getMessage: vi.fn((key: string) => key),
-      },
-      runtime: {
-        lastError: null,
-      },
-      storage: {
-        sync: {
-          get: vi.fn(),
-        },
-      },
-    };
-
-    globalThis.chrome = chromeStub as unknown as typeof chrome;
-
     vi.resetModules();
+    state = createState();
+    vi.stubGlobal("chrome", state.chrome);
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it("recovers from queue failures and allows subsequent refreshes", async () => {
-    chromeStub.storage.sync.get.mockImplementation(
-      (_keys: unknown, callback?: (items: unknown) => void) => {
-        chromeStub.runtime.lastError = null;
-        callback?.({});
-      }
+  it("cold-starts with defaults, then reuses the session snapshot after restart", async () => {
+    const registry = await import("@/background/context_menu_registry");
+    await expect(registry.refreshContextMenus()).resolves.toBe(true);
+
+    const roots = menuIds(state, CONTEXT_MENU_ROOT_ID);
+    expect(roots.slice(0, 3)).toEqual([
+      CONTEXT_MENU_SEARCH_PARENT_ID,
+      CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
+      CONTEXT_MENU_SEARCH_SEPARATOR_ID,
+    ]);
+    expect(roots.slice(3, 7)).toEqual([
+      "mbu-copy-title-link",
+      CONTEXT_MENU_QR_CODE_ID,
+      CONTEXT_MENU_CALENDAR_ID,
+      CONTEXT_MENU_GEMINI_RESEARCH_ID,
+    ]);
+    expect(roots).toContain(CONTEXT_MENU_BUILTIN_SEPARATOR_ID);
+    expect(roots).toContain(CONTEXT_MENU_CUSTOM_SEPARATOR_ID);
+    expect(roots.at(-1)).toBe(CONTEXT_MENU_SETTINGS_ID);
+    expect(menuIds(state, CONTEXT_MENU_BATCH_SEARCH_PARENT_ID)).toEqual(
+      DEFAULT_SEARCH_ENGINE_GROUPS.filter((group) => group.enabled).map(
+        (group) => `${CONTEXT_MENU_BATCH_SEARCH_PREFIX}${group.id}`
+      )
     );
-
-    let callCount = 0;
-
-    chromeStub.contextMenus.removeAll
-      .mockImplementationOnce(() => {
-        callCount += 1;
-        throw new Error("First refresh failed");
-      })
-      .mockImplementation((callback?: () => void) => {
-        callCount += 1;
-        chromeStub.runtime.lastError = null;
-        callback?.();
-      });
-
-    chromeStub.contextMenus.create.mockImplementation(
-      (_createProperties: unknown, callback?: () => void) => {
-        chromeStub.runtime.lastError = null;
-        callback?.();
-      }
+    expect(state.syncValues.searchEngineGroups).toEqual(
+      DEFAULT_SEARCH_ENGINE_GROUPS
     );
+    expect(state.chrome.contextMenus.removeAll).toHaveBeenCalledTimes(1);
 
-    const { scheduleRefreshContextMenus } = await import(
+    vi.resetModules();
+    clearMenuCalls(state);
+    state.chrome.storage.session.get.mockClear();
+    state.chrome.storage.session.remove.mockClear();
+    state.chrome.storage.session.set.mockClear();
+    const restartedRegistry = await import(
+      "@/background/context_menu_registry"
+    );
+    await expect(restartedRegistry.refreshContextMenus()).resolves.toBe(true);
+
+    expect(state.chrome.storage.session.get).toHaveBeenCalledTimes(1);
+    expect(state.chrome.storage.session.remove).not.toHaveBeenCalled();
+    expect(state.chrome.storage.session.set).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.create).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.update).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.remove).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("updates, inserts, skips target-only changes, and removes deleted items", async () => {
+    const initialEngines = setCustomSettings(state);
+    const { refreshContextMenus } = await import(
+      "@/background/context_menu_registry"
+    );
+    await refreshContextMenus();
+    const originalRoots = menuIds(state, CONTEXT_MENU_ROOT_ID);
+    const renamedEngines = [
+      {
+        ...initialEngines[0],
+        name: "Alpha renamed",
+        urlTemplate: "https://new.example/?q={query}",
+      },
+      initialEngines[1],
+      {
+        enabled: true,
+        id: "engine:gamma",
+        name: "Gamma",
+        urlTemplate: "https://gamma.example/?q={query}",
+      },
+    ];
+    Object.assign(state.syncValues, {
+      contextActions: [
+        {
+          id: "action:primary",
+          kind: "text",
+          prompt: "Changed target",
+          title: "Primary renamed",
+        },
+        {
+          id: "action:secondary",
+          kind: "text",
+          prompt: "Second",
+          title: "Secondary",
+        },
+        {
+          id: "action:new",
+          kind: "text",
+          prompt: "New",
+          title: "New action",
+        },
+      ],
+      searchEngineGroups: [
+        {
+          enabled: true,
+          engineIds: ["engine:beta"],
+          id: "group:custom",
+          name: "Batch renamed",
+        },
+      ],
+      searchEngines: renamedEngines,
+      textTemplates: [
+        {
+          content: "Template content",
+          hidden: false,
+          id: "template:custom",
+          title: "Template renamed",
+        },
+      ],
+    });
+    clearMenuCalls(state);
+    await expect(refreshContextMenus()).resolves.toBe(true);
+
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: `${CONTEXT_MENU_ACTION_PREFIX}action:new`,
+      }),
+      expect.any(Function)
+    );
+    expect(state.chrome.contextMenus.update).toHaveBeenCalledWith(
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`,
+      expect.objectContaining({ title: "Alpha renamed" }),
+      expect.any(Function)
+    );
+    expect(state.chrome.contextMenus.update).toHaveBeenCalledWith(
+      `${CONTEXT_MENU_ACTION_PREFIX}action:primary`,
+      expect.objectContaining({ title: "Primary renamed" }),
+      expect.any(Function)
+    );
+    expect(state.chrome.contextMenus.update).toHaveBeenCalledWith(
+      `${CONTEXT_MENU_BATCH_SEARCH_PREFIX}group:custom`,
+      expect.objectContaining({ title: "Batch renamed" }),
+      expect.any(Function)
+    );
+    expect(state.menus.get("mbu-template:template:custom")?.title).toBe(
+      "Template renamed"
+    );
+    expect(
+      state.chrome.contextMenus.update.mock.calls.every(
+        ([, properties]) => !Object.hasOwn(properties, "parentId")
+      )
+    ).toBe(true);
+    const newActionId = `${CONTEXT_MENU_ACTION_PREFIX}action:new`;
+    const rootsAfterInsert = menuIds(state, CONTEXT_MENU_ROOT_ID);
+    expect(rootsAfterInsert).toEqual(
+      originalRoots.flatMap((id) =>
+        id === CONTEXT_MENU_CUSTOM_SEPARATOR_ID ? [newActionId, id] : [id]
+      )
+    );
+    expect(rootsAfterInsert.indexOf(newActionId)).toBe(
+      rootsAfterInsert.indexOf(CONTEXT_MENU_CUSTOM_SEPARATOR_ID) - 1
+    );
+    expect(menuIds(state, CONTEXT_MENU_SEARCH_PARENT_ID)).toEqual([
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`,
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:beta`,
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:gamma`,
+    ]);
+
+    Object.assign(state.syncValues, {
+      contextActions: [
+        {
+          id: "action:primary",
+          kind: "text",
+          prompt: "Target only",
+          title: "Primary renamed",
+        },
+        {
+          id: "action:secondary",
+          kind: "text",
+          prompt: "Second",
+          title: "Secondary",
+        },
+        {
+          id: "action:new",
+          kind: "text",
+          prompt: "New",
+          title: "New action",
+        },
+      ],
+      searchEngineGroups: [
+        {
+          enabled: true,
+          engineIds: ["engine:alpha"],
+          id: "group:custom",
+          name: "Batch renamed",
+        },
+      ],
+      searchEngines: renamedEngines.map((engine) =>
+        engine.id === "engine:alpha"
+          ? { ...engine, urlTemplate: "https://target-only.example/?q={query}" }
+          : engine
+      ),
+    });
+    clearMenuCalls(state);
+    state.chrome.storage.session.remove.mockClear();
+    state.chrome.storage.session.set.mockClear();
+    await expect(refreshContextMenus()).resolves.toBe(true);
+    expect(state.chrome.contextMenus.create).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.update).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.remove).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+    expect(state.chrome.storage.session.remove).not.toHaveBeenCalled();
+    expect(state.chrome.storage.session.set).not.toHaveBeenCalled();
+
+    Object.assign(state.syncValues, {
+      contextActions: [
+        {
+          id: "action:secondary",
+          kind: "text",
+          prompt: "Second",
+          title: "Secondary",
+        },
+        {
+          id: "action:new",
+          kind: "text",
+          prompt: "New",
+          title: "New action",
+        },
+      ],
+      searchEngineGroups: [
+        {
+          enabled: false,
+          engineIds: ["engine:alpha"],
+          id: "group:custom",
+          name: "Batch renamed",
+        },
+      ],
+      searchEngines: [renamedEngines[0], renamedEngines[2]],
+    });
+    clearMenuCalls(state);
+    await expect(refreshContextMenus()).resolves.toBe(true);
+
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.remove).toHaveBeenCalledWith(
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:beta`,
+      expect.any(Function)
+    );
+    expect(state.chrome.contextMenus.remove).toHaveBeenCalledWith(
+      CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
+      expect.any(Function)
+    );
+    expect(menuIds(state, CONTEXT_MENU_SEARCH_PARENT_ID)).toEqual([
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`,
+      `${CONTEXT_MENU_SEARCH_PREFIX}engine:gamma`,
+    ]);
+    expect(menuIds(state, CONTEXT_MENU_ROOT_ID)).toEqual(
+      originalRoots
+        .filter(
+          (id) =>
+            id !== CONTEXT_MENU_BATCH_SEARCH_PARENT_ID &&
+            id !== `${CONTEXT_MENU_ACTION_PREFIX}action:primary`
+        )
+        .flatMap((id) =>
+          id === CONTEXT_MENU_CUSTOM_SEPARATOR_ID ? [newActionId, id] : [id]
+        )
+    );
+  });
+
+  it.each(["missing update", "missing remove"] as const)(
+    "recovers from a %s error through the refresh queue",
+    async (failure) => {
+      const initialEngines = setCustomSettings(state);
+      const { scheduleRefreshContextMenus } = await import(
+        "@/background/context_menu_registry"
+      );
+      await scheduleRefreshContextMenus();
+      state.menus.delete(`${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`);
+      state.syncValues.searchEngines =
+        failure === "missing update"
+          ? [
+              { ...initialEngines[0], name: "Alpha recovered" },
+              initialEngines[1],
+            ]
+          : [initialEngines[1]];
+      clearMenuCalls(state);
+      await scheduleRefreshContextMenus();
+
+      expect(state.chrome.contextMenus.removeAll).toHaveBeenCalledTimes(1);
+      expect(state.menus.has(`${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`)).toBe(
+        failure === "missing update"
+      );
+      if (failure === "missing update") {
+        expect(
+          state.menus.get(`${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`)?.title
+        ).toBe("Alpha recovered");
+      }
+    }
+  );
+
+  it("rejects duplicate desired IDs before session or Chrome menu writes", async () => {
+    setCustomSettings(state);
+    state.syncValues.contextActions = [
+      { id: "action:duplicate", kind: "text", prompt: "First", title: "First" },
+      {
+        id: "action:duplicate",
+        kind: "text",
+        prompt: "Second",
+        title: "Second",
+      },
+    ];
+    const { refreshContextMenus } = await import(
       "@/background/context_menu_registry"
     );
 
-    await scheduleRefreshContextMenus();
-    const countAfterFirst = callCount;
-
-    await scheduleRefreshContextMenus();
-
-    expect(callCount).toBeGreaterThan(countAfterFirst);
+    await expect(refreshContextMenus()).resolves.toBe(false);
+    expect(state.chrome.storage.session.get).not.toHaveBeenCalled();
+    expect(state.chrome.storage.session.remove).not.toHaveBeenCalled();
+    expect(state.chrome.storage.session.set).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.create).not.toHaveBeenCalled();
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
   });
 });

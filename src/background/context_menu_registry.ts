@@ -5,11 +5,6 @@ import {
   handleContextMenuClick,
   showContextMenuUnexpectedErrorOverlay,
 } from "@/background/context_menu_actions";
-import {
-  createMenuItem,
-  createSeparator,
-  removeAllMenus,
-} from "@/background/context_menu_builder";
 import { handleCopyTitleLinkContextMenuClick } from "@/background/context_menu_copy";
 import { handleGeminiResearchContextMenuClick } from "@/background/context_menu_gemini";
 import {
@@ -38,6 +33,7 @@ import {
   CONTEXT_MENU_TEMPLATE_SEPARATOR_ID,
 } from "@/background/context_menu_ids";
 import { handleQrCodeContextMenuClick } from "@/background/context_menu_qrcode";
+import { reconcileContextMenus } from "@/background/context_menu_reconciler";
 import {
   ensureContextActionsInitialized,
   ensureSearchEngineGroupsInitialized,
@@ -46,7 +42,6 @@ import {
 } from "@/background/context_menu_storage";
 import { t } from "@/i18n";
 import { getPaneSurfacePage } from "@/popup/panes";
-import { runSequentially } from "@/utils/async";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 import { debugLogSilently, ignoreRejection } from "@/utils/ignore_rejection";
@@ -227,155 +222,136 @@ export function registerContextMenuHandlers(): void {
 
 export async function refreshContextMenus(): Promise<boolean> {
   try {
-    await removeAllMenus();
-
-    await createMenuItem({
-      contexts: ROOT_MENU_CONTEXTS,
-      id: CONTEXT_MENU_ROOT_ID,
-      title: APP_NAME,
-    });
-
     const [searchEngines, templates, actions] = await Promise.all([
       ensureSearchEnginesInitialized(),
       ensureTextTemplatesInitialized(),
       ensureContextActionsInitialized(),
     ]);
-
     const enabledEngines = searchEngines.filter((engine) => engine.enabled);
-
-    debugLogSilently("refreshContextMenus", "searchEngines loaded", {
-      searchEngines,
-    });
-    debugLogSilently("refreshContextMenus", "enabledEngines filtered", {
-      enabledEngines,
-    });
+    const desired: chrome.contextMenus.CreateProperties[] = [
+      {
+        contexts: ROOT_MENU_CONTEXTS,
+        id: CONTEXT_MENU_ROOT_ID,
+        title: APP_NAME,
+      },
+    ];
 
     if (enabledEngines.length > 0) {
-      debugLogSilently("refreshContextMenus", "creating search parent menu");
-      await createMenuItem({
+      desired.push({
         contexts: ["selection"],
         id: CONTEXT_MENU_SEARCH_PARENT_ID,
         parentId: CONTEXT_MENU_ROOT_ID,
         title: t("contextMenu.search"),
       });
 
-      await runSequentially(enabledEngines, (engine) => {
-        debugLogSilently("refreshContextMenus", "creating search engine menu", {
-          engine,
-        });
-        return createMenuItem({
+      for (const engine of enabledEngines) {
+        desired.push({
           contexts: ["selection"],
           id: `${CONTEXT_MENU_SEARCH_PREFIX}${engine.id}`,
           parentId: CONTEXT_MENU_SEARCH_PARENT_ID,
           title: engine.name,
         });
-      });
+      }
 
       const groups = await ensureSearchEngineGroupsInitialized();
       const enabledGroups = groups.filter((group) => group.enabled);
 
       if (enabledGroups.length > 0) {
-        ignoreRejection(
-          debugLog("refreshContextMenus", "creating batch search parent menu"),
-          "context_menu_registry: debug batch search parent menu"
-        );
-        await createMenuItem({
+        desired.push({
           contexts: ["selection"],
           id: CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
           parentId: CONTEXT_MENU_ROOT_ID,
           title: t("contextMenu.batchSearch"),
         });
 
-        await runSequentially(enabledGroups, (group) => {
-          debugLogSilently(
-            "refreshContextMenus",
-            "creating batch search menu",
-            {
-              group,
-            }
-          );
-          return createMenuItem({
+        for (const group of enabledGroups) {
+          desired.push({
             contexts: ["selection"],
             id: `${CONTEXT_MENU_BATCH_SEARCH_PREFIX}${group.id}`,
             parentId: CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
             title: group.name,
           });
-        });
+        }
       }
 
-      await createSeparator(
-        CONTEXT_MENU_SEARCH_SEPARATOR_ID,
-        CONTEXT_MENU_ROOT_ID,
-        ["page", "selection"]
-      );
+      desired.push({
+        contexts: ["page", "selection"],
+        id: CONTEXT_MENU_SEARCH_SEPARATOR_ID,
+        parentId: CONTEXT_MENU_ROOT_ID,
+        type: "separator",
+      });
     }
 
-    await createMenuItem({
+    desired.push({
       contexts: ROOT_MENU_CONTEXTS,
       id: CONTEXT_MENU_COPY_TITLE_LINK_ID,
       parentId: CONTEXT_MENU_ROOT_ID,
       title: t("contextMenu.copyTitleLink"),
     });
 
-    await runSequentially(CONTEXT_MENU_LINK_FORMATS, (format) => {
+    for (const format of CONTEXT_MENU_LINK_FORMATS) {
       const label = LINK_FORMAT_LABELS.get(format) ?? format;
-      return createMenuItem({
+      desired.push({
         contexts: ROOT_MENU_CONTEXTS,
         id: `${CONTEXT_MENU_COPY_LINK_PREFIX}${format}`,
         parentId: CONTEXT_MENU_COPY_TITLE_LINK_ID,
         title: label,
       });
-    });
+    }
 
-    await runSequentially(createBuiltinRootMenuItems(), createMenuItem);
+    desired.push(...createBuiltinRootMenuItems());
 
-    await runSequentially(actions, (action) =>
-      createMenuItem({
+    for (const action of actions) {
+      desired.push({
         contexts: ROOT_MENU_CONTEXTS,
         id: `${CONTEXT_MENU_ACTION_PREFIX}${action.id}`,
         parentId: CONTEXT_MENU_ROOT_ID,
         title: action.title,
-      })
-    );
+      });
+    }
 
-    await createSeparator(
-      CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
-      CONTEXT_MENU_ROOT_ID,
-      ROOT_MENU_CONTEXTS
-    );
+    desired.push({
+      contexts: ROOT_MENU_CONTEXTS,
+      id: CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
+      parentId: CONTEXT_MENU_ROOT_ID,
+      type: "separator",
+    });
 
     const visibleTemplates = templates.filter((template) => !template.hidden);
 
     if (visibleTemplates.length > 0) {
-      await createMenuItem({
+      desired.push({
         contexts: ROOT_MENU_CONTEXTS,
         id: CONTEXT_MENU_TEMPLATE_ROOT_ID,
         parentId: CONTEXT_MENU_ROOT_ID,
         title: t("contextMenu.templates"),
       });
 
-      await runSequentially(visibleTemplates, (template) =>
-        createMenuItem({
+      for (const template of visibleTemplates) {
+        desired.push({
           contexts: ROOT_MENU_CONTEXTS,
           id: `${CONTEXT_MENU_TEMPLATE_PREFIX}${template.id}`,
           parentId: CONTEXT_MENU_TEMPLATE_ROOT_ID,
           title: template.title,
-        })
-      );
+        });
+      }
 
-      await createSeparator(
-        CONTEXT_MENU_TEMPLATE_SEPARATOR_ID,
-        CONTEXT_MENU_ROOT_ID,
-        ROOT_MENU_CONTEXTS
-      );
+      desired.push({
+        contexts: ROOT_MENU_CONTEXTS,
+        id: CONTEXT_MENU_TEMPLATE_SEPARATOR_ID,
+        parentId: CONTEXT_MENU_ROOT_ID,
+        type: "separator",
+      });
     }
 
-    await createMenuItem({
+    desired.push({
       contexts: ROOT_MENU_CONTEXTS,
       id: CONTEXT_MENU_SETTINGS_ID,
       parentId: CONTEXT_MENU_ROOT_ID,
       title: t("contextMenu.settings"),
     });
+
+    await reconcileContextMenus(desired);
     return true;
   } catch (error) {
     await debugLog(

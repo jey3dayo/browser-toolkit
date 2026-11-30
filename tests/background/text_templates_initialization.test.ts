@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncStorageData } from "@/background/types";
+import { createChromeStub } from "../helpers/chromeStub";
 
 describe("background: text templates initialization", () => {
   let mockStorage: Partial<SyncStorageData>;
@@ -8,15 +9,11 @@ describe("background: text templates initialization", () => {
   beforeEach(() => {
     mockStorage = {};
     mockLocalStorage = { debugMode: false };
+    const chromeStub = createChromeStub();
     vi.stubGlobal("chrome", {
-      contextMenus: {
-        create: vi.fn((_, callback) => callback?.()),
-        removeAll: vi.fn((callback) => callback?.()),
-      },
-      runtime: {
-        lastError: undefined,
-      },
+      ...chromeStub,
       storage: {
+        ...chromeStub.storage,
         local: {
           get: vi.fn((keys, callback) => {
             const keyList = Array.isArray(keys) ? keys : [String(keys)];
@@ -70,7 +67,7 @@ describe("background: text templates initialization", () => {
     const { refreshContextMenus } = await import(
       "@/background/context_menu_registry"
     );
-    await refreshContextMenus();
+    await expect(refreshContextMenus()).resolves.toBe(true);
 
     expect(chrome.storage.sync.set).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -100,7 +97,7 @@ describe("background: text templates initialization", () => {
     const { refreshContextMenus } = await import(
       "@/background/context_menu_registry"
     );
-    await refreshContextMenus();
+    await expect(refreshContextMenus()).resolves.toBe(true);
 
     const setCalls = (chrome.storage.sync.set as any).mock.calls;
     const templateSets = setCalls.filter((call: any) =>
@@ -124,7 +121,7 @@ describe("background: text templates initialization", () => {
     const { refreshContextMenus } = await import(
       "@/background/context_menu_registry"
     );
-    await refreshContextMenus();
+    await expect(refreshContextMenus()).resolves.toBe(true);
 
     const setCalls = (chrome.storage.sync.set as any).mock.calls;
     const templateSets = setCalls.filter((call: any) =>
