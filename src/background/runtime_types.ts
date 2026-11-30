@@ -76,7 +76,11 @@ export type NotionSuccessByAction = {
 export type NotionResponse<TAction extends NotionAction = NotionAction> =
   Result.Result<NotionSuccessByAction[TAction], NotionError>;
 
-export type RuntimeRequest =
+export type ChatGptAuthStateRequest = { action: "chatgptAuthState" };
+export type ChatGptSignInRequest = { action: "chatgptSignIn" };
+export type ChatGptSignOutRequest = { action: "chatgptSignOut" };
+
+type RuntimeRequest =
   | NotionRequest
   | BackgroundRequest
   | { action: "testOpenAiToken"; token?: string }
@@ -89,9 +93,9 @@ export type RuntimeRequest =
   | { action: "getDebugLogStats" }
   | { action: "getDebugLogs" }
   | ChatFollowUpRequest
-  | { action: "chatgptAuthState" }
-  | { action: "chatgptSignIn" }
-  | { action: "chatgptSignOut" };
+  | ChatGptAuthStateRequest
+  | ChatGptSignInRequest
+  | ChatGptSignOutRequest;
 
 type TestOpenAiTokenResponse = Result.Result<Record<string, never>, string>;
 type DownloadDebugLogsResponse = Result.Result<Record<string, never>, string>;

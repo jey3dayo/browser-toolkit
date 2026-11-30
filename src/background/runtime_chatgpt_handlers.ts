@@ -4,7 +4,12 @@ import {
   signOutChatGpt,
   startChatGptSignIn,
 } from "@/background/chatgpt_session";
-import type { RuntimeSendResponse } from "@/background/runtime_types";
+import type {
+  ChatGptAuthStateRequest,
+  ChatGptSignInRequest,
+  ChatGptSignOutRequest,
+  RuntimeSendResponse,
+} from "@/background/runtime_types";
 import { debugLog } from "@/utils/debug_log";
 
 async function failChatGptRequest(
@@ -25,7 +30,7 @@ async function failChatGptRequest(
 }
 
 function handleChatGptAuthStateRequest(
-  _request: { action: "chatgptAuthState" },
+  _request: ChatGptAuthStateRequest,
   sendResponse: RuntimeSendResponse
 ): boolean {
   getChatGptAuthState()
@@ -44,7 +49,7 @@ function handleChatGptAuthStateRequest(
 }
 
 function handleChatGptSignInRequest(
-  _request: { action: "chatgptSignIn" },
+  _request: ChatGptSignInRequest,
   sendResponse: RuntimeSendResponse
 ): boolean {
   startChatGptSignIn()
@@ -67,7 +72,7 @@ function handleChatGptSignInRequest(
 }
 
 function handleChatGptSignOutRequest(
-  _request: { action: "chatgptSignOut" },
+  _request: ChatGptSignOutRequest,
   sendResponse: RuntimeSendResponse
 ): boolean {
   signOutChatGpt()
