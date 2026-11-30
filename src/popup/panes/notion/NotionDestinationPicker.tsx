@@ -51,7 +51,7 @@ function destinationDetails(
 }
 
 function destinationKey(destination: SelectableDestination): string {
-  return `${destination.label.toLocaleLowerCase()}\u0000${destination.details.toLocaleLowerCase()}`;
+  return `${destination.label}\u0000${destination.details}`;
 }
 
 function selectableDestinations(
@@ -296,7 +296,15 @@ function NotionDestinationSearchFeedback({
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":
       if (!hasCandidates) {
-        return <Hint role="status">{t("settings.notion.noDestinations")}</Hint>;
+        return (
+          <Hint role="status">
+            {t(
+              lookup.value.length === 0
+                ? "settings.notion.noDestinations"
+                : "settings.notion.ambiguousDestination"
+            )}
+          </Hint>
+        );
       }
       return hasMatches ? null : (
         <Hint role="status">{t("settings.notion.destinationNoMatch")}</Hint>

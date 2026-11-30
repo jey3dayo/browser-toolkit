@@ -300,7 +300,12 @@ describe("Notion form editor", () => {
           return Result.succeed(schema(request.dataSourceId));
         }
         return Result.succeed([
-          { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+          { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "Web Clips" },
+          {
+            databaseId: DATABASE,
+            dataSourceId: "bcb3991f-d32d-44db-ac13-ab9d06cebe75",
+            label: "WEB CLIPS",
+          },
           {
             databaseId: DATABASE,
             dataSourceId: SOURCE_B,
@@ -343,12 +348,11 @@ describe("Notion form editor", () => {
     const options = () => [
       ...dom.window.document.querySelectorAll('[role="option"]'),
     ];
-    expect(options()).toHaveLength(2);
-    expect(
-      options()
-        .map((option) => option.textContent)
-        .join(" ")
-    ).toContain("Reading Room");
+    expect(options()).toHaveLength(3);
+    const names = options().map((option) => option.textContent ?? "");
+    expect(names).toContain("Web Clips");
+    expect(names).toContain("WEB CLIPS");
+    expect(names.some((name) => name.includes("Reading Room"))).toBe(true);
     expect(
       options()
         .map((option) => option.textContent)
@@ -363,6 +367,11 @@ describe("Notion form editor", () => {
       )
     ).toBe(false);
 
+    await edit("保存先を検索", "web clips");
+    expect(options().map((option) => option.textContent)).toEqual([
+      "Web Clips",
+      "WEB CLIPS",
+    ]);
     await edit("保存先を検索", "9c0d1e2f");
     expect(options()).toHaveLength(0);
     await edit("保存先を検索", "Book Notes");
@@ -421,23 +430,35 @@ describe("Notion form editor", () => {
     }
   );
 
-  it("shows the no-destinations state when every returned name is unidentifiable", async () => {
+  it.each([
+    {
+      message: "Notion で元のデータベースをこの連携に接続してください。",
+      name: "Notion returns no destinations",
+      options: [],
+    },
+    {
+      message:
+        "名前で区別できません。Notion で保存先やソースの名前を設定してください。",
+      name: "every returned name is unidentifiable",
+      options: [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE_B,
+          identifiable: false,
+          label: "Shared name",
+        },
+        {
+          databaseId: DATABASE,
+          dataSourceId: "cccb991f-d32d-44db-ac13-ab9d06cebe75",
+          label: "f6a7b8c9",
+        },
+      ],
+    },
+  ])("guides the user when $name", async ({ message, options }) => {
     const { runtime } = testRuntime({
       respond: (request) =>
         request.action === "notionListDatabases"
-          ? Result.succeed([
-              {
-                databaseId: DATABASE,
-                dataSourceId: SOURCE_B,
-                identifiable: false,
-                label: "Shared name",
-              },
-              {
-                databaseId: DATABASE,
-                dataSourceId: "cccb991f-d32d-44db-ac13-ab9d06cebe75",
-                label: "f6a7b8c9",
-              },
-            ])
+          ? Result.succeed(options)
           : Result.succeed(schema(request.dataSourceId)),
     });
     await renderFormEditor(runtime, FORM);
@@ -445,9 +466,7 @@ describe("Notion form editor", () => {
     expect(
       dom.window.document.querySelectorAll('[role="option"]')
     ).toHaveLength(0);
-    expect(dom.window.document.body.textContent).toContain(
-      "Notion で元のデータベースをこの連携に接続してください。"
-    );
+    expect(dom.window.document.body.textContent).toContain(message);
   });
 
   it("calls out stale defaults in an existing form and preserves valid choices", async () => {
