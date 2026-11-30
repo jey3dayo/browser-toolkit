@@ -76,7 +76,10 @@ export function canSurfaceRender(
   surface: PaneSurface,
   paneId: PaneId
 ): boolean {
-  return surface === "options" || getPaneSurface(paneId) === surface;
+  return (
+    getPaneSurface(paneId) === surface ||
+    (surface === "options" && paneId === "pane-notion")
+  );
 }
 
 const SURFACE_PAGES: Record<PaneSurface, string> = {

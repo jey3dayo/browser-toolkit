@@ -19,7 +19,7 @@
 
 - `src/background.ts` — Service Worker。contextMenus、AI API 呼び出し、ChatGPT OAuth セッション、storage、runtime メッセージ、元画像ダウンロード。
 - `src/content.ts` — Content Script（全ページ、`document_idle`）。テーブルソート、オーバーレイ、選択キャッシュ、QR コード表示、テンプレート貼り付け、検索ブロック UI の遅延ロード。
-- `src/popup.ts` / `src/options.ts` — Popup UI / Options UI（React root）。`PopupApp` を `surface` prop で出し分け、ポップアップは日常操作 6 ペイン、オプションページは管理系を含む全 11 ペインを描画。
+- `src/popup.ts` / `src/options.ts` — Popup UI / Options UI（React root）。`PopupApp` を `surface` prop で出し分け、ポップアップは日常操作 6 ペイン、オプションページは検索エンジン・まとめて検索・テンプレート・履歴・設定と Notion 管理を描画。
 - `src/search-blocklist.ts` — Content Script（Google 検索限定、`document_start`、React なし）。検索結果ブロックリストの判定と非表示のみ。
 - `src/image-zoom.ts` — Content Script（`x.com` / `twitter.com` 限定、`document_idle`、軽量バンドル）。Shadow DOM の画像ズームビューアと元画像保存依頼。
 - `src/focus-override.ts` — 登録ドメイン向けに動的に注入するフォーカス維持スクリプト。

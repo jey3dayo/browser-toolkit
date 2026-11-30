@@ -8,7 +8,7 @@ import {
   getNavigationItems,
   type NavigationItem,
 } from "@/popup/navigation-items";
-import { getPaneSurface, type PaneSurface } from "@/popup/panes";
+import type { PaneSurface } from "@/popup/panes";
 
 export type SidebarProps = {
   surface: PaneSurface;
@@ -21,14 +21,6 @@ export function Sidebar({
 }: SidebarProps): React.JSX.Element {
   const { t } = useTranslation(undefined, { i18n });
   const items = getNavigationItems(surface);
-  const dailyItems = items.filter(
-    (item) => getPaneSurface(item.id) === "popup"
-  );
-  const manageItems = items.filter(
-    (item) => getPaneSurface(item.id) === "options"
-  );
-
-  const showGroupSeparator = dailyItems.length > 0 && manageItems.length > 0;
 
   const renderItem = (item: NavigationItem): React.JSX.Element => (
     <TabsTab
@@ -50,13 +42,7 @@ export function Sidebar({
       <div className="sidebar-brand">
         <img alt={APP_NAME} height={28} src="images/icon48.png" width={28} />
       </div>
-      <TabsList className="nav-list">
-        {dailyItems.map(renderItem)}
-        {showGroupSeparator ? (
-          <div aria-hidden="true" className="nav-group-separator" />
-        ) : null}
-        {manageItems.map(renderItem)}
-      </TabsList>
+      <TabsList className="nav-list">{items.map(renderItem)}</TabsList>
       {surface === "popup" ? (
         <>
           <div aria-hidden="true" className="nav-group-separator" />

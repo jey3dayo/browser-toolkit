@@ -144,6 +144,21 @@ describe("createPopupRuntime", () => {
       );
     });
 
+    it("uses an explicit surface only when that surface can render the pane", async () => {
+      const runtime = createPopupRuntime();
+      await runtime.openOptionsPane("pane-actions", { surface: "options" });
+      await runtime.openOptionsPane("pane-settings", { surface: "popup" });
+
+      expect(chromeStub.runtime.getURL).toHaveBeenNthCalledWith(
+        1,
+        "popup.html#pane-actions"
+      );
+      expect(chromeStub.runtime.getURL).toHaveBeenNthCalledWith(
+        2,
+        "options.html#pane-settings"
+      );
+    });
+
     it("queries search result tabs and picks the most recently accessed one", async () => {
       chromeStub.tabs.query.mockImplementation(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {

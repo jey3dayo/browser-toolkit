@@ -79,5 +79,15 @@ export const navigationItems: NavigationItem[] = [
 ];
 
 export function getNavigationItems(surface: PaneSurface): NavigationItem[] {
-  return navigationItems.filter((item) => canSurfaceRender(surface, item.id));
+  return navigationItems
+    .filter((item) => canSurfaceRender(surface, item.id))
+    .map((item) =>
+      surface === "options" && item.id === "pane-notion"
+        ? {
+            ...item,
+            ariaLabelKey: "settings.notion.heading",
+            labelKey: "settings.notion.heading",
+          }
+        : item
+    );
 }
