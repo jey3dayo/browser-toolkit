@@ -56,7 +56,7 @@ async function handleSummarizeEventInMessage(
 }
 
 function handleRunContextActionRequest(
-  request: BackgroundRequest & { action: "runContextAction" },
+  request: BackgroundRequest,
   sendResponse: RuntimeSendResponse
 ): boolean {
   (async () => {

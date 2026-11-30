@@ -6,23 +6,21 @@ import { createPopupTabs } from "@/popup/runtime_tabs";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 
 export type {
+  ChatGptAuthStateRequest,
+  ChatGptSignInRequest,
+  ChatGptSignOutRequest,
   NotionAction,
   NotionResponse,
   NotionSuccessByAction,
 } from "@/background/runtime_types";
-export type { SummaryTarget } from "@/background/types";
+export type {
+  BackgroundRequest as RunContextActionRequest,
+  SummaryTarget,
+} from "@/background/types";
 export type { NotionRequest } from "@/schemas/notion";
 export type { SyncStorageData } from "@/storage/types";
 
 export type EnableTableSortMessage = { action: "enableTableSort" };
-
-export type RunContextActionRequest = {
-  action: "runContextAction";
-  tabId: number;
-  actionId: string;
-  target?: SummaryTarget;
-  source?: "popup" | "contextMenu";
-};
 
 export type SummarizeEventRequest = {
   action: "summarizeEvent";
@@ -48,14 +46,11 @@ export type ChatGptAuthState = {
   email: string | null;
   errorMessage: string | null;
 };
-export type ChatGptAuthStateRequest = { action: "chatgptAuthState" };
 export type ChatGptAuthStateResponse = Result.Result<ChatGptAuthState, string>;
-export type ChatGptSignInRequest = { action: "chatgptSignIn" };
 export type ChatGptSignInResponse = Result.Result<
   Record<string, never>,
   string
 >;
-export type ChatGptSignOutRequest = { action: "chatgptSignOut" };
 export type ChatGptSignOutResponse = Result.Result<
   { revokeConfirmed: boolean },
   string
