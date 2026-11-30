@@ -130,17 +130,17 @@ popup は 800px x 600px の固定的な作業面を前提に、設定・一覧�
 
 ## Colors
 
-CSS custom properties in `src/styles/tokens/` are the implementation source of truth. New UI must use semantic tokens such as `--color-bg`, `--color-surface`, `--color-text`, `--color-primary`, `--mbu-surface`, and `--mbu-accent` instead of hard-coded colors.
+Use semantic tokens such as `--color-bg`, `--color-surface`, `--color-text`, and `--color-primary` for new UI. See [Style Management](docs/style-management.md) for the token layers in `src/styles/tokens/` and their use in popup and Shadow DOM UI.
 
-Both themes use neutral, low-saturation surfaces with a single indigo/blue accent hue (`--color-primary` / `--color-primary-strong`); there is no second accent color. `--color-primary-2` is kept only as a legacy alias of `--color-primary` for existing markup. Dark theme uses near-black neutrals; light theme uses off-white/white neutrals. Auto theme follows `prefers-color-scheme` when `data-theme` is absent. Muted text is a solid, non-alpha color in both themes so it holds at least 4.5:1 contrast against `--color-surface`.
+Both themes use neutral, low-saturation surfaces with a single indigo/blue accent hue (`--color-primary` / `--color-primary-strong`). `--color-primary-2` remains a compatibility alias for `--color-primary`. Dark theme uses near-black neutrals; light theme uses off-white/white neutrals. Auto theme follows `prefers-color-scheme` when `data-theme` is absent. Muted text is a solid, non-alpha color in both themes so it holds at least 4.5:1 contrast against `--color-surface`.
 
-Primary fills are flat: a solid `--color-primary` (or `--color-primary-strong` in light theme, which keeps AA contrast under white label text). Do not use accent gradients or colored glow shadows on buttons, icon wells, or nav items — reserve gradients for the product brandmark alone, and keep that gradient a single hue (`--color-primary` to `--color-primary-strong`), never a second color. The only other exception is a neutral text shimmer (`--mbu-text-muted` to `--mbu-text`) on in-progress status labels; it never uses accent color or a second hue. The popup body background is a flat `--color-bg`, not a radial wash.
+Keep primary fills flat. The shared `primary` button uses `--color-primary-strong` for the fill and `--color-bg` for the label, with at least 4.5:1 contrast in both themes. Avoid accent gradients and colored glow shadows on buttons, icon wells, and nav items. Reserve gradients for the single-hue brandmark (`--color-primary` to `--color-primary-strong`) and the neutral status shimmer described under Components. Use a flat `--color-bg` for the popup body.
 
 Primary color is reserved for the main affirmative action, selected state, active state, and focused affordance. Danger color is reserved for destructive or failure states. Muted text is used for labels, descriptions, helper text, and secondary metadata.
 
 ## Typography
 
-Use the project sans stack everywhere: `"Segoe UI", "Helvetica Neue", system-ui, sans-serif`. Use the semantic font-size tokens instead of raw px: `--font-size-xs` (11px) for the smallest labels, `--font-size-sm` (12px) for metadata and overlay utility controls, `--font-size-md` (13px) for body text, `--font-size-lg` (16px) for pane and section titles, and `--font-size-xl` (18px) for the largest headings. `.pane-title` is a single definition (`--font-size-lg` / weight 650); do not add per-pane overrides.
+Use `--primitive-font-sans` as the default UI font stack. Use the semantic font-size tokens. Choose `--font-size-xs` (11px) for the smallest labels, `--font-size-sm` (12px) for metadata and overlay utility controls, `--font-size-md` (13px) for body text, `--font-size-lg` (16px) for pane and section titles, and `--font-size-xl` (18px) for the largest headings. `.pane-title` is a single definition (`--font-size-lg` / weight 650); do not add per-pane overrides.
 
 Do not introduce viewport-scaled type. Keep letter spacing at 0 for new reusable typography rules unless an existing compact badge or legacy class already defines a small positive value.
 
@@ -162,7 +162,7 @@ Popup and options share one navigation rail whose width is `--layout-rail` (96px
 
 A selected or active state gets exactly one visual treatment, not several saying the same thing. Do not stack a tinted background, a ring, a shadow, a filled icon chip and an indicator bar on the same element — pick the single strongest one.
 
-Use one raised surface layer for cards, popovers, dialogs, overlays, and toasts. Shadows should come from `--shadow-elevation` or the corresponding `--mbu-shadow`. Avoid stacked card-on-card layouts unless the inner surface is an actual dialog, popover, or repeated list item.
+Use one raised surface layer for cards, popovers, dialogs, overlays, and toasts. Use `--shadow-elevation` for shadows. Avoid stacked card-on-card layouts unless the inner surface is an actual dialog, popover, or repeated list item.
 
 Scrims are only for modal focus or blocking overlays. Non-modal overlays should rely on border, shadow, and header contrast instead of dimming the page.
 
@@ -186,29 +186,25 @@ Cards are for bounded tool surfaces and repeated items, not for wrapping entire 
 
 Toast and overlay surfaces share the ShadowRoot token set. Overlay action buttons should preserve keyboard and pointer parity, and active or primary overlay actions should use accent-tinted backgrounds rather than new colors.
 
-For work that may take seconds, show motion that proves progress — a pixel-grid loader and a text shimmer on the status label — plus an elapsed-time readout next to it; do not use spinners or full skeletons. Animate only opacity and background-position, never layout. Under reduced motion, stop the loader and shimmer into a static muted state while the elapsed time keeps counting. Under forced colors, drop the shimmer to system text color. A standalone status row announces itself with `role="status"`; inside a conversation transcript, rely on the transcript's log role and `aria-busy` instead of adding a second live region. Mark ticking numbers and decoration `aria-hidden`.
+For work that may take seconds, show motion that proves progress — a pixel-grid loader and a neutral text shimmer (`--color-text-muted` to `--color-text` and back) on the status label — plus an elapsed-time readout next to it; do not use spinners or full skeletons. Animate only opacity and background-position, never layout. Under reduced motion, stop the loader and shimmer into a static muted state while the elapsed time keeps counting. Under forced colors, drop the shimmer to system text color. A standalone status row announces itself with `role="status"`; inside a conversation transcript, rely on the transcript's log role and `aria-busy` instead of adding a second live region. Mark ticking numbers and decoration `aria-hidden`.
 
-Conversation views put user messages in a right-aligned bubble (`--mbu-surface-2` fill, no border, radius md) and leave assistant replies unbubbled. The speaker is shown by placement, and role labels stay available to screen readers. Composers group the input and the send action in one bordered frame that shows focus. Newly appended messages enter with a short fade-up using only opacity and transform.
+Conversation views put user messages in a right-aligned bubble (`--color-surface-2` fill, no border, radius md) and leave assistant replies unbubbled. The speaker is shown by placement, and role labels stay available to screen readers. Composers group the input and the send action in one bordered frame that shows focus. Newly appended messages enter with a short fade-up using only opacity and transform.
 
 ## Storybook UI Reference
 
 Storybook is the visual reference surface for shared UI, popup panes, and overlay states. Use `pnpm run storybook` to inspect current behavior, and use the toolbar theme selector to verify Auto, Dark, and Light.
 
-Representative references live in:
+- Popup layout and pane composition are covered by [App](src/popup/App.stories.tsx) and stories under `src/popup/panes/`.
+- Reusable controls include [ThemeCycleButton](src/components/ThemeCycleButton.stories.tsx) and [Select](src/components/shared/Select.stories.tsx).
+- Overlay references include [action states](src/content/overlay/OverlayApp.stories.tsx), [calendar output](src/content/overlay/OverlayAppCalendar.stories.tsx), [icons](src/content/overlay/icons.stories.tsx), and [toast placement](src/content/overlay/OverlayToastPlacement.stories.tsx). See also the [shared toast stories](src/ui/toast.stories.tsx).
 
-- `src/popup/App.stories.tsx` and `src/popup/panes/*.stories.tsx` for popup layout and pane-level composition.
-- `src/components/*.stories.tsx` and shared primitive stories for reusable control behavior.
-- `src/content/overlay/*.stories.tsx` and `src/ui/toast.stories.tsx` for Shadow DOM overlays, toast placement, icons, and calendar/action output states.
-
-When a new reusable component state is added, add or update a Storybook story for that state before treating it as part of the design system.
+Add or update a Storybook story for each new reusable state before treating it as part of the design system. See [DESIGN_REVIEW.md](DESIGN_REVIEW.md) for review criteria.
 
 ## Do's and Don'ts
 
-Do use semantic CSS tokens and existing shared primitives.
-
 Do verify popup and overlay UI in both dark and light themes.
 
-Do keep Japanese UI strings concise and task-oriented.
+Do keep Japanese UI strings concise and task-oriented. Resolve user-facing text through `t()` using the [i18n resources](src/i18n/resources.ts).
 
 Do keep focus states visible and consistent across keyboard and pointer usage.
 
