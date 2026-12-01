@@ -197,6 +197,128 @@ it.each(["", "#heading"])(
   }
 );
 
+it.each([
+  { format: "string", reference: "#related" },
+  { format: "url object", reference: { url: "#related" } },
+  { format: "ID object", reference: { "@id": "#related" } },
+])(
+  "ignores mainEntityOfPage at a different fragment ($format)",
+  ({ reference }) => {
+    const snapshot = capture(`
+      <meta name="author" content="Page author">
+      <meta property="article:published_time" content="2026-12-01">
+      <script type="application/ld+json">{
+        "@type":"Article","mainEntityOfPage":${JSON.stringify(reference)},"author":{"name":"Related author"},
+        "datePublished":"2026-11-29","image":"/related.jpg"
+      }</script>
+    `);
+    expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
+      author: "Page author",
+      coverUrl: undefined,
+      publicationDate: "2026-12-01",
+    });
+  }
+);
+
+it.each([
+  { name: "fragmentless URL", reference: "/section/article", webPages: [] },
+  { name: "matching fragment", reference: { url: "#heading" }, webPages: [] },
+  {
+    name: "resolved WebPage ID",
+    reference: { "@id": "#webpage" },
+    webPages: [{ "@id": "#webpage", "@type": "WebPage", url: "#heading" }],
+  },
+])(
+  "finds mainEntityOfPage at the target ($name)",
+  ({ reference, webPages }) => {
+    const url = `${ARTICLE_URL}#heading`;
+    const snapshot = capture(
+      `<script type="application/ld+json">${JSON.stringify([
+        ...webPages,
+        {
+          "@type": "Article",
+          author: { name: "Article author" },
+          datePublished: "2026-12-01",
+          image: "/article.jpg",
+          mainEntityOfPage: reference,
+        },
+      ])}</script>`,
+      url
+    );
+    expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
+      author: "Article author",
+      coverUrl: "https://news.example.com/article.jpg",
+      publicationDate: "2026-12-01",
+    });
+  }
+);
+
+it("does not accept a matching WebPage ID when its URL points to another fragment", () => {
+  const snapshot = capture(`
+    <meta name="author" content="Page author">
+    <meta property="article:published_time" content="2026-12-01">
+    <script type="application/ld+json">[
+      {"@type":"WebPage","@id":"/section/article","url":"#related"},
+      {"@type":"Article","mainEntityOfPage":{"@id":"/section/article"},"author":{"name":"Related author"},
+       "datePublished":"2026-11-29","image":"/related.jpg"}
+    ]</script>
+  `);
+  expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
+    author: "Page author",
+    coverUrl: undefined,
+    publicationDate: "2026-12-01",
+  });
+});
+
+it.each([
+  { format: "string ID", reference: "#related-article" },
+  { format: "object ID", reference: { "@id": "#related-article" } },
+  { format: "object URL", reference: { url: "#related" } },
+])(
+  "checks a resolved mainEntity article URL against the target ($format)",
+  ({ reference }) => {
+    const url = `${ARTICLE_URL}#heading`;
+    const snapshot = capture(
+      `
+      <script type="application/ld+json">{"@graph":[
+        {"@type":"WebPage","@id":"#webpage","mainEntity":${JSON.stringify(reference)}},
+        {"@type":"Article","@id":"#related-article","url":"#related","author":{"name":"Related author"},
+         "datePublished":"2026-11-29","image":"/related.jpg"},
+        {"@type":"NewsArticle","url":"/section/article","author":{"name":"Article author"},
+         "datePublished":"2026-12-01","image":"/article.jpg"}
+      ]}</script>
+      `,
+      url
+    );
+    expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
+      author: "Article author",
+      coverUrl: "https://news.example.com/article.jpg",
+      publicationDate: "2026-12-01",
+    });
+  }
+);
+
+it("uses the full tab URL when Article and WebPage are identified by ID", () => {
+  const url = `${ARTICLE_URL}#heading`;
+  const snapshot = capture(
+    `
+    <script type="application/ld+json">{"@graph":[
+      {"@type":"WebPage","@id":"#related","mainEntity":{"@id":"#related-article"}},
+      {"@type":"Article","@id":"#related-article","author":{"name":"Related author"},
+       "datePublished":"2026-11-29","image":"/related.jpg"},
+      {"@type":"Article","@id":"#heading","author":{"name":"Article author"},
+       "datePublished":"2026-12-01","image":"/article.jpg"}
+    ]}</script>
+    `,
+    url
+  );
+  expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
+    author: "Article author",
+    coverUrl: "https://news.example.com/article.jpg",
+    publicationDate: "2026-12-01",
+  });
+});
+
 it("resolves a typed mainEntity reference by its full ID across JSON-LD scripts", () => {
   const snapshot = capture(`
     <script type="application/ld+json">{"@graph":[

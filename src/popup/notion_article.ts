@@ -142,16 +142,6 @@ function absoluteUrl(
   }
 }
 
-function documentUrl(value: string | undefined, pageUrl: string) {
-  const href = absoluteUrl(value, pageUrl);
-  if (!href) {
-    return;
-  }
-  const url = new URL(href);
-  url.hash = "";
-  return url.href;
-}
-
 function hasArticleDetails(node: StructuredNode): boolean {
   return Boolean(
     node.url ||
@@ -197,80 +187,89 @@ function articleForEntity(
   return matches.length === 1 ? matches[0] : inlineDetails;
 }
 
-function pageReferenceUrl(value: unknown, pageUrl: string) {
-  if (typeof value === "string") {
-    return documentUrl(value, pageUrl);
-  }
-  const ref = safeParse(NotionStructuredReferenceSchema, value);
-  if (ref.issues) {
-    return;
-  }
-  return (
-    documentUrl(ref.output.url, pageUrl) ??
-    absoluteUrl(ref.output["@id"], pageUrl)
-  );
-}
+type ArticleTarget = { tabUrl: string; documentHref: string };
 
 function matchesTabUrl(
   value: string | undefined,
-  tabUrl: string,
-  documentHref: string
+  target: ArticleTarget
 ): boolean {
-  const url = absoluteUrl(value, documentHref);
-  return url === tabUrl || url === documentHref;
+  const url = absoluteUrl(value, target.documentHref);
+  return url === target.tabUrl || url === target.documentHref;
 }
 
-function isTargetWebPage(
-  node: StructuredNode,
-  tabUrl: string,
-  documentHref: string
+function isTargetWebPage(node: StructuredNode, target: ArticleTarget): boolean {
+  if (node.url) {
+    return matchesTabUrl(node.url, target);
+  }
+  return (
+    matchesTabUrl(node["@id"], target) ||
+    absoluteUrl(node["@id"], target.documentHref) ===
+      `${target.documentHref}#webpage`
+  );
+}
+
+function matchesPageReference(
+  value: unknown,
+  webPages: StructuredNode[],
+  target: ArticleTarget
 ): boolean {
-  if (!hasType(node, WEB_PAGE_TYPE)) {
+  const ref = safeParse(
+    NotionStructuredReferenceSchema,
+    typeof value === "string" ? { "@id": value } : value
+  );
+  if (ref.issues) {
     return false;
   }
-  if (node.url) {
-    return matchesTabUrl(node.url, tabUrl, documentHref);
+  if (ref.output.url) {
+    return matchesTabUrl(ref.output.url, target);
   }
-  const id = absoluteUrl(node["@id"], documentHref);
-  return id === documentHref || id === `${documentHref}#webpage`;
+  const id = absoluteUrl(ref.output["@id"], target.documentHref);
+  if (!id) {
+    return false;
+  }
+  const pages = webPages.filter(
+    (node) => absoluteUrl(node["@id"], target.documentHref) === id
+  );
+  return pages.length > 0
+    ? pages.every((node) => isTargetWebPage(node, target))
+    : matchesTabUrl(id, target);
 }
 
 function structuredArticle(scripts: unknown[], pageUrl: string) {
-  const target = documentUrl(pageUrl, pageUrl);
-  if (!target) {
+  const tabUrl = absoluteUrl(pageUrl, pageUrl);
+  if (!tabUrl) {
     return;
   }
-  const tabUrl = new URL(pageUrl).href;
-  const nodes = structuredNodes(scripts, target);
+  const documentAddress = new URL(tabUrl);
+  documentAddress.hash = "";
+  const target = { documentHref: documentAddress.href, tabUrl };
+  const nodes = structuredNodes(scripts, target.documentHref);
+  const webPages = nodes.filter((node) => hasType(node, WEB_PAGE_TYPE));
   const primary = new Set(
-    nodes
-      .filter((node) => isTargetWebPage(node, tabUrl, target))
+    webPages
+      .filter((node) => isTargetWebPage(node, target))
       .flatMap((node) => list(node.mainEntity))
-      .map((entity) => articleForEntity(entity, nodes, target))
-      .filter(
-        (node) =>
-          node && (!node.url || documentUrl(node.url, target) === target)
-      )
+      .map((entity) => articleForEntity(entity, nodes, target.documentHref))
+      .filter((node) => node && (!node.url || matchesTabUrl(node.url, target)))
   );
   if (primary.size === 1) {
     return primary.values().next().value;
   }
   const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
-  const exact = articles.filter((node) =>
-    matchesTabUrl(node.url, tabUrl, target)
-  );
+  const exact = articles.filter((node) => matchesTabUrl(node.url, target));
   if (exact.length === 1) {
     return exact[0];
+  }
+  if (exact.length > 0 || primary.size > 0) {
+    return;
   }
   const linked = articles.filter(
     (node) =>
       !node.url &&
-      (absoluteUrl(node["@id"], target) === target ||
-        pageReferenceUrl(node.mainEntityOfPage, target) === target)
+      (matchesTabUrl(node["@id"], target) ||
+        matchesPageReference(node.mainEntityOfPage, webPages, target))
   );
-  return exact.length === 0 && primary.size === 0 && linked.length === 1
-    ? linked[0]
-    : undefined;
+  return linked.length === 1 ? linked[0] : undefined;
 }
 
 function articleAuthor(author: unknown): string | undefined {
