@@ -3,7 +3,8 @@ import {
   ensureSearchEnginesInitialized,
   ensureTextTemplatesInitialized,
 } from "@/background/context_menu_storage";
-import { buildSearchUrl } from "@/search_engines";
+import { resolveGroupSearchEngines } from "@/search_engine_groups";
+import { buildEngineSearchUrl } from "@/search_engines";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 import { ignoreRejection } from "@/utils/ignore_rejection";
@@ -24,15 +25,11 @@ export async function handleSearchEngineClick(
     return;
   }
 
-  const searchUrl = buildSearchUrl(
-    engine.urlTemplate,
-    {
-      query: selectionText,
-      title: tab?.title,
-      url: tab?.url ?? info.pageUrl,
-    },
-    engine.encoding
-  );
+  const searchUrl = buildEngineSearchUrl(engine, {
+    query: selectionText,
+    title: tab?.title,
+    url: tab?.url ?? info.pageUrl,
+  });
   try {
     await chrome.tabs.create({ url: searchUrl });
   } catch (error) {
@@ -73,9 +70,7 @@ export async function handleBatchSearchClick(
     return;
   }
 
-  const enabledEngines = group.engineIds
-    .map((engineId) => engines.find((e) => e.id === engineId))
-    .filter((e): e is NonNullable<typeof e> => e?.enabled ?? false);
+  const enabledEngines = resolveGroupSearchEngines(group, engines);
 
   if (enabledEngines.length === 0) {
     return;
@@ -83,15 +78,11 @@ export async function handleBatchSearchClick(
 
   const results = await Promise.allSettled(
     enabledEngines.map((engine) => {
-      const searchUrl = buildSearchUrl(
-        engine.urlTemplate,
-        {
-          query: selectionText,
-          title: tab?.title,
-          url: tab?.url ?? info.pageUrl,
-        },
-        engine.encoding
-      );
+      const searchUrl = buildEngineSearchUrl(engine, {
+        query: selectionText,
+        title: tab?.title,
+        url: tab?.url ?? info.pageUrl,
+      });
       return chrome.tabs.create({ url: searchUrl });
     })
   );

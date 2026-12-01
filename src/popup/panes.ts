@@ -3,6 +3,7 @@ const PANE_IDS = [
   "pane-calendar",
   "pane-table",
   "pane-create-link",
+  "pane-home",
   "pane-notion",
   "pane-search-engines",
   "pane-search-groups",
@@ -40,7 +41,8 @@ const PANE_SURFACES: Record<PaneId, PaneSurface> = {
   "pane-calendar": "popup",
   "pane-create-link": "popup",
   "pane-history": "options",
-  "pane-notion": "popup",
+  "pane-home": "popup",
+  "pane-notion": "options",
   "pane-search-blocklist": "popup",
   "pane-search-engines": "options",
   "pane-search-groups": "options",
@@ -51,7 +53,7 @@ const PANE_SURFACES: Record<PaneId, PaneSurface> = {
 
 const DEFAULT_PANE_BY_SURFACE: Record<PaneSurface, PaneId> = {
   options: "pane-settings",
-  popup: "pane-actions",
+  popup: "pane-home",
 };
 
 const LEGACY_PANE_IDS: Record<string, PaneId> = {
@@ -76,10 +78,14 @@ export function canSurfaceRender(
   surface: PaneSurface,
   paneId: PaneId
 ): boolean {
-  return (
-    getPaneSurface(paneId) === surface ||
-    (surface === "options" && paneId === "pane-notion")
-  );
+  return getPaneSurface(paneId) === surface;
+}
+
+export function redirectPaneForSurface(
+  paneId: PaneId,
+  surface: PaneSurface
+): PaneId {
+  return surface === "popup" && paneId === "pane-notion" ? "pane-home" : paneId;
 }
 
 const SURFACE_PAGES: Record<PaneSurface, string> = {
@@ -130,8 +136,9 @@ export function resolvePaneIdForSurface(
   paneId: PaneId | null,
   surface: PaneSurface
 ): PaneId {
-  if (paneId && canSurfaceRender(surface, paneId)) {
-    return paneId;
+  const target = paneId && redirectPaneForSurface(paneId, surface);
+  if (target && canSurfaceRender(surface, target)) {
+    return target;
   }
   return getDefaultPane(surface);
 }

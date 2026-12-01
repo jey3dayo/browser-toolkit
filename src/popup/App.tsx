@@ -31,13 +31,14 @@ import {
   type PaneNavigator,
   type PaneSurface,
   parsePaneHash,
+  redirectPaneForSurface,
   resolvePaneIdForSurface,
 } from "@/popup/panes";
 import { ActionsPane } from "@/popup/panes/ActionsPane";
 import { CalendarPane } from "@/popup/panes/CalendarPane";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
-import { NotionPane } from "@/popup/panes/NotionPane";
+import { HomePane } from "@/popup/panes/HomePane";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import { SearchBlocklistPane } from "@/popup/panes/SearchBlocklistPane";
 import { SearchEnginesPane } from "@/popup/panes/SearchEnginesPane";
@@ -80,10 +81,10 @@ export function PopupApp({
   const [tabValue, setTabValue] = useState<PaneId>(() =>
     resolvePaneIdForSurface(initialHash.paneId, surface)
   );
-  const isNotionActive = tabValue === "pane-notion";
-  const [hasOpenedNotion, setHasOpenedNotion] = useState(isNotionActive);
-  if (isNotionActive && !hasOpenedNotion) {
-    setHasOpenedNotion(true);
+  const isHomeActive = tabValue === "pane-home";
+  const [hasOpenedHome, setHasOpenedHome] = useState(isHomeActive);
+  if (isHomeActive && !hasOpenedHome) {
+    setHasOpenedHome(true);
   }
   const tokenInputRef = useRef<HTMLInputElement | null>(null);
   const notionNavigationGuard = useRef<((proceed: () => void) => void) | null>(
@@ -159,10 +160,11 @@ export function PopupApp({
   );
 
   const syncFromHash = useEffectEvent(() => {
-    const { paneId, focus } = parsePaneHash(window.location.hash);
-    if (!paneId) {
+    const { paneId: hashPaneId, focus } = parsePaneHash(window.location.hash);
+    if (!hashPaneId) {
       return;
     }
+    const paneId = redirectPaneForSurface(hashPaneId, surface);
     if (!canSurfaceRender(surface, paneId)) {
       if (surface === "options") {
         replaceHashSafely(window, `#${tabValue}`);
@@ -271,30 +273,16 @@ export function PopupApp({
                 runtime={runtime}
               />
             </TabsPanel>
-            <TabsPanel
-              keepMounted={surface === "popup" && hasOpenedNotion}
-              value="pane-notion"
-            >
-              {surface === "options" ? (
-                <NotionOptionsPane
-                  focusRequest={
-                    focusRequest?.target === "token" ? null : focusRequest
-                  }
-                  navigationGuard={notionNavigationGuard}
+            {surface === "popup" ? (
+              <TabsPanel keepMounted={hasOpenedHome} value="pane-home">
+                <HomePane
+                  isActive={isHomeActive}
                   navigate={navigate}
                   notify={notifications.notify}
                   runtime={runtime}
                 />
-              ) : (
-                <NotionPane
-                  isActive={isNotionActive}
-                  navigate={navigate}
-                  notify={notifications.notify}
-                  runtime={runtime}
-                  surface={surface}
-                />
-              )}
-            </TabsPanel>
+              </TabsPanel>
+            ) : null}
             <TabsPanel value="pane-search-blocklist">
               <SearchBlocklistPane
                 notify={notifications.notify}
@@ -303,6 +291,17 @@ export function PopupApp({
             </TabsPanel>
             {surface === "options" ? (
               <>
+                <TabsPanel value="pane-notion">
+                  <NotionOptionsPane
+                    focusRequest={
+                      focusRequest?.target === "token" ? null : focusRequest
+                    }
+                    navigationGuard={notionNavigationGuard}
+                    navigate={navigate}
+                    notify={notifications.notify}
+                    runtime={runtime}
+                  />
+                </TabsPanel>
                 <TabsPanel value="pane-search-engines">
                   <SearchEnginesPane
                     notify={notifications.notify}

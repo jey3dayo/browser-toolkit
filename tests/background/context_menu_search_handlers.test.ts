@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SearchEngineGroup } from "@/search_engine_groups";
+import type { SearchEngine } from "@/search_engine_types";
+
+const ENGINES: SearchEngine[] = [
+  {
+    enabled: true,
+    id: "engine:alpha",
+    name: "Alpha",
+    urlTemplate: "https://a.test/?q={query}&t={title}&u={url}",
+  },
+  {
+    enabled: false,
+    id: "engine:off",
+    name: "Off",
+    urlTemplate: "https://off.test/?q={query}",
+  },
+  {
+    enabled: true,
+    encoding: "shift_jis",
+    id: "engine:sjis",
+    name: "Sjis",
+    urlTemplate: "https://s.test/?q={query}",
+  },
+];
+
+const GROUPS: SearchEngineGroup[] = [
+  {
+    enabled: true,
+    engineIds: ["engine:sjis", "engine:off", "engine:missing", "engine:alpha"],
+    id: "group:mixed",
+    name: "Mixed",
+  },
+  {
+    enabled: false,
+    engineIds: ["engine:alpha"],
+    id: "group:disabled",
+    name: "Disabled",
+  },
+];
+
+vi.mock("@/background/context_menu_storage", () => ({
+  ensureSearchEngineGroupsInitialized: vi.fn(async () => GROUPS),
+  ensureSearchEnginesInitialized: vi.fn(async () => ENGINES),
+  ensureTextTemplatesInitialized: vi.fn(async () => []),
+}));
+
+vi.mock("@/utils/debug_log", () => ({
+  debugLog: vi.fn(async () => {}),
+}));
+
+describe("background: search context menu handlers", () => {
+  const tabsCreate = vi.fn(async (_properties: { url: string }) => ({}));
+
+  const createdUrls = (): string[] =>
+    tabsCreate.mock.calls.map(([properties]) => properties.url);
+
+  beforeEach(() => {
+    vi.resetModules();
+    tabsCreate.mockClear();
+    vi.stubGlobal("chrome", { tabs: { create: tabsCreate } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens one enabled engine with the selection and the tab values", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+
+    await handleSearchEngineClick(
+      "engine:alpha",
+      {
+        editable: false,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "あ い",
+      },
+      {
+        active: true,
+        autoDiscardable: true,
+        discarded: false,
+        frozen: false,
+        groupId: -1,
+        highlighted: true,
+        id: 1,
+        incognito: false,
+        index: 0,
+        pinned: false,
+        selected: true,
+        title: "T",
+        url: "https://tab.test/",
+        windowId: 1,
+      }
+    );
+
+    expect(createdUrls()).toEqual([
+      `https://a.test/?q=${encodeURIComponent("あ い")}&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+    ]);
+  });
+
+  it("falls back to the page URL and encodes Shift_JIS queries", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    const info = {
+      editable: false,
+      menuItemId: "x",
+      pageUrl: "https://p.test/",
+      selectionText: "あ",
+    };
+
+    await handleSearchEngineClick("engine:sjis", info);
+    await handleSearchEngineClick("engine:alpha", info);
+
+    expect(createdUrls()).toEqual([
+      "https://s.test/?q=%82%A0",
+      `https://a.test/?q=${encodeURIComponent("あ")}&t=&u=${encodeURIComponent("https://p.test/")}`,
+    ]);
+  });
+
+  it("ignores disabled engines and empty selections", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+
+    await handleSearchEngineClick("engine:off", {
+      editable: false,
+      menuItemId: "x",
+      selectionText: "q",
+    });
+    await handleSearchEngineClick("engine:alpha", {
+      editable: false,
+      menuItemId: "x",
+    });
+
+    expect(createdUrls()).toEqual([]);
+  });
+
+  it("opens the enabled engines of a group in group order", async () => {
+    const { handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+
+    await handleBatchSearchClick("group:mixed", {
+      editable: false,
+      menuItemId: "x",
+      pageUrl: "https://p.test/",
+      selectionText: "あ",
+    });
+
+    expect(createdUrls()).toEqual([
+      "https://s.test/?q=%82%A0",
+      `https://a.test/?q=${encodeURIComponent("あ")}&t=&u=${encodeURIComponent("https://p.test/")}`,
+    ]);
+  });
+
+  it("does not open a disabled group", async () => {
+    const { handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+
+    await handleBatchSearchClick("group:disabled", {
+      editable: false,
+      menuItemId: "x",
+      selectionText: "q",
+    });
+
+    expect(createdUrls()).toEqual([]);
+  });
+});

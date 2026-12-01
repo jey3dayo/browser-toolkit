@@ -161,9 +161,11 @@ describe("popup cross-surface navigation", () => {
       root.render(<PopupApp />);
       await flush(dom.window);
     });
-    const openSettings = dom.window.document.querySelector<HTMLButtonElement>(
-      '[data-pane="pane-notion"] button'
-    );
+    const openSettings = Array.from(
+      dom.window.document.querySelectorAll<HTMLButtonElement>(
+        '[data-pane="pane-home"] button'
+      )
+    ).find((button) => button.textContent === "設定を開く");
     expect(openSettings?.textContent).toBe("設定を開く");
     await act(async () => {
       openSettings?.click();

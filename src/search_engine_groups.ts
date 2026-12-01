@@ -5,6 +5,7 @@
  * 例: 「日用品系」グループでAmazon、楽天、価格.comなどを一括検索
  */
 
+import type { SearchEngine } from "@/search_engine_types";
 import { BUILTIN_SEARCH_ENGINE_IDS } from "@/search_engines";
 import { isRecord } from "@/utils/guards";
 import { generateId } from "@/utils/id_generator";
@@ -100,6 +101,15 @@ export const MAX_SEARCH_ENGINE_GROUPS = 10;
  */
 export function generateGroupId(name: string): string {
   return generateId(name, "group");
+}
+
+export function resolveGroupSearchEngines(
+  group: SearchEngineGroup,
+  engines: SearchEngine[]
+): SearchEngine[] {
+  return group.engineIds
+    .map((engineId) => engines.find((engine) => engine.id === engineId))
+    .filter((engine): engine is SearchEngine => engine?.enabled ?? false);
 }
 
 type SearchEngineGroupParts = {

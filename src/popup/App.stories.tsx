@@ -21,7 +21,21 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    const home = await canvas.findByRole("tabpanel", { name: "ホーム" });
+    expect(home).toBeVisible();
+    const search = within(home).getByRole("searchbox", { name: "検索語" });
+    await waitFor(() => {
+      expect(search).toHaveFocus();
+    });
+    expect(
+      await within(home).findByRole("button", { name: "再試行" })
+    ).toBeVisible();
+  },
+};
 
 export const Options: Story = {
   args: {
