@@ -1,4 +1,8 @@
 import { Result } from "@praha/byethrow";
+import {
+  captureNotionArticle,
+  readNotionArticleMetadata,
+} from "@/popup/notion_article";
 import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
 import type {
   ActiveTabInfo,
@@ -51,10 +55,17 @@ function isWebPageUrl(url: string | undefined): url is string {
   );
 }
 
+function tabInfo(tab: chrome.tabs.Tab, id: number): ActiveTabInfo {
+  const { pendingUrl, title, url } = tab;
+  return { id, ...(pendingUrl && { pendingUrl }), title, url };
+}
+
 export type PopupTabsRuntime = Pick<
   PopupRuntime,
   | "getActiveTab"
   | "getActiveTabId"
+  | "watchNotionTab"
+  | "readNotionArticle"
   | "getSearchResultTabId"
   | "matchesFocusOverridePatterns"
   | "diagnoseFocusOverride"
@@ -72,8 +83,8 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     }
     const extensionUrlPrefix = chrome.runtime.getURL("");
     return await wrapChromeApi<ActiveTabInfo | null>((resolve, reject) => {
-      const resolveFromWebTabs = (): void => {
-        chrome.tabs.query({ currentWindow: true }, (tabs) => {
+      const resolveFromWebTabs = (windowId: number): void => {
+        chrome.tabs.query({ windowId }, (tabs) => {
           const fallbackErr = chrome.runtime.lastError;
           if (fallbackErr) {
             reject(new Error(fallbackErr.message));
@@ -83,11 +94,11 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             tabs.filter((tab) => isWebPageUrl(tab.url))
           );
           const pickedId = picked?.id;
-          if (pickedId === undefined) {
+          if (!picked || pickedId === undefined) {
             resolve(null);
             return;
           }
-          resolve({ id: pickedId, title: picked?.title, url: picked?.url });
+          resolve(tabInfo(picked, pickedId));
         });
       };
 
@@ -118,13 +129,70 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             url.startsWith(extensionUrlPrefix) ||
             url.startsWith("chrome://")
           ) {
-            resolveFromWebTabs();
+            resolveFromWebTabs(tab.windowId);
             return;
           }
-          resolve({ id, title: tab?.title, url });
+          resolve(tabInfo(tab, id));
         }
       );
     }, "タブ情報の取得に失敗しました");
+  };
+
+  const watchNotionTab: PopupRuntime["watchNotionTab"] = (tabId) => {
+    if (!hasChromeApi(isExtensionPage, "tabs")) {
+      return { changed: () => false, stop: () => undefined };
+    }
+    let changed = false;
+    const onUpdated = (
+      id: number,
+      update: { url?: string; status?: string }
+    ) => {
+      if (
+        id === tabId &&
+        (update.url !== undefined || update.status === "loading")
+      ) {
+        changed = true;
+      }
+    };
+    const onRemoved = (id: number) => {
+      if (id === tabId) {
+        changed = true;
+      }
+    };
+    chrome.tabs.onUpdated?.addListener(onUpdated);
+    chrome.tabs.onRemoved?.addListener(onRemoved);
+    const onReplaced = (_added: number, removed: number) => onRemoved(removed);
+    chrome.tabs.onReplaced?.addListener(onReplaced);
+    return {
+      changed: () => changed,
+      stop: () => {
+        chrome.tabs.onUpdated?.removeListener(onUpdated);
+        chrome.tabs.onRemoved?.removeListener(onRemoved);
+        chrome.tabs.onReplaced?.removeListener(onReplaced);
+      },
+    };
+  };
+
+  const readNotionArticle: PopupRuntime["readNotionArticle"] = async (tab) => {
+    if (!hasChromeApi(isExtensionPage, "scripting")) {
+      return Result.fail("unavailable");
+    }
+    try {
+      const results = await chrome.scripting.executeScript({
+        args: [tab.url],
+        func: captureNotionArticle,
+        target: { tabId: tab.id },
+      });
+      const snapshot = results[0]?.result;
+      if (snapshot === null) {
+        return Result.fail("tab-changed");
+      }
+      return snapshot
+        ? Result.succeed(readNotionArticleMetadata(snapshot, tab.url))
+        : Result.fail("unavailable");
+    } catch {
+      return Result.fail("unavailable");
+    }
   };
 
   const getActiveTabId: PopupRuntime["getActiveTabId"] = async () => {
@@ -318,8 +386,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     matchesFocusOverridePatterns,
     openOptionsPane,
     openUrl,
+    readNotionArticle,
     reloadTab,
     sendMessageToBackground,
     sendMessageToTab,
+    watchNotionTab,
   };
 }

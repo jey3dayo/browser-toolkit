@@ -199,6 +199,7 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
         window.open(trimmed, "_blank", "noopener,noreferrer");
       } catch {}
     },
+    readNotionArticle: async () => Result.succeed({}),
     reloadTab: async () => Result.succeed(),
     sendMessageToBackground: async (message) => {
       const action = getMessageAction(message);
@@ -272,5 +273,6 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
       await sync.set(items);
       return Result.succeed();
     },
+    watchNotionTab: () => ({ changed: () => false, stop: () => undefined }),
   };
 }

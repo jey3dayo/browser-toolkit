@@ -804,6 +804,100 @@ describe("Notion API", () => {
     });
   });
 
+  it("writes a Bookmark cover to the page without filling an identically named database column or adding content", async () => {
+    network
+      .mockResolvedValueOnce(
+        Response.json(
+          source({
+            properties: {
+              Cover: {
+                files: {},
+                id: "cover-column",
+                name: "Cover",
+                type: "files",
+              },
+              Title: properties.Title,
+            },
+          })
+        )
+      )
+      .mockResolvedValueOnce(page());
+    const coverUrl = "https://images.example.com/cover.jpg";
+    const input = { ...INPUT, coverUrl, titlePropertyId: "title" };
+    const form: NotionForm = {
+      ...FORM_DATA,
+      coverSource: "main-image",
+      urlPropertyId: undefined,
+    };
+
+    expect(await createNotionPage(TOKEN, form, input)).toMatchObject({
+      type: "Success",
+    });
+    expect(requestBody(1)).toEqual({
+      cover: { external: { url: coverUrl }, type: "external" },
+      parent: { data_source_id: SOURCE, type: "data_source_id" },
+      properties: {
+        title: {
+          title: [
+            {
+              text: { content: INPUT.title, link: { url: SOURCE_URL } },
+              type: "text",
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it.each([
+    { coverSource: "main-image", url: "http://images.example.com/cover.jpg" },
+    { coverSource: "main-image", url: "https://192.168.1.2/cover.jpg" },
+    { coverSource: undefined, url: "https://images.example.com/cover.jpg" },
+  ] as const)(
+    "rejects a cover outside the form or public HTTPS contract ($url)",
+    async ({ coverSource, url }) => {
+      network.mockResolvedValueOnce(Response.json(source()));
+      expect(
+        await createNotionPage(
+          TOKEN,
+          { ...FORM_DATA, coverSource },
+          { ...INPUT, coverUrl: url }
+        )
+      ).toEqual({
+        error: { code: "invalid_cover", kind: "validation" },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      ]);
+    }
+  );
+
+  it("refuses to silently move a previewed title to a different column", async () => {
+    network.mockResolvedValueOnce(
+      Response.json(
+        source({
+          properties: {
+            ...properties,
+            Title: { ...properties.Title, id: "new-title" },
+          },
+        })
+      )
+    );
+    expect(
+      await createNotionPage(TOKEN, FORM_DATA, {
+        ...INPUT,
+        titlePropertyId: "title",
+      })
+    ).toEqual({
+      error: { kind: "validation", propertyId: "title" },
+      type: "Failure",
+    });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+    ]);
+  });
+
   it("rejects a form whose selected original URL column was removed", async () => {
     network.mockResolvedValueOnce(
       Response.json(source({ properties: { Title: properties.Title } }))

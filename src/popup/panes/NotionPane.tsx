@@ -439,6 +439,57 @@ function shouldRetryDestination(
   );
 }
 
+function notionPreviewMessages(
+  draft: EditingClip["draft"]
+): Map<string, string> {
+  const messages = new Map<string, string>();
+  const values = new Map(
+    draft.input.values.map(({ propertyId, value }) => [propertyId, value])
+  );
+  for (const [id, missing] of draft.missing) {
+    const value = values.get(id);
+    if (
+      value === undefined ||
+      value === "" ||
+      (Array.isArray(value) && value.length === 0)
+    ) {
+      messages.set(id, t(`notionPane.missingField.${missing}`));
+    }
+  }
+  for (const [id, { kind }] of draft.review) {
+    messages.set(
+      id,
+      t(
+        kind === "column"
+          ? "notionPane.fieldReview.column"
+          : "notionPane.fieldReview.choice"
+      )
+    );
+  }
+  return messages;
+}
+
+function NotionUnavailableFields({
+  draft,
+}: {
+  draft: EditingClip["draft"];
+}): React.JSX.Element {
+  const unavailable = [...draft.review].filter(
+    ([id]) => !draft.schema.properties.some((property) => property.id === id)
+  );
+  return (
+    <>
+      {unavailable.map(([id, { name }]) => (
+        <Hint key={id} role="status">
+          {name
+            ? `${name} · ${t("notionPane.fieldReview.column")}`
+            : t("notionPane.fieldReview.unavailable")}
+        </Hint>
+      ))}
+    </>
+  );
+}
+
 function NotionEditor({
   active,
   changed,
@@ -502,6 +553,14 @@ function NotionEditor({
         variant="stack"
       >
         <NotionPropertyFields
+          assignedIds={
+            new Set(
+              draft.form.fieldSources?.map(({ propertyId }) => propertyId)
+            )
+          }
+          cover={draft.form.coverSource}
+          coverMissing={draft.coverMissing}
+          messages={notionPreviewMessages(draft)}
           properties={draft.schema.properties}
           urlPropertyId={draft.form.urlPropertyId}
           disabled={Boolean(busy)}
@@ -510,6 +569,8 @@ function NotionEditor({
           onChange={changeInput}
           required
         />
+        <Hint>{t("notionPane.bodyOmitted")}</Hint>
+        <NotionUnavailableFields draft={draft} />
         <div className="notion-editor-footer">
           <div className="notion-editor-status">
             <ProgressStatus
@@ -537,7 +598,7 @@ function NotionEditor({
           </Button>
         </div>
       </Form>
-      {draft.needsReview && !busy ? (
+      {draft.review.size > 0 && !busy ? (
         <Hint role="status">{t("notionPane.reviewProperties")}</Hint>
       ) : null}
       {destinationState === "loading" && !busy ? (
@@ -747,6 +808,11 @@ export function NotionPane({
           manageForms={manageForms}
           openTokenSettings={openTokenSettings}
           retry={clip.retrySelection}
+          retryLabel={
+            view.error.kind === "tab-changed"
+              ? t("notionPane.reselectTab")
+              : undefined
+          }
         />
       ) : null}
       {view.screen === "editing" && view.error?.kind === "unknown-outcome" ? (

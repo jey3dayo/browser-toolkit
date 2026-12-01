@@ -3,6 +3,7 @@ import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Fieldset } from "@/components/shared/Fieldset";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
+import { Select } from "@/components/shared/Select";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import {
@@ -10,27 +11,66 @@ import {
   NotionTextField,
 } from "@/popup/panes/notion/NotionPropertyFields";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
-import type {
-  NotionCreatePageInput,
-  NotionProperty,
-  NotionPropertyValue,
+import {
+  type NotionCreatePageInput,
+  type NotionFieldMapping,
+  type NotionFieldSource,
+  type NotionForm,
+  type NotionProperty,
+  type NotionPropertyValue,
+  notionFieldSources,
 } from "@/schemas/notion";
 
 type NotionFormMappingsProps = {
+  coverSource?: NotionForm["coverSource"];
   disabled: boolean;
   errors?: NotionPropertyErrors;
+  fieldSources: NotionFieldMapping[];
   input: NotionCreatePageInput;
   onChange: (input: NotionCreatePageInput) => void;
+  onCoverChange: (source: NotionForm["coverSource"]) => void;
+  onSourceChange: (
+    property: NotionProperty,
+    source: NotionFieldSource | undefined
+  ) => void;
   properties: NotionProperty[];
   urlColumn: React.ReactNode;
   urlPropertyId?: string;
 };
 
-function hasDefault(entry: NotionPropertyValue | undefined): boolean {
-  return Boolean(
-    entry &&
-      entry.value !== "" &&
-      (!Array.isArray(entry.value) || entry.value.length > 0)
+function FieldSourceSelect({
+  disabled,
+  onChange,
+  property,
+  source,
+}: {
+  disabled: boolean;
+  onChange: NotionFormMappingsProps["onSourceChange"];
+  property: NotionProperty;
+  source: NotionFieldSource;
+}): React.JSX.Element {
+  const options = notionFieldSources(property.type);
+  const choose = useCallback(
+    (value: string | null) => {
+      const selected = options.find((option) => option === value);
+      if (selected) {
+        onChange(property, selected);
+      }
+    },
+    [onChange, options, property]
+  );
+  return (
+    <Select
+      ariaLabel={t("settings.notion.fieldSource", { name: property.name })}
+      disabled={disabled}
+      onValueChange={choose}
+      options={options.map((value) => ({
+        label: t(`notionPane.source.${value}`),
+        value,
+      }))}
+      value={source}
+      variant="pattern"
+    />
   );
 }
 
@@ -39,84 +79,131 @@ function OptionalMapping({
   entry,
   error,
   onChange,
-  onRemove,
+  onSourceChange,
   property,
+  source,
 }: {
   disabled: boolean;
   entry?: NotionPropertyValue;
   error?: string;
   onChange: (value: NotionPropertyValue) => void;
-  onRemove: (propertyId: string) => void;
+  onSourceChange: NotionFormMappingsProps["onSourceChange"];
   property: NotionProperty;
+  source: NotionFieldSource;
 }): React.JSX.Element {
-  const setOff = useCallback(
-    () => onChange({ propertyId: property.id, type: "checkbox", value: false }),
-    [onChange, property.id]
-  );
   const remove = useCallback(
-    () => onRemove(property.id),
-    [onRemove, property.id]
+    () => onSourceChange(property, undefined),
+    [onSourceChange, property]
   );
   return (
     <li className="notion-mapping-row">
-      {property.type === "checkbox" && !entry ? (
+      <Stack spacing="small">
         <Field label={property.name}>{null}</Field>
-      ) : (
-        <AdditionalNotionField
+        <Button
+          aria-label={t("settings.notion.removeDefault", {
+            name: property.name,
+          })}
           disabled={disabled}
-          entry={entry}
-          error={error}
-          onChange={onChange}
+          onClick={remove}
+          size="small"
+          type="button"
+          variant="ghost"
+        >
+          {t("settings.notion.removeDefaultButton")}
+        </Button>
+      </Stack>
+      <Stack spacing="small">
+        <FieldSourceSelect
+          disabled={disabled}
+          onChange={onSourceChange}
           property={property}
-          unselectedLabel={t("settings.notion.noInitialValue")}
+          source={source}
         />
-      )}
-      <ButtonRow className="notion-mapping-actions">
-        {hasDefault(entry) ? (
-          <Button
-            aria-label={t("settings.notion.removeDefault", {
-              name: property.name,
-            })}
+        {source === "fixed" ? (
+          <AdditionalNotionField
             disabled={disabled}
-            onClick={remove}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            {t("settings.notion.removeDefaultButton")}
-          </Button>
-        ) : (
-          <Hint>{t("settings.notion.noInitialValue")}</Hint>
-        )}
-        {property.type === "checkbox" && !entry ? (
-          <Button
-            disabled={disabled}
-            onClick={setOff}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            {t("settings.notion.fixedValue")}
-          </Button>
+            entry={entry}
+            error={error}
+            onChange={onChange}
+            property={property}
+            unselectedLabel={t("settings.notion.noInitialValue")}
+          />
         ) : null}
-      </ButtonRow>
+      </Stack>
+    </li>
+  );
+}
+
+function TitleMapping({
+  disabled,
+  error,
+  id,
+  onChange,
+  onSourceChange,
+  property,
+  source,
+  value,
+}: {
+  disabled: boolean;
+  error?: string;
+  id: string;
+  onChange: (value: string) => void;
+  onSourceChange: NotionFormMappingsProps["onSourceChange"];
+  property: NotionProperty;
+  source: NotionFieldSource;
+  value: string;
+}): React.JSX.Element {
+  return (
+    <li className="notion-mapping-row">
+      <Field label={`${property.name} *`}>{null}</Field>
+      <Stack spacing="small">
+        <FieldSourceSelect
+          disabled={disabled}
+          onChange={onSourceChange}
+          property={property}
+          source={source}
+        />
+        {source === "page-title" || source === "fixed" ? (
+          <NotionTextField
+            disabled={disabled}
+            error={error}
+            id={id}
+            label={t(
+              source === "fixed"
+                ? "notionPane.title"
+                : "settings.notion.titleFallback"
+            )}
+            onChange={onChange}
+            value={value}
+          />
+        ) : null}
+      </Stack>
     </li>
   );
 }
 
 export function NotionFormMappings({
+  coverSource,
   disabled,
   errors,
+  fieldSources,
   input,
   onChange,
+  onCoverChange,
+  onSourceChange,
   properties,
   urlColumn,
   urlPropertyId,
 }: NotionFormMappingsProps): React.JSX.Element {
   const id = useId();
-  const [added, setAdded] = useState<string[]>([]);
   const [showProperties, setShowProperties] = useState(false);
   const title = properties.find(({ type }) => type === "title");
+  const sources = new Map(
+    fieldSources.map(({ propertyId, source }) => [propertyId, source])
+  );
+  const titleSource = title
+    ? (sources.get(title.id) ?? "page-title")
+    : "page-title";
   const optional = properties.filter(
     (property) => property.type !== "title" && property.id !== urlPropertyId
   );
@@ -124,40 +211,23 @@ export function NotionFormMappings({
     input.values.map((entry) => [entry.propertyId, entry])
   );
   const active = optional.filter(
-    (property) =>
-      hasDefault(entries.get(property.id)) || added.includes(property.id)
+    (property) => sources.has(property.id) || entries.has(property.id)
   );
   const remaining = optional.filter((property) => !active.includes(property));
 
   const changeValue = useCallback(
-    (entry: NotionPropertyValue) => {
-      setAdded((current) =>
-        current.includes(entry.propertyId)
-          ? current
-          : [...current, entry.propertyId]
-      );
-      const values = new Map(
-        input.values.map((value) => [value.propertyId, value])
-      );
-      values.set(entry.propertyId, entry);
-      onChange({ ...input, values: [...values.values()] });
-    },
-    [input, onChange]
-  );
-
-  const removeProperty = useCallback(
-    (propertyId: string) => {
-      setAdded((current) =>
-        current.filter((addedId) => addedId !== propertyId)
-      );
+    (entry: NotionPropertyValue) =>
       onChange({
         ...input,
-        values: input.values.filter((entry) => entry.propertyId !== propertyId),
-      });
-    },
+        values: [
+          ...input.values.filter(
+            ({ propertyId }) => propertyId !== entry.propertyId
+          ),
+          entry,
+        ],
+      }),
     [input, onChange]
   );
-
   const changeTitle = useCallback(
     (value: string) => onChange({ ...input, title: value }),
     [input, onChange]
@@ -166,34 +236,41 @@ export function NotionFormMappings({
     (url: string) => onChange({ ...input, url }),
     [input, onChange]
   );
+  const changeCover = useCallback(
+    (source: string | null) =>
+      onCoverChange(source === "main-image" ? source : undefined),
+    [onCoverChange]
+  );
   const toggleProperties = useCallback(
     () => setShowProperties((open) => !open),
     []
   );
-  const addProperty = useCallback((propertyId: string) => {
-    setAdded((current) => [...current, propertyId]);
-    setShowProperties(false);
-  }, []);
+  const addProperty = useCallback(
+    (property: NotionProperty) => {
+      onSourceChange(property, "none");
+      setShowProperties(false);
+    },
+    [onSourceChange]
+  );
 
   return (
     <Fieldset legend={t("settings.notion.mappings")} spacing="stack">
       <ul className="notion-mapping-list">
-        <li className="notion-mapping-row">
-          <Field label={`${title?.name} *`}>
-            <Hint>{t("settings.notion.pageTitle")}</Hint>
-          </Field>
-          <NotionTextField
+        {title ? (
+          <TitleMapping
             disabled={disabled}
             error={errors?.title}
             id={`${id}-title`}
-            label={t("settings.notion.titleFallback")}
             onChange={changeTitle}
+            onSourceChange={onSourceChange}
+            property={title}
+            source={titleSource}
             value={input.title}
           />
-        </li>
+        ) : null}
         <li className="notion-mapping-row">
           <Field label={`${t("notionPane.url")} *`}>
-            <Hint>{t("settings.notion.pageUrl")}</Hint>
+            <Hint>{t("notionPane.source.url")}</Hint>
             {urlColumn ?? <Hint>{t("notionPane.titleLink")}</Hint>}
           </Field>
           <NotionTextField
@@ -206,6 +283,22 @@ export function NotionFormMappings({
             value={input.url}
           />
         </li>
+        <li className="notion-mapping-row">
+          <Field label={t("notionPane.cover")}>{null}</Field>
+          <Select
+            ariaLabel={t("settings.notion.fieldSource", {
+              name: t("notionPane.cover"),
+            })}
+            disabled={disabled}
+            onValueChange={changeCover}
+            options={[
+              { label: t("notionPane.source.none"), value: "none" },
+              { label: t("notionPane.source.main-image"), value: "main-image" },
+            ]}
+            value={coverSource ?? "none"}
+            variant="pattern"
+          />
+        </li>
         {active.map((property) => (
           <OptionalMapping
             disabled={disabled}
@@ -213,8 +306,9 @@ export function NotionFormMappings({
             error={errors?.properties.get(property.id)}
             key={property.id}
             onChange={changeValue}
-            onRemove={removeProperty}
+            onSourceChange={onSourceChange}
             property={property}
+            source={sources.get(property.id) ?? "fixed"}
           />
         ))}
       </ul>
@@ -256,10 +350,10 @@ function NotionAddPropertyButton({
   property,
 }: {
   disabled: boolean;
-  onAdd: (id: string) => void;
+  onAdd: (property: NotionProperty) => void;
   property: NotionProperty;
 }): React.JSX.Element {
-  const add = useCallback(() => onAdd(property.id), [onAdd, property.id]);
+  const add = useCallback(() => onAdd(property), [onAdd, property]);
   return (
     <Button
       disabled={disabled}

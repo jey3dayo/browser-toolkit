@@ -13,11 +13,16 @@ import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyVa
 import {
   NOTION_TEXT_LIMIT,
   type NotionCreatePageInput,
+  type NotionForm,
   type NotionProperty,
   type NotionPropertyValue,
 } from "@/schemas/notion";
 
 type NotionPropertyFieldsProps = {
+  assignedIds: ReadonlySet<string>;
+  cover?: NotionForm["coverSource"];
+  coverMissing?: "absent" | "unavailable";
+  messages: ReadonlyMap<string, string>;
   properties: NotionProperty[];
   urlPropertyId?: string;
   input: NotionCreatePageInput;
@@ -254,6 +259,10 @@ type AdditionalSection = {
 };
 
 export function NotionPropertyFields({
+  assignedIds,
+  cover,
+  coverMissing,
+  messages,
   properties,
   urlPropertyId,
   input,
@@ -263,6 +272,84 @@ export function NotionPropertyFields({
   required = false,
 }: NotionPropertyFieldsProps): React.JSX.Element {
   const id = useId();
+  const changeTitle = useCallback(
+    (title: string) => onChange({ ...input, title }),
+    [input, onChange]
+  );
+  const changeUrl = useCallback(
+    (url: string) => onChange({ ...input, url }),
+    [input, onChange]
+  );
+  const changeCover = useCallback(
+    (coverUrl: string) => onChange({ ...input, coverUrl }),
+    [input, onChange]
+  );
+  const titleId = properties.find(({ type }) => type === "title")?.id;
+  const storedUrlHint = urlPropertyId ? undefined : t("notionPane.titleLink");
+  const urlHint = input.url ? storedUrlHint : t("notionPane.manualUrl");
+  return (
+    <Stack className="notion-fields" spacing="small">
+      <NotionTextField
+        disabled={disabled}
+        error={errors?.title}
+        hint={input.title ? undefined : t("notionPane.manualTitle")}
+        id={`${id}-title`}
+        label={t("notionPane.title")}
+        onChange={changeTitle}
+        required={required}
+        value={input.title}
+      />
+      {titleId && messages.get(titleId) ? (
+        <Hint role="status">{messages.get(titleId)}</Hint>
+      ) : null}
+      <NotionTextField
+        disabled={disabled}
+        error={errors?.url}
+        hint={urlHint}
+        id={`${id}-url`}
+        label={t("notionPane.url")}
+        onChange={changeUrl}
+        required={required}
+        type="url"
+        value={input.url}
+      />
+      {cover ? (
+        <NotionCoverField
+          disabled={disabled}
+          error={errors?.cover}
+          id={`${id}-cover`}
+          missing={coverMissing}
+          onChange={changeCover}
+          value={input.coverUrl ?? ""}
+        />
+      ) : null}
+      <NotionAdditionalFields
+        assignedIds={assignedIds}
+        disabled={disabled}
+        errors={errors}
+        input={input}
+        messages={messages}
+        onChange={onChange}
+        properties={properties}
+        urlPropertyId={urlPropertyId}
+      />
+    </Stack>
+  );
+}
+
+function NotionAdditionalFields({
+  assignedIds,
+  disabled,
+  errors,
+  input,
+  messages,
+  onChange,
+  properties,
+  urlPropertyId,
+}: Omit<
+  NotionPropertyFieldsProps,
+  "cover" | "coverMissing" | "required"
+>): React.JSX.Element {
   const additional = properties.filter(
     (property) => property.type !== "title" && property.id !== urlPropertyId
   );
@@ -279,12 +366,12 @@ export function NotionPropertyFields({
       primaryIds: primaryPropertyIds(additional, input),
     });
   }
-  const primary = additional.filter((property) =>
-    section.primaryIds.has(property.id)
-  );
-  const hidden = additional.filter(
-    (property) => !section.primaryIds.has(property.id)
-  );
+  const isPrimary = ({ id: propertyId }: NotionProperty) =>
+    section.primaryIds.has(propertyId) ||
+    messages.has(propertyId) ||
+    assignedIds.has(propertyId);
+  const primary = additional.filter(isPrimary);
+  const hidden = additional.filter((property) => !isPrimary(property));
   const hiddenHasError = hidden.some((property) =>
     errors?.properties.has(property.id)
   );
@@ -293,14 +380,6 @@ export function NotionPropertyFields({
     () =>
       setSection((current) => ({ ...current, expanded: !current.expanded })),
     []
-  );
-  const changeTitle = useCallback(
-    (title: string) => onChange({ ...input, title }),
-    [input, onChange]
-  );
-  const changeUrl = useCallback(
-    (url: string) => onChange({ ...input, url }),
-    [input, onChange]
   );
   const changeAdditional = useCallback(
     (next: NotionPropertyValue) =>
@@ -315,38 +394,28 @@ export function NotionPropertyFields({
       }),
     [input, onChange]
   );
+  const removeAdditional = useCallback(
+    (propertyId: string) =>
+      onChange({
+        ...input,
+        values: input.values.filter((entry) => entry.propertyId !== propertyId),
+      }),
+    [input, onChange]
+  );
   return (
-    <Stack className="notion-fields" spacing="small">
-      <NotionTextField
-        disabled={disabled}
-        error={errors?.title}
-        id={`${id}-title`}
-        label={t("notionPane.title")}
-        onChange={changeTitle}
-        required={required}
-        value={input.title}
-      />
-      <NotionTextField
-        disabled={disabled}
-        error={errors?.url}
-        hint={urlPropertyId ? undefined : t("notionPane.titleLink")}
-        id={`${id}-url`}
-        label={t("notionPane.url")}
-        onChange={changeUrl}
-        required={required}
-        type="url"
-        value={input.url}
-      />
+    <>
       {primary.map((property) => (
-        <AdditionalNotionField
-          key={property.id}
+        <NotionPreviewField
           disabled={disabled}
           entry={input.values.find(
             ({ propertyId }) => propertyId === property.id
           )}
           error={errors?.properties.get(property.id)}
-          property={property}
+          key={property.id}
+          message={messages.get(property.id)}
           onChange={changeAdditional}
+          onRemove={removeAdditional}
+          property={property}
         />
       ))}
       {hidden.length > 0 ? (
@@ -370,7 +439,7 @@ export function NotionPropertyFields({
           </Button>
           {showHidden
             ? hidden.map((property) => (
-                <AdditionalNotionField
+                <NotionPreviewField
                   key={property.id}
                   disabled={disabled}
                   entry={input.values.find(
@@ -379,11 +448,63 @@ export function NotionPropertyFields({
                   error={errors?.properties.get(property.id)}
                   property={property}
                   onChange={changeAdditional}
+                  onRemove={removeAdditional}
                 />
               ))
             : null}
         </>
       ) : null}
+    </>
+  );
+}
+
+function NotionCoverField({
+  missing,
+  ...field
+}: Pick<TextFieldProps, "disabled" | "error" | "id" | "onChange" | "value"> & {
+  missing: NotionPropertyFieldsProps["coverMissing"];
+}): React.JSX.Element {
+  const hints = {
+    absent: "notionPane.coverFallback",
+    unavailable: "notionPane.coverUnavailable",
+  } as const;
+  const hint = t(missing ? hints[missing] : "notionPane.coverOmitted");
+  return (
+    <NotionTextField
+      {...field}
+      hint={field.value ? undefined : hint}
+      label={t("notionPane.cover")}
+      type="url"
+    />
+  );
+}
+
+function NotionPreviewField({
+  message,
+  onRemove,
+  ...field
+}: AdditionalFieldProps & {
+  message?: string;
+  onRemove: (propertyId: string) => void;
+}): React.JSX.Element {
+  const { id, type, name } = field.property;
+  const omit = useCallback(() => onRemove(id), [id, onRemove]);
+  return (
+    <Stack spacing="small">
+      <AdditionalNotionField {...field} />
+      {type === "checkbox" && field.entry ? (
+        <Button
+          aria-label={t("settings.notion.removeDefault", { name })}
+          disabled={field.disabled}
+          onClick={omit}
+          size="small"
+          type="button"
+          variant="ghost"
+        >
+          {t("notionPane.omitValue")}
+        </Button>
+      ) : null}
+      {message ? <Hint role="status">{message}</Hint> : null}
     </Stack>
   );
 }

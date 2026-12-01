@@ -258,6 +258,7 @@ export const settings = {
     editForm: "「{{name}}」を編集",
     editorEdit: "フォームを編集",
     emptyForms: "フォームはまだありません。",
+    fieldSource: "「{{name}}」の値の取得元",
     firstForm: "最初のフォームを作成",
     fixedValue: "固定値を設定",
     formCreated: "「{{name}}」を作成しました",

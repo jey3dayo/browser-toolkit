@@ -16,6 +16,7 @@ const ERROR_MESSAGE: Record<NotionError["kind"], TranslationKey> = {
   "stale-connection": "notionPane.errors.staleConnection",
   "stale-form": "notionPane.errors.staleForm",
   storage: "notionPane.errors.storage",
+  "tab-changed": "notionPane.errors.tabChanged",
   "token-missing": "notionPane.tokenMissing",
   unauthorized: "notionPane.errors.unauthorized",
   "unavailable-destination": "notionPane.errors.unavailableDestination",

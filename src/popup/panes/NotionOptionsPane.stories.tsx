@@ -406,6 +406,7 @@ export const NotionForms: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
     await userEvent.click(
       await canvas.findByRole("button", { name: "連携トークンの設定" })
     );
@@ -436,6 +437,12 @@ export const NotionForms: Story = {
       canvas.getByRole("button", { name: "フィールドを追加" })
     );
     await userEvent.click(canvas.getByRole("button", { name: "メモ" }));
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "「メモ」の値の取得元" })
+    );
+    await userEvent.click(
+      await page.findByRole("option", { name: "固定値を設定" })
+    );
     await userEvent.type(
       canvas.getByRole("textbox", { name: "メモ" }),
       "Old note"

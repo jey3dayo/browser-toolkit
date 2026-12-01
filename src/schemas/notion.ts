@@ -86,6 +86,27 @@ const NotionPageUrlSchema = pipe(
   check((value) => isWebUrl(value, true))
 );
 
+const TRAILING_DOT = /\.$/u;
+const LOCAL_COVER_HOST = /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/iu;
+const IPV4_HOST = /^(?:\d+\.){3}\d+$/u;
+const NON_PUBLIC_IPV4 =
+  /^(?:0|10|127|22[4-9]|23[0-9]|24[0-9]|25[0-5])\.|^(?:100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|169\.254|172\.(?:1[6-9]|2[0-9]|3[01])|192\.168|198\.1[89])\./u;
+
+export const NotionCoverUrlSchema = pipe(
+  NotionTextSchema,
+  check((value) => {
+    if (!isWebUrl(value, true)) {
+      return false;
+    }
+    const host = new URL(value).hostname.replace(TRAILING_DOT, "");
+    return (
+      host.includes(".") &&
+      !LOCAL_COVER_HOST.test(host) &&
+      !(IPV4_HOST.test(host) && NON_PUBLIC_IPV4.test(host))
+    );
+  })
+);
+
 export const NotionDateSchema = pipe(
   string(),
   isoDate(),
@@ -175,6 +196,53 @@ const NotionPropertyValueSchema = variant("type", [
   }),
 ]);
 
+const ArticleFieldSources = [
+  "page-title",
+  "page-description",
+  "author",
+  "publication-date",
+  "url",
+  "fixed",
+  "none",
+] as const;
+
+const NotionFieldSourceSchema = picklist(ArticleFieldSources);
+export type NotionFieldSource = InferOutput<typeof NotionFieldSourceSchema>;
+
+export function notionFieldSources(
+  type: NotionProperty["type"]
+): readonly NotionFieldSource[] {
+  switch (type) {
+    case "title":
+      return [
+        "page-title",
+        "page-description",
+        "author",
+        "publication-date",
+        "url",
+        "fixed",
+      ];
+    case "rich_text":
+      return ArticleFieldSources;
+    case "date":
+      return ["publication-date", "fixed", "none"];
+    case "url":
+      return ["url", "fixed", "none"];
+    default:
+      return ["fixed", "none"];
+  }
+}
+
+const NotionFieldMappingSchema = pipe(
+  strictObject({
+    propertyId: IdSchema,
+    source: NotionFieldSourceSchema,
+    type: picklist(WritablePropertyTypes),
+  }),
+  check(({ source, type }) => notionFieldSources(type).includes(source))
+);
+export type NotionFieldMapping = InferOutput<typeof NotionFieldMappingSchema>;
+
 const BookmarkFields = {
   ...NotionDatabaseDestinationSchema.entries,
   clipAction: literal("bookmark"),
@@ -186,25 +254,50 @@ const BookmarkFields = {
 export const NOTION_FORM_SCHEMA_VERSION = 1;
 const FormFields = {
   ...BookmarkFields,
+  coverSource: optional(literal("main-image")),
   detectExistingPages: boolean(),
+  fieldSources: optional(array(NotionFieldMappingSchema)),
   schemaVersion: literal(NOTION_FORM_SCHEMA_VERSION),
 };
-function hasDetectionUrlColumn({
+function hasValidAssignments({
+  defaults,
   detectExistingPages,
+  fieldSources = [],
   urlPropertyId,
 }: {
+  defaults: NotionPropertyValue[];
   detectExistingPages: boolean;
+  fieldSources?: NotionFieldMapping[];
   urlPropertyId?: string;
 }): boolean {
-  return !detectExistingPages || Boolean(urlPropertyId);
+  if (detectExistingPages && !urlPropertyId) {
+    return false;
+  }
+  const mappings = new Map(
+    fieldSources.map((mapping) => [mapping.propertyId, mapping])
+  );
+  return (
+    mappings.size === fieldSources.length &&
+    fieldSources.filter(({ type }) => type === "title").length < 2 &&
+    !(urlPropertyId && mappings.has(urlPropertyId)) &&
+    defaults.every(({ propertyId, type }) => {
+      const mapping = mappings.get(propertyId);
+      return (
+        !mapping ||
+        (mapping.type === type &&
+          (mapping.source === "fixed" ||
+            (type === "title" && mapping.source === "page-title")))
+      );
+    })
+  );
 }
 const NotionFormInputSchema = pipe(
   strictObject(FormFields),
-  check((form) => hasDetectionUrlColumn(form))
+  check((form) => hasValidAssignments(form))
 );
 const NotionFormSchema = pipe(
   strictObject({ ...FormFields, revision: RevisionSchema }),
-  check((form) => hasDetectionUrlColumn(form))
+  check((form) => hasValidAssignments(form))
 );
 export const NotionFormsSchema = pipe(
   array(NotionFormSchema),
@@ -243,12 +336,14 @@ export const MigratingNotionFormsSchema = pipe(
   NotionFormsSchema
 );
 export const NotionCreatePageInputSchema = object({
+  coverUrl: optional(string()),
   title: string(),
+  titlePropertyId: optional(IdSchema),
   url: string(),
   values: array(NotionPropertyValueSchema),
 });
 
-export const NOTION_PROTOCOL_VERSION = 2;
+export const NOTION_PROTOCOL_VERSION = 3;
 const VersionedRequestFields = {
   version: literal(NOTION_PROTOCOL_VERSION),
 };
@@ -365,6 +460,7 @@ export const NotionErrorSchema = object({
     "invalid-response",
     "unknown-outcome",
     "unavailable-destination",
+    "tab-changed",
     "http",
   ]),
   message: optional(pipe(string(), maxLength(300))),

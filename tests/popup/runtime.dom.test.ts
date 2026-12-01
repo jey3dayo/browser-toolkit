@@ -241,6 +241,7 @@ describe("createPopupRuntime", () => {
                 id: 1,
                 title: "設定",
                 url: "chrome-extension://test/options.html#pane-actions",
+                windowId: 19,
               },
             ]);
             return;
@@ -269,6 +270,10 @@ describe("createPopupRuntime", () => {
       const runtime = createPopupRuntime();
       const result = await runtime.getActiveTab();
 
+      expect(chromeStub.tabs.query).toHaveBeenLastCalledWith(
+        { windowId: 19 },
+        expect.any(Function)
+      );
       expect(Result.isSuccess(result)).toBe(true);
       if (Result.isSuccess(result)) {
         expect(result.value).toEqual({

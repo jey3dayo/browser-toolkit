@@ -35,6 +35,8 @@ import type {
   NotionDatabaseOption,
   NotionDatabaseSchema,
   NotionError,
+  NotionFieldMapping,
+  NotionFieldSource,
   NotionForm,
   NotionFormInput,
   NotionProperty,
@@ -214,13 +216,45 @@ function reviewDefaults(
   });
 }
 
+function reconcileFieldSources(
+  fieldSources: NotionFieldMapping[],
+  schema: NotionDatabaseSchema | null,
+  knownProperties: ReadonlyMap<string, NotionProperty>,
+  urlPropertyId?: string
+) {
+  if (!schema) {
+    return { currentFieldSources: [], lostSources: [] };
+  }
+  const byId = new Map(
+    schema.properties.map((property) => [property.id, property])
+  );
+  const currentFieldSources: NotionFieldMapping[] = [];
+  const lostSources: string[] = [];
+  for (const entry of fieldSources) {
+    const { propertyId, type } = entry;
+    const property = byId.get(propertyId);
+    if (property?.type === type && propertyId !== urlPropertyId) {
+      currentFieldSources.push(entry);
+    } else {
+      lostSources.push(
+        property?.name ??
+          knownProperties.get(propertyId)?.name ??
+          t("settings.notion.unavailableProperty")
+      );
+    }
+  }
+  return { currentFieldSources, lostSources };
+}
+
 function readFormEditorInput({
+  fieldSources,
   form,
   inputDraft,
   knownProperties,
   schema,
   selectedUrlId,
 }: {
+  fieldSources: NotionFieldMapping[];
   form: NotionForm | undefined;
   inputDraft: NotionCreatePageInput | null;
   knownProperties: ReadonlyMap<string, NotionProperty>;
@@ -261,7 +295,7 @@ function readFormEditorInput({
     properties,
     urlPropertyId
   );
-  const lostDefaults = schema
+  const lostFixedValues = schema
     ? reviewDefaults(
         [
           ...defaults.filter(
@@ -276,11 +310,18 @@ function readFormEditorInput({
         knownProperties
       )
     : [];
+  const { currentFieldSources, lostSources } = reconcileFieldSources(
+    fieldSources,
+    schema,
+    knownProperties,
+    urlPropertyId
+  );
   return {
+    currentFieldSources,
     input: inputDraft
       ? { ...inputDraft, values: currentDraft.values }
       : storedInput,
-    lostDefaults,
+    lostDefaults: [...new Set([...lostFixedValues, ...lostSources])],
     needsUrlColumn,
     properties,
     urlPropertyId,
@@ -406,6 +447,10 @@ function useNotionFormEditor({
   const [detectExistingPages, setDetectExistingPages] = useState(
     form?.detectExistingPages ?? false
   );
+  const [coverSource, setCoverSource] = useState(form?.coverSource);
+  const [fieldSources, setFieldSources] = useState<NotionFieldMapping[]>(
+    () => form?.fieldSources ?? []
+  );
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState<NotionError | null>(null);
   const [inputDraft, setInputDraft] = useState<NotionCreatePageInput | null>(
@@ -445,24 +490,63 @@ function useNotionFormEditor({
   const destinationForm =
     form && sameDestination(form, selection) ? form : undefined;
   const {
+    currentFieldSources,
     input,
     lostDefaults,
     needsUrlColumn,
     properties,
     urlPropertyId,
     urlSelector,
-  } = readFormEditorInput({
-    form: destinationForm,
-    inputDraft,
-    knownProperties,
-    schema: currentSchema,
-    selectedUrlId,
-  });
+  } = useMemo(
+    () =>
+      readFormEditorInput({
+        fieldSources,
+        form: destinationForm,
+        inputDraft,
+        knownProperties,
+        schema: currentSchema,
+        selectedUrlId,
+      }),
+    [
+      currentSchema,
+      destinationForm,
+      fieldSources,
+      inputDraft,
+      knownProperties,
+      selectedUrlId,
+    ]
+  );
+  const changeFieldSource = useCallback(
+    (property: NotionProperty, source: NotionFieldSource | undefined) => {
+      const { id: propertyId, type } = property;
+      setFieldSources((current) => [
+        ...current.filter((entry) => entry.propertyId !== propertyId),
+        ...(source ? [{ propertyId, source, type }] : []),
+      ]);
+      const values = input.values.filter(
+        (entry) => entry.propertyId !== propertyId
+      );
+      if (type === "checkbox" && source === "fixed") {
+        values.push({ propertyId, type, value: false });
+      }
+      setInputDraft({
+        ...input,
+        title:
+          type === "title" && source !== "fixed" && source !== "page-title"
+            ? ""
+            : input.title,
+        values,
+      });
+    },
+    [input]
+  );
   const errors = validateNotionPropertyInput(input, properties, false);
   const dirty =
     !sameDestination(selection, form ?? null) ||
     detectExistingPages !== (form?.detectExistingPages ?? false) ||
     selectedUrlId !== initialUrlId ||
+    coverSource !== form?.coverSource ||
+    JSON.stringify(fieldSources) !== JSON.stringify(form?.fieldSources ?? []) ||
     Boolean(
       inputDraft &&
         !sameNotionInput(
@@ -492,20 +576,33 @@ function useNotionFormEditor({
         setSelectedUrlId(undefined);
         setDetectExistingPages(false);
         setInputDraft(EMPTY_NOTION_INPUT);
+        setCoverSource(undefined);
+        setFieldSources([]);
         setSubmitted(false);
         setSaveError((error) => getReloadError(false, error));
       };
       const names = selection
-        ? discardedAssignments({
-            detectExistingPages,
-            input,
-            knownProperties,
-            lostDefaults,
-            mappedUrl: selectedUrlId || urlPropertyId,
-            properties,
-            storedDefaults: destinationForm?.defaults ?? [],
-            urlPropertyId,
-          })
+        ? [
+            ...discardedAssignments({
+              detectExistingPages,
+              input,
+              knownProperties,
+              lostDefaults,
+              mappedUrl: selectedUrlId || urlPropertyId,
+              properties,
+              storedDefaults: destinationForm?.defaults ?? [],
+              urlPropertyId,
+            }),
+            ...currentFieldSources
+              .map(
+                ({ propertyId }) =>
+                  properties.find(
+                    ({ id: currentId }) => currentId === propertyId
+                  )?.name
+              )
+              .filter(Boolean),
+            ...(coverSource ? [t("notionPane.cover")] : []),
+          ]
         : [];
       if (names.length === 0) {
         proceed();
@@ -513,12 +610,16 @@ function useNotionFormEditor({
       }
       confirmDestinationChange(
         proceed,
-        t("settings.notion.destinationChanges", { fields: names.join("、") })
+        t("settings.notion.destinationChanges", {
+          fields: [...new Set(names)].join("、"),
+        })
       );
     },
     [
       clearSchema,
       confirmDestinationChange,
+      coverSource,
+      currentFieldSources,
       destinationForm,
       detectExistingPages,
       input,
@@ -543,6 +644,9 @@ function useNotionFormEditor({
       );
       setInputDraft({ ...next, url: next.url || input.url });
       setSelectedUrlId(propertyId || null);
+      setFieldSources((current) =>
+        current.filter((entry) => entry.propertyId !== propertyId)
+      );
       if (!propertyId) {
         setDetectExistingPages(false);
       }
@@ -568,6 +672,10 @@ function useNotionFormEditor({
     setSaveError(null);
     const formInput: NotionFormInput = {
       clipAction,
+      ...(coverSource && { coverSource }),
+      ...(currentFieldSources.length > 0 && {
+        fieldSources: currentFieldSources,
+      }),
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
@@ -595,6 +703,8 @@ function useNotionFormEditor({
     onSaved(result.value, formInput.id);
   }, [
     clipAction,
+    coverSource,
+    currentFieldSources,
     detectExistingPages,
     form,
     formId,
@@ -610,9 +720,12 @@ function useNotionFormEditor({
 
   return {
     changeDestination,
+    changeFieldSource,
     changeUrlColumn,
     clipAction,
+    coverSource,
     currentDestination,
+    currentFieldSources,
     detectExistingPages,
     errors,
     formUnavailable,
@@ -629,6 +742,7 @@ function useNotionFormEditor({
     saveError,
     schema,
     selection,
+    setCoverSource,
     setDetectExistingPages,
     setInputDraft,
     submit,
@@ -644,8 +758,11 @@ export function NotionFormEditor(
   const { form, onCancel, onReload, runtime, savedToken } = props;
   const {
     changeDestination,
+    changeFieldSource,
     changeUrlColumn,
     clipAction,
+    coverSource,
+    currentFieldSources,
     currentDestination,
     detectExistingPages,
     errors,
@@ -663,6 +780,7 @@ export function NotionFormEditor(
     saveError,
     schema,
     selection,
+    setCoverSource,
     setDetectExistingPages,
     setInputDraft,
     submit,
@@ -730,11 +848,15 @@ export function NotionFormEditor(
       ) : null}
       {properties.length > 0 ? (
         <NotionFormMappings
-          disabled={pending}
+          coverSource={coverSource}
+          disabled={pending || schema.status !== "ready"}
           errors={submitted ? errors : undefined}
+          fieldSources={currentFieldSources}
           input={input}
           key={selection?.dataSourceId}
           onChange={setInputDraft}
+          onCoverChange={setCoverSource}
+          onSourceChange={changeFieldSource}
           properties={properties}
           urlPropertyId={urlPropertyId}
           urlColumn={

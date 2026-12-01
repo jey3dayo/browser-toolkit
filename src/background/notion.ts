@@ -14,6 +14,7 @@ import {
   NotionApiSearchSchema,
   NotionApiSourceSchema,
   type NotionConnection,
+  NotionCoverUrlSchema,
   type NotionCreatedPage,
   type NotionCreatePageInput,
   NotionCreatePageInputSchema,
@@ -589,6 +590,33 @@ function isEmptyPropertyValue(value: NotionPropertyValue["value"]): boolean {
   return value === "" || (Array.isArray(value) && value.length === 0);
 }
 
+function validateClipDestination(
+  propertyById: ReadonlyMap<string, NotionProperty>,
+  title: NotionProperty,
+  form: NotionForm,
+  input: NotionCreatePageInput
+): NotionError | undefined {
+  if (input.titlePropertyId && input.titlePropertyId !== title.id) {
+    return { kind: "validation", propertyId: input.titlePropertyId };
+  }
+  const urlId = form.urlPropertyId;
+  if (urlId && propertyById.get(urlId)?.type !== "url") {
+    return { kind: "unavailable-destination", propertyId: urlId };
+  }
+  if (!is(NotionTitleSchema, input.title)) {
+    return { kind: "validation", propertyId: title.id };
+  }
+  if (!is(NotionWebUrlSchema, input.url)) {
+    return { kind: "validation", propertyId: urlId ?? title.id };
+  }
+  if (
+    input.coverUrl &&
+    !(form.coverSource && is(NotionCoverUrlSchema, input.coverUrl))
+  ) {
+    return { code: "invalid_cover", kind: "validation" };
+  }
+}
+
 function buildPageBody(
   schema: NotionDatabaseSchema,
   form: NotionForm,
@@ -602,17 +630,11 @@ function buildPageBody(
   if (!title) {
     return Result.fail({ kind: "unavailable-destination" });
   }
+  const error = validateClipDestination(propertyById, title, form, input);
+  if (error) {
+    return Result.fail(error);
+  }
   const urlId = form.urlPropertyId;
-  if (urlId && propertyById.get(urlId)?.type !== "url") {
-    return Result.fail({ kind: "unavailable-destination", propertyId: urlId });
-  }
-  if (!is(NotionTitleSchema, input.title)) {
-    return Result.fail({ kind: "validation", propertyId: title.id });
-  }
-  if (!is(NotionWebUrlSchema, input.url)) {
-    return Result.fail({ kind: "validation", propertyId: urlId ?? title.id });
-  }
-
   const writes = new Map<string, PropertyWrite>([
     [
       title.id,
@@ -639,6 +661,9 @@ function buildPageBody(
     }
   }
   const body = JSON.stringify({
+    ...(input.coverUrl && {
+      cover: { external: { url: input.coverUrl }, type: "external" },
+    }),
     parent: { data_source_id: dataSourceId, type: "data_source_id" },
     properties: Object.fromEntries(writes),
   });

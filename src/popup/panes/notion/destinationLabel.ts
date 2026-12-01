@@ -29,6 +29,7 @@ export function formMappingSummary(form: NotionForm): string {
         : "notionPane.titleLinkMapping"
     ),
     t("notionPane.fixedValues", { count: fixedCount }),
+    form.coverSource && t("notionPane.cover"),
     form.detectExistingPages && t("notionPane.detectionEnabled"),
   ]
     .filter(Boolean)
