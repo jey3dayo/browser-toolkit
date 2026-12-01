@@ -4,6 +4,8 @@ import {
   type NotionArticleMetadata,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
+import { readNotionArticleBlocks } from "@/popup/notion_article_blocks";
+import { captureNotionArticleBody } from "@/popup/notion_article_body";
 import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
 import type {
   ActiveTabInfo,
@@ -69,6 +71,7 @@ export type PopupTabsRuntime = Pick<
   | "getRecentWebTab"
   | "watchNotionTab"
   | "readNotionArticle"
+  | "readNotionArticleContent"
   | "getSearchResultTabId"
   | "matchesFocusOverridePatterns"
   | "diagnoseFocusOverride"
@@ -249,6 +252,27 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       return Result.fail("unavailable");
     }
   };
+
+  const readNotionArticleContent: PopupRuntime["readNotionArticleContent"] =
+    async (tab) => {
+      if (!hasChromeApi(isExtensionPage, "scripting")) {
+        return Result.fail("unavailable");
+      }
+      try {
+        const results = await chrome.scripting.executeScript({
+          args: [tab.url],
+          func: captureNotionArticleBody,
+          target: { tabId: tab.id },
+        });
+        const snapshot = results[0]?.result;
+        if (snapshot === null) {
+          return Result.fail("tab-changed");
+        }
+        return readNotionArticleBlocks(snapshot);
+      } catch {
+        return Result.fail("unavailable");
+      }
+    };
 
   const getActiveTabId: PopupRuntime["getActiveTabId"] = async () => {
     const activeTab = await getActiveTab();
@@ -444,6 +468,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     openOptionsPane,
     openUrl,
     readNotionArticle,
+    readNotionArticleContent,
     reloadTab,
     sendMessageToBackground,
     sendMessageToTab,

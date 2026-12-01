@@ -1,6 +1,7 @@
 import type { Result } from "@praha/byethrow";
 import type { SummaryTarget } from "@/background/types";
 import type { NotionArticleMetadata } from "@/popup/notion_article";
+import type { NotionArticleContent } from "@/popup/notion_article_blocks";
 import type { PaneId, PaneNavigateOptions } from "@/popup/panes";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { createPopupTabs } from "@/popup/runtime_tabs";
@@ -104,6 +105,13 @@ export type PopupRuntime = {
   }) => Result.ResultAsync<
     NotionArticleMetadata,
     "unavailable" | "tab-changed"
+  >;
+  readNotionArticleContent: (tab: {
+    id: number;
+    url: string;
+  }) => Result.ResultAsync<
+    NotionArticleContent,
+    "unavailable" | "tab-changed" | "empty"
   >;
   getActiveTabId: () => Result.ResultAsync<number | null, string>;
   getRecentWebTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;

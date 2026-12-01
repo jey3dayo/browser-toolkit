@@ -202,6 +202,7 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
       } catch {}
     },
     readNotionArticle: async () => Result.succeed({}),
+    readNotionArticleContent: async () => Result.fail("empty"),
     reloadTab: async () => Result.succeed(),
     sendMessageToBackground: async (message) => {
       const action = getMessageAction(message);
