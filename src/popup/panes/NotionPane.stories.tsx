@@ -57,7 +57,24 @@ const manyFieldsSchema: NotionDatabaseSchema = {
   ],
 };
 
-type Scenario = "success" | "unconfigured" | "empty" | "forbidden" | "pending";
+type Scenario =
+  | "success"
+  | "unconfigured"
+  | "empty"
+  | "forbidden"
+  | "pending"
+  | "unknown";
+
+function createPageResult(scenario: Scenario) {
+  switch (scenario) {
+    case "forbidden":
+      return Result.fail({ kind: "forbidden", status: 403 });
+    case "unknown":
+      return Result.fail({ kind: "unknown-outcome" });
+    default:
+      return Result.succeed(savedPage);
+  }
+}
 
 function createNotionStoryRuntime(
   scenario: Scenario,
@@ -113,11 +130,7 @@ function createNotionStoryRuntime(
     if (scenario === "pending") {
       return new Promise(() => undefined);
     }
-    const result =
-      scenario === "forbidden"
-        ? Result.fail({ kind: "forbidden", status: 403 })
-        : Result.succeed(savedPage);
-    return Promise.resolve(Result.succeed(result));
+    return Promise.resolve(Result.succeed(createPageResult(scenario)));
   }
   return { ...base, openUrl: fn(), sendMessageToBackground };
 }
@@ -415,5 +428,40 @@ export const GroupedStatus: Story = {
       canvas.getByRole("button", { name: "Status の選択を解除" })
     );
     await expect(status).toHaveValue("");
+  },
+};
+
+export const FormList: Story = {
+  args: storyArgs("success"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("button", { name: CHOOSE_ARTICLES })
+    ).toBeVisible();
+  },
+};
+
+export const SavedPage: Story = {
+  args: storyArgs("success"),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toBeVisible();
+  },
+};
+
+export const UnknownOutcome: Story = {
+  args: storyArgs("unknown"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByText("保存先 記事データベース")
+    ).toBeVisible();
   },
 };

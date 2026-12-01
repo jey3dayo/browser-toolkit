@@ -313,9 +313,11 @@ const notionDestination = {
   label: "記事一覧",
 };
 
-function createNotionFirstFormRuntime(): PopupRuntime {
+function createNotionFirstFormRuntime(
+  notionForms: NotionForm[] = []
+): PopupRuntime {
   const base = createStoryPopupRuntime({
-    local: { notionApiToken: "ntn_story_dummy" },
+    local: { notionApiToken: "ntn_story_dummy", notionForms },
   });
   let firstSchema = true;
 
@@ -484,5 +486,36 @@ export const NotionForms: Story = {
     await expect(
       within(forms).getByRole("button", { name: "最初のフォームを作成" })
     ).toHaveFocus();
+  },
+};
+
+const articleForms: NotionForm[] = [
+  {
+    ...form,
+    databaseId: notionDestination.databaseId,
+    dataSourceId: notionDestination.dataSourceId,
+    defaults: [],
+    urlPropertyId: undefined,
+  },
+  {
+    ...form,
+    databaseId: notionDestination.databaseId,
+    dataSourceId: notionDestination.dataSourceId,
+    defaults: [],
+    id: "1b6c7f0e-5d0c-4f8b-9a43-0c5d2a1e7e11",
+    urlPropertyId: undefined,
+  },
+];
+
+export const FormRows: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(articleForms),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findAllByRole("button", { name: EDIT_ARTICLES })
+    ).toHaveLength(2);
   },
 };

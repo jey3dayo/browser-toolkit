@@ -12,6 +12,7 @@ import { Field } from "@/components/shared/Field";
 import { Fieldset } from "@/components/shared/Fieldset";
 import { Form } from "@/components/shared/Form";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Select } from "@/components/shared/Select";
 import { SwitchField } from "@/components/shared/SwitchField";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
@@ -826,9 +827,11 @@ export function NotionFormEditor(
       schema.status !== "error" ? (
         <Stack spacing="small">
           <Hint role="status">{t("settings.notion.repairDestination")}</Hint>
-          <Button onClick={refresh} type="button" variant="ghost">
-            {t("settings.notion.refresh")}
-          </Button>
+          <ButtonRow>
+            <Button onClick={refresh} type="button" variant="ghost">
+              {t("settings.notion.refresh")}
+            </Button>
+          </ButtonRow>
         </Stack>
       ) : null}
       {selection ? (
@@ -988,14 +991,16 @@ function NotionSchemaFeedback({
   return (
     <>
       {schema.status === "loading" ? (
-        <Hint role="status">{t("notionPane.loading")}</Hint>
+        <ProgressStatus label={t("notionPane.loading")} standalone />
       ) : null}
       {schema.status === "error" ? (
         <>
           <NotionErrorNotice error={schema.error} />
-          <Button onClick={onRetry} type="button" variant="ghost">
-            {t("notionPane.retry")}
-          </Button>
+          <ButtonRow>
+            <Button onClick={onRetry} type="button" variant="ghost">
+              {t("notionPane.retry")}
+            </Button>
+          </ButtonRow>
         </>
       ) : null}
     </>

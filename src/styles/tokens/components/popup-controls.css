@@ -211,6 +211,16 @@
   border-radius: var(--radius-sm);
 }
 
+.mbu-choice-select-input .mbu-choice-select-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-sub);
+}
+
 .mbu-choice-select-remove:focus-visible,
 .mbu-choice-select-remove:hover {
   background: var(--color-surface-hover);

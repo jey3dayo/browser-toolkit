@@ -12,6 +12,7 @@ import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ListItemRow } from "@/components/shared/ListItemRow";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { SearchSelect } from "@/components/shared/Select";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
@@ -422,7 +423,7 @@ function NotionDestinationSearchFeedback({
 }): React.JSX.Element | null {
   switch (lookup.status) {
     case "loading":
-      return <Hint role="status">{t("notionPane.loading")}</Hint>;
+      return <ProgressStatus label={t("notionPane.loading")} standalone />;
     case "error":
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":

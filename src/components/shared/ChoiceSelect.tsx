@@ -1,5 +1,6 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { type KeyboardEvent, useMemo } from "react";
+import { Icon } from "@/components/icon";
 import { Badge } from "@/components/shared/Badge";
 
 type Choice = { id: string; name: string };
@@ -164,14 +165,14 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
           tabIndex={0}
           type="button"
         >
-          ×
+          <Icon aria-hidden="true" name="close" size={14} />
         </Combobox.Clear>
         <Combobox.Trigger
           aria-label={props.showLabel}
           className="mbu-choice-select-remove"
           type="button"
         >
-          ▾
+          <Icon aria-hidden="true" name="chevron-down" size={16} />
         </Combobox.Trigger>
       </Combobox.InputGroup>
       <ChoicePopup
