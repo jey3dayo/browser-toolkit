@@ -10,9 +10,20 @@ import {
   readNotionTab,
   updateNotionClipSchema,
 } from "@/popup/panes/notion/notionClipInput";
+import {
+  type ClipView,
+  clipFieldErrors,
+  couldBeSchemaChange,
+  currentForm,
+  type EditingClip,
+  editingClipAfterFailure,
+  type LocalClipState,
+  preserveUnknownOutcome,
+  sameConnection,
+  selectedForm,
+} from "@/popup/panes/notion/notionClipState";
 import { loadNotionLocalState } from "@/popup/panes/notion/notionLocalState";
 import {
-  type NotionPropertyErrors,
   sameNotionInput,
   validateNotionPropertyInput,
 } from "@/popup/panes/notion/notionPropertyValues";
@@ -28,34 +39,10 @@ import type {
 
 import { notionDestinationId } from "@/utils/notion_destination";
 
-export type LocalClipState =
-  | { status: "loading" | "error" }
-  | {
-      status: "ready";
-      token: string;
-      forms: NotionForm[];
-      connectionRevision: number;
-    };
-
-export type EditingClip = {
-  screen: "editing";
-  draft: NotionClipDraft;
-  initialInput: NotionCreatePageInput;
-  busy?: { kind: "save" | "refresh"; startedAt: number };
-  error?: NotionError;
-  fields?: NotionPropertyErrors;
-};
-
-type ClipView =
-  | { screen: "list" }
-  | { screen: "loading"; form: NotionForm }
-  | {
-      screen: "load-error";
-      form: NotionForm;
-      error: NotionError;
-    }
-  | EditingClip
-  | { screen: "saved"; form: NotionForm; page: NotionCreatedPage };
+export type {
+  EditingClip,
+  LocalClipState,
+} from "@/popup/panes/notion/notionClipState";
 
 type TokenGuard = () => Promise<
   Result.Result<string, "storage" | "token-missing">
@@ -120,37 +107,6 @@ function useLocalClipState(runtime: PopupRuntime) {
   return { connectionRevision, local, reload, retryLocal };
 }
 
-function couldBeSchemaChange(error: NotionError): boolean {
-  return (
-    error.kind === "unavailable-destination" ||
-    (error.kind === "validation" &&
-      Boolean(error.propertyId || error.code === "validation_error"))
-  );
-}
-
-function selectedForm(view: ClipView): NotionForm | undefined {
-  switch (view.screen) {
-    case "list":
-      return undefined;
-    case "editing":
-      return view.draft.form;
-    default:
-      return view.form;
-  }
-}
-
-function currentForm({
-  local,
-  formId,
-}: {
-  local: LocalClipState;
-  formId: string | undefined;
-}): NotionForm | undefined {
-  return local.status === "ready"
-    ? local.forms.find(({ id }) => id === formId)
-    : undefined;
-}
-
 async function restoreSchemaAfterFailure(
   runtime: PopupRuntime,
   draft: NotionClipDraft,
@@ -169,41 +125,6 @@ async function restoreSchemaAfterFailure(
     }
   }
   return draft;
-}
-
-function sameConnection(
-  expected: Extract<LocalClipState, { status: "ready" }>,
-  revision: number,
-  token: string
-): boolean {
-  return expected.connectionRevision === revision && expected.token === token;
-}
-
-function preserveUnknownOutcome(
-  error: NotionError,
-  previous?: NotionError
-): NotionError {
-  return error.kind === "stale-connection" && previous ? previous : error;
-}
-
-function editingClipAfterFailure(
-  view: EditingClip,
-  draft: NotionClipDraft,
-  error: NotionError
-): EditingClip {
-  return {
-    draft,
-    error,
-    initialInput:
-      draft === view.draft
-        ? view.initialInput
-        : updateNotionClipSchema(
-            { ...view.draft, input: view.initialInput },
-            draft.form,
-            draft.schema
-          ).input,
-    screen: "editing",
-  };
 }
 
 async function loadClipDraft(
@@ -273,22 +194,6 @@ async function resolveClipSave(
     draft,
     preserveUnknownOutcome(error, recoveryError)
   );
-}
-
-function clipFieldErrors(
-  draft: NotionClipDraft
-): NotionPropertyErrors | undefined {
-  const fields = validateNotionPropertyInput(
-    draft.input,
-    draft.schema.properties,
-    true
-  );
-  return fields.title ||
-    fields.url ||
-    fields.cover ||
-    fields.properties.size > 0
-    ? fields
-    : undefined;
 }
 
 export function useNotionClip(

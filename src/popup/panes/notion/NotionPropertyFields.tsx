@@ -1,21 +1,21 @@
-import { type ChangeEvent, useCallback, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
-import { CheckboxInline } from "@/components/shared/Checkbox";
-import { Field } from "@/components/shared/Field";
-import { Input } from "@/components/shared/Input";
 import { Stack } from "@/components/shared/Layout";
-import { Textarea } from "@/components/shared/Textarea";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import { NotionOptionField } from "@/popup/panes/notion/NotionOptionField";
-import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import {
-  NOTION_TEXT_LIMIT,
-  type NotionCreatePageInput,
-  type NotionForm,
-  type NotionProperty,
-  type NotionPropertyValue,
+  type AdditionalFieldProps,
+  AdditionalNotionField,
+  NotionTextField,
+  type TextFieldProps,
+} from "@/popup/panes/notion/NotionPropertyInputs";
+import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
+import type {
+  NotionCreatePageInput,
+  NotionForm,
+  NotionProperty,
+  NotionPropertyValue,
 } from "@/schemas/notion";
 
 type NotionPropertyFieldsProps = {
@@ -31,196 +31,6 @@ type NotionPropertyFieldsProps = {
   disabled?: boolean;
   required?: boolean;
 };
-
-type TextFieldProps = {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  error?: string;
-  required?: boolean;
-  type?: "text" | "url" | "date";
-  hint?: string;
-};
-
-export function NotionTextField({
-  id,
-  label,
-  value,
-  onChange,
-  disabled,
-  error,
-  required,
-  type = "text",
-  hint,
-}: TextFieldProps): React.JSX.Element {
-  const errorId = `${id}-error`;
-  const hintId = `${id}-hint`;
-  const descriptions = [error ? errorId : "", hint ? hintId : ""]
-    .filter(Boolean)
-    .join(" ");
-  return (
-    <Field htmlFor={id} label={label}>
-      <Input
-        aria-describedby={descriptions || undefined}
-        aria-invalid={error ? true : undefined}
-        disabled={disabled}
-        id={id}
-        maxLength={type === "date" ? undefined : NOTION_TEXT_LIMIT}
-        onValueChange={onChange}
-        required={required}
-        type={type}
-        value={value}
-      />
-      {hint ? <Hint id={hintId}>{hint}</Hint> : null}
-      {error ? (
-        <Hint className="hint--danger" id={errorId} role="alert">
-          {error}
-        </Hint>
-      ) : null}
-    </Field>
-  );
-}
-
-type AdditionalFieldProps = {
-  property: NotionProperty;
-  entry: NotionPropertyValue | undefined;
-  unselectedLabel?: string;
-  label?: string;
-  onChange: (value: NotionPropertyValue) => void;
-  disabled?: boolean;
-  error?: string;
-};
-
-export function AdditionalNotionField({
-  property,
-  entry,
-  onChange,
-  disabled,
-  error,
-  unselectedLabel = t("notionPane.noSelection"),
-  label = property.name,
-}: AdditionalFieldProps): React.JSX.Element | null {
-  const id = useId();
-  const { id: propertyId, type } = property;
-  const value = entry?.value;
-  const text = typeof value === "string" ? value : "";
-  const errorId = error ? `${id}-error` : undefined;
-  const validation = {
-    "aria-describedby": errorId,
-    "aria-invalid": error ? true : undefined,
-  };
-
-  const changeText = useCallback(
-    (next: string | null) => {
-      if (type !== "checkbox" && type !== "multi_select") {
-        onChange({ propertyId, type, value: next ?? "" });
-      }
-    },
-    [onChange, propertyId, type]
-  );
-  const changeCheckbox = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      onChange({
-        propertyId,
-        type: "checkbox",
-        value: event.currentTarget.checked,
-      });
-    },
-    [onChange, propertyId]
-  );
-  const changeRichText = useCallback(
-    (event: ChangeEvent<HTMLTextAreaElement>) => {
-      changeText(event.currentTarget.value);
-    },
-    [changeText]
-  );
-  const changeMultiple = useCallback(
-    (next: string[]) =>
-      onChange({ propertyId, type: "multi_select", value: next }),
-    [onChange, propertyId]
-  );
-
-  switch (property.type) {
-    case "title":
-      return null;
-    case "checkbox":
-      return (
-        <CheckboxInline
-          {...validation}
-          checked={value === true}
-          disabled={disabled}
-          id={id}
-          onChange={changeCheckbox}
-        >
-          {property.name}
-        </CheckboxInline>
-      );
-    case "date":
-    case "url": {
-      return (
-        <NotionTextField
-          disabled={disabled}
-          error={error}
-          id={id}
-          label={property.name}
-          onChange={changeText}
-          type={property.type}
-          value={text}
-        />
-      );
-    }
-    case "rich_text":
-      return (
-        <Field htmlFor={id} label={label}>
-          <Textarea
-            {...validation}
-            disabled={disabled}
-            id={id}
-            maxLength={NOTION_TEXT_LIMIT}
-            onChange={changeRichText}
-            rows={2}
-            value={text}
-            variant="pattern"
-          />
-          {error ? (
-            <Hint className="hint--danger" id={errorId} role="alert">
-              {error}
-            </Hint>
-          ) : null}
-        </Field>
-      );
-    case "multi_select":
-      return (
-        <NotionOptionField
-          disabled={disabled}
-          error={error}
-          id={id}
-          multiple
-          onSelect={changeMultiple}
-          property={property}
-          selected={Array.isArray(value) ? value : []}
-          unselectedLabel={unselectedLabel}
-        />
-      );
-    case "select":
-    case "status":
-      return (
-        <NotionOptionField
-          disabled={disabled}
-          error={error}
-          id={id}
-          onSelect={changeText}
-          property={property}
-          selected={text}
-          unselectedLabel={unselectedLabel}
-        />
-      );
-    default:
-      return null;
-  }
-}
 
 const PRIMARY_PROPERTY_LIMIT = 3;
 
