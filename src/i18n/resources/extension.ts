@@ -42,6 +42,11 @@ export const background = {
   messaging: {
     pageUnavailable: "このページでは実行できません（{{message}}）",
   },
+  notionClip: {
+    popupNotOpened:
+      "ポップアップを自動で開けませんでした。ツールバーの Browser Toolkit アイコンを押すと、このページのクリップ画面が開きます。",
+    popupNotOpenedTitle: "Notion に保存",
+  },
   qrCode: {
     displayFailed: "QRコードの表示に失敗しました",
     missingUrl: "このページのURLを取得できませんでした",
@@ -104,6 +109,7 @@ export const contextMenu = {
   calendar: "カレンダー登録",
   copyTitleLink: "タイトルとリンクをコピー",
   geminiResearch: "Geminiで要約",
+  notionClip: "Notion に保存",
   qrCode: "QRコードを表示",
   search: "検索",
   settings: "設定",

@@ -35,6 +35,14 @@
   "background": {
     "service_worker": "dist/background.js"
   },
+  "commands": {
+    "notion-clip": {
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
+      "description": "Notion に保存（クリップ画面を開く）"
+    }
+  },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true

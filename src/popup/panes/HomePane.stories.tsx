@@ -161,6 +161,7 @@ type Story = StoryObj<typeof meta>;
 export const ManyEnginesAndProperties: Story = {
   args: {
     clipIntent: null,
+    clipTabId: null,
     isActive: true,
     navigate: fn(),
     notify: { error: fn(), info: fn(), success: fn() },

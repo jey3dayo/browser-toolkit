@@ -138,10 +138,11 @@ async function loadClipDraft(
   runtime: PopupRuntime,
   surface: PaneSurface,
   form: NotionForm,
+  clipTabId: number | null,
   isCurrent: () => boolean
 ): Promise<Result.Result<NotionClipDraft, NotionError> | undefined> {
   const pendingSchema = readNotionClipSchema(runtime, form);
-  const tab = await readNotionTab(runtime, surface);
+  const tab = await readNotionTab(runtime, surface, clipTabId);
   if (!isCurrent()) {
     return undefined;
   }
@@ -207,7 +208,8 @@ export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
   guardToken: TokenGuard,
-  direct = false
+  direct = false,
+  clipTabId: number | null = null
 ) {
   const { connectionRevision, local, reload, retryLocal } =
     useLocalClipState(runtime);
@@ -286,7 +288,13 @@ export function useNotionClip(
       const request = serial.current;
       setView({ form: selected, screen: "loading" });
       const isCurrent = () => request === serial.current;
-      const result = await loadClipDraft(runtime, surface, selected, isCurrent);
+      const result = await loadClipDraft(
+        runtime,
+        surface,
+        selected,
+        clipTabId,
+        isCurrent
+      );
       if (!(isCurrent() && result)) {
         return;
       }
@@ -301,7 +309,7 @@ export function useNotionClip(
       const draft = result.value;
       setView({ draft, initialInput: draft.input, screen: "editing" });
     },
-    [guardToken, runtime, surface]
+    [clipTabId, guardToken, runtime, surface]
   );
 
   useEffect(() => {

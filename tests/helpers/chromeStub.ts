@@ -1,6 +1,15 @@
 import { vi } from "vitest";
 
 export type ChromeStub = {
+  action: {
+    openPopup: ReturnType<typeof vi.fn>;
+  };
+  commands: {
+    onCommand: { addListener: ReturnType<typeof vi.fn> };
+  };
+  notifications: {
+    create: ReturnType<typeof vi.fn>;
+  };
   downloads: {
     download: ReturnType<typeof vi.fn>;
   };
@@ -36,6 +45,7 @@ export type ChromeStub = {
     onClicked: { addListener: ReturnType<typeof vi.fn> };
   };
   tabs: {
+    query: ReturnType<typeof vi.fn>;
     sendMessage: ReturnType<typeof vi.fn>;
     reload: ReturnType<typeof vi.fn>;
     onUpdated: { addListener: ReturnType<typeof vi.fn> };
@@ -86,6 +96,12 @@ export function createChromeStub(options: Options = {}): ChromeStub {
   };
 
   return {
+    action: {
+      openPopup: vi.fn(() => Promise.resolve()),
+    },
+    commands: {
+      onCommand: { addListener: vi.fn() },
+    },
     contextMenus: {
       create: vi.fn((_createProperties: unknown, callback?: () => void) => {
         clearError();
@@ -115,6 +131,9 @@ export function createChromeStub(options: Options = {}): ChromeStub {
     },
     downloads: {
       download: vi.fn(async () => 1),
+    },
+    notifications: {
+      create: vi.fn(() => Promise.resolve("notification")),
     },
     runtime,
     scripting: {
@@ -172,6 +191,7 @@ export function createChromeStub(options: Options = {}): ChromeStub {
     tabs: {
       onRemoved: { addListener: vi.fn() },
       onUpdated: { addListener: vi.fn() },
+      query: vi.fn(() => Promise.resolve([])),
       reload: vi.fn(
         (_tabId: number, _reloadProperties: unknown, callback?: () => void) => {
           clearError();

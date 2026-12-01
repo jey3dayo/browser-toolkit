@@ -37,15 +37,26 @@ export type NotionClipDraft = {
   coverMissing?: "absent" | "unavailable";
 };
 
+function readClipTab(
+  runtime: PopupRuntime,
+  surface: PaneSurface,
+  clipTabId: number | null
+) {
+  if (clipTabId !== null) {
+    return runtime.getTab(clipTabId);
+  }
+  return surface === "popup"
+    ? runtime.getActiveTab({ fallbackToWebTab: false })
+    : runtime.getRecentWebTab();
+}
+
 export async function readNotionTab(
   runtime: PopupRuntime,
-  surface: PaneSurface
+  surface: PaneSurface,
+  clipTabId: number | null = null
 ): Promise<NotionTabInput> {
   try {
-    const result =
-      surface === "popup"
-        ? await runtime.getActiveTab({ fallbackToWebTab: false })
-        : await runtime.getRecentWebTab();
+    const result = await readClipTab(runtime, surface, clipTabId);
     if (Result.isFailure(result)) {
       return { hint: "readFailed" };
     }

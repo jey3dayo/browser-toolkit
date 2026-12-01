@@ -32,6 +32,8 @@ const PANE_FOCUS_TARGETS = [
 ] as const;
 export type PaneFocusTarget = (typeof PANE_FOCUS_TARGETS)[number];
 
+export const NOTION_CLIP_INTENT_HASH = "#pane-home?focus=notion-clip";
+
 export type PaneNavigateOptions = {
   focus?: PaneFocusTarget;
   surface?: PaneSurface;

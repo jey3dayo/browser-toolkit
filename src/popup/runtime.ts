@@ -91,6 +91,7 @@ export type PopupRuntime = {
   getActiveTab: (options?: {
     fallbackToWebTab?: boolean;
   }) => Result.ResultAsync<ActiveTabInfo | null, string>;
+  getTab: (tabId: number) => Result.ResultAsync<ActiveTabInfo | null, string>;
   watchNotionTab: (tabId: number) => {
     changed: () => boolean;
     stop: () => void;

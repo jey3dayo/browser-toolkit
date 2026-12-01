@@ -198,6 +198,7 @@ function testRuntime({
       label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
     })),
   getRecent,
+  getTab,
   readArticle,
   watchTab,
   respond = (request) =>
@@ -210,6 +211,7 @@ function testRuntime({
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
   getRecent?: PopupRuntime["getRecentWebTab"];
+  getTab?: PopupRuntime["getTab"];
   readArticle?: PopupRuntime["readNotionArticle"];
   watchTab?: PopupRuntime["watchNotionTab"];
   resolveDestinations?: (
@@ -268,6 +270,7 @@ function testRuntime({
     ...base,
     getActiveTab: vi.fn(getActive),
     getRecentWebTab: vi.fn(getRecent ?? getActive),
+    getTab: vi.fn(getTab ?? base.getTab),
     isExtensionPage: true,
     openUrl: vi.fn<(url: string) => void>(),
     readNotionArticle: vi.fn(readArticle ?? base.readNotionArticle),
@@ -293,12 +296,14 @@ async function render(runtime: PopupRuntime, surface: PaneSurface = "popup") {
 
 async function renderDirect(
   runtime: PopupRuntime,
-  clipIntent: HomeFocusRequest | null = null
+  clipIntent: HomeFocusRequest | null = null,
+  clipTabId: number | null = null
 ) {
   await act(async () => {
     root.render(
       <NotionPane
         clipIntent={clipIntent}
+        clipTabId={clipTabId}
         direct
         navigate={navigate}
         notify={notify}
@@ -2352,4 +2357,20 @@ describe("Notion direct clip", () => {
       search.remove();
     }
   );
+
+  it("clips the tab fixed at launch instead of looking up the tab in view", async () => {
+    const launched = {
+      id: 42,
+      title: "起動時の記事",
+      url: "https://example.test/launched",
+    };
+    const { runtime } = testRuntime({
+      getTab: async () => Result.succeed(launched),
+    });
+    await renderDirect(runtime, { target: "notion-clip" }, launched.id);
+    expect(runtime.getTab).toHaveBeenCalledWith(launched.id);
+    expect(runtime.getActiveTab).not.toHaveBeenCalled();
+    expect(getInput("元ページの URL").value).toBe(launched.url);
+    expect(getInput("タイトル").value).toBe(launched.title);
+  });
 });

@@ -6,12 +6,14 @@ import type { PopupPaneBaseProps } from "@/popup/panes/types";
 
 type HomePaneProps = PopupPaneBaseProps & {
   clipIntent: HomeFocusRequest | null;
+  clipTabId: number | null;
   isActive: boolean;
   navigate: PaneNavigator;
 };
 
 export function HomePane({
   clipIntent,
+  clipTabId,
   isActive,
   navigate,
   notify,
@@ -26,6 +28,7 @@ export function HomePane({
       />
       <NotionPane
         clipIntent={clipIntent}
+        clipTabId={clipTabId}
         direct
         isActive={isActive}
         navigate={navigate}

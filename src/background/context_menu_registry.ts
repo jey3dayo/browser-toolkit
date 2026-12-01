@@ -22,6 +22,8 @@ import {
   CONTEXT_MENU_COPY_TITLE_LINK_ID,
   CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
   CONTEXT_MENU_GEMINI_RESEARCH_ID,
+  CONTEXT_MENU_NOTION_CLIP_ID,
+  CONTEXT_MENU_NOTION_SEPARATOR_ID,
   CONTEXT_MENU_QR_CODE_ID,
   CONTEXT_MENU_ROOT_ID,
   CONTEXT_MENU_SEARCH_PARENT_ID,
@@ -43,6 +45,7 @@ import {
   ensureSearchEnginesInitialized,
   ensureTextTemplatesInitialized,
 } from "@/background/context_menu_storage";
+import { launchNotionClip } from "@/background/notion_clip_launch";
 import { t } from "@/i18n";
 import { getPaneSurfacePage } from "@/popup/panes";
 import { debugLog } from "@/utils/debug_log";
@@ -102,6 +105,13 @@ function handleExactMenuItemClick(
   tab: chrome.tabs.Tab | undefined,
   info: chrome.contextMenus.OnClickData
 ): boolean {
+  if (menuItemId === CONTEXT_MENU_NOTION_CLIP_ID) {
+    ignoreRejection(
+      launchNotionClip(tab),
+      "context_menu_registry: Notion clip click"
+    );
+    return true;
+  }
   if (menuItemId === CONTEXT_MENU_QR_CODE_ID) {
     ignoreRejection(
       handleQrCodeContextMenuClick({
@@ -242,6 +252,18 @@ async function updateContextMenus(
         contexts: ROOT_MENU_CONTEXTS,
         id: CONTEXT_MENU_ROOT_ID,
         title: APP_NAME,
+      },
+      {
+        contexts: ROOT_MENU_CONTEXTS,
+        id: CONTEXT_MENU_NOTION_CLIP_ID,
+        parentId: CONTEXT_MENU_ROOT_ID,
+        title: t("contextMenu.notionClip"),
+      },
+      {
+        contexts: ROOT_MENU_CONTEXTS,
+        id: CONTEXT_MENU_NOTION_SEPARATOR_ID,
+        parentId: CONTEXT_MENU_ROOT_ID,
+        type: "separator",
       },
     ];
 

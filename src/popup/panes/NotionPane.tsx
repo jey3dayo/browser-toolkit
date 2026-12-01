@@ -55,6 +55,7 @@ import { notionDestinationId } from "@/utils/notion_destination";
 
 type NotionPaneProps = PopupPaneBaseProps & {
   clipIntent?: HomeFocusRequest | null;
+  clipTabId?: number | null;
   direct?: boolean;
   initialForm?: NotionForm;
   isActive?: boolean;
@@ -267,6 +268,7 @@ function NotionClipEditor({
 
 export function NotionPane({
   clipIntent = null,
+  clipTabId = null,
   direct = false,
   initialForm,
   isActive = true,
@@ -346,7 +348,7 @@ export function NotionPane({
         );
   }, [navigateFromGuard, runtime, showGuardNotification]);
 
-  const clip = useNotionClip(runtime, surface, guardToken, direct);
+  const clip = useNotionClip(runtime, surface, guardToken, direct, clipTabId);
   const { back, dirty, form, loadSelection, local, restart, view } = clip;
   const { destination, destinations, destinationLoading, returnFocus } = clip;
   const destinationState = clipDestinationState(

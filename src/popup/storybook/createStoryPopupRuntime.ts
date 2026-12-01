@@ -187,6 +187,7 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
     getActiveTabId: async () => Result.succeed(activeTab?.id ?? null),
     getRecentWebTab: async () => Result.succeed(activeTab),
     getSearchResultTabId: async () => Result.succeed(activeTab?.id ?? null),
+    getTab: async () => Result.succeed(activeTab),
     isExtensionPage: false,
     matchesFocusOverridePatterns: (patterns, url) =>
       matchesAnyPattern(patterns, url),

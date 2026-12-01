@@ -7,6 +7,8 @@ import {
   CONTEXT_MENU_CALENDAR_ID,
   CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
   CONTEXT_MENU_GEMINI_RESEARCH_ID,
+  CONTEXT_MENU_NOTION_CLIP_ID,
+  CONTEXT_MENU_NOTION_SEPARATOR_ID,
   CONTEXT_MENU_QR_CODE_ID,
   CONTEXT_MENU_ROOT_ID,
   CONTEXT_MENU_SEARCH_PARENT_ID,
@@ -16,6 +18,7 @@ import {
   CONTEXT_MENU_TEMPLATE_PREFIX,
   CONTEXT_MENU_TEMPLATE_ROOT_ID,
 } from "@/background/context_menu_ids";
+import { NOTION_CLIP_LAUNCH_KEY } from "@/schemas/notion_clip_launch";
 import { DEFAULT_SEARCH_ENGINE_GROUPS } from "@/search_engine_groups";
 import { createChromeStub } from "../helpers/chromeStub";
 
@@ -259,12 +262,17 @@ describe("context menu registry reconciliation", () => {
     await expect(registry.refreshContextMenus()).resolves.toBe(true);
 
     const roots = menuIds(state, CONTEXT_MENU_ROOT_ID);
-    expect(roots.slice(0, 3)).toEqual([
+    expect(roots.slice(0, 5)).toEqual([
+      CONTEXT_MENU_NOTION_CLIP_ID,
+      CONTEXT_MENU_NOTION_SEPARATOR_ID,
       CONTEXT_MENU_SEARCH_PARENT_ID,
       CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
       CONTEXT_MENU_SEARCH_SEPARATOR_ID,
     ]);
-    expect(roots.slice(3, 7)).toEqual([
+    expect(state.menus.get(CONTEXT_MENU_NOTION_CLIP_ID)?.title).toBe(
+      "Notion に保存"
+    );
+    expect(roots.slice(5, 9)).toEqual([
       "mbu-copy-title-link",
       CONTEXT_MENU_QR_CODE_ID,
       CONTEXT_MENU_CALENDAR_ID,
@@ -708,6 +716,67 @@ describe("context menu registry reconciliation", () => {
       }
     }
   );
+
+  it("moves Notion clip to the top of a menu registered before the item existed", async () => {
+    const snapshotKey = "contextMenuRegistrySnapshot";
+    const registry = await import("@/background/context_menu_registry");
+    await registry.refreshContextMenus();
+    const currentRoots = menuIds(state, CONTEXT_MENU_ROOT_ID);
+    const notionIds = [
+      CONTEXT_MENU_NOTION_CLIP_ID,
+      CONTEXT_MENU_NOTION_SEPARATOR_ID,
+    ];
+    for (const id of notionIds) {
+      state.chrome.contextMenus.remove(id);
+    }
+    const stored = await state.chrome.storage.session.get(snapshotKey);
+    await state.chrome.storage.session.set({
+      [snapshotKey]: stored[snapshotKey].filter(
+        (item: MenuItem) => !notionIds.includes(item.id)
+      ),
+    });
+    expect(menuIds(state, CONTEXT_MENU_ROOT_ID)).toEqual(currentRoots.slice(2));
+
+    vi.resetModules();
+    clearMenuCalls(state);
+    const updated = await import("@/background/context_menu_registry");
+    await expect(updated.refreshContextMenus()).resolves.toBe(true);
+
+    expect(menuIds(state, CONTEXT_MENU_ROOT_ID)).toEqual(currentRoots);
+    expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("opens the clip for the page, not for the link under the pointer", async () => {
+    const { registerContextMenuHandlers } = await import(
+      "@/background/context_menu_registry"
+    );
+    registerContextMenuHandlers();
+    const [[onClicked]] =
+      state.chrome.contextMenus.onClicked.addListener.mock.calls;
+    const tab = { id: 7, url: "https://example.com/article", windowId: 3 };
+
+    onClicked(
+      {
+        linkUrl: "https://example.com/linked",
+        menuItemId: CONTEXT_MENU_NOTION_CLIP_ID,
+        pageUrl: tab.url,
+      },
+      tab
+    );
+    await vi.waitFor(() =>
+      expect(state.chrome.action.openPopup).toHaveBeenCalledWith({
+        windowId: tab.windowId,
+      })
+    );
+
+    const stored = await state.chrome.storage.session.get(
+      NOTION_CLIP_LAUNCH_KEY
+    );
+    expect(stored[NOTION_CLIP_LAUNCH_KEY]).toMatchObject({
+      tabId: tab.id,
+      url: tab.url,
+    });
+  });
 
   it("rejects duplicate desired IDs before session or Chrome menu writes", async () => {
     setCustomSettings(state);

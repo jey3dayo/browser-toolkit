@@ -52,6 +52,7 @@
   - `action_executor.ts`, `ai_credentials.ts`, `ai_requests.ts`, `ai_input.ts` — Context Actions 実行と AI リクエスト処理
   - `chatgpt_session.ts` — ChatGPT プランのサインイン・リフレッシュ・サインアウト
   - `context_menu_registry.ts`, `context_menu_actions.ts`, `context_menu_gemini.ts`, `context_menu_qrcode.ts`, `context_menu_copy.ts`
+  - `notion_clip_launch.ts` — 右クリックとショートカットから Notion保存のクリップ画面を開く起動（対象タブの記録と `chrome.action.openPopup()`）
   - `focus_override_registration.ts` — フォーカス維持スクリプトの登録制御
   - `runtime_handlers.ts`, `runtime_chatgpt_handlers.ts`, `runtime_search_blocklist_handlers.ts`, `runtime_debug_handlers.ts`, `runtime_types.ts` — 型安全なメッセージハンドラ
   - `calendar.ts`, `calendar_extraction.ts` — イベント抽出と `.ics` 生成
@@ -76,6 +77,7 @@
   - `permissions`: `activeTab`, `alarms`, `contextMenus`, `scripting`, `storage`, `notifications`, `downloads`
   - `host_permissions`: `<all_urls>`, `api.openai.com`, `api.anthropic.com`, `api.z.ai`, `auth.openai.com`, `api.notion.com`, `gemini.google.com`
   - CSP (`extension_pages`): `script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com https://api.notion.com`
+  - `commands`: `notion-clip`（Notion保存のクリップ画面を開く。提案キーは Alt+Shift+N）
   - `content_scripts`: 3 エントリ（`dist/content.js`、`dist/search-blocklist.js`、`dist/image-zoom.js`）
 
 ## Development commands

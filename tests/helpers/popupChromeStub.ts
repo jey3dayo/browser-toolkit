@@ -16,8 +16,13 @@ export type PopupChromeStub = {
       set: ReturnType<typeof vi.fn>;
       remove: ReturnType<typeof vi.fn>;
     };
+    session: {
+      get: ReturnType<typeof vi.fn>;
+      remove: ReturnType<typeof vi.fn>;
+    };
   };
   tabs: {
+    get: ReturnType<typeof vi.fn>;
     getCurrent: ReturnType<typeof vi.fn>;
     query: ReturnType<typeof vi.fn>;
     sendMessage: ReturnType<typeof vi.fn>;
@@ -74,6 +79,10 @@ export function createPopupChromeStub(): PopupChromeStub {
           callback?.();
         }),
       },
+      session: {
+        get: vi.fn((_key: string) => Promise.resolve({})),
+        remove: vi.fn((_key: string) => Promise.resolve()),
+      },
       sync: {
         get: vi.fn((_keys: unknown, callback?: (items: unknown) => void) => {
           clearError();
@@ -90,6 +99,9 @@ export function createPopupChromeStub(): PopupChromeStub {
         clearError();
         callback?.();
       }),
+      get: vi.fn((tabId: number) =>
+        Promise.reject(new Error(`No tab with id: ${tabId}`))
+      ),
       getCurrent: vi.fn(async () => undefined),
       query: vi.fn(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
