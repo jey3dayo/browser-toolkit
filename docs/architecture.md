@@ -82,6 +82,7 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 - 主な機能:
   - コンテキストメニューの管理（`chrome.contextMenus`）
+  - 右クリックとショートカット（`chrome.commands`）から Notion保存のクリップ画面を開く起動（`src/background/notion_clip_launch.ts`）
   - OpenAI / ChatGPT プラン / Anthropic / z.ai 向け API リクエストの送信（`fetch`）
   - ChatGPT プランの OAuth サインイン・リフレッシュ・サインアウト
   - ストレージ管理（`chrome.storage.sync`、`chrome.storage.local`）とマイグレーション実行
@@ -113,7 +114,7 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの標準表示先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。Notion は保存画面をポップアップに残し、管理画面をオプションページにも表示します。
 
-ポップアップは日常操作の 6 ペイン（アクション、カレンダー、リンク作成、ホーム、検索ブロック、サイト別機能）を描画し、既定ペインは `pane-home` です。ホームは上段の検索バー（`src/popup/panes/home/`）と下段の Notion保存で構成します。Notion保存は最後に使ったフォームのクリップ画面を直接表示し、初期フォーカスは検索バーに残します。`popup.html#pane-home?focus=notion-clip` で開いたときだけ、クリップ画面の見出しへフォーカスを移します。`pane-notion` はオプションページ専用で、ポップアップでは初期ハッシュとライブのハッシュ変更のどちらでも `pane-home` へ読み替えます。オプションページは管理系の 5 ペイン（検索エンジン、まとめて検索、テンプレート、履歴、設定）と Notion 管理を描画します。ポップアップで描画できないそのほかのペインの初期ハッシュは既定ペイン（`pane-home`）へフォールバックし、ライブのハッシュ変更では無視します。旧 URL からオプションページに渡されたポップアップ専用ペインは、既定の管理ペイン（`pane-settings`）へフォールバックし、focus 指定を外してハッシュを正規化します。ポップアップから管理系ペインへ移るときは、`PopupRuntime.openOptionsPane` がそのペインを描画できる画面を別タブで開いてポップアップを閉じます。
+ポップアップは日常操作の 6 ペイン（アクション、カレンダー、リンク作成、ホーム、検索ブロック、サイト別機能）を描画し、既定ペインは `pane-home` です。ホームは上段の検索バー（`src/popup/panes/home/`）と下段の Notion保存で構成します。Notion保存は最後に使ったフォームのクリップ画面を直接表示し、初期フォーカスは検索バーに残します。`popup.html#pane-home?focus=notion-clip` で開いたときだけ、クリップ画面の見出しへフォーカスを移します。右クリックとショートカットからの起動は、この入口を使います（「Notion フォーム」の節を参照）。`pane-notion` はオプションページ専用で、ポップアップでは初期ハッシュとライブのハッシュ変更のどちらでも `pane-home` へ読み替えます。オプションページは管理系の 5 ペイン（検索エンジン、まとめて検索、テンプレート、履歴、設定）と Notion 管理を描画します。ポップアップで描画できないそのほかのペインの初期ハッシュは既定ペイン（`pane-home`）へフォールバックし、ライブのハッシュ変更では無視します。旧 URL からオプションページに渡されたポップアップ専用ペインは、既定の管理ペイン（`pane-settings`）へフォールバックし、focus 指定を外してハッシュを正規化します。ポップアップから管理系ペインへ移るときは、`PopupRuntime.openOptionsPane` がそのペインを描画できる画面を別タブで開いてポップアップを閉じます。
 
 - API へのアクセス範囲:
   - 利用可能: `chrome.runtime.sendMessage`、`chrome.storage`、`chrome.tabs`（限定的）
@@ -335,6 +336,14 @@ popup と Options は background の `notionReadForms` で端末のフォーム�
 最後に使ったフォームは、`chrome.storage.local` の `notionLastFormId` にフォームの ID だけを記録します。`notionForms` とは別のキーなので、フォームの移行や revision には関与しません。popup が保存先の一覧でフォームを選んだときと、background が記事の保存に成功したときに書き込みます。任意のキーの追加だけなので、マイグレーションは追加していません。読み込み時に UUID として検証し、不正な値や削除済みのフォームを指す値は記録なしとして扱います。
 
 popup のホームは、起動後に一度だけ直行表示を判定します（`src/popup/panes/notion/notionDirectClip.ts`）。記録したフォームがあればそれを、なければフォームが 1 件のときに限りそのフォームを候補にします。候補の保存先を解決でき、ほかのフォームと区別できるときだけクリップ画面を開き、それ以外は保存先の一覧を表示します。このとき解決するのは、候補と、候補と保存先か設定の要約が同じフォームの保存先だけです。残りは一覧を開いたときに解決します。`notionResolveDestinations` は、認証エラー・利用上限・過負荷・通信失敗のいずれかが起きた場合、保存先を省かずに失敗を返します。共有を外された保存先（403・404）だけは従来どおり結果から省きます。
+
+右クリックメニューの「Notion に保存」とショートカット（`manifest.json` の `commands` にある `notion-clip`）は、どちらも background の `launchNotionClip`（`src/background/notion_clip_launch.ts`）を呼びます。クリップの対象は起動したタブのページです。リンクの上で右クリックした場合も、リンク先は対象にしません。background は次の順に処理します。
+
+1. 対象タブの ID、その時点の URL、時刻を `chrome.storage.session` の `notionClipLaunch` に記録する。
+2. `chrome.action.openPopup()` で、対象タブのあるウィンドウにポップアップを開く。
+3. 開けなかった場合は記録を残し、ツールバーのアイコンを押すよう通知で案内する。
+
+popup は描画の前にこの記録を一度だけ読み、読んだ時点で消します（`src/popup/notion_clip_launch.ts`）。記録から 2 分以内で、対象タブが表示中であり、URL が記録時と同じ場合だけ、起動として扱います。このとき `#pane-home?focus=notion-clip` の入口で開き、クリップ画面は表示中のタブを問い合わせ直さず、記録したタブを ID で読みます。条件を満たさない記録は捨てて、通常のホームを開きます。自動で開いた場合も、通知の後に利用者がアイコンを押した場合も、popup の処理は同じです。
 
 ### 失敗時の確認と復旧方針
 

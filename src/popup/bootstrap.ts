@@ -2,7 +2,9 @@ import { Result } from "@praha/byethrow";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { PopupApp } from "@/popup/App";
-import type { PaneSurface } from "@/popup/panes";
+import { replaceHashSafely } from "@/popup/hash";
+import { takeNotionClipLaunch } from "@/popup/notion_clip_launch";
+import { NOTION_CLIP_INTENT_HASH, type PaneSurface } from "@/popup/panes";
 import { createPopupRuntime } from "@/popup/runtime";
 import { ensurePopupUiBaseStyles } from "@/ui/styles";
 import { applyTheme, isTheme } from "@/ui/theme";
@@ -20,6 +22,18 @@ async function initTheme(): Promise<void> {
   }
   const { theme } = result.value;
   applyTheme(isTheme(theme) ? theme : "auto", document);
+}
+
+async function takeClipTabId(surface: PaneSurface): Promise<number | null> {
+  if (surface !== "popup" || window.location.protocol !== "chrome-extension:") {
+    return null;
+  }
+  const launch = await takeNotionClipLaunch();
+  if (Result.isFailure(launch)) {
+    console.error("Failed to read the Notion clip launch", launch.error);
+    return null;
+  }
+  return launch.value;
 }
 
 function applySurfaceBodyClass(surface: PaneSurface): void {
@@ -52,6 +66,7 @@ export function bootstrapSurface(surface: PaneSurface): void {
 
   let root: ReturnType<typeof createRoot> | null = null;
   let started = false;
+  let unmounted = false;
 
   const start = (): void => {
     if (started) {
@@ -79,11 +94,24 @@ export function bootstrapSurface(surface: PaneSurface): void {
       throw new Error("Missing #root element in the surface document");
     }
 
-    root = createRoot(rootEl);
-    root.render(createElement(PopupApp, { surface }));
+    takeClipTabId(surface)
+      .then((clipTabId) => {
+        if (unmounted) {
+          return;
+        }
+        if (clipTabId !== null) {
+          replaceHashSafely(window, NOTION_CLIP_INTENT_HASH);
+        }
+        root = createRoot(rootEl);
+        root.render(createElement(PopupApp, { clipTabId, surface }));
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to render the surface", error);
+      });
   };
 
   const unmount = (): void => {
+    unmounted = true;
     if (!started) {
       document.removeEventListener("DOMContentLoaded", start);
       return;

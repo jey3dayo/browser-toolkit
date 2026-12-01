@@ -1,4 +1,6 @@
 export const CONTEXT_MENU_ROOT_ID = "mbu-root";
+export const CONTEXT_MENU_NOTION_CLIP_ID = "mbu-notion-clip";
+export const CONTEXT_MENU_NOTION_SEPARATOR_ID = "mbu-separator:notion";
 export const CONTEXT_MENU_ACTION_PREFIX = "mbu-action:";
 export const CONTEXT_MENU_COPY_TITLE_LINK_ID = "mbu-copy-title-link";
 export const CONTEXT_MENU_COPY_LINK_PREFIX = "mbu-copy-link:";

@@ -64,6 +64,7 @@ export type PopupTabsRuntime = Pick<
   PopupRuntime,
   | "getActiveTab"
   | "getActiveTabId"
+  | "getTab"
   | "getRecentWebTab"
   | "watchNotionTab"
   | "readNotionArticle"
@@ -137,6 +138,16 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
         }
       );
     }, "タブ情報の取得に失敗しました");
+  };
+
+  const getTab: PopupRuntime["getTab"] = async (tabId) => {
+    if (!hasChromeApi(isExtensionPage, "tabs")) {
+      return Result.succeed(null);
+    }
+    return await Result.try({
+      catch: (error) => toErrorMessage(error, "タブ情報の取得に失敗しました"),
+      try: async () => tabInfo(await chrome.tabs.get(tabId), tabId),
+    });
   };
 
   const getRecentWebTab: PopupRuntime["getRecentWebTab"] = async () => {
@@ -423,6 +434,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     getActiveTabId,
     getRecentWebTab,
     getSearchResultTabId,
+    getTab,
     matchesFocusOverridePatterns,
     openOptionsPane,
     openUrl,

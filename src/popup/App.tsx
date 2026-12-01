@@ -81,10 +81,12 @@ function notionFocusRequest(
 }
 
 export type PopupAppProps = {
+  clipTabId?: number | null;
   surface?: PaneSurface;
 };
 
 export function PopupApp({
+  clipTabId = null,
   surface = "popup",
 }: PopupAppProps): React.JSX.Element {
   const { t } = useTranslation(undefined, { i18n });
@@ -291,6 +293,7 @@ export function PopupApp({
                   clipIntent={
                     focusRequest?.target === "notion-clip" ? focusRequest : null
                   }
+                  clipTabId={clipTabId}
                   isActive={isHomeActive}
                   navigate={navigate}
                   notify={notifications.notify}

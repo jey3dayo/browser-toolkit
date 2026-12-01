@@ -387,6 +387,31 @@ describe("createPopupRuntime", () => {
       }
     });
 
+    it("reads the clip target by its tab id", async () => {
+      chromeStub.tabs.get.mockImplementation(async (tabId: number) => ({
+        id: tabId,
+        title: "Launched",
+        url: "https://example.com/launched",
+      }));
+      const runtime = createPopupRuntime();
+
+      expect(await runtime.getTab(42)).toEqual(
+        Result.succeed({
+          id: 42,
+          title: "Launched",
+          url: "https://example.com/launched",
+        })
+      );
+    });
+
+    it("returns a failure when the clip target tab is gone", async () => {
+      const runtime = createPopupRuntime();
+
+      expect(await runtime.getTab(42)).toEqual(
+        Result.fail("No tab with id: 42")
+      );
+    });
+
     it("returns null when the options page is active and no web tab is open", async () => {
       chromeStub.tabs.query.mockImplementation(
         (queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {

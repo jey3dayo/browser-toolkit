@@ -9,6 +9,7 @@ import {
   scheduleRefreshContextMenus,
 } from "@/background/context_menu_registry";
 import { syncFocusOverrideContentScript } from "@/background/focus_override_registration";
+import { registerNotionClipCommand } from "@/background/notion_clip_launch";
 import { initializeDiscoveryDebugMode } from "@/background/notion_destination_diagnostics";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { runMigrations } from "@/storage/migrations";
@@ -88,6 +89,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 registerContextMenuHandlers();
+registerNotionClipCommand();
 registerRuntimeMessageHandlers();
 initializeDiscoveryDebugMode();
 

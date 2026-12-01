@@ -70,6 +70,7 @@ Browser Toolkit は、個人用の Chrome 拡張機能（Manifest V3）です。
 
 - `<all_urls>` は、全ページでのテーブルソート、選択テキストの取得、ページ本文へのフォールバック、Shadow DOM オーバーレイの表示に使っています。より狭い match pattern へ変更する場合は、これらの既存機能が対象外ページで壊れないかを検証してください。
 - `scripting` はアクティブタブへの機能注入（フォーカス維持や Gemini への自動入力を含む）、`downloads` は `.ics` や元画像などのファイル保存、`notifications` はユーザー向け通知、`alarms` は Manifest V3 Service Worker の復帰補助に使っています。未使用に見える権限を削る前に、対応する処理経路を `src/background.ts`、`src/content.ts`、`src/popup/` から確認してください。
+- `commands` の `notion-clip`（Notion保存のクリップ画面を開くショートカット）は権限を要求しません。ポップアップは `chrome.action.openPopup()`（Chrome 127 以降）で開き、開けなかったときの案内に既存の `notifications` を使います。起動時の対象タブは `chrome.storage.session` に一時的に記録するだけで、`tabs` 権限は追加していません。
 - ChatGPT プラン（Sign in with ChatGPT）はトークン取得と失効処理に `https://auth.openai.com` を使います。認可コードはループバックリダイレクト（`http://127.0.0.1:1455/auth/callback`）のタブ URL を `tabs.onUpdated` で読み取って受け取っており、この読み取りは既存の `<all_urls>` に依存します（`tabs` 権限は追加していません）。
 - `https://gemini.google.com/*` は、右クリックメニューの「Geminiで要約」で `chrome.tabs.create` により開いたタブへ `chrome.scripting.executeScript` でプロンプトを注入するために使っています。拡張機能ページから `fetch` する経路はないため、`content_security_policy.connect-src` には含めません。
 - AI プロバイダーの API エンドポイントを追加・変更するときは、`src/constants/api-endpoints.ts` の `ALLOWED_API_ORIGINS`、`manifest.json` の `host_permissions`、`content_security_policy.connect-src` を同じ差分で揃えてください。
