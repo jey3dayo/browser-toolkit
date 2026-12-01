@@ -25,6 +25,11 @@ import {
   discardedAssignments,
   readFormEditorInput,
 } from "@/popup/panes/notion/notionFormAssignments";
+import {
+  type FormBlockRow,
+  formBlockErrors,
+  formBlockRows,
+} from "@/popup/panes/notion/notionFormBlocks";
 import { storedFormContent } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   EMPTY_NOTION_INPUT,
@@ -145,6 +150,9 @@ export function useNotionFormEditor({
   );
   const [content, setContent] = useState<NotionFormContent>(() =>
     notionFormContent(form ?? {})
+  );
+  const [blockRows, setBlockRows] = useState<FormBlockRow[]>(() =>
+    formBlockRows(form?.content?.blocks)
   );
   const [detectExistingPages, setDetectExistingPages] = useState(
     form?.detectExistingPages ?? false
@@ -394,11 +402,20 @@ export function useNotionFormEditor({
     [input]
   );
   const errors = validateNotionPropertyInput(input, properties, false);
+  const blockErrors = useMemo(() => formBlockErrors(blockRows), [blockRows]);
+  const editedContent = useMemo(
+    () =>
+      storedFormContent({
+        ...content,
+        blocks: blockRows.map(({ block }) => block),
+      }),
+    [blockRows, content]
+  );
   const dirty =
     !sameDestination(selection, form ?? null) ||
     detectExistingPages !== (form?.detectExistingPages ?? false) ||
     clipAction !== (form?.clipAction ?? "bookmark") ||
-    JSON.stringify(storedFormContent(content)) !==
+    JSON.stringify(editedContent) !==
       JSON.stringify(storedFormContent(notionFormContent(form ?? {}))) ||
     selectedUrlId !== initialUrlId ||
     coverSource !== form?.coverSource ||
@@ -518,7 +535,10 @@ export function useNotionFormEditor({
     schema.status !== "ready" ||
     needsUrlColumn ||
     Boolean(reloadError);
-  const valid = !(errors.title || errors.url) && errors.properties.size === 0;
+  const valid =
+    !(errors.title || errors.url) &&
+    errors.properties.size === 0 &&
+    blockErrors.size === 0;
 
   const submit = useCallback(async () => {
     setSubmitted(true);
@@ -539,10 +559,9 @@ export function useNotionFormEditor({
       ({ propertyId }) =>
         propertyId !== urlPropertyId && assignedIds.has(propertyId)
     );
-    const savedContent = storedFormContent(content);
     const formInput: NotionFormInput = {
       clipAction,
-      ...(savedContent && { content: savedContent }),
+      ...(editedContent && { content: editedContent }),
       ...(coverSource && { coverSource }),
       ...(keptFieldSettings.length > 0 && {
         fieldSettings: keptFieldSettings,
@@ -577,10 +596,10 @@ export function useNotionFormEditor({
     onSaved(result.value, formInput.id);
   }, [
     clipAction,
-    content,
     coverSource,
     currentFieldSources,
     detectExistingPages,
+    editedContent,
     fieldSettings,
     form,
     formId,
@@ -596,6 +615,8 @@ export function useNotionFormEditor({
 
   return {
     addField,
+    blockErrors,
+    blockRows,
     changeDestination,
     changeFieldFlag,
     changeFieldSource,
@@ -629,6 +650,7 @@ export function useNotionFormEditor({
     saveError,
     schema,
     selection,
+    setBlockRows,
     setClipAction,
     setContent,
     setCoverSource,

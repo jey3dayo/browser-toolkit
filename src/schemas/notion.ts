@@ -11,6 +11,7 @@ import {
   literal,
   maxLength,
   maxValue,
+  minLength,
   minValue,
   never,
   nonEmpty,
@@ -34,6 +35,7 @@ import {
   IdSchema,
   NamedPropertySchema,
   NotionDatabaseUrlSchema,
+  NotionExternalFileUrlSchema,
   NotionPageUrlSchema,
   NotionTextSchema,
   NotionWebUrlSchema,
@@ -195,7 +197,60 @@ export const NOTION_CLIP_ACTIONS = ["bookmark", "webpage-content"] as const;
 const NotionClipActionSchema = picklist(NOTION_CLIP_ACTIONS);
 export type NotionClipAction = InferOutput<typeof NotionClipActionSchema>;
 
+export const NOTION_FORM_BLOCK_LIMIT = 20;
+export const NOTION_FORM_BLOCK_TYPES = [
+  "paragraph",
+  "image",
+  "divider",
+  "bookmark",
+] as const;
+const FormBlockFields = {
+  position: picklist(["before", "after"]),
+};
+export const NotionFormBlockTextSchema = pipe(
+  NotionTextSchema,
+  check((text) => text.trim().length > 0)
+);
+const NotionFormBlockSchema = union([
+  strictObject({
+    ...FormBlockFields,
+    text: NotionFormBlockTextSchema,
+    type: literal("paragraph"),
+  }),
+  strictObject({
+    ...FormBlockFields,
+    source: NotionImageSourceSchema,
+    type: literal("image"),
+  }),
+  strictObject({
+    ...FormBlockFields,
+    source: literal("fixed"),
+    type: literal("image"),
+    url: NotionExternalFileUrlSchema,
+  }),
+  strictObject({ ...FormBlockFields, type: literal("divider") }),
+  strictObject({
+    ...FormBlockFields,
+    source: literal("url"),
+    type: literal("bookmark"),
+  }),
+  strictObject({
+    ...FormBlockFields,
+    source: literal("fixed"),
+    type: literal("bookmark"),
+    url: NotionWebUrlSchema,
+  }),
+]);
+export type NotionFormBlock = InferOutput<typeof NotionFormBlockSchema>;
+
 const NotionFormContentSchema = strictObject({
+  blocks: optional(
+    pipe(
+      array(NotionFormBlockSchema),
+      minLength(1),
+      maxLength(NOTION_FORM_BLOCK_LIMIT)
+    )
+  ),
   imageSource: optional(NotionImageSourceSchema),
   pageContent: boolean(),
 });

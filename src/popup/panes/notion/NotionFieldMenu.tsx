@@ -15,7 +15,7 @@ import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
 import type { FieldFlag } from "@/popup/panes/notion/notionFieldRows";
 import type { NotionFieldSetting, NotionProperty } from "@/schemas/notion";
 
-function useMenuFocus() {
+export function useMenuFocus() {
   const restore = useRef(true);
   const onOpenChange = useCallback((open: boolean) => {
     if (open) {

@@ -171,9 +171,13 @@ function reviewRows(
 }
 
 export function notionImageSources(form: NotionForm): NotionImageSource[] {
+  const { blocks = [], imageSource } = notionFormContent(form);
   const used = new Set<NotionFieldSource | undefined>([
     form.coverSource,
-    notionFormContent(form).imageSource,
+    imageSource,
+    ...blocks.flatMap((block) =>
+      block.type === "image" ? [block.source] : []
+    ),
     ...(form.fieldSources ?? []).map(({ source }) => source),
   ]);
   return NOTION_IMAGE_SOURCES.filter((source) => used.has(source));

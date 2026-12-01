@@ -44,6 +44,7 @@ describe("NotionBlocksSchema", () => {
           type: "code",
         },
         { divider: {}, type: "divider" },
+        { bookmark: { url: "http://example.com/a?b=1" }, type: "bookmark" },
         {
           image: {
             caption: [text("c")],
@@ -54,6 +55,17 @@ describe("NotionBlocksSchema", () => {
         },
       ])
     ).toBe(true);
+  });
+
+  it.each([
+    { url: "javascript:alert(1)" },
+    { url: "mailto:a@example.com" },
+    { url: "https://user:pass@example.com/" },
+    { url: `https://example.com/${"a".repeat(2000)}` },
+    { caption: [], url: "https://example.com/" },
+    {},
+  ])("rejects the bookmark %j", (bookmark) => {
+    expect(isValid([{ bookmark, type: "bookmark" }])).toBe(false);
   });
 
   it("allows any number of top-level blocks", () => {

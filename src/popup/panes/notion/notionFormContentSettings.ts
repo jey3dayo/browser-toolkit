@@ -1,4 +1,5 @@
 import { type TranslationKey, t } from "@/i18n";
+import { normalizeFormBlock } from "@/popup/panes/notion/notionFormBlocks";
 import type { NotionClipAction, NotionFormContent } from "@/schemas/notion";
 
 const CLIP_ACTION_LABEL: Record<NotionClipAction, TranslationKey> = {
@@ -13,12 +14,14 @@ export function clipActionLabel(action: NotionClipAction): string {
 export function storedFormContent(
   content: NotionFormContent
 ): NotionFormContent | undefined {
-  if (content.pageContent && !content.imageSource) {
+  const blocks = (content.blocks ?? []).map(normalizeFormBlock);
+  if (content.pageContent && !content.imageSource && blocks.length === 0) {
     return undefined;
   }
   return {
     pageContent: content.pageContent,
     ...(content.imageSource && { imageSource: content.imageSource }),
+    ...(blocks.length > 0 && { blocks }),
   };
 }
 
@@ -29,6 +32,9 @@ export function formContentSummary(content: NotionFormContent): string[] {
       ? t("notionPane.summary.contentImage", {
           source: t(`notionPane.source.${content.imageSource}`),
         })
+      : "",
+    content.blocks?.length
+      ? t("notionPane.summary.blocks", { count: content.blocks.length })
       : "",
   ].filter(Boolean);
 }

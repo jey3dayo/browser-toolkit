@@ -1289,10 +1289,16 @@ describe("Notion form field rows", () => {
       ?.closest(".notion-row")
       ?.querySelector(".notion-row-summary")?.textContent;
 
-  const rowNames = () =>
-    [...dom.window.document.querySelectorAll(".notion-row-name")].map(
+  const rowNames = () => {
+    const mappings = [
+      ...dom.window.document.querySelectorAll(".mbu-fieldset"),
+    ].find((fieldset) =>
+      fieldset.textContent?.startsWith("プロパティと値の割当")
+    );
+    return [...(mappings?.querySelectorAll(".notion-row-name") ?? [])].map(
       (element) => element.textContent
     );
+  };
 
   it("saves required and hidden flags without moving the row order", async () => {
     const { requests, runtime } = editorRuntime(rowsForm, columns);
@@ -3967,6 +3973,111 @@ describe("Notion Save Webpage clip", () => {
   const savedBlocks = (requests: ReturnType<typeof testRuntime>["requests"]) =>
     pageCreates(requests).map((request) => request.blocks);
 
+  describe("added blocks", () => {
+    const divider = { divider: {}, type: "divider" };
+    const withBlocks = (
+      blocks: NonNullable<NonNullable<NotionForm["content"]>["blocks"]>
+    ): NotionForm => ({
+      ...WEBPAGE_FORM,
+      content: { blocks, imageSource: "main-image", pageContent: true },
+    });
+
+    it("saves them around the body, after the content image", async () => {
+      const { requests, runtime } = clipRuntime(
+        withBlocks([
+          { position: "after", text: "出典メモ", type: "paragraph" },
+          { position: "before", type: "divider" },
+          { position: "after", source: "url", type: "bookmark" },
+        ])
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(bodyText()).toContain("ページに 6 件のブロックを保存します。");
+      await click("保存");
+      expect(savedBlocks(requests)).toEqual([
+        [
+          imageBlock,
+          divider,
+          ...BODY.blocks,
+          paragraph("出典メモ"),
+          { bookmark: { url: INITIAL_TAB.url }, type: "bookmark" },
+        ],
+      ]);
+    });
+
+    it("links the source URL as edited on the clip screen and leaves the link out while it is not a web URL", async () => {
+      const { requests, runtime } = clipRuntime({
+        ...WEBPAGE_FORM,
+        content: {
+          blocks: [{ position: "before", source: "url", type: "bookmark" }],
+          pageContent: true,
+        },
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await edit("元ページの URL", "chrome://extensions");
+      expect(bodyText()).toContain(
+        "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
+      );
+      await click("保存");
+      expect(pageCreates(requests)).toEqual([]);
+      await edit("元ページの URL", "https://example.test/edited");
+      await click("保存");
+      expect(savedBlocks(requests)).toEqual([
+        [
+          {
+            bookmark: { url: "https://example.test/edited" },
+            type: "bookmark",
+          },
+          ...BODY.blocks,
+        ],
+      ]);
+    });
+
+    it("reads the image sources its blocks use and says when a block is left out", async () => {
+      const { requests, runtime } = clipRuntime(
+        withBlocks([
+          { position: "after", source: "site-icon", type: "image" },
+          { position: "after", type: "divider" },
+        ])
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(runtime.readNotionArticle).toHaveBeenCalledExactlyOnceWith({
+        id: INITIAL_TAB.id,
+        imageSources: ["main-image", "site-icon"],
+        url: INITIAL_TAB.url,
+      });
+      expect(bodyText()).toContain(
+        "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
+      );
+      await click("保存");
+      expect(savedBlocks(requests)).toEqual([
+        [imageBlock, ...BODY.blocks, divider],
+      ]);
+    });
+
+    it("sends them without the body when the page content is off, and none on Bookmark", async () => {
+      const { requests, runtime } = clipRuntime({
+        ...WEBPAGE_FORM,
+        content: {
+          blocks: [{ position: "after", type: "divider" }],
+          pageContent: false,
+        },
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(bodyText()).toContain("ページに 1 件のブロックを保存します。");
+      await click("保存");
+      expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
+      expect(savedBlocks(requests)).toEqual([[divider]]);
+      await click("クリップ画面に戻る");
+      await chooseClipAction("Bookmark");
+      await click("保存");
+      expect(pageCreates(requests)[1]).not.toHaveProperty("blocks");
+    });
+  });
+
   it("never reads the page body for a Bookmark clip and sends no blocks", async () => {
     const { requests, runtime } = clipRuntime(FORM);
     await render(runtime);
@@ -4586,6 +4697,247 @@ describe("Notion form clip action and content settings", () => {
     expect(dirty).toHaveBeenLastCalledWith(false);
   });
 
+  describe("added blocks", () => {
+    const DIVIDER_BEFORE = { position: "before", type: "divider" } as const;
+    const NOTE_AFTER = {
+      position: "after",
+      text: "出典メモ",
+      type: "paragraph",
+    } as const;
+    const WITH_BLOCKS: NotionForm = {
+      ...FORM,
+      clipAction: "webpage-content",
+      content: { blocks: [NOTE_AFTER, DIVIDER_BEFORE], pageContent: true },
+    };
+    const contentGroup = () => {
+      const group = [...dom.window.document.querySelectorAll(".mbu-fieldset")]
+        .filter((fieldset) => fieldset.textContent?.startsWith("本文"))
+        .at(-1);
+      if (!group) {
+        throw new Error("Content group not found");
+      }
+      return group;
+    };
+    const blockRowNames = () =>
+      [...contentGroup().querySelectorAll(".notion-row-name")].map(
+        (element) => element.textContent
+      );
+    const blockSummaries = () =>
+      [...contentGroup().querySelectorAll(".notion-row-value")].map(
+        (element) => element.textContent
+      );
+    const textArea = () => {
+      const control = controlByLabel("テキストの内容");
+      if (!(control instanceof dom.window.HTMLTextAreaElement)) {
+        throw new Error("Textarea not found");
+      }
+      return control;
+    };
+    async function writeText(value: string) {
+      await act(async () => {
+        inputValue(dom.window, textArea(), value);
+        await flush(dom.window);
+      });
+    }
+    async function addBlock(type: string) {
+      await chooseFieldFromMenu("ブロックを追加", type);
+    }
+    async function chooseBlockSource(row: string, source: string) {
+      await click(`「${row}」の値の取得元`);
+      await act(async () => {
+        const item = [
+          ...dom.window.document.querySelectorAll<HTMLElement>(
+            ".mbu-select-popup .mbu-select-item"
+          ),
+        ].findLast((candidate) => candidate.textContent?.includes(source));
+        if (!item) {
+          throw new Error(`Source option not found: ${source}`);
+        }
+        item.dispatchEvent(
+          new dom.window.MouseEvent("mousemove", { bubbles: true })
+        );
+        await flush(dom.window);
+        item.click();
+        await flush(dom.window);
+      });
+    }
+
+    it("adds the four block types after the page content and saves their values", async () => {
+      const requests = await openNewForm();
+      await choose("保存方法", "Save Webpage");
+      expect(blockRowNames()).toEqual([]);
+      await addBlock("テキスト");
+      expect(dom.window.document.activeElement).toBe(textArea());
+      await writeText("出典メモ");
+      await addBlock("区切り線");
+      await addBlock("リンク（ブックマーク）");
+      await addBlock("画像");
+      await chooseBlockSource("ブロック 4（画像）", "固定値を設定");
+      await edit("URL", "https://images.example.com/banner.png");
+      expect(blockRowNames()).toEqual([
+        "ページ本文",
+        "テキスト",
+        "区切り線",
+        "リンク（ブックマーク）",
+        "画像",
+      ]);
+      expect(blockSummaries()).toEqual([
+        "記事の本文をこの位置に保存",
+        "出典メモ",
+        "",
+        "ページ URL",
+        "固定値: https://images.example.com/banner.png",
+      ]);
+      await click("フォームを保存");
+      expect(savedForms(requests)[0]).toMatchObject({
+        clipAction: "webpage-content",
+        content: {
+          blocks: [
+            NOTE_AFTER,
+            { position: "after", type: "divider" },
+            { position: "after", source: "url", type: "bookmark" },
+            {
+              position: "after",
+              source: "fixed",
+              type: "image",
+              url: "https://images.example.com/banner.png",
+            },
+          ],
+          pageContent: true,
+        },
+      });
+    });
+
+    it("switches a link between the page URL and a fixed URL", async () => {
+      const requests = await openNewForm();
+      await choose("保存方法", "Save Webpage");
+      await addBlock("リンク（ブックマーク）");
+      await chooseBlockSource(
+        "ブロック 1（リンク（ブックマーク））",
+        "固定値を設定"
+      );
+      await edit("URL", "http://example.com/reference");
+      await click("フォームを保存");
+      expect(savedForms(requests)[0]?.content?.blocks).toEqual([
+        {
+          position: "after",
+          source: "fixed",
+          type: "bookmark",
+          url: "http://example.com/reference",
+        },
+      ]);
+    });
+
+    it("keeps the form unsaved while a block value is invalid and opens its row with the reason", async () => {
+      const requests = await openNewForm();
+      await choose("保存方法", "Save Webpage");
+      await addBlock("テキスト");
+      await addBlock("画像");
+      await chooseBlockSource("ブロック 2（画像）", "固定値を設定");
+      await edit("URL", "http://images.example.com/a.png");
+      await click("「ブロック 1（テキスト）」の値の編集");
+      await click("「ブロック 2（画像）」の値の編集");
+      expect(
+        getButton("「ブロック 1（テキスト）」の値の編集").getAttribute(
+          "aria-expanded"
+        )
+      ).toBe("false");
+      await click("フォームを保存");
+      expect(savedForms(requests)).toEqual([]);
+      const alerts = [...contentGroup().querySelectorAll('[role="alert"]')].map(
+        (alert) => alert.textContent
+      );
+      expect(alerts).toEqual([
+        "テキストを2,000文字以内で入力してください。",
+        "公開 HTTPS の URL を2,000文字以内で入力してください。",
+      ]);
+      expect(textArea().getAttribute("aria-invalid")).toBe("true");
+      await writeText("メモ");
+      await edit("URL", "https://images.example.com/a.png");
+      await click("フォームを保存");
+      expect(savedForms(requests)).toHaveLength(1);
+    });
+
+    it("shows saved blocks around the page content and is not dirty until one changes", async () => {
+      const dirty = vi.fn<(value: boolean) => void>();
+      await renderSaved(WITH_BLOCKS, dirty);
+      expect(blockRowNames()).toEqual(["区切り線", "ページ本文", "テキスト"]);
+      expect(dirty).toHaveBeenLastCalledWith(false);
+      await click("「ブロック 2（テキスト）」の値の編集");
+      await writeText("別のメモ");
+      expect(dirty).toHaveBeenLastCalledWith(true);
+      await writeText("出典メモ");
+      expect(dirty).toHaveBeenLastCalledWith(false);
+    });
+
+    it("removes a block, moves focus to the next row and drops the content once nothing is left", async () => {
+      const requests = await renderSaved(WITH_BLOCKS);
+      await chooseFieldFromMenu(
+        "「ブロック 2（テキスト）」の設定",
+        "ブロックを外す"
+      );
+      expect(blockRowNames()).toEqual(["区切り線", "ページ本文"]);
+      expect(dom.window.document.activeElement).toBe(
+        getButton("「ブロック 1（区切り線）」の設定")
+      );
+      await chooseFieldFromMenu(
+        "「ブロック 1（区切り線）」の設定",
+        "ブロックを外す"
+      );
+      expect(blockRowNames()).toEqual([]);
+      expect(dom.window.document.activeElement).toBe(
+        getButton("ブロックを追加")
+      );
+      await click("フォームを保存");
+      const [form] = savedForms(requests);
+      expect(form).toMatchObject({ clipAction: "webpage-content" });
+      expect(form).not.toHaveProperty("content");
+    });
+
+    it("offers no value editing for a divider", async () => {
+      await renderSaved(WITH_BLOCKS);
+      await click("「ブロック 1（区切り線）」の設定");
+      expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+        "ブロックを外す",
+      ]);
+      expect(() => getButton("「ブロック 1（区切り線）」の値の編集")).toThrow();
+    });
+
+    it("pauses the list on Bookmark and keeps the blocks in the saved form", async () => {
+      const requests = await renderSaved(WITH_BLOCKS);
+      await choose("保存方法", "Bookmark");
+      expect(getButton("ブロックを追加").disabled).toBe(true);
+      expect(getButton("「ブロック 2（テキスト）」の設定").disabled).toBe(true);
+      await click("フォームを保存");
+      expect(savedForms(requests)[0]).toMatchObject({
+        clipAction: "bookmark",
+        content: { blocks: [NOTE_AFTER, DIVIDER_BEFORE], pageContent: true },
+      });
+    });
+
+    it("does not call a form without body and image the same as Bookmark once it adds a block", async () => {
+      await openNewForm();
+      await choose("保存方法", "Save Webpage");
+      await toggleBody();
+      expect(statuses()).toContain("Bookmark と同じ結果になります");
+      await addBlock("区切り線");
+      expect(blockSummaries()).toEqual(["保存しない", ""]);
+      expect(bodyText()).not.toContain("Bookmark と同じ結果になります");
+    });
+
+    it("stops adding at the limit and says so", async () => {
+      await renderSaved({
+        ...WITH_BLOCKS,
+        content: {
+          blocks: Array.from({ length: 20 }, () => DIVIDER_BEFORE),
+          pageContent: true,
+        },
+      });
+      expect(getButton("ブロックを追加").disabled).toBe(true);
+      expect(statuses()).toContain("追加できるブロックは 20 件までです。");
+    });
+  });
+
   describe("form summaries", () => {
     const SECOND = { ...FORM, id: FORM_B };
     const chooseButtons = () =>
@@ -4623,6 +4975,43 @@ describe("Notion form clip action and content settings", () => {
       expect(labels[0]).not.toContain("先頭画像");
       expect(labels[1]).toContain("本文を保存しない");
       expect(labels[1]).toContain("先頭画像: メイン画像");
+    });
+
+    it("counts added blocks and tells forms that differ only by them apart", async () => {
+      const labels = await expectBothSelectable([
+        { ...FORM, clipAction: "webpage-content" },
+        {
+          ...SECOND,
+          clipAction: "webpage-content",
+          content: {
+            blocks: [
+              { position: "after", type: "divider" },
+              { position: "before", text: "メモ", type: "paragraph" },
+            ],
+            pageContent: true,
+          },
+        },
+      ]);
+      expect(labels[0]).not.toContain("追加ブロック");
+      expect(labels[1]).toContain("追加ブロック 2 件");
+    });
+
+    it("tells forms with the same number of blocks apart by what the blocks hold", async () => {
+      const withNote = (id: string, text: string): NotionForm => ({
+        ...FORM,
+        clipAction: "webpage-content",
+        content: {
+          blocks: [{ position: "after", text, type: "paragraph" }],
+          pageContent: true,
+        },
+        id,
+      });
+      const labels = await expectBothSelectable([
+        withNote(FORM.id, "朝のメモ"),
+        withNote(FORM_B, "夜のメモ"),
+      ]);
+      expect(labels[0]).toContain("本文の後にテキスト（朝のメモ）");
+      expect(labels[1]).toContain("本文の後にテキスト（夜のメモ）");
     });
 
     it("treats Bookmark forms that differ only by paused content as the same result", async () => {

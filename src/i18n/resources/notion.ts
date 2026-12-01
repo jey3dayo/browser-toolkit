@@ -1,6 +1,18 @@
 export const notionPane = {
   ambiguousForm: "保存先を区別できません。再取得してから削除してください。",
   back: "一覧に戻る",
+  block: {
+    after: "本文の後に{{block}}",
+    before: "本文の前に{{block}}",
+    detail: "{{type}}（{{value}}）",
+    empty: "未入力",
+    type: {
+      bookmark: "リンク（ブックマーク）",
+      divider: "区切り線",
+      image: "画像",
+      paragraph: "テキスト",
+    },
+  },
   bodyOmitted: "Bookmark では本文を保存しません。",
   checkboxOff: "オフ",
   checkboxOn: "オン",
@@ -29,6 +41,8 @@ export const notionPane = {
   },
   clipAgain: "クリップ画面に戻る",
   content: {
+    blocksOmitted:
+      "追加したブロックのうち {{count}} 件は、画像や URL を取得できないため省きます。",
     bodyOff: "このフォームでは記事の本文を読み取りません。",
     empty: "このページから本文を取り出せませんでした。",
     imageOmitted: "本文の先頭に置く画像が見つからないため、画像を省きます。",
@@ -156,6 +170,7 @@ export const notionPane = {
   },
   sourceMapping: "{{name}} ← {{source}}",
   summary: {
+    blocks: "追加ブロック {{count}} 件",
     contentImage: "先頭画像: {{source}}",
     noBody: "本文を保存しない",
   },

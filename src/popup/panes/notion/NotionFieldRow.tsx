@@ -5,11 +5,12 @@ import { t } from "@/i18n";
 
 export function NotionFieldRow({
   children,
-  expanded,
+  expanded = false,
   hidden = false,
   icon,
   menu,
   name,
+  label = name,
   onToggle,
   panelId,
   panelKey,
@@ -17,19 +18,24 @@ export function NotionFieldRow({
   summary,
   toggleDisabled = false,
 }: {
-  children: React.ReactNode;
-  expanded: boolean;
+  children?: React.ReactNode;
+  expanded?: boolean;
   hidden?: boolean;
   icon: IconName;
+  label?: string;
   menu?: React.ReactNode;
   name: string;
-  onToggle: () => void;
-  panelId: string;
-  panelKey: string;
+  onToggle?: () => void;
+  panelId?: string;
+  panelKey?: string;
   required: boolean;
   summary: string;
   toggleDisabled?: boolean;
 }): React.JSX.Element {
+  const editLabel = t("settings.notion.rowEdit", { name: label });
+  const spacer = (
+    <span aria-hidden="true" className="notion-row-button notion-row-spacer" />
+  );
   return (
     <div className="notion-row">
       <div className="notion-row-summary">
@@ -54,32 +60,31 @@ export function NotionFieldRow({
             ) : null}
           </span>
         ) : null}
-        <Button
-          aria-controls={expanded ? panelId : undefined}
-          aria-expanded={expanded}
-          aria-label={t("settings.notion.rowEdit", { name })}
-          className="notion-row-button"
-          disabled={toggleDisabled}
-          onClick={onToggle}
-          size="small"
-          title={t("settings.notion.rowEdit", { name })}
-          type="button"
-          variant="ghost"
-        >
-          <Icon
-            aria-hidden="true"
-            name={expanded ? "chevron-down" : "chevron-right"}
-            size={16}
-          />
-        </Button>
-        {menu ?? (
-          <span
-            aria-hidden="true"
-            className="notion-row-button notion-row-spacer"
-          />
+        {onToggle ? (
+          <Button
+            aria-controls={expanded ? panelId : undefined}
+            aria-expanded={expanded}
+            aria-label={editLabel}
+            className="notion-row-button"
+            disabled={toggleDisabled}
+            onClick={onToggle}
+            size="small"
+            title={editLabel}
+            type="button"
+            variant="ghost"
+          >
+            <Icon
+              aria-hidden="true"
+              name={expanded ? "chevron-down" : "chevron-right"}
+              size={16}
+            />
+          </Button>
+        ) : (
+          spacer
         )}
+        {menu ?? spacer}
       </div>
-      {expanded ? (
+      {expanded && onToggle ? (
         <div
           className="notion-row-panel"
           data-field-panel={panelKey}

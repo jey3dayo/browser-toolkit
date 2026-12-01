@@ -6,7 +6,7 @@ import {
   planNotionClipContent,
   readNotionClipContent,
 } from "@/popup/panes/notion/notionClipPlan";
-import type { NotionForm } from "@/schemas/notion";
+import type { NotionForm, NotionFormBlock } from "@/schemas/notion";
 import { type NotionBlock, NotionBlocksSchema } from "@/schemas/notion_blocks";
 
 const FORM: NotionForm = {
@@ -21,6 +21,7 @@ const FORM: NotionForm = {
 };
 const NOTE = "（途中まで）";
 const IMAGE_URL = "https://images.example.com/main.jpg";
+const PAGE_URL = "https://news.example.com/articles/1";
 
 function paragraph(text: string): NotionBlock {
   return {
@@ -43,6 +44,7 @@ function plan(
     action: "webpage-content",
     form: FORM,
     images: { "main-image": IMAGE_URL },
+    pageUrl: PAGE_URL,
     state: READY,
     truncationNote: NOTE,
     ...overrides,
@@ -62,6 +64,7 @@ describe("planNotionClipContent", () => {
     ).toEqual({
       blocked: false,
       blocks: [],
+      blocksOmitted: 0,
       imageOmitted: false,
       needsBody: false,
       truncated: false,
@@ -160,6 +163,177 @@ describe("planNotionClipContent", () => {
     });
     expect(result.blocks).toEqual([]);
     expect(result.blocked).toBe(false);
+  });
+
+  describe("added blocks", () => {
+    const FIXED_IMAGE = "https://images.example.com/banner.png";
+    const withBlocks = (
+      blocks: NotionFormBlock[],
+      overrides: Partial<Parameters<typeof planNotionClipContent>[0]> = {}
+    ) =>
+      plan({
+        form: { ...FORM, content: { blocks, pageContent: true } },
+        ...overrides,
+      });
+    const divider: NotionBlock = { divider: {}, type: "divider" };
+    const image = (url: string): NotionBlock => ({
+      image: { external: { url }, type: "external" },
+      type: "image",
+    });
+
+    it("places blocks before and after the body in their stored order", () => {
+      const result = withBlocks([
+        { position: "after", text: "出典メモ", type: "paragraph" },
+        { position: "before", type: "divider" },
+        { position: "after", source: "url", type: "bookmark" },
+        { position: "before", source: "main-image", type: "image" },
+      ]);
+      expect(result.blocks).toEqual([
+        divider,
+        image(IMAGE_URL),
+        ...BODY,
+        paragraph("出典メモ"),
+        { bookmark: { url: PAGE_URL }, type: "bookmark" },
+      ]);
+      expect(result.blocksOmitted).toBe(0);
+      expect(is(NotionBlocksSchema, result.blocks)).toBe(true);
+    });
+
+    it("keeps the content image first and the truncation note right after the body", () => {
+      const result = plan({
+        form: {
+          ...FORM,
+          content: {
+            blocks: [
+              { position: "before", type: "divider" },
+              { position: "after", text: "末尾", type: "paragraph" },
+            ],
+            imageSource: "main-image",
+            pageContent: true,
+          },
+        },
+        state: { blocks: BODY, status: "ready", truncated: true },
+      });
+      expect(result.blocks[0]).toEqual(image(IMAGE_URL));
+      expect(result.blocks[1]).toEqual(divider);
+      expect(result.blocks.slice(2, 4)).toEqual(BODY);
+      expect(result.blocks.at(-2)).toMatchObject({
+        paragraph: { rich_text: [{ text: { content: NOTE } }] },
+      });
+      expect(result.blocks.at(-1)).toEqual(paragraph("末尾"));
+    });
+
+    it("uses fixed URLs as they are", () => {
+      const result = withBlocks(
+        [
+          {
+            position: "after",
+            source: "fixed",
+            type: "image",
+            url: FIXED_IMAGE,
+          },
+          {
+            position: "after",
+            source: "fixed",
+            type: "bookmark",
+            url: "http://example.com/reference",
+          },
+        ],
+        { images: {}, pageUrl: "" }
+      );
+      expect(result.blocks.slice(BODY.length)).toEqual([
+        image(FIXED_IMAGE),
+        { bookmark: { url: "http://example.com/reference" }, type: "bookmark" },
+      ]);
+      expect(result.blocksOmitted).toBe(0);
+    });
+
+    it("links the URL edited for this clip", () => {
+      const edited = "https://news.example.com/articles/1?ref=edited";
+      const result = withBlocks(
+        [{ position: "before", source: "url", type: "bookmark" }],
+        { pageUrl: edited }
+      );
+      expect(result.blocks[0]).toEqual({
+        bookmark: { url: edited },
+        type: "bookmark",
+      });
+    });
+
+    it.each([
+      {
+        block: { position: "after", source: "site-icon", type: "image" },
+        name: "an image the page does not have",
+      },
+      {
+        block: { position: "after", source: "main-image", type: "image" },
+        images: { "main-image": "http://images.example.com/a.jpg" },
+        name: "an image that is not public HTTPS",
+      },
+      {
+        block: { position: "after", source: "url", type: "bookmark" },
+        name: "a link while the page URL is not a web URL",
+        pageUrl: "chrome://extensions",
+      },
+    ] as const)("omits $name and counts it", ({ block, images, pageUrl }) => {
+      const result = withBlocks(
+        [block, { position: "after", type: "divider" }],
+        {
+          ...(images && { images }),
+          ...(pageUrl && { pageUrl }),
+        }
+      );
+      expect(result.blocks).toEqual([...BODY, divider]);
+      expect(result.blocksOmitted).toBe(1);
+      expect(result.imageOmitted).toBe(false);
+    });
+
+    it("sends the added blocks alone when the page content is off", () => {
+      const result = plan({
+        form: {
+          ...FORM,
+          content: {
+            blocks: [
+              { position: "after", text: "後", type: "paragraph" },
+              { position: "before", text: "前", type: "paragraph" },
+            ],
+            pageContent: false,
+          },
+        },
+        state: { status: "idle" },
+      });
+      expect(result.blocks).toEqual([paragraph("前"), paragraph("後")]);
+      expect(result).toMatchObject({ blocked: false, needsBody: false });
+    });
+
+    it("sends none of them for a Bookmark clip", () => {
+      expect(
+        withBlocks([{ position: "after", type: "divider" }], {
+          action: "bookmark",
+        }).blocks
+      ).toEqual([]);
+    });
+
+    it("adds them when a Bookmark form is switched to Save Webpage for one clip", () => {
+      const result = plan({
+        form: {
+          ...FORM,
+          clipAction: "bookmark",
+          content: {
+            blocks: [{ position: "after", type: "divider" }],
+            pageContent: true,
+          },
+        },
+      });
+      expect(result.blocks).toEqual([...BODY, divider]);
+    });
+
+    it("still blocks saving while the needed body is missing", () => {
+      const result = withBlocks([{ position: "before", type: "divider" }], {
+        state: { reason: "empty", status: "failed" },
+      });
+      expect(result.blocked).toBe(true);
+    });
   });
 
   it.each<NotionContentState>([

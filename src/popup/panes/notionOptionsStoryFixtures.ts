@@ -70,6 +70,24 @@ export const fieldRowsForm: NotionForm = {
   ],
 };
 
+export const contentBlocksForm: NotionForm = {
+  ...form,
+  clipAction: "webpage-content",
+  content: {
+    blocks: [
+      { position: "before", source: "author-avatar", type: "image" },
+      { position: "before", type: "divider" },
+      {
+        position: "after",
+        text: "このページは Browser Toolkit でクリップしました。",
+        type: "paragraph",
+      },
+      { position: "after", source: "url", type: "bookmark" },
+    ],
+    pageContent: true,
+  },
+};
+
 export const fixedChoiceForm: NotionForm = {
   ...form,
   defaults: [
