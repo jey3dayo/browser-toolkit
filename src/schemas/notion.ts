@@ -2,7 +2,6 @@ import {
   array,
   boolean,
   check,
-  custom,
   fallback,
   type InferOutput,
   integer,
@@ -14,42 +13,51 @@ import {
   minValue,
   never,
   nonEmpty,
-  nullish,
   number,
   object,
   optional,
   picklist,
   pipe,
-  record,
   regex,
   safeInteger,
   strictObject,
   string,
-  toLowerCase,
   transform,
   trim,
   union,
-  uuid,
   variant,
 } from "valibot";
+import {
+  ERROR_CODE,
+  IdSchema,
+  isWebUrl,
+  NamedPropertySchema,
+  NotionDatabaseUrlSchema,
+  NotionPageUrlSchema,
+  OptionSchema,
+  StatusGroupsSchema,
+  UuidSchema,
+  WritablePropertyTypes,
+} from "./notion-shared";
+
+// biome-ignore lint/performance/noBarrelFile: Keep the existing Notion schema import path.
+export {
+  NotionApiBlockSchema,
+  NotionApiBotSchema,
+  NotionApiDatabaseSchema,
+  NotionApiErrorSchema,
+  NotionApiPageSchema,
+  NotionApiPageTitleSchema,
+  NotionApiSearchSchema,
+  NotionApiSourceSchema,
+} from "./notion-api";
+export { NotionDatabaseUrlSchema } from "./notion-shared";
 
 export const NOTION_TEXT_LIMIT = 2000;
 const NOTION_MULTI_SELECT_LIMIT = 100;
-const HTTP_URL_PREFIX = /^https?:\/\//iu;
 const NOTION_CONNECTION_ID = /^[a-f0-9]{64}$/u;
-const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/u;
 
-const IdSchema = pipe(string(), nonEmpty());
-const UuidSchema = pipe(string(), uuid(), toLowerCase());
 const RevisionSchema = pipe(number(), safeInteger(), minValue(1));
-const NamedPropertySchema = {
-  id: IdSchema,
-  name: string(),
-};
-const ApiObjectSchema = custom<Record<string, unknown>>(
-  (value) =>
-    typeof value === "object" && value !== null && !Array.isArray(value)
-);
 export const NotionDatabaseDestinationSchema = object({
   databaseId: UuidSchema,
   dataSourceId: UuidSchema,
@@ -64,27 +72,7 @@ export const NotionTitleSchema = pipe(
   )
 );
 
-function isWebUrl(value: string, secureOnly = false): boolean {
-  if (value !== value.trim() || !HTTP_URL_PREFIX.test(value)) {
-    return false;
-  }
-
-  try {
-    const url = new URL(value);
-    return (
-      !(url.username || url.password) &&
-      (!secureOnly || url.protocol === "https:")
-    );
-  } catch {
-    return false;
-  }
-}
-
 export const NotionWebUrlSchema = pipe(NotionTextSchema, check(isWebUrl));
-const NotionPageUrlSchema = pipe(
-  string(),
-  check((value) => isWebUrl(value, true))
-);
 
 const TRAILING_DOT = /\.$/u;
 const LOCAL_COVER_HOST =
@@ -156,38 +144,6 @@ export const NotionMultiSelectSchema = pipe(
   maxLength(NOTION_MULTI_SELECT_LIMIT),
   check((ids) => new Set(ids).size === ids.length)
 );
-
-export const NotionDatabaseUrlSchema = pipe(
-  string(),
-  check((value) => {
-    if (!isWebUrl(value, true)) {
-      return false;
-    }
-    const url = new URL(value);
-    return (
-      !url.port &&
-      (url.hostname === "app.notion.com" ||
-        url.hostname === "notion.so" ||
-        url.hostname === "www.notion.so" ||
-        url.hostname.endsWith(".notion.site"))
-    );
-  })
-);
-
-const OptionSchema = object(NamedPropertySchema);
-const StatusGroupsSchema = array(
-  object({ ...NamedPropertySchema, option_ids: array(IdSchema) })
-);
-const WritablePropertyTypes = [
-  "title",
-  "url",
-  "rich_text",
-  "select",
-  "multi_select",
-  "status",
-  "checkbox",
-  "date",
-] as const;
 
 function propertyWithOptions<T extends "select" | "multi_select">(type: T) {
   return object({
@@ -528,181 +484,3 @@ export type NotionCreatedPage = InferOutput<
 export type NotionCreatePageInput = InferOutput<
   typeof NotionCreatePageInputSchema
 >;
-
-export const NotionApiBotSchema = object({
-  id: UuidSchema,
-  name: nullish(string()),
-  object: literal("user"),
-  type: literal("bot"),
-});
-
-const SourceParentSchema = object({
-  database_id: optional(UuidSchema),
-  type: IdSchema,
-});
-export const NotionApiSearchSchema = object({
-  has_more: boolean(),
-  next_cursor: nullish(IdSchema),
-  object: literal("list"),
-  results: array(
-    object({
-      id: UuidSchema,
-      in_trash: optional(boolean()),
-      object: literal("data_source"),
-      parent: optional(SourceParentSchema),
-      title: optional(array(object({ plain_text: string() }))),
-    })
-  ),
-});
-
-const NotionApiParentSchema = object({
-  block_id: optional(UuidSchema),
-  page_id: optional(UuidSchema),
-  type: IdSchema,
-});
-export const NotionApiBlockSchema = object({
-  id: UuidSchema,
-  in_trash: optional(boolean()),
-  object: literal("block"),
-  parent: NotionApiParentSchema,
-});
-
-export const NotionApiDatabaseSchema = object({
-  data_sources: optional(
-    array(object({ id: UuidSchema, name: optional(string()) }))
-  ),
-  id: UuidSchema,
-  in_trash: optional(boolean()),
-  object: literal("database"),
-  parent: optional(NotionApiParentSchema),
-  title: optional(array(object({ plain_text: string() }))),
-  url: fallback(optional(NotionDatabaseUrlSchema), undefined),
-});
-
-export const NotionApiPageTitleSchema = object({
-  id: UuidSchema,
-  object: literal("page"),
-  properties: record(
-    string(),
-    object({
-      title: optional(array(object({ plain_text: string() }))),
-      type: IdSchema,
-    })
-  ),
-});
-
-function simpleApiProperty<
-  T extends "title" | "url" | "rich_text" | "checkbox" | "date",
->(type: T) {
-  return pipe(
-    object({
-      ...NamedPropertySchema,
-      [type]: ApiObjectSchema,
-      type: literal(type),
-    }),
-    transform(({ id, name, type: propertyType }) => ({
-      id,
-      name,
-      type: propertyType,
-    }))
-  );
-}
-
-const OptionsConfigSchema = object({ options: array(OptionSchema) });
-const ApiPropertySchema = union([
-  variant("type", [
-    simpleApiProperty("title"),
-    simpleApiProperty("url"),
-    simpleApiProperty("rich_text"),
-    simpleApiProperty("checkbox"),
-    simpleApiProperty("date"),
-    pipe(
-      object({
-        ...NamedPropertySchema,
-        select: OptionsConfigSchema,
-        type: literal("select"),
-      }),
-      transform(({ id, name, select, type }) => ({
-        id,
-        name,
-        options: select.options,
-        type,
-      }))
-    ),
-    pipe(
-      object({
-        ...NamedPropertySchema,
-        multi_select: OptionsConfigSchema,
-        type: literal("multi_select"),
-      }),
-      transform(({ id, name, multi_select, type }) => ({
-        id,
-        name,
-        options: multi_select.options,
-        type,
-      }))
-    ),
-    pipe(
-      object({
-        ...NamedPropertySchema,
-        status: object({
-          ...OptionsConfigSchema.entries,
-          groups: fallback(optional(StatusGroupsSchema), undefined),
-        }),
-        type: literal("status"),
-      }),
-      transform(({ id, name, status, type }) => ({
-        id,
-        name,
-        ...(status.groups && { groups: status.groups }),
-        options: status.options,
-        type,
-      }))
-    ),
-  ]),
-  pipe(
-    object({ ...NamedPropertySchema, type: IdSchema }),
-    check(
-      ({ type }) =>
-        !WritablePropertyTypes.some((supported) => supported === type)
-    ),
-    transform(() => null)
-  ),
-]);
-
-export const NotionApiSourceSchema = object({
-  id: UuidSchema,
-  in_trash: boolean(),
-  object: literal("data_source"),
-  parent: SourceParentSchema,
-  properties: pipe(
-    ApiObjectSchema,
-    transform((properties) => Object.values(properties)),
-    array(ApiPropertySchema),
-    transform((properties) =>
-      properties.filter((property) => property !== null)
-    )
-  ),
-});
-
-export const NotionApiPageSchema = object({
-  id: UuidSchema,
-  object: literal("page"),
-  parent: optional(
-    object({
-      data_source_id: optional(UuidSchema),
-      type: IdSchema,
-    })
-  ),
-  url: NotionPageUrlSchema,
-});
-
-export const NotionApiErrorSchema = object({
-  additional_data: optional(
-    object({ committed_resource_id: optional(UuidSchema) })
-  ),
-  code: pipe(string(), regex(ERROR_CODE)),
-  message: string(),
-  object: literal("error"),
-  status: pipe(number(), integer(), minValue(400), maxValue(599)),
-});
