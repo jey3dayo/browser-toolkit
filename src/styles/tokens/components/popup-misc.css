@@ -523,10 +523,6 @@ input[type="checkbox"] {
   scroll-padding-bottom: calc(var(--spacing-xl) * 5);
 }
 
-.is-options .content-body:has(.notion-form-editor) {
-  overflow: visible;
-}
-
 .notion-form-footer {
   position: sticky;
   bottom: 0;
