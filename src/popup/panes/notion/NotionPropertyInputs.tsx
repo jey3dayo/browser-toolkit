@@ -1,10 +1,15 @@
 import { type ChangeEvent, useCallback, useId } from "react";
+import type { IconName } from "@/components/icon";
 import { CheckboxInline } from "@/components/shared/Checkbox";
 import { Field } from "@/components/shared/Field";
 import { Input } from "@/components/shared/Input";
 import { Textarea } from "@/components/shared/Textarea";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import {
+  NotionFieldLabel,
+  notionPropertyIcon,
+} from "@/popup/panes/notion/NotionFieldLabel";
 import { NotionOptionField } from "@/popup/panes/notion/NotionOptionField";
 import {
   NOTION_TEXT_LIMIT,
@@ -22,6 +27,7 @@ export type TextFieldProps = {
   required?: boolean;
   type?: "text" | "url" | "date";
   hint?: string;
+  icon?: IconName;
 };
 
 export function NotionTextField({
@@ -34,6 +40,7 @@ export function NotionTextField({
   required,
   type = "text",
   hint,
+  icon,
 }: TextFieldProps): React.JSX.Element {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -41,7 +48,7 @@ export function NotionTextField({
     .filter(Boolean)
     .join(" ");
   return (
-    <Field htmlFor={id} label={label}>
+    <Field htmlFor={id} label={<NotionFieldLabel icon={icon} name={label} />}>
       <Input
         aria-describedby={descriptions || undefined}
         aria-invalid={error ? true : undefined}
@@ -71,6 +78,7 @@ export type AdditionalFieldProps = {
   onChange: (value: NotionPropertyValue) => void;
   disabled?: boolean;
   error?: string;
+  showTypeIcon?: boolean;
 };
 
 export function AdditionalNotionField({
@@ -81,12 +89,15 @@ export function AdditionalNotionField({
   error,
   unselectedLabel = t("notionPane.noSelection"),
   label = property.name,
+  showTypeIcon = false,
 }: AdditionalFieldProps): React.JSX.Element | null {
   const id = useId();
   const { id: propertyId, type } = property;
   const value = entry?.value;
   const text = typeof value === "string" ? value : "";
   const errorId = error ? `${id}-error` : undefined;
+  const icon =
+    showTypeIcon && type !== "checkbox" ? notionPropertyIcon(type) : undefined;
   const validation = {
     "aria-describedby": errorId,
     "aria-invalid": error ? true : undefined,
@@ -143,6 +154,7 @@ export function AdditionalNotionField({
         <NotionTextField
           disabled={disabled}
           error={error}
+          icon={icon}
           id={id}
           label={property.name}
           onChange={changeText}
@@ -153,7 +165,10 @@ export function AdditionalNotionField({
     }
     case "rich_text":
       return (
-        <Field htmlFor={id} label={label}>
+        <Field
+          htmlFor={id}
+          label={<NotionFieldLabel icon={icon} name={label} />}
+        >
           <Textarea
             {...validation}
             disabled={disabled}
@@ -176,6 +191,7 @@ export function AdditionalNotionField({
         <NotionOptionField
           disabled={disabled}
           error={error}
+          icon={icon}
           id={id}
           multiple
           onSelect={changeMultiple}
@@ -190,6 +206,7 @@ export function AdditionalNotionField({
         <NotionOptionField
           disabled={disabled}
           error={error}
+          icon={icon}
           id={id}
           onSelect={changeText}
           property={property}

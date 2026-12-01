@@ -1,5 +1,5 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { type KeyboardEvent, useMemo } from "react";
+import { type KeyboardEvent, type RefObject, useMemo, useRef } from "react";
 import { Icon } from "@/components/icon";
 import { Badge } from "@/components/shared/Badge";
 
@@ -60,15 +60,18 @@ function ChoiceRow(choice: Choice) {
 }
 
 function ChoicePopup({
+  anchor,
   emptyMessage,
   grouped,
 }: {
+  anchor?: RefObject<HTMLElement | null>;
   emptyMessage: string;
   grouped?: boolean;
 }): React.JSX.Element {
   return (
     <Combobox.Portal>
       <Combobox.Positioner
+        anchor={anchor}
         className="mbu-select-positioner"
         positionMethod="fixed"
         sideOffset={6}
@@ -101,10 +104,13 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
       Combobox.createItems(groups?.length ? groups : options, choiceAccessors),
     [groups, options]
   );
+  const chipsFrame = useRef<HTMLDivElement | null>(null);
   const input = (
     <Combobox.Input
       aria-describedby={errorId}
-      className="form-control"
+      className={
+        props.multiple ? "mbu-choice-select-chips-input" : "form-control"
+      }
       aria-invalid={errorId ? true : undefined}
       id={id}
       onKeyDown={preventSubmit}
@@ -126,7 +132,7 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
         onValueChange={onSelect}
         value={selected}
       >
-        <Combobox.Chips className="mbu-choice-select-chips">
+        <Combobox.Chips className="mbu-choice-select-chips" ref={chipsFrame}>
           {choices.map((choice) => (
             <Combobox.Chip key={choice.id}>
               <Badge variant="chipSoft">
@@ -137,14 +143,14 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
                   tabIndex={0}
                   type="button"
                 >
-                  ×
+                  <Icon aria-hidden="true" name="close" size={12} />
                 </Combobox.ChipRemove>
               </Badge>
             </Combobox.Chip>
           ))}
           {input}
         </Combobox.Chips>
-        <ChoicePopup emptyMessage={emptyMessage} />
+        <ChoicePopup anchor={chipsFrame} emptyMessage={emptyMessage} />
       </Combobox.Root>
     );
   }

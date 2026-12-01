@@ -194,7 +194,10 @@ export const Saved: Story = {
       name: "Notion に保存しました",
     });
     await expect(heading).toHaveFocus();
-    await expect(canvas.getByText(savedPage.url)).toBeVisible();
+    await expect(getComputedStyle(heading).outlineStyle).toBe("none");
+    const savedUrl = canvas.getByText(savedPage.url);
+    await expect(savedUrl).toBeVisible();
+    await expect(getComputedStyle(savedUrl).overflowWrap).toBe("anywhere");
     await expect(args.runtime.openUrl).not.toHaveBeenCalled();
     await userEvent.click(
       canvas.getByRole("button", { name: "Notion で開く" })
@@ -307,8 +310,11 @@ export const ManyFields: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     await expect(
-      canvas.getByRole("button", { name: "さらに2件のフィールド" })
+      canvas.getByText("メモ").querySelector("svg[aria-hidden='true']")
     ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "さらに2件のフィールド" })
+    ).not.toHaveClass("btn");
     await expect(
       canvas.queryByRole("textbox", { name: "感想" })
     ).not.toBeInTheDocument();
@@ -380,6 +386,10 @@ export const SearchableTags: Story = {
       canvas.getByRole("button", { name: "「Tag 21」を解除" })
     ).toBeVisible();
     await expect(remove).toBeVisible();
+    const tagsRect = tags.getBoundingClientRect();
+    const chipRect = remove.getBoundingClientRect();
+    await expect(chipRect.bottom).toBeGreaterThan(tagsRect.top);
+    await expect(chipRect.top).toBeLessThan(tagsRect.bottom);
 
     await userEvent.type(tags, "missing");
     await expect(

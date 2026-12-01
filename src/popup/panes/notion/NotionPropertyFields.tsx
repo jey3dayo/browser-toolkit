@@ -105,6 +105,7 @@ export function NotionPropertyFields({
         disabled={disabled}
         error={errors?.title}
         hint={input.title ? undefined : t("notionPane.manualTitle")}
+        icon="type"
         id={`${id}-title`}
         label={t("notionPane.title")}
         onChange={changeTitle}
@@ -118,6 +119,7 @@ export function NotionPropertyFields({
         disabled={disabled}
         error={errors?.url}
         hint={urlHint}
+        icon="link"
         id={`${id}-url`}
         label={t("notionPane.url")}
         onChange={changeUrl}
@@ -236,9 +238,7 @@ function NotionAdditionalFields({
             aria-expanded={showHidden}
             className="notion-more-fields"
             onClick={toggleHidden}
-            size="small"
             type="button"
-            variant="ghost"
           >
             <Icon
               aria-hidden="true"
@@ -285,6 +285,7 @@ function NotionCoverField({
     <NotionTextField
       {...field}
       hint={field.value ? undefined : hint}
+      icon="image"
       label={t("notionPane.cover")}
       type="url"
     />
@@ -303,7 +304,7 @@ function NotionPreviewField({
   const omit = useCallback(() => onRemove(id), [id, onRemove]);
   return (
     <Stack spacing="small">
-      <AdditionalNotionField {...field} />
+      <AdditionalNotionField {...field} showTypeIcon />
       {type === "checkbox" && field.entry ? (
         <Button
           aria-label={t("settings.notion.removeDefault", { name })}

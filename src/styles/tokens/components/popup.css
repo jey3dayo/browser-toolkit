@@ -37,6 +37,10 @@
   font-weight: 650;
 }
 
+.pane-title[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 .pane-subtitle {
   margin: 0;
   font-size: var(--font-size-md);
