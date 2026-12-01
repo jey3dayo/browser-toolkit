@@ -9,7 +9,7 @@ import { t } from "@/i18n";
 import {
   AdditionalNotionField,
   NotionTextField,
-} from "@/popup/panes/notion/NotionPropertyFields";
+} from "@/popup/panes/notion/NotionPropertyInputs";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import {
   type NotionCreatePageInput,
