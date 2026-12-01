@@ -263,7 +263,7 @@ function NotionSchemaFeedback({
         <>
           <NotionErrorNotice error={schema.error} />
           <ButtonRow>
-            <Button onClick={onRetry} type="button" variant="ghost">
+            <Button onClick={onRetry} type="button" variant="outline">
               {t("notionPane.retry")}
             </Button>
           </ButtonRow>
