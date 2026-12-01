@@ -45,7 +45,7 @@ export async function readNotionTab(
     const result =
       surface === "popup"
         ? await runtime.getActiveTab({ fallbackToWebTab: false })
-        : await runtime.getActiveTab();
+        : await runtime.getRecentWebTab();
     if (Result.isFailure(result)) {
       return { hint: "readFailed" };
     }

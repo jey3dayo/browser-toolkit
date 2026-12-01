@@ -18,6 +18,7 @@ export type PopupChromeStub = {
     };
   };
   tabs: {
+    getCurrent: ReturnType<typeof vi.fn>;
     query: ReturnType<typeof vi.fn>;
     sendMessage: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
@@ -89,6 +90,7 @@ export function createPopupChromeStub(): PopupChromeStub {
         clearError();
         callback?.();
       }),
+      getCurrent: vi.fn(async () => undefined),
       query: vi.fn(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
           clearError();

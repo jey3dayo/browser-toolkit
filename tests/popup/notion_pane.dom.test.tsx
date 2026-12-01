@@ -193,6 +193,7 @@ function testRuntime({
       ...pair,
       label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
     })),
+  getRecent,
   readArticle,
   watchTab,
   respond = (request) =>
@@ -203,6 +204,7 @@ function testRuntime({
   forms?: NotionForm[];
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
+  getRecent?: PopupRuntime["getRecentWebTab"];
   readArticle?: PopupRuntime["readNotionArticle"];
   watchTab?: PopupRuntime["watchNotionTab"];
   resolveDestinations?: (
@@ -249,6 +251,7 @@ function testRuntime({
   const runtime = {
     ...base,
     getActiveTab: vi.fn(getActive),
+    getRecentWebTab: vi.fn(getRecent ?? getActive),
     isExtensionPage: true,
     openUrl: vi.fn<(url: string) => void>(),
     readNotionArticle: vi.fn(readArticle ?? base.readNotionArticle),
@@ -1618,11 +1621,32 @@ describe("Notion clip pane", () => {
     const { runtime } = testRuntime();
     await render(runtime, "options");
     await click(CHOOSE_ARTICLES);
-    expect(runtime.getActiveTab).toHaveBeenCalledWith();
+    expect(runtime.getRecentWebTab).toHaveBeenCalledWith();
+    expect(runtime.getActiveTab).not.toHaveBeenCalled();
     expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
     expect(dom.window.document.body.textContent).toContain(
       "同じウィンドウの直近の Web タブから入力"
     );
+  });
+
+  it("offers manual entry without reading another tab when the Options target is unavailable", async () => {
+    const { runtime } = testRuntime({
+      forms: [
+        {
+          ...FORM,
+          coverSource: "main-image",
+          defaults: [],
+          defaultUrl: undefined,
+        },
+      ],
+      getRecent: async () => Result.succeed(null),
+    });
+    await render(runtime, "options");
+    await click(CHOOSE_ARTICLES);
+    expect(getInput("タイトル").value).toBe("");
+    expect(getInput("元ページの URL").value).toBe("");
+    expect(runtime.readNotionArticle).not.toHaveBeenCalled();
+    expect(runtime.getActiveTab).not.toHaveBeenCalled();
   });
 
   it("omits unavailable destinations and sends the user to Options to repair them", async () => {

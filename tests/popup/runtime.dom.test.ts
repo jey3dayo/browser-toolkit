@@ -241,7 +241,6 @@ describe("createPopupRuntime", () => {
                 id: 1,
                 title: "設定",
                 url: "chrome-extension://test/options.html#pane-actions",
-                windowId: 19,
               },
             ]);
             return;
@@ -270,10 +269,6 @@ describe("createPopupRuntime", () => {
       const runtime = createPopupRuntime();
       const result = await runtime.getActiveTab();
 
-      expect(chromeStub.tabs.query).toHaveBeenLastCalledWith(
-        { windowId: 19 },
-        expect.any(Function)
-      );
       expect(Result.isSuccess(result)).toBe(true);
       if (Result.isSuccess(result)) {
         expect(result.value).toEqual({
@@ -283,6 +278,39 @@ describe("createPopupRuntime", () => {
         });
       }
     });
+
+    it.each([
+      {
+        expected: { id: 3, title: "recent", url: "https://example.com/recent" },
+        recent: {
+          id: 3,
+          lastAccessed: 300,
+          title: "recent",
+          url: "https://example.com/recent",
+        },
+      },
+      { expected: null, recent: { id: 3, lastAccessed: 300 } },
+    ])(
+      "selects the newest Web tab in the Options window without skipping a tab whose URL is hidden",
+      async ({ recent, expected }) => {
+        chromeStub.tabs.getCurrent.mockResolvedValue({ id: 1, windowId: 19 });
+        chromeStub.tabs.query.mockResolvedValue([
+          { id: 1, lastAccessed: 400 },
+          {
+            id: 2,
+            lastAccessed: 100,
+            title: "old",
+            url: "https://example.com/old",
+          },
+          recent,
+        ]);
+
+        expect(await createPopupRuntime().getRecentWebTab()).toEqual(
+          Result.succeed(expected)
+        );
+        expect(chromeStub.tabs.query).toHaveBeenCalledWith({ windowId: 19 });
+      }
+    );
 
     it.each(["chrome://settings", "file:///Users/test/file.html", undefined])(
       "ignores an unsupported active page (%s) with web fallback disabled",

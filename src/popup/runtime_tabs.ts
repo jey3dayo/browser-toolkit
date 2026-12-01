@@ -64,6 +64,7 @@ export type PopupTabsRuntime = Pick<
   PopupRuntime,
   | "getActiveTab"
   | "getActiveTabId"
+  | "getRecentWebTab"
   | "watchNotionTab"
   | "readNotionArticle"
   | "getSearchResultTabId"
@@ -83,8 +84,8 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     }
     const extensionUrlPrefix = chrome.runtime.getURL("");
     return await wrapChromeApi<ActiveTabInfo | null>((resolve, reject) => {
-      const resolveFromWebTabs = (windowId: number): void => {
-        chrome.tabs.query({ windowId }, (tabs) => {
+      const resolveFromWebTabs = (): void => {
+        chrome.tabs.query({ currentWindow: true }, (tabs) => {
           const fallbackErr = chrome.runtime.lastError;
           if (fallbackErr) {
             reject(new Error(fallbackErr.message));
@@ -129,13 +130,46 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             url.startsWith(extensionUrlPrefix) ||
             url.startsWith("chrome://")
           ) {
-            resolveFromWebTabs(tab.windowId);
+            resolveFromWebTabs();
             return;
           }
           resolve(tabInfo(tab, id));
         }
       );
     }, "タブ情報の取得に失敗しました");
+  };
+
+  const getRecentWebTab: PopupRuntime["getRecentWebTab"] = async () => {
+    if (!hasChromeApi(isExtensionPage, "tabs")) {
+      return Result.succeed(null);
+    }
+    return await Result.try({
+      catch: (error) => toErrorMessage(error, "タブ情報の取得に失敗しました"),
+      try: async () => {
+        const origin = await chrome.tabs.getCurrent();
+        if (!origin) {
+          return null;
+        }
+        const tabs = await chrome.tabs.query({ windowId: origin.windowId });
+        const picked = pickMostRecentlyAccessedTab(
+          tabs.filter(
+            (tab) =>
+              tab.id !== origin.id &&
+              (tab.url === undefined ||
+                isWebPageUrl(tab.url) ||
+                isWebPageUrl(tab.pendingUrl))
+          )
+        );
+        if (
+          !picked ||
+          picked.id === undefined ||
+          !(isWebPageUrl(picked.url) || isWebPageUrl(picked.pendingUrl))
+        ) {
+          return null;
+        }
+        return tabInfo(picked, picked.id);
+      },
+    });
   };
 
   const watchNotionTab: PopupRuntime["watchNotionTab"] = (tabId) => {
@@ -382,6 +416,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     diagnoseFocusOverride,
     getActiveTab,
     getActiveTabId,
+    getRecentWebTab,
     getSearchResultTabId,
     matchesFocusOverridePatterns,
     openOptionsPane,

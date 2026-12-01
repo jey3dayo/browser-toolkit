@@ -103,6 +103,7 @@ export type PopupRuntime = {
     "unavailable" | "tab-changed"
   >;
   getActiveTabId: () => Result.ResultAsync<number | null, string>;
+  getRecentWebTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
   getSearchResultTabId: () => Result.ResultAsync<number | null, string>;
   matchesFocusOverridePatterns: (patterns: string[], url: string) => boolean;
   diagnoseFocusOverride: (
