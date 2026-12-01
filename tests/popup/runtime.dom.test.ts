@@ -69,62 +69,38 @@ describe("createPopupRuntime", () => {
       vi.stubGlobal("chrome", chromeStub);
     });
 
-    it("uses extension fetch to find a cover without running a probe in the article tab", async () => {
+    it("selects a valid cover URL after an invalid OG image without fetching it", async () => {
       const tab = {
         id: 10,
         includeCover: true,
         url: "https://news.example.com/article",
       };
-      const covers = [
-        "https://images.example.com/redirect.jpg",
-        "https://images.example.com/unknown-destination.jpg",
-        "https://images.example.com/direct.jpg",
-      ];
+      const coverUrl = "https://images.example.com/cover.jpg";
       const { executeScript } = chromeStub.scripting;
       executeScript.mockResolvedValueOnce([
         {
           result: {
             descriptions: [],
             metaAuthors: [],
-            ogImages: ["https://203.0.113.1/not-public.jpg", ...covers],
+            ogImages: ["https://203.0.113.1/not-public.jpg"],
             publishedTimes: [],
-            structured: [],
+            structured: [{ "@type": "Article", image: coverUrl, url: tab.url }],
           },
         },
       ]);
-      const imageResponse = (url: string) =>
-        Object.defineProperty(
-          new Response(new Uint8Array([1]), {
-            headers: { "Content-Type": "image/png" },
-          }),
-          "url",
-          { value: url }
-        );
       const fetchCover = vi
         .fn<typeof fetch>()
-        .mockRejectedValueOnce(new Error("Redirect refused"))
-        .mockResolvedValueOnce(imageResponse("https://192.0.2.1/private.jpg"))
-        .mockResolvedValueOnce(imageResponse(covers[2]));
+        .mockRejectedValue(new Error("Unavailable"));
       vi.stubGlobal("fetch", fetchCover);
       const runtime = createPopupRuntime();
 
       await expect(runtime.readNotionArticle(tab)).resolves.toEqual(
-        Result.succeed({ coverUrl: covers[2] })
+        Result.succeed({ coverUrl })
       );
       expect(executeScript).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ args: [tab.url], target: { tabId: tab.id } })
       );
-      expect(fetchCover.mock.calls).toEqual(
-        covers.map((cover) => [
-          cover,
-          expect.objectContaining({
-            cache: "no-store",
-            credentials: "omit",
-            redirect: "error",
-            referrerPolicy: "no-referrer",
-          }),
-        ])
-      );
+      expect(fetchCover).not.toHaveBeenCalled();
     });
 
     it("delegates storage reads to the matching Chrome storage area", async () => {

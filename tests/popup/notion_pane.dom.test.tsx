@@ -194,7 +194,6 @@ function testRuntime({
       label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
     })),
   getRecent,
-  checkCover,
   readArticle,
   watchTab,
   respond = (request) =>
@@ -206,7 +205,6 @@ function testRuntime({
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
   getRecent?: PopupRuntime["getRecentWebTab"];
-  checkCover?: PopupRuntime["checkNotionCover"];
   readArticle?: PopupRuntime["readNotionArticle"];
   watchTab?: PopupRuntime["watchNotionTab"];
   resolveDestinations?: (
@@ -252,7 +250,6 @@ function testRuntime({
   }
   const runtime = {
     ...base,
-    checkNotionCover: vi.fn(checkCover ?? base.checkNotionCover),
     getActiveTab: vi.fn(getActive),
     getRecentWebTab: vi.fn(getRecent ?? getActive),
     isExtensionPage: true,
@@ -1615,21 +1612,23 @@ describe("Notion clip pane", () => {
     }
   );
 
-  it("prompts before saving without a manually entered cover that failed the anonymous check", async () => {
+  it("keeps an invalid cover URL editable and saves after the user clears it", async () => {
     const { requests, runtime } = testRuntime({
-      checkCover: async () => false,
       forms: [{ ...FORM, coverSource: "main-image" }],
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("表紙", "https://images.example.com/requires-auth.jpg");
+    const invalidCover = "https://192.0.2.1/cover.jpg";
+    await edit("表紙", invalidCover);
     await click("保存");
     expect(pageCreates(requests)).toHaveLength(0);
-    expect(getInput("表紙").value).toBe("");
-    expect(dom.window.document.body.textContent).toContain("表紙を省きます");
+    expect(getInput("表紙").value).toBe(invalidCover);
+    expect(dom.window.document.body.textContent).toContain(
+      "公開 HTTPS の画像 URL を入力してください。"
+    );
+    await edit("表紙", "");
     await click("保存");
-    expect(pageCreates(requests)).toHaveLength(1);
-    expect(pageCreates(requests)[0]?.coverUrl).toBeUndefined();
+    expect(pageCreates(requests)).toMatchObject([{ coverUrl: "" }]);
   });
 
   it("prompts for a missing required value and can omit absent metadata and cover", async () => {
@@ -1737,7 +1736,6 @@ describe("Notion clip pane", () => {
   it("saves a manually entered cover without reading another tab when the Options target is unavailable", async () => {
     const coverUrl = "https://images.example.com/available.jpg";
     const { requests, runtime } = testRuntime({
-      checkCover: async () => true,
       forms: [
         {
           ...FORM,
@@ -1757,7 +1755,6 @@ describe("Notion clip pane", () => {
     await edit("表紙", coverUrl);
     await click("保存");
 
-    expect(runtime.checkNotionCover).toHaveBeenCalledExactlyOnceWith(coverUrl);
     expect(pageCreates(requests)).toMatchObject([{ coverUrl }]);
     expect(runtime.readNotionArticle).not.toHaveBeenCalled();
     expect(runtime.getActiveTab).not.toHaveBeenCalled();

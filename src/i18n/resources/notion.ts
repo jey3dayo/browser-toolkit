@@ -16,10 +16,10 @@ export const notionPane = {
   },
   chooseForm: "「{{name}}」を選択",
   cover: "表紙",
-  coverFallback: "公開 HTTPS の画像が見つからないため、表紙を省きます。",
+  coverFallback: "公開 HTTPS の画像 URL が見つからないため、表紙を省きます。",
   coverOmitted: "空欄のまま保存すると表紙を省きます。",
   coverUnavailable:
-    "認証情報なしで画像を読み込めなかったため、表紙を省きます。",
+    "元ページから表紙の URL を取得できなかったため、表紙を省きます。",
   createForm: "フォームを作成",
   detectionEnabled: "既存ページを検出する設定",
   discard: "破棄して移動",

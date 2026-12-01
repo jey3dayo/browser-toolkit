@@ -291,30 +291,6 @@ function clipFieldErrors(
     : undefined;
 }
 
-async function omitUnavailableCover(
-  runtime: PopupRuntime,
-  view: EditingClip
-): Promise<EditingClip | undefined> {
-  const { draft } = view;
-  const { coverUrl } = draft.input;
-  if (
-    !coverUrl ||
-    coverUrl === view.initialInput.coverUrl ||
-    (await runtime.checkNotionCover(coverUrl))
-  ) {
-    return undefined;
-  }
-  return {
-    ...view,
-    draft: {
-      ...draft,
-      coverMissing: "unavailable",
-      input: { ...draft.input, coverUrl: undefined },
-    },
-    fields: undefined,
-  };
-}
-
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -495,10 +471,7 @@ export function useNotionClip(
       busy: { kind: "save", startedAt: performance.now() },
     });
     try {
-      const [token, withoutCover] = await Promise.all([
-        guardToken(),
-        omitUnavailableCover(runtime, view),
-      ]);
+      const token = await guardToken();
       if (request !== serial.current) {
         return;
       }
@@ -511,10 +484,6 @@ export function useNotionClip(
       ) {
         setView(view);
         await reload();
-        return;
-      }
-      if (withoutCover) {
-        setView(withoutCover);
         return;
       }
       const result = await sendNotionRequest(runtime, {

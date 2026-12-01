@@ -1,7 +1,6 @@
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  canLoadNotionCover,
   captureNotionArticle,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
@@ -42,10 +41,7 @@ it("prioritizes article metadata, preserves author order and local publication d
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toEqual({
     author: "First、Second",
-    coverCandidates: [
-      "https://news.example.com/cover.jpg",
-      "https://img.example.com/other.jpg",
-    ],
+    coverUrl: "https://news.example.com/cover.jpg",
     description: "OG description",
     publicationDate: "2026-11-30",
   });
@@ -68,7 +64,7 @@ it("uses nonempty fallback metadata when a preferred value is missing or invalid
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toEqual({
     author: "Meta author",
-    coverCandidates: ["https://news.example.com/section/image.jpg"],
+    coverUrl: "https://news.example.com/section/image.jpg",
     description: "Description",
     publicationDate: "2026-12-01",
   });
@@ -85,7 +81,7 @@ it("follows the target page’s mainEntity reference past related articles and p
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Right author",
-    coverCandidates: ["https://news.example.com/right.jpg"],
+    coverUrl: "https://news.example.com/right.jpg",
     publicationDate: "2026-12-01",
   });
 });
@@ -103,7 +99,7 @@ it("uses the same article metadata when a heading fragment is present in the tab
   );
   expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
     author: "Article author",
-    coverCandidates: ["https://news.example.com/article.jpg"],
+    coverUrl: "https://news.example.com/article.jpg",
     publicationDate: "2026-12-01",
   });
 });
@@ -122,7 +118,26 @@ it("resolves a typed mainEntity reference by its full ID across JSON-LD scripts"
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Article author",
-    coverCandidates: ["https://news.example.com/article.jpg"],
+    coverUrl: "https://news.example.com/article.jpg",
+    publicationDate: "2026-12-01",
+  });
+});
+
+it("treats repeated article nodes with the same ID and content as one match", () => {
+  const snapshot = capture(`
+    <script type="application/ld+json">{"@graph":[
+      {"@id":"#webpage","@type":"WebPage","mainEntity":{"@id":"#article"}},
+      {"@type":"NewsArticle","@id":"#article","author":{"@type":"Person","name":"Article author"},
+       "datePublished":"2026-12-01","image":"/article.jpg"}
+    ]}</script>
+    <script type="application/ld+json">{
+      "image":"/article.jpg","datePublished":"2026-12-01","author":{"name":"Article author","@type":"Person"},
+      "@id":"${ARTICLE_URL}#article","@type":"NewsArticle"
+    }</script>
+  `);
+  expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
+    author: "Article author",
+    coverUrl: "https://news.example.com/article.jpg",
     publicationDate: "2026-12-01",
   });
 });
@@ -138,54 +153,10 @@ it("uses meta tags when none of the declared articles can be associated with the
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Page author",
-    coverCandidates: [],
+    coverUrl: undefined,
     publicationDate: "2026-12-01",
   });
 });
-
-it("only accepts a successful, direct image response", async () => {
-  const url = "https://images.example.com/available.png";
-  const response = (status: number, contentType: string, redirected = false) =>
-    Object.defineProperties(
-      new Response(new Uint8Array([1]), {
-        headers: { "Content-Type": contentType },
-        status,
-      }),
-      { redirected: { value: redirected }, url: { value: url } }
-    );
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(response(401, "image/png"))
-      .mockResolvedValueOnce(response(200, "text/html"))
-      .mockResolvedValueOnce(response(200, "image/png", true))
-      .mockResolvedValueOnce(response(200, "image/png"))
-  );
-
-  await expect(canLoadNotionCover(url)).resolves.toBe(false);
-  await expect(canLoadNotionCover(url)).resolves.toBe(false);
-  await expect(canLoadNotionCover(url)).resolves.toBe(false);
-  await expect(canLoadNotionCover(url)).resolves.toBe(true);
-});
-
-it.each([
-  { body: null, status: 204 },
-  { body: "", status: 200 },
-])(
-  "rejects an image response with an empty body (HTTP $status)",
-  async ({ status, body }) => {
-    const url = "https://images.example.com/empty.png";
-    const response = new Response(body, {
-      headers: { "Content-Type": "image/png" },
-      status,
-    });
-    Object.defineProperty(response, "url", { value: url });
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(response));
-
-    await expect(canLoadNotionCover(url)).resolves.toBe(false);
-  }
-);
 
 it("does not access the document if the committed URL differs from the selected URL", () => {
   vi.stubGlobal("location", new URL(ARTICLE_URL));

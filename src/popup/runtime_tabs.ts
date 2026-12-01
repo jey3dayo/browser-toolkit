@@ -1,8 +1,6 @@
 import { Result } from "@praha/byethrow";
 import {
-  canLoadNotionCover,
   captureNotionArticle,
-  findNotionCover,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
 import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
@@ -69,7 +67,6 @@ export type PopupTabsRuntime = Pick<
   | "getRecentWebTab"
   | "watchNotionTab"
   | "readNotionArticle"
-  | "checkNotionCover"
   | "getSearchResultTabId"
   | "matchesFocusOverridePatterns"
   | "diagnoseFocusOverride"
@@ -210,9 +207,6 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     };
   };
 
-  const checkNotionCover: PopupRuntime["checkNotionCover"] = (url) =>
-    isExtensionPage ? canLoadNotionCover(url) : Promise.resolve(false);
-
   const readNotionArticle: PopupRuntime["readNotionArticle"] = async (tab) => {
     if (!hasChromeApi(isExtensionPage, "scripting")) {
       return Result.fail("unavailable");
@@ -231,11 +225,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       if (!article) {
         return Result.fail("unavailable");
       }
-      const { coverCandidates, ...metadata } = article;
-      const coverUrl = tab.includeCover
-        ? await findNotionCover(coverCandidates, checkNotionCover)
-        : undefined;
-      return Result.succeed({ ...metadata, coverUrl });
+      return Result.succeed({
+        ...article,
+        coverUrl: tab.includeCover ? article.coverUrl : undefined,
+      });
     } catch {
       return Result.fail("unavailable");
     }
@@ -425,7 +418,6 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
   };
 
   return {
-    checkNotionCover,
     diagnoseFocusOverride,
     getActiveTab,
     getActiveTabId,

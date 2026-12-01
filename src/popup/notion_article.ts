@@ -86,18 +86,44 @@ function hasType(node: StructuredNode, pattern: RegExp): boolean {
   );
 }
 
-function structuredNodes(scripts: unknown[]): StructuredNode[] {
+function structuredNodeKey(node: StructuredNode, pageUrl: string) {
+  const id = absoluteUrl(node["@id"], pageUrl);
+  if (!id) {
+    return;
+  }
+  return JSON.stringify({ ...node, "@id": id }, (_key, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.entries(value).sort(([left], [right]) =>
+            left.localeCompare(right)
+          )
+        )
+      : value
+  );
+}
+
+function structuredNodes(
+  scripts: unknown[],
+  pageUrl: string
+): StructuredNode[] {
   const pending = scripts.flatMap(list);
   const nodes: StructuredNode[] = [];
+  const seen = new Set<string>();
   for (const raw of pending) {
     const parsed = safeParse(NotionStructuredArticleNodeSchema, raw);
-    if (parsed.success) {
-      nodes.push(parsed.output);
-      pending.push(
-        ...list(parsed.output.mainEntity),
-        ...list(parsed.output["@graph"])
-      );
+    if (!parsed.success) {
+      continue;
     }
+    const node = parsed.output;
+    const key = structuredNodeKey(node, pageUrl);
+    if (key !== undefined) {
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+    }
+    nodes.push(node);
+    pending.push(...list(node.mainEntity), ...list(node["@graph"]));
   }
   return nodes;
 }
@@ -168,10 +194,13 @@ function pageReferenceUrl(value: unknown, pageUrl: string) {
     return documentUrl(value, pageUrl);
   }
   const ref = safeParse(NotionStructuredReferenceSchema, value);
-  return ref.success
-    ? (documentUrl(ref.output.url, pageUrl) ??
-        absoluteUrl(ref.output["@id"], pageUrl))
-    : undefined;
+  if (ref.issues) {
+    return;
+  }
+  return (
+    documentUrl(ref.output.url, pageUrl) ??
+    absoluteUrl(ref.output["@id"], pageUrl)
+  );
 }
 
 function isTargetWebPage(node: StructuredNode, target: string): boolean {
@@ -190,7 +219,7 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
   if (!target) {
     return;
   }
-  const nodes = structuredNodes(scripts);
+  const nodes = structuredNodes(scripts, target);
   const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
   const exact = articles.filter(
     (node) => documentUrl(node.url, target) === target
@@ -278,7 +307,10 @@ function resolveCover(value: string, pageUrl: string): string | undefined {
   }
 }
 
-export function readNotionArticleMetadata(snapshot: unknown, pageUrl: string) {
+export function readNotionArticleMetadata(
+  snapshot: unknown,
+  pageUrl: string
+): NotionArticleMetadata | undefined {
   const parsed = safeParse(NotionArticleSnapshotSchema, snapshot);
   if (!parsed.success) {
     return;
@@ -288,72 +320,12 @@ export function readNotionArticleMetadata(snapshot: unknown, pageUrl: string) {
   const article = structuredArticle(structured, pageUrl);
   return {
     author: articleAuthor(article?.author) ?? metaAuthors[0],
-    coverCandidates: [
-      ...new Set(
-        [...ogImages, ...imageUrls(article?.image)]
-          .map((url) => resolveCover(url, pageUrl))
-          .filter((url): url is string => Boolean(url))
-      ),
-    ],
+    coverUrl: [...ogImages, ...imageUrls(article?.image)]
+      .map((url) => resolveCover(url, pageUrl))
+      .find(Boolean),
     description: descriptions[0],
     publicationDate:
       publicationDate(article?.datePublished) ??
       publishedTimes.map(publicationDate).find(Boolean),
   };
-}
-
-const MAX_COVER_PROBES = 3;
-
-export async function canLoadNotionCover(url: string): Promise<boolean> {
-  if (!is(NotionCoverUrlSchema, url)) {
-    return false;
-  }
-
-  const requested = new URL(url);
-  requested.hash = "";
-  try {
-    const response = await fetch(requested.href, {
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(1500),
-    });
-    const reader = response.body?.getReader();
-    if (!reader) {
-      return false;
-    }
-    try {
-      return (
-        response.ok &&
-        !response.redirected &&
-        response.url === requested.href &&
-        Boolean(
-          response.headers
-            .get("Content-Type")
-            ?.toLowerCase()
-            .startsWith("image/")
-        ) &&
-        Boolean((await reader.read()).value?.byteLength)
-      );
-    } finally {
-      await reader.cancel();
-    }
-  } catch {
-    return false;
-  }
-}
-
-async function firstLoadableCover(
-  [url, ...rest]: string[],
-  check: (url: string) => Promise<boolean>
-): Promise<string | undefined> {
-  return url && !(await check(url)) ? firstLoadableCover(rest, check) : url;
-}
-
-export function findNotionCover(
-  candidates: string[],
-  check: (url: string) => Promise<boolean>
-): Promise<string | undefined> {
-  return firstLoadableCover(candidates.slice(0, MAX_COVER_PROBES), check);
 }

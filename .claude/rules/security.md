@@ -129,12 +129,12 @@ await chrome.storage.sync.set({ openaiApiToken });
 ```json
 {
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https:"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com https://api.notion.com"
   }
 }
 ```
 
-`connect-src` はローカルの拡張リソースと HTTPS への接続を許可します。Notion の表紙はホストが固定されないため、公開 HTTPS の画像 URL を検証し、資格情報とリダイレクトを省いて取得します。認証付き API 呼び出しは `src/constants/api-endpoints.ts` の `ALLOWED_API_ORIGINS` で接続先を検証します。
+`connect-src` は、拡張機能ページから `fetch` や `XMLHttpRequest` で接続できるホストを制限します。AI プロバイダーのエンドポイントを追加・変更する場合は、`src/constants/api-endpoints.ts` の `ALLOWED_API_ORIGINS`、`manifest.json` の `host_permissions`、`content_security_policy.connect-src` を必ず同じ差分で揃えてください（詳細は `AGENTS.md` の「Release / Permission Review」を参照）。
 
 ### 3. 入力検証
 

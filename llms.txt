@@ -75,7 +75,7 @@
 - `manifest.json`:
   - `permissions`: `activeTab`, `alarms`, `contextMenus`, `scripting`, `storage`, `notifications`, `downloads`
   - `host_permissions`: `<all_urls>`, `api.openai.com`, `api.anthropic.com`, `api.z.ai`, `auth.openai.com`, `api.notion.com`, `gemini.google.com`
-  - CSP (`extension_pages`): `script-src 'self'; object-src 'self'; connect-src 'self' https:`
+  - CSP (`extension_pages`): `script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com https://api.notion.com`
   - `content_scripts`: 3 エントリ（`dist/content.js`、`dist/search-blocklist.js`、`dist/image-zoom.js`）
 
 ## Development commands

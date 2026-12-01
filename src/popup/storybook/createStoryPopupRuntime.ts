@@ -174,7 +174,6 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
   };
 
   return {
-    checkNotionCover: async () => true,
     diagnoseFocusOverride: async () =>
       Result.succeed(
         options.focusOverrideDiagnostic ?? {
