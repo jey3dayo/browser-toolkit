@@ -214,7 +214,7 @@ function NotionCreationMethod({
           aria-expanded={showTemplate}
           onClick={onToggleTemplate}
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           {t("settings.notion.duplicateTemplate")}
         </Button>
@@ -398,16 +398,11 @@ function NotionDestinationSearch({
         hasMatches={matches.length > 0}
       />
       <ButtonRow>
-        {query ? (
-          <Button onClick={clearQuery} type="button" variant="ghost">
-            {t("settings.notion.clearDestinationSearch")}
-          </Button>
-        ) : null}
         <Button
           disabled={disabled || destinations.status === "loading"}
           onClick={onRefresh}
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           {t(
             destinations.status === "error"
@@ -415,9 +410,14 @@ function NotionDestinationSearch({
               : "settings.notion.refresh"
           )}
         </Button>
-        <Button onClick={onCancel} type="button" variant="ghost">
+        <Button onClick={onCancel} type="button" variant="outline">
           {cancelLabel}
         </Button>
+        {query ? (
+          <Button onClick={clearQuery} type="button" variant="ghost">
+            {t("settings.notion.clearDestinationSearch")}
+          </Button>
+        ) : null}
       </ButtonRow>
     </Stack>
   );

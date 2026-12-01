@@ -6,6 +6,7 @@ colors:
   surfaceDarkRaised: "#2a2b31"
   textDark: "#ececef"
   textDarkMuted: "#9aa0ac"
+  borderDark: "#34363d"
   primaryDark: "#7c8cff"
   primaryDarkStrong: "#6674f5"
   dangerDark: "#f07178"
@@ -57,6 +58,13 @@ components:
   buttonPrimary:
     backgroundColor: "{colors.primaryDarkStrong}"
     textColor: "{colors.bgDark}"
+    typography: "{typography.compactAction}"
+    rounded: "{rounded.md}"
+    padding: "10px 14px"
+  buttonOutline:
+    backgroundColor: "transparent"
+    borderColor: "{colors.borderDark}"
+    textColor: "{colors.textDark}"
     typography: "{typography.compactAction}"
     rounded: "{rounded.md}"
     padding: "10px 14px"
@@ -176,7 +184,7 @@ Icon buttons should keep stable square dimensions, commonly 32px in overlays. Do
 
 Shared React primitives in `src/components/shared/` are the default building blocks for popup and overlay UI. Base UI-backed primitives should preserve focus-visible outlines from `--focus-ring` and `--focus-ring-offset`.
 
-Buttons use semantic variants: primary for the main action, ghost for secondary actions, danger for destructive actions, overlay variants for Shadow DOM surfaces, and icon-only variants when a familiar symbol is enough. Disabled controls must visibly reduce emphasis and must not imply success.
+Buttons use semantic variants: primary for the main action, outline for secondary actions that sit in the same action row as filled buttons, ghost for supporting actions inside list rows or beside headings, danger for destructive actions, overlay variants for Shadow DOM surfaces, and icon-only variants when a familiar symbol is enough. Disabled controls must visibly reduce emphasis and must not imply success.
 
 Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popovers, tooltips, and scroll areas should use the existing shared primitives before adding local markup. Form labels and helper text stay close to their control and use muted text.
 

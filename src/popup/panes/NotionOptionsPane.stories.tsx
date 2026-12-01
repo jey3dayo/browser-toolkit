@@ -12,6 +12,7 @@ import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import {
   articleForms,
   createNotionFirstFormRuntime,
+  createNotionTokenUnsetRuntime,
   databaseId,
   nextSourceId,
   storyRuntime,
@@ -296,5 +297,32 @@ export const FormRows: Story = {
     await expect(
       await canvas.findAllByRole("button", { name: EDIT_ARTICLES })
     ).toHaveLength(2);
+  },
+};
+
+export const TokenUnset: Story = {
+  args: {
+    runtime: createNotionTokenUnsetRuntime(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const save = await canvas.findByRole("button", { name: "保存" });
+    const test = canvas.getByRole("button", { name: "接続テスト" });
+    const remove = canvas.getByRole("button", { name: "削除" });
+    await expect(canvas.getByLabelText("連携トークン")).toHaveValue("");
+    await expect(save).toBeDisabled();
+    await expect(test).toBeDisabled();
+    await expect(remove).toBeDisabled();
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(test).toHaveClass("btn-outline");
+    const row = save.parentElement;
+    if (!row) {
+      throw new Error("Token action row is missing");
+    }
+    const rowRight = row.getBoundingClientRect().right;
+    const testRight = test.getBoundingClientRect().right;
+    const removeBox = remove.getBoundingClientRect();
+    await expect(removeBox.right).toBeCloseTo(rowRight, 0);
+    await expect(removeBox.left - testRight).toBeGreaterThan(8);
   },
 };

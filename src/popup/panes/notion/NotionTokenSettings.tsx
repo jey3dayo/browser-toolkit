@@ -89,7 +89,7 @@ export function NotionTokenSettings({
           }
           onClick={test}
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           {t("settings.notion.testConnection")}
         </Button>

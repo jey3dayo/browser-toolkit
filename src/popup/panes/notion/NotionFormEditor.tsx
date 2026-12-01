@@ -73,7 +73,7 @@ export function NotionFormEditor(
         <Stack spacing="small">
           <NotionErrorNotice error={reloadError} />
           <ButtonRow>
-            <Button onClick={onReload} type="button" variant="ghost">
+            <Button onClick={onReload} type="button" variant="outline">
               {t("notionPane.reloadForm")}
             </Button>
           </ButtonRow>
@@ -94,7 +94,7 @@ export function NotionFormEditor(
         <Stack spacing="small">
           <Hint role="status">{t("settings.notion.repairDestination")}</Hint>
           <ButtonRow>
-            <Button onClick={refresh} type="button" variant="ghost">
+            <Button onClick={refresh} type="button" variant="outline">
               {t("settings.notion.refresh")}
             </Button>
           </ButtonRow>
@@ -155,7 +155,7 @@ export function NotionFormEditor(
           disabled={pending}
           onClick={onCancel}
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           {t("settings.notion.cancel")}
         </Button>
@@ -263,7 +263,7 @@ function NotionSchemaFeedback({
         <>
           <NotionErrorNotice error={schema.error} />
           <ButtonRow>
-            <Button onClick={onRetry} type="button" variant="ghost">
+            <Button onClick={onRetry} type="button" variant="outline">
               {t("notionPane.retry")}
             </Button>
           </ButtonRow>

@@ -16,6 +16,7 @@ const buttonVariants = cva("", {
       ghost: "btn btn-ghost",
       groupExpand: "group-expand-button",
       nav: "nav-item",
+      outline: "btn btn-outline",
       overlay: "mbu-overlay-action",
       overlayCopy:
         "mbu-overlay-action mbu-overlay-icon-button mbu-overlay-copy",
