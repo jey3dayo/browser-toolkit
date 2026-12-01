@@ -1,0 +1,93 @@
+import { Button } from "@/components/shared/Button";
+import { ButtonRow, Stack } from "@/components/shared/Layout";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
+import { t } from "@/i18n";
+import type { NotionError } from "@/schemas/notion";
+import { NotionErrorNotice } from "./NotionErrorNotice";
+
+type RecoveryProps = {
+  error: NotionError;
+  manageForms: () => void;
+  openTokenSettings: () => void;
+  retry?: () => void;
+  retryLabel?: string;
+};
+
+export function NotionRecovery({
+  error,
+  manageForms,
+  openTokenSettings,
+  retry,
+  retryLabel,
+}: RecoveryProps): React.JSX.Element {
+  const settings =
+    error.kind === "token-missing" || error.kind === "unauthorized";
+  const manages =
+    error.kind === "stale-form" ||
+    error.kind === "forbidden" ||
+    error.kind === "not-found" ||
+    error.kind === "unavailable-destination";
+  return (
+    <Stack spacing="small">
+      <NotionErrorNotice error={error} />
+      <ButtonRow>
+        {settings ? (
+          <Button onClick={openTokenSettings} type="button" variant="primary">
+            {t("notionPane.openSettings")}
+          </Button>
+        ) : null}
+        {manages ? (
+          <Button
+            onClick={manageForms}
+            type="button"
+            variant={settings ? "ghost" : "primary"}
+          >
+            {t("notionPane.manage")}
+          </Button>
+        ) : null}
+        {retry ? (
+          <Button
+            onClick={retry}
+            type="button"
+            variant={settings || manages ? "ghost" : "primary"}
+          >
+            {retryLabel ?? t("notionPane.retry")}
+          </Button>
+        ) : null}
+      </ButtonRow>
+    </Stack>
+  );
+}
+
+export type DestinationState =
+  | "loading"
+  | "unavailable"
+  | "token-missing"
+  | "resolved";
+
+export function NotionDestinationRecovery({
+  state,
+  ...actions
+}: Omit<RecoveryProps, "error"> & { state: DestinationState }) {
+  switch (state) {
+    case "loading":
+      return <ProgressStatus label={t("notionPane.loading")} standalone />;
+    case "unavailable":
+      return (
+        <NotionRecovery
+          error={{ kind: "unavailable-destination" }}
+          {...actions}
+        />
+      );
+    case "token-missing":
+      return (
+        <NotionRecovery
+          error={{ kind: "token-missing" }}
+          {...actions}
+          retry={undefined}
+        />
+      );
+    default:
+      return null;
+  }
+}

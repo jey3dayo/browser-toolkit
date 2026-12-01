@@ -1,18 +1,9 @@
 import { Result } from "@praha/byethrow";
 import { useCallback, useEffect, useId, useRef } from "react";
 import { is } from "valibot";
-import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
-import { Form } from "@/components/shared/Form";
-import {
-  ButtonRow,
-  PaneCard,
-  RowBetween,
-  Stack,
-} from "@/components/shared/Layout";
-import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
+import { PaneCard, RowBetween } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
-import { TextOutput } from "@/components/shared/TextOutput";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type {
@@ -23,27 +14,23 @@ import type {
 import {
   destinationDetails,
   displayDestinationLabel,
-  formDestinationLabel,
-  formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
-import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
-import { NotionPropertyFields } from "@/popup/panes/notion/NotionPropertyFields";
-import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
+import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
+import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
 import {
-  canUseNotionUrlColumn,
-  type NotionTabInput,
-} from "@/popup/panes/notion/notionClipInput";
+  type DestinationState,
+  NotionDestinationRecovery,
+  NotionRecovery,
+} from "@/popup/panes/notion/NotionRecovery";
+import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
+import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
+import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import {
   type EditingClip,
   type LocalClipState,
   useNotionClip,
 } from "@/popup/panes/notion/useNotionClip";
 import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
-import type { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
-import {
-  type NotionFormComparison,
-  useNotionFormComparisons,
-} from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import {
   ensureNotionTokenConfigured,
@@ -58,8 +45,6 @@ import {
   type NotionForm,
 } from "@/schemas/notion";
 
-import { notionDestinationId } from "@/utils/notion_destination";
-
 type NotionPaneProps = PopupPaneBaseProps & {
   initialForm?: NotionForm;
   isActive?: boolean;
@@ -69,226 +54,22 @@ type NotionPaneProps = PopupPaneBaseProps & {
   surface: PaneSurface;
 };
 
-type NotionFormRowProps = {
-  comparison?: NotionFormComparison;
-  destination: NotionDatabaseOption;
-  form: NotionForm;
-  onSelect: (form: NotionForm) => void;
-  registerRow: (id: string, node: HTMLElement | null) => void;
-};
-
-function NotionFormRow({
-  comparison,
-  destination,
-  form,
-  onSelect,
-  registerRow,
-}: NotionFormRowProps): React.JSX.Element {
-  const select = useCallback(() => onSelect(form), [form, onSelect]);
-  const attach = useCallback(
-    (node: HTMLElement | null) => registerRow(form.id, node),
-    [form.id, registerRow]
-  );
-  return (
-    <ListItemRow
-      className="notion-form-row"
-      actions={
-        <Button
-          aria-label={t("notionPane.chooseForm", {
-            name: formDestinationLabel(destination, form, comparison?.text),
-          })}
-          className="notion-form-select"
-          disabled={comparison?.blocked}
-          onClick={select}
-          ref={attach}
-          type="button"
-        >
-          <Icon aria-hidden="true" name="chevron-right" size={16} />
-        </Button>
-      }
-    >
-      <ListItemRowText title={destination.label} />
-      <Hint>{formDestinationSummary(destination, form, comparison?.text)}</Hint>
-    </ListItemRow>
-  );
-}
-
-type NotionListProps = {
-  runtime: PopupPaneBaseProps["runtime"];
-  local: LocalClipState;
-  destinations: ReturnType<typeof useNotionDestinations>;
-  createForm: () => void;
-  manageRef: React.RefObject<HTMLElement | null>;
+type NotionClipEditorProps = {
+  active: EditingClip;
+  changed: boolean;
+  hasForm: boolean;
+  headingId: string;
+  isActive: boolean;
+  localUnavailable: boolean;
+  destinationState: DestinationState;
+  retryDestination: () => void;
+  surface: PaneSurface;
+  changeInput: (input: NotionCreatePageInput) => void;
   manageForms: () => void;
   openTokenSettings: () => void;
-  retryLocal: () => void;
-} & Pick<NotionFormRowProps, "onSelect" | "registerRow">;
-
-function NotionFormList({
-  local,
-  destinations,
-  createForm,
-  manageRef,
-  manageForms,
-  openTokenSettings,
-  onSelect,
-  registerRow,
-  retryLocal,
-  runtime,
-}: NotionListProps): React.JSX.Element {
-  const { comparisons, failed } = useNotionFormComparisons(
-    runtime,
-    local.status === "ready" ? local.forms : null,
-    destinations.options
-  );
-  if (local.status === "loading") {
-    return <ProgressStatus label={t("notionPane.loading")} standalone />;
-  }
-  if (local.status !== "ready") {
-    return (
-      <PaneCard>
-        <NotionErrorNotice error={{ kind: "storage" }} />
-        <ButtonRow>
-          <Button onClick={retryLocal} type="button" variant="ghost">
-            {t("notionPane.retry")}
-          </Button>
-        </ButtonRow>
-      </PaneCard>
-    );
-  }
-  if (!local.token) {
-    return (
-      <PaneCard>
-        <Hint>{t("notionPane.tokenMissing")}</Hint>
-        {local.forms.length ? (
-          <Hint>{t("notionPane.unresolvedForms")}</Hint>
-        ) : null}
-        <ButtonRow>
-          <Button onClick={openTokenSettings} type="button" variant="primary">
-            {t("notionPane.openSettings")}
-          </Button>
-          {local.forms.length ? (
-            <Button
-              onClick={manageForms}
-              ref={manageRef}
-              type="button"
-              variant="ghost"
-            >
-              {t("notionPane.manage")}
-            </Button>
-          ) : null}
-        </ButtonRow>
-      </PaneCard>
-    );
-  }
-  const resolved = local.forms.flatMap((form) => {
-    const destination = destinations.options?.get(notionDestinationId(form));
-    return destination ? [{ destination, form }] : [];
-  });
-  return (
-    <PaneCard>
-      {local.forms.length === 0 ? <Hint>{t("notionPane.empty")}</Hint> : null}
-      {destinations.loading ? (
-        <ProgressStatus label={t("notionPane.loading")} standalone />
-      ) : null}
-      {resolved.map(({ destination, form }) => (
-        <NotionFormRow
-          key={form.id}
-          comparison={comparisons.get(form.id)}
-          destination={destination}
-          form={form}
-          onSelect={onSelect}
-          registerRow={registerRow}
-        />
-      ))}
-      {!destinations.loading && resolved.length < local.forms.length ? (
-        <Hint role="status">{t("notionPane.unresolvedForms")}</Hint>
-      ) : null}
-      <ButtonRow>
-        {failed ? (
-          <Button onClick={destinations.refresh} type="button" variant="ghost">
-            {t("settings.notion.refresh")}
-          </Button>
-        ) : null}
-        <Button
-          onClick={createForm}
-          type="button"
-          variant={local.forms.length ? "ghost" : "primary"}
-        >
-          {t("notionPane.createForm")}
-        </Button>
-        <Button
-          onClick={manageForms}
-          ref={manageRef}
-          type="button"
-          variant="ghost"
-        >
-          {t("notionPane.manage")}
-        </Button>
-      </ButtonRow>
-    </PaneCard>
-  );
-}
-
-type RecoveryProps = {
-  error: NotionError;
-  manageForms: () => void;
-  openTokenSettings: () => void;
-  retry?: () => void;
-  retryLabel?: string;
+  refreshForm: () => void;
+  save: () => void;
 };
-
-function NotionRecovery({
-  error,
-  manageForms,
-  openTokenSettings,
-  retry,
-  retryLabel,
-}: RecoveryProps): React.JSX.Element {
-  const settings =
-    error.kind === "token-missing" || error.kind === "unauthorized";
-  const manages =
-    error.kind === "stale-form" ||
-    error.kind === "forbidden" ||
-    error.kind === "not-found" ||
-    error.kind === "unavailable-destination";
-  return (
-    <Stack spacing="small">
-      <NotionErrorNotice error={error} />
-      <ButtonRow>
-        {settings ? (
-          <Button onClick={openTokenSettings} type="button" variant="primary">
-            {t("notionPane.openSettings")}
-          </Button>
-        ) : null}
-        {manages ? (
-          <Button
-            onClick={manageForms}
-            type="button"
-            variant={settings ? "ghost" : "primary"}
-          >
-            {t("notionPane.manage")}
-          </Button>
-        ) : null}
-        {retry ? (
-          <Button
-            onClick={retry}
-            type="button"
-            variant={settings || manages ? "ghost" : "primary"}
-          >
-            {retryLabel ?? t("notionPane.retry")}
-          </Button>
-        ) : null}
-      </ButtonRow>
-    </Stack>
-  );
-}
-
-type DestinationState =
-  | "loading"
-  | "unavailable"
-  | "token-missing"
-  | "resolved";
 
 function clipDestinationState(
   local: LocalClipState,
@@ -305,50 +86,6 @@ function clipDestinationState(
     ? "token-missing"
     : "unavailable";
 }
-
-function NotionDestinationRecovery({
-  state,
-  ...actions
-}: Omit<RecoveryProps, "error"> & { state: DestinationState }) {
-  switch (state) {
-    case "loading":
-      return <ProgressStatus label={t("notionPane.loading")} standalone />;
-    case "unavailable":
-      return (
-        <NotionRecovery
-          error={{ kind: "unavailable-destination" }}
-          {...actions}
-        />
-      );
-    case "token-missing":
-      return (
-        <NotionRecovery
-          error={{ kind: "token-missing" }}
-          {...actions}
-          retry={undefined}
-        />
-      );
-    default:
-      return null;
-  }
-}
-
-type NotionEditorProps = {
-  active: EditingClip;
-  changed: boolean;
-  hasForm: boolean;
-  headingId: string;
-  isActive: boolean;
-  localUnavailable: boolean;
-  destinationState: DestinationState;
-  retryDestination: () => void;
-  surface: PaneSurface;
-  changeInput: (input: NotionCreatePageInput) => void;
-  manageForms: () => void;
-  openTokenSettings: () => void;
-  refreshForm: () => void;
-  save: () => void;
-};
 
 function editorIssue(
   active: EditingClip,
@@ -403,37 +140,6 @@ function useNotionSaveFocus(
   return { saveButton, submit };
 }
 
-function NotionClipOrigin({
-  saving,
-  surface,
-  tab,
-}: {
-  saving: boolean;
-  surface: PaneSurface;
-  tab: NotionTabInput;
-}): React.JSX.Element {
-  return (
-    <>
-      {tab.hint ? <Hint>{t(`notionPane.tab.${tab.hint}`)}</Hint> : null}
-      {surface === "options" && tab.url ? (
-        <Stack spacing="small" className="notion-tab-source">
-          <Hint>{tab.title}</Hint>
-          <Hint>{tab.url}</Hint>
-        </Stack>
-      ) : null}
-      {surface === "popup" ? (
-        <Hint>
-          {t(
-            saving
-              ? "notionPane.savingWhenClosed"
-              : "notionPane.draftWhenClosed"
-          )}
-        </Hint>
-      ) : null}
-    </>
-  );
-}
-
 function shouldRetryDestination(
   state: DestinationState,
   error?: NotionError
@@ -444,58 +150,7 @@ function shouldRetryDestination(
   );
 }
 
-function notionPreviewMessages(
-  draft: EditingClip["draft"]
-): Map<string, string> {
-  const messages = new Map<string, string>();
-  const values = new Map(
-    draft.input.values.map(({ propertyId, value }) => [propertyId, value])
-  );
-  for (const [id, missing] of draft.missing) {
-    const value = values.get(id);
-    if (
-      value === undefined ||
-      value === "" ||
-      (Array.isArray(value) && value.length === 0)
-    ) {
-      messages.set(id, t(`notionPane.missingField.${missing}`));
-    }
-  }
-  for (const [id, { kind }] of draft.review) {
-    messages.set(
-      id,
-      t(
-        kind === "column"
-          ? "notionPane.fieldReview.column"
-          : "notionPane.fieldReview.choice"
-      )
-    );
-  }
-  return messages;
-}
-
-function NotionUnavailableFields({
-  draft,
-}: {
-  draft: EditingClip["draft"];
-}): React.JSX.Element {
-  const unavailable = [...draft.review].filter(
-    ([id]) => !draft.schema.properties.some((property) => property.id === id)
-  );
-  return (
-    <>
-      {unavailable.map(([id, { name }]) => (
-        <Hint key={id} role="status">
-          {name
-            ? `${name} · ${t("notionPane.fieldReview.column")}`
-            : t("notionPane.fieldReview.unavailable")}
-        </Hint>
-      ))}
-    </>
-  );
-}
-
-function NotionEditor({
+function NotionClipEditor({
   active,
   changed,
   destinationState,
@@ -510,7 +165,7 @@ function NotionEditor({
   retryDestination,
   save,
   surface,
-}: NotionEditorProps): React.JSX.Element {
+}: NotionClipEditorProps): React.JSX.Element {
   const { busy, draft } = active;
   const blocked =
     changed ||
@@ -544,81 +199,21 @@ function NotionEditor({
   );
 
   return (
-    <Stack>
-      <NotionClipOrigin
-        saving={busy?.kind === "save"}
-        surface={surface}
-        tab={draft.tab}
-      />
-      <Form
-        aria-labelledby={headingId}
-        className="notion-editor notion-editor-inputs"
-        noValidate
-        onFormSubmit={submit}
-        variant="stack"
-      >
-        <NotionPropertyFields
-          assignedIds={
-            new Set(
-              draft.form.fieldSources?.map(({ propertyId }) => propertyId)
-            )
-          }
-          cover={draft.form.coverSource}
-          coverMissing={draft.coverMissing}
-          messages={notionPreviewMessages(draft)}
-          properties={draft.schema.properties}
-          urlPropertyId={draft.form.urlPropertyId}
-          disabled={Boolean(busy)}
-          errors={active.fields}
-          input={draft.input}
-          onChange={changeInput}
-          required
-        />
-        <Hint>{t("notionPane.bodyOmitted")}</Hint>
-        <NotionUnavailableFields draft={draft} />
-        <div className="notion-editor-footer">
-          <div className="notion-editor-status">
-            <ProgressStatus
-              label={
-                busy
-                  ? t(
-                      busy.kind === "save"
-                        ? "notionPane.saving"
-                        : "notionPane.loading"
-                    )
-                  : undefined
-              }
-              standalone
-              startedAt={busy?.startedAt}
-            />
-          </div>
-          <Button
-            aria-disabled={Boolean(busy) || blocked}
-            className="notion-save-button"
-            ref={saveButton}
-            type="submit"
-            variant="primary"
-          >
-            {t(busy?.kind === "save" ? "notionPane.saving" : "common.save")}
-          </Button>
-        </div>
-      </Form>
-      {draft.review.size > 0 && !busy ? (
-        <Hint role="status">{t("notionPane.reviewProperties")}</Hint>
-      ) : null}
-      {destinationState === "loading" && !busy ? (
-        <Hint role="status">{t("notionPane.loading")}</Hint>
-      ) : null}
-      {error && !busy ? (
-        <NotionRecovery
-          error={error}
-          manageForms={manageForms}
-          openTokenSettings={openTokenSettings}
-          retry={showRefresh ? retryEditor : undefined}
-          retryLabel={changed ? t("notionPane.reloadForm") : undefined}
-        />
-      ) : null}
-    </Stack>
+    <NotionEditor
+      active={active}
+      blocked={blocked}
+      changed={changed}
+      destinationState={destinationState}
+      error={error}
+      headingId={headingId}
+      changeInput={changeInput}
+      manageForms={manageForms}
+      openTokenSettings={openTokenSettings}
+      retry={showRefresh ? retryEditor : undefined}
+      saveButton={saveButton}
+      submit={submit}
+      surface={surface}
+    />
   );
 }
 
@@ -841,7 +436,7 @@ export function NotionPane({
         />
       ) : null}
       {view.screen === "editing" && view.error?.kind !== "unknown-outcome" ? (
-        <NotionEditor
+        <NotionClipEditor
           active={view}
           changed={clip.stale}
           destinationState={destinationState}
@@ -859,36 +454,6 @@ export function NotionPane({
         />
       ) : null}
       {confirmation}
-    </PaneCard>
-  );
-}
-
-function NotionSavedPage({
-  back,
-  headingRef,
-  openPage,
-  page,
-}: {
-  back: () => void;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
-  openPage: (page: NotionCreatedPage) => void;
-  page: NotionCreatedPage;
-}): React.JSX.Element {
-  const open = useCallback(() => openPage(page), [openPage, page]);
-  return (
-    <PaneCard>
-      <PaneTitle ref={headingRef} tabIndex={-1}>
-        {t("notionPane.saved")}
-      </PaneTitle>
-      <TextOutput>{page.url}</TextOutput>
-      <ButtonRow>
-        <Button onClick={open} type="button" variant="primary">
-          {t("notionPane.openPage")}
-        </Button>
-        <Button onClick={back} type="button" variant="ghost">
-          {t("notionPane.back")}
-        </Button>
-      </ButtonRow>
     </PaneCard>
   );
 }
