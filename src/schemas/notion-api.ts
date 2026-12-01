@@ -100,7 +100,15 @@ export const NotionApiPageTitleSchema = object({
 });
 
 function simpleApiProperty<
-  T extends "title" | "url" | "rich_text" | "checkbox" | "date",
+  T extends
+    | "title"
+    | "url"
+    | "rich_text"
+    | "checkbox"
+    | "date"
+    | "number"
+    | "email"
+    | "phone_number",
 >(type: T) {
   return pipe(
     object({
@@ -124,6 +132,9 @@ const ApiPropertySchema = union([
     simpleApiProperty("rich_text"),
     simpleApiProperty("checkbox"),
     simpleApiProperty("date"),
+    simpleApiProperty("number"),
+    simpleApiProperty("email"),
+    simpleApiProperty("phone_number"),
     pipe(
       object({
         ...NamedPropertySchema,

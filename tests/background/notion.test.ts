@@ -46,9 +46,22 @@ const properties = {
     url: {},
   },
   Check: { checkbox: {}, id: "check", name: "Check", type: "checkbox" },
+  Count: {
+    id: "count",
+    name: "Count",
+    number: { format: "number" },
+    type: "number",
+  },
   Date: { date: {}, id: "date", name: "Date", type: "date" },
+  Email: { email: {}, id: "email", name: "Email", type: "email" },
   Formula: { formula: {}, id: "computed", name: "Formula", type: "formula" },
   Notes: { id: "notes", name: "Notes", rich_text: {}, type: "rich_text" },
+  Phone: {
+    id: "phone",
+    name: "Phone",
+    phone_number: {},
+    type: "phone_number",
+  },
   Select: {
     id: "select",
     name: "Select",
@@ -983,8 +996,11 @@ describe("Notion API", () => {
         properties: [
           { id: "optional-url", name: "Another URL", type: "url" },
           { id: "check", name: "Check", type: "checkbox" },
+          { id: "count", name: "Count", type: "number" },
           { id: "date", name: "Date", type: "date" },
+          { id: "email", name: "Email", type: "email" },
           { id: "notes", name: "Notes", type: "rich_text" },
+          { id: "phone", name: "Phone", type: "phone_number" },
           { id: "select", name: "Select", options: [OPTION], type: "select" },
           { id: "status", name: "Status", options: [OPTION], type: "status" },
           { id: "tags", name: "Tags", options: [OPTION], type: "multi_select" },
@@ -1049,7 +1065,7 @@ describe("Notion API", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
-  it("writes exactly eight supported types, omits blanks, and preserves false", async () => {
+  it("writes exactly eleven supported types, omits blanks, and preserves false", async () => {
     network
       .mockResolvedValueOnce(Response.json(source()))
       .mockResolvedValueOnce(page());
@@ -1060,6 +1076,9 @@ describe("Notion API", () => {
       { propertyId: "status", type: "status", value: OPTION.id },
       { propertyId: "check", type: "checkbox", value: false },
       { propertyId: "date", type: "date", value: "2028-02-29" },
+      { propertyId: "count", type: "number", value: " 12.5 " },
+      { propertyId: "email", type: "email", value: "  me@example.test " },
+      { propertyId: "phone", type: "phone_number", value: " +81 3-1234-5678 " },
       { propertyId: "optional-url", type: "url", value: "" },
     ];
 
@@ -1077,10 +1096,13 @@ describe("Notion API", () => {
       parent: { data_source_id: SOURCE, type: "data_source_id" },
       properties: {
         check: { checkbox: false },
+        count: { number: 12.5 },
         date: { date: { start: "2028-02-29" } },
+        email: { email: "me@example.test" },
         notes: {
           rich_text: [{ text: { content: "Plain text" }, type: "text" }],
         },
+        phone: { phone_number: "+81 3-1234-5678" },
         select: { select: { id: "on%2B" } },
         status: { status: { id: "on%2B" } },
         tags: { multi_select: [{ id: "on%2B" }] },
@@ -1093,6 +1115,73 @@ describe("Notion API", () => {
       "application/json"
     );
     expect(init?.redirect).toBe("error");
+  });
+
+  it.each([
+    { input: "-3", written: -3 },
+    { input: "+7", written: 7 },
+    { input: ".5", written: 0.5 },
+    { input: "0012", written: 12 },
+  ])(
+    "writes the number $input as the JSON number $written",
+    async ({ input, written }) => {
+      network
+        .mockResolvedValueOnce(Response.json(source()))
+        .mockResolvedValueOnce(page());
+      const values: NotionCreatePageInput["values"] = [
+        { propertyId: "count", type: "number", value: input },
+      ];
+      await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values });
+      const body = requestBody(1);
+      expect(body).toMatchObject({
+        properties: { count: { number: written } },
+      });
+    }
+  );
+
+  it.each([
+    { propertyId: "count", type: "number", value: "abc" },
+    { propertyId: "count", type: "number", value: "1e3" },
+    { propertyId: "count", type: "number", value: "0x10" },
+    { propertyId: "count", type: "number", value: "1,000" },
+    { propertyId: "count", type: "number", value: "１２" },
+    { propertyId: "count", type: "number", value: "   " },
+    { propertyId: "count", type: "number", value: `1${"0".repeat(400)}` },
+    { propertyId: "email", type: "email", value: "a".repeat(201) },
+    { propertyId: "email", type: "email", value: "a@example.test\nb" },
+    { propertyId: "email", type: "email", value: "   " },
+    { propertyId: "phone", type: "phone_number", value: "1".repeat(201) },
+    { propertyId: "phone", type: "phone_number", value: "03\r1234" },
+  ] satisfies NotionCreatePageInput["values"])(
+    "fails with validation and no POST for the invalid $type value",
+    async (entry) => {
+      network.mockResolvedValueOnce(Response.json(source()));
+      expect(
+        await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values: [entry] })
+      ).toEqual({
+        error: { kind: "validation", propertyId: entry.propertyId },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      ]);
+    }
+  );
+
+  it("accepts an email and a phone number of exactly 200 characters", async () => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(page());
+    const email = "a".repeat(200);
+    const phone = "1".repeat(200);
+    const values: NotionCreatePageInput["values"] = [
+      { propertyId: "email", type: "email", value: email },
+      { propertyId: "phone", type: "phone_number", value: phone },
+    ];
+    await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values });
+    expect(requestBody(1)).toMatchObject({
+      properties: { email: { email }, phone: { phone_number: phone } },
+    });
   });
 
   it("links the title to the source URL when the database has no URL property", async () => {
@@ -1267,6 +1356,65 @@ describe("Notion API", () => {
         ]);
       }
     );
+
+    describe("number, email and phone number", () => {
+      const contactForm: NotionForm = {
+        ...FORM_DATA,
+        fieldSettings: [
+          { propertyId: "count", required: true },
+          { propertyId: "email", required: true },
+          { propertyId: "phone", required: true },
+        ],
+      };
+      const filled: NotionCreatePageInput["values"] = [
+        { propertyId: "count", type: "number", value: "0" },
+        { propertyId: "email", type: "email", value: "me@example.test" },
+        { propertyId: "phone", type: "phone_number", value: "0312345678" },
+      ];
+
+      it.each([
+        { name: "number", propertyId: "count", value: "" },
+        { name: "number", propertyId: "count", value: "  " },
+        { name: "email", propertyId: "email", value: "" },
+        { name: "email", propertyId: "email", value: "  " },
+        { name: "phone number", propertyId: "phone", value: "" },
+        { name: "phone number", propertyId: "phone", value: "  " },
+      ])(
+        "fails with validation and no POST when the required $name is $value",
+        async ({ propertyId, value }) => {
+          network.mockResolvedValueOnce(Response.json(source()));
+          const values = filled.map((entry) =>
+            entry.propertyId === propertyId ? { ...entry, value } : entry
+          );
+          expect(
+            await createNotionPage(TOKEN, contactForm, { ...INPUT, values })
+          ).toEqual({
+            error: { kind: "validation", propertyId },
+            type: "Failure",
+          });
+          expect(requests()).toEqual([
+            [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+          ]);
+        }
+      );
+
+      it("writes a required zero instead of treating it as missing", async () => {
+        network
+          .mockResolvedValueOnce(Response.json(source()))
+          .mockResolvedValueOnce(page());
+        await createNotionPage(TOKEN, contactForm, {
+          ...INPUT,
+          values: filled,
+        });
+        expect(requestBody(1)).toMatchObject({
+          properties: {
+            count: { number: 0 },
+            email: { email: "me@example.test" },
+            phone: { phone_number: "0312345678" },
+          },
+        });
+      });
+    });
 
     it("writes the page when every required value is present and treats a required checkbox as satisfied", async () => {
       network

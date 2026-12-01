@@ -2640,6 +2640,117 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toHaveLength(0);
   });
 
+  describe("number, email and phone number fields", () => {
+    const columns: NotionDatabaseSchema["properties"] = [
+      { id: "count", name: "数量", type: "number" },
+      { id: "mail", name: "連絡先メール", type: "email" },
+      { id: "tel", name: "電話", type: "phone_number" },
+    ];
+    const contactForm = (
+      fieldSettings?: NotionForm["fieldSettings"]
+    ): NotionForm => ({
+      ...FORM,
+      fieldSettings,
+      fieldSources: [
+        { propertyId: "count", source: "none", type: "number" },
+        { propertyId: "mail", source: "none", type: "email" },
+        { propertyId: "tel", source: "none", type: "phone_number" },
+      ],
+    });
+    const contactRuntime = (form: NotionForm) =>
+      testRuntime({
+        forms: [form],
+        respond: (request) =>
+          request.action === "notionGetDatabaseSchema"
+            ? Result.succeed(schema(request.dataSourceId, columns))
+            : Result.succeed(PAGE),
+      });
+
+    it("renders text inputs suited to each type without a native number input", async () => {
+      const { runtime } = contactRuntime(contactForm());
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      const count = getInput("数量");
+      expect(count.type).toBe("text");
+      expect(count.getAttribute("inputmode")).toBe("decimal");
+      expect(getInput("連絡先メール").type).toBe("email");
+      expect(getInput("連絡先メール").maxLength).toBe(200);
+      expect(getInput("電話").type).toBe("tel");
+      expect(getInput("電話").maxLength).toBe(200);
+    });
+
+    it("sends the typed values as strings", async () => {
+      const { requests, runtime } = contactRuntime(contactForm());
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await edit("数量", "12.5");
+      await edit("連絡先メール", "me@example.test");
+      await edit("電話", "03-1234-5678");
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(1);
+      expect(pageCreates(requests)[0]?.values).toEqual(
+        expect.arrayContaining([
+          { propertyId: "count", type: "number", value: "12.5" },
+          { propertyId: "mail", type: "email", value: "me@example.test" },
+          { propertyId: "tel", type: "phone_number", value: "03-1234-5678" },
+        ])
+      );
+    });
+
+    it("keeps an uninterpretable number in the field, shows the format error and does not save", async () => {
+      const { requests, runtime } = contactRuntime(contactForm());
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await edit("数量", "1e3");
+      expect(getInput("数量").value).toBe("1e3");
+      await click("保存");
+      expect(getInput("数量").getAttribute("aria-invalid")).toBe("true");
+      expect(dom.window.document.body.textContent).toContain(
+        "半角の数値で入力してください。"
+      );
+      expect(pageCreates(requests)).toHaveLength(0);
+      await edit("数量", "1000");
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(1);
+    });
+
+    it("shows the format error instead of the required message for an invalid required number", async () => {
+      const { requests, runtime } = contactRuntime(
+        contactForm([{ propertyId: "count", required: true }])
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(getInput("数量 *").required).toBe(true);
+      await click("保存");
+      expect(dom.window.document.body.textContent).toContain(
+        "必須のフィールドです。値を入力してください。"
+      );
+      await edit("数量 *", "abc");
+      await click("保存");
+      const { textContent } = dom.window.document.body;
+      expect(textContent).toContain("半角の数値で入力してください。");
+      expect(textContent).not.toContain("必須のフィールドです。");
+      expect(pageCreates(requests)).toHaveLength(0);
+    });
+
+    it("rejects an email or phone number over 200 characters", async () => {
+      const { requests, runtime } = contactRuntime(contactForm());
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await edit("連絡先メール", "あ".repeat(201));
+      await edit("電話", "1".repeat(201));
+      await click("保存");
+      const { textContent } = dom.window.document.body;
+      expect(textContent).toContain(
+        "メールアドレスを200文字以内で入力してください。"
+      );
+      expect(textContent).toContain(
+        "電話番号を200文字以内で入力してください。"
+      );
+      expect(pageCreates(requests)).toHaveLength(0);
+    });
+  });
+
   it("shows field errors before sending malformed input", async () => {
     const { runtime, requests } = testRuntime();
     await render(runtime);

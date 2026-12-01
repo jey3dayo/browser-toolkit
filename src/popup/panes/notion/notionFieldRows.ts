@@ -20,6 +20,9 @@ const CARRIED_VALUE_TYPES: readonly NotionProperty["type"][] = [
   "url",
   "date",
   "checkbox",
+  "number",
+  "email",
+  "phone_number",
 ];
 
 function settingOf(

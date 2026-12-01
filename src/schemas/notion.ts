@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   fallback,
+  finite,
   type InferOutput,
   integer,
   isoDate,
@@ -71,6 +72,23 @@ export const NotionTitleSchema = pipe(
     (title) =>
       title.trim().length > 0 && !title.includes("\n") && !title.includes("\r")
   )
+);
+
+export const NOTION_CONTACT_TEXT_LIMIT = 200;
+const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/u;
+export const NotionNumberSchema = pipe(
+  string(),
+  trim(),
+  regex(DECIMAL_NUMBER),
+  transform(Number),
+  finite()
+);
+export const NotionContactTextSchema = pipe(
+  string(),
+  trim(),
+  nonEmpty(),
+  maxLength(NOTION_CONTACT_TEXT_LIMIT),
+  check((value) => !(value.includes("\n") || value.includes("\r")))
 );
 
 export const NotionOptionNameSchema = pipe(
@@ -165,7 +183,16 @@ function propertyWithOptions<T extends "select" | "multi_select">(type: T) {
 const NotionPropertySchema = variant("type", [
   object({
     ...NamedPropertySchema,
-    type: picklist(["title", "url", "rich_text", "checkbox", "date"]),
+    type: picklist([
+      "title",
+      "url",
+      "rich_text",
+      "checkbox",
+      "date",
+      "number",
+      "email",
+      "phone_number",
+    ]),
   }),
   propertyWithOptions("select"),
   propertyWithOptions("multi_select"),
@@ -180,7 +207,17 @@ const NotionPropertySchema = variant("type", [
 const NotionPropertyValueSchema = variant("type", [
   object({
     propertyId: IdSchema,
-    type: picklist(["title", "url", "rich_text", "select", "status", "date"]),
+    type: picklist([
+      "title",
+      "url",
+      "rich_text",
+      "select",
+      "status",
+      "date",
+      "number",
+      "email",
+      "phone_number",
+    ]),
     value: string(),
   }),
   object({

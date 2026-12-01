@@ -1,5 +1,11 @@
 import type { Result } from "@praha/byethrow";
-import { type ChangeEvent, useCallback, useId, useMemo } from "react";
+import {
+  type ChangeEvent,
+  type HTMLAttributes,
+  useCallback,
+  useId,
+  useMemo,
+} from "react";
 import type { IconName } from "@/components/icon";
 import { CheckboxInline } from "@/components/shared/Checkbox";
 import { Field } from "@/components/shared/Field";
@@ -13,6 +19,7 @@ import {
 } from "@/popup/panes/notion/NotionFieldLabel";
 import { NotionOptionField } from "@/popup/panes/notion/NotionOptionField";
 import {
+  NOTION_CONTACT_TEXT_LIMIT,
   NOTION_TEXT_LIMIT,
   type NotionError,
   type NotionProperty,
@@ -27,10 +34,21 @@ export type TextFieldProps = {
   disabled?: boolean;
   error?: string;
   required?: boolean;
-  type?: "text" | "url" | "date";
+  type?: "text" | "url" | "date" | "email" | "tel";
+  inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+  maxLength?: number;
   hint?: string;
   icon?: IconName;
 };
+
+const TEXT_INPUT_ATTRIBUTES = {
+  email: { maxLength: NOTION_CONTACT_TEXT_LIMIT, type: "email" },
+  number: { inputMode: "decimal", type: "text" },
+  phone_number: { maxLength: NOTION_CONTACT_TEXT_LIMIT, type: "tel" },
+} satisfies Record<
+  "email" | "number" | "phone_number",
+  Pick<TextFieldProps, "inputMode" | "maxLength" | "type">
+>;
 
 export function NotionTextField({
   id,
@@ -41,6 +59,8 @@ export function NotionTextField({
   error,
   required,
   type = "text",
+  inputMode,
+  maxLength,
   hint,
   icon,
 }: TextFieldProps): React.JSX.Element {
@@ -56,7 +76,10 @@ export function NotionTextField({
         aria-invalid={error ? true : undefined}
         disabled={disabled}
         id={id}
-        maxLength={type === "date" ? undefined : NOTION_TEXT_LIMIT}
+        inputMode={inputMode}
+        maxLength={
+          maxLength ?? (type === "date" ? undefined : NOTION_TEXT_LIMIT)
+        }
         onValueChange={onChange}
         required={required}
         type={type}
@@ -183,6 +206,22 @@ export function AdditionalNotionField({
         />
       );
     }
+    case "number":
+    case "email":
+    case "phone_number":
+      return (
+        <NotionTextField
+          {...TEXT_INPUT_ATTRIBUTES[property.type]}
+          disabled={disabled}
+          error={error}
+          icon={icon}
+          id={id}
+          label={`${property.name}${requiredMark}`}
+          onChange={changeText}
+          required={marked}
+          value={text}
+        />
+      );
     case "rich_text":
       return (
         <Field

@@ -11,6 +11,8 @@ import { PopupContentBody } from "@/popup/components/PopupLayout";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import {
   articleForms,
+  contactProperties,
+  contactTypesForm,
   createNotionFirstFormRuntime,
   createNotionTokenUnsetRuntime,
   databaseId,
@@ -159,6 +161,17 @@ function rowOf(canvas: ReturnType<typeof within>, name: string) {
   return within(row);
 }
 
+function hasRowIcon(
+  canvas: ReturnType<typeof within>,
+  name: string,
+  icon: string
+): boolean {
+  const row = canvas
+    .getByRole("button", { name: `「${name}」の値の編集` })
+    .closest(".notion-row");
+  return Boolean(row?.querySelector(`.notion-row-icon .lucide-${icon}`));
+}
+
 export const FieldRows: Story = {
   args: fieldRowsArgs,
   globals: { theme: "light" },
@@ -249,6 +262,66 @@ export const FieldPanelOpen: Story = {
         name: "「Memo」のタイトル取得失敗時の固定値",
       })
     ).toHaveValue("Notes");
+  },
+};
+
+export const FieldPanelNumberEmailPhone: Story = {
+  args: { runtime: storyRuntime(contactTypesForm, contactProperties) },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
+    );
+    await canvas.findByRole("button", { name: "「Quantity」の値の編集" });
+    const quantity = rowOf(canvas, "Quantity");
+    await expect(quantity.getByText("固定値: 12.5")).toBeVisible();
+    await expect(quantity.getByText("必須")).toBeVisible();
+    await expect(
+      rowOf(canvas, "Contact email").getByText("固定値: team@example.test")
+    ).toBeVisible();
+    await expect(
+      rowOf(canvas, "Phone").getByText("固定値: 03-1234-5678")
+    ).toBeVisible();
+    await expect(hasRowIcon(canvas, "Quantity", "hash")).toBe(true);
+    await expect(hasRowIcon(canvas, "Contact email", "at-sign")).toBe(true);
+    await expect(hasRowIcon(canvas, "Phone", "phone")).toBe(true);
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Quantity」の値の編集" })
+    );
+    const source = canvas.getByRole("combobox", {
+      name: "「Quantity」の値の取得元",
+    });
+    await expect(canvas.getByRole("textbox", { name: "Quantity" })).toHaveValue(
+      "12.5"
+    );
+    await expect(
+      canvas.getByRole("textbox", { name: "Quantity" })
+    ).toHaveAttribute("inputmode", "decimal");
+    await userEvent.click(source);
+    await expect(await page.findAllByRole("option")).toHaveLength(2);
+    await expect(
+      page.getByRole("option", { name: "固定値を設定" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("option", { name: "初期値なし" })
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Contact email」の値の編集" })
+    );
+    await expect(
+      canvas.getByRole("textbox", { name: "Contact email" })
+    ).toHaveAttribute("type", "email");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Phone」の値の編集" })
+    );
+    await expect(
+      canvas.getByRole("textbox", { name: "Phone" })
+    ).toHaveAttribute("type", "tel");
   },
 };
 

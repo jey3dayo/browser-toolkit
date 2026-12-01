@@ -1,11 +1,13 @@
 import { is } from "valibot";
 import { t } from "@/i18n";
 import {
+  NotionContactTextSchema,
   NotionCoverUrlSchema,
   type NotionCreatePageInput,
   NotionDateSchema,
   type NotionFieldSetting,
   NotionMultiSelectSchema,
+  NotionNumberSchema,
   type NotionProperty,
   type NotionPropertyValue,
   NotionTextSchema,
@@ -161,6 +163,26 @@ export function toNotionFormDefaults(
   return defaults;
 }
 
+function formattedTextError(
+  type: "number" | "email" | "phone_number",
+  value: string
+): string | undefined {
+  switch (type) {
+    case "number":
+      return is(NotionNumberSchema, value)
+        ? undefined
+        : t("notionPane.format.number");
+    case "email":
+      return is(NotionContactTextSchema, value)
+        ? undefined
+        : t("notionPane.format.email");
+    default:
+      return is(NotionContactTextSchema, value)
+        ? undefined
+        : t("notionPane.format.phone");
+  }
+}
+
 function propertyError(
   property: NotionProperty | undefined,
   entry: NotionPropertyValue
@@ -181,6 +203,10 @@ function propertyError(
       return is(NotionWebUrlSchema, value)
         ? undefined
         : t("notionPane.format.url");
+    case "number":
+    case "email":
+    case "phone_number":
+      return formattedTextError(type, value);
     case "rich_text":
       return is(NotionTextSchema, value)
         ? undefined
