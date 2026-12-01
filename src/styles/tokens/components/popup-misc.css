@@ -539,7 +539,7 @@ input[type="checkbox"] {
 
 .notion-mapping-list {
   display: grid;
-  gap: var(--spacing-md);
+  gap: 0;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -549,13 +549,47 @@ input[type="checkbox"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--spacing-md);
-  align-items: start;
-  padding-block: var(--spacing-sm);
+  align-items: first baseline;
+  padding-block: var(--spacing-md);
   border-bottom: 1px solid var(--line);
 }
 
-.notion-mapping-actions {
-  justify-content: flex-end;
+.notion-mapping-row:first-child {
+  padding-top: 0;
+}
+
+.notion-form-editor > .mbu-fieldset {
+  margin-top: var(--spacing-sm);
+}
+
+.notion-mapping-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-sub);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: background var(--motion-duration) ease;
+}
+
+.notion-mapping-remove:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-mapping-remove:hover:not(:disabled) {
+    background: var(--color-surface-hover);
+  }
+}
+
+.notion-mapping-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .notion-tab-source {
@@ -574,10 +608,6 @@ input[type="checkbox"] {
 @media (max-width: 560px) {
   .notion-mapping-row {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .notion-mapping-actions {
-    justify-content: flex-start;
   }
 }
 
@@ -712,6 +742,10 @@ input[type="checkbox"] {
 
 .notion-more-fields {
   justify-self: start;
+}
+
+.notion-field-choice {
+  border-color: var(--color-border);
 }
 
 .search-engine-name {
