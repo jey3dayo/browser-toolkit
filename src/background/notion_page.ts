@@ -1,0 +1,274 @@
+import { Result } from "@praha/byethrow";
+import { is, safeParse } from "valibot";
+import {
+  NotionApiErrorSchema,
+  NotionApiPageSchema,
+  NotionCoverUrlSchema,
+  type NotionCreatedPage,
+  type NotionCreatePageInput,
+  NotionCreatePageInputSchema,
+  type NotionDatabaseSchema,
+  NotionDateSchema,
+  type NotionError,
+  type NotionForm,
+  NotionMultiSelectSchema,
+  type NotionProperty,
+  type NotionPropertyValue,
+  NotionTextSchema,
+  NotionTitleSchema,
+  NotionWebUrlSchema,
+} from "@/schemas/notion";
+import { getNotionDatabaseSchema } from "./notion_destinations";
+import {
+  type ApiResponse,
+  classifyHttpError,
+  type NotionResult,
+  requestNotion,
+} from "./notion_http";
+
+const NOTION_MAX_BODY_BYTES = 500_000;
+
+function textElement(content: string, url?: string) {
+  return { text: { content, ...(url && { link: { url } }) }, type: "text" };
+}
+type OptionId = { id: string };
+type PropertyWrite =
+  | { title: ReturnType<typeof textElement>[] }
+  | { rich_text: ReturnType<typeof textElement>[] }
+  | { url: string }
+  | { select: OptionId }
+  | { multi_select: OptionId[] }
+  | { status: OptionId }
+  | { checkbox: boolean }
+  | { date: { start: string } };
+
+function encodeProperty(
+  property: NotionProperty,
+  input: NotionPropertyValue
+): PropertyWrite | undefined {
+  const { type, value } = input;
+  switch (type) {
+    case "title":
+      return undefined;
+    case "rich_text":
+      return is(NotionTextSchema, value)
+        ? { rich_text: [textElement(value)] }
+        : undefined;
+    case "url":
+      return is(NotionWebUrlSchema, value) ? { url: value } : undefined;
+    case "date":
+      return is(NotionDateSchema, value)
+        ? { date: { start: value } }
+        : undefined;
+    case "checkbox":
+      return { checkbox: value };
+    case "select":
+      return property.type === "select" &&
+        property.options.some(({ id }) => id === value)
+        ? { select: { id: value } }
+        : undefined;
+    case "status":
+      return property.type === "status" &&
+        property.options.some(({ id }) => id === value)
+        ? { status: { id: value } }
+        : undefined;
+    case "multi_select": {
+      if (
+        property.type !== "multi_select" ||
+        !is(NotionMultiSelectSchema, value)
+      ) {
+        return undefined;
+      }
+      const options = new Set(property.options.map(({ id }) => id));
+      return value.every((id) => options.has(id))
+        ? { multi_select: value.map((id) => ({ id })) }
+        : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+function isEmptyPropertyValue(value: NotionPropertyValue["value"]): boolean {
+  return value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+function validateClipDestination(
+  propertyById: ReadonlyMap<string, NotionProperty>,
+  title: NotionProperty,
+  form: NotionForm,
+  input: NotionCreatePageInput
+): NotionError | undefined {
+  if (input.titlePropertyId && input.titlePropertyId !== title.id) {
+    return { kind: "validation", propertyId: input.titlePropertyId };
+  }
+  const urlId = form.urlPropertyId;
+  if (urlId && propertyById.get(urlId)?.type !== "url") {
+    return { kind: "unavailable-destination", propertyId: urlId };
+  }
+  if (!is(NotionTitleSchema, input.title)) {
+    return { kind: "validation", propertyId: title.id };
+  }
+  if (!is(NotionWebUrlSchema, input.url)) {
+    return { kind: "validation", propertyId: urlId ?? title.id };
+  }
+  if (
+    input.coverUrl &&
+    !(form.coverSource && is(NotionCoverUrlSchema, input.coverUrl))
+  ) {
+    return { code: "invalid_cover", kind: "validation" };
+  }
+}
+
+function buildPageBody(
+  schema: NotionDatabaseSchema,
+  form: NotionForm,
+  input: NotionCreatePageInput
+): NotionResult<string> {
+  const { properties, dataSourceId } = schema;
+  const propertyById = new Map(
+    properties.map((property) => [property.id, property])
+  );
+  const title = properties.find(({ type }) => type === "title");
+  if (!title) {
+    return Result.fail({ kind: "unavailable-destination" });
+  }
+  const error = validateClipDestination(propertyById, title, form, input);
+  if (error) {
+    return Result.fail(error);
+  }
+  const urlId = form.urlPropertyId;
+  const writes = new Map<string, PropertyWrite>([
+    [
+      title.id,
+      { title: [textElement(input.title, urlId ? undefined : input.url)] },
+    ],
+  ]);
+  if (urlId) {
+    writes.set(urlId, { url: input.url });
+  }
+  const seenIds = new Set(writes.keys());
+  for (const value of input.values) {
+    const { propertyId, type } = value;
+    const property = propertyById.get(propertyId);
+    if (!property || property.type !== type || seenIds.has(propertyId)) {
+      return Result.fail({ kind: "validation", propertyId });
+    }
+    seenIds.add(propertyId);
+    if (!isEmptyPropertyValue(value.value)) {
+      const write = encodeProperty(property, value);
+      if (!write) {
+        return Result.fail({ kind: "validation", propertyId });
+      }
+      writes.set(propertyId, write);
+    }
+  }
+  const body = JSON.stringify({
+    ...(input.coverUrl && {
+      cover: { external: { url: input.coverUrl }, type: "external" },
+    }),
+    parent: { data_source_id: dataSourceId, type: "data_source_id" },
+    properties: Object.fromEntries(writes),
+  });
+  if (new TextEncoder().encode(body).byteLength > NOTION_MAX_BODY_BYTES) {
+    return Result.fail({ kind: "validation" });
+  }
+  return Result.succeed(body);
+}
+
+function parseCreatedPage(
+  json: unknown,
+  dataSourceId: string,
+  expectedPageId?: string
+): NotionResult<NotionCreatedPage> {
+  const parsed = safeParse(NotionApiPageSchema, json);
+  if (!parsed.success) {
+    return Result.fail({ kind: "unknown-outcome" });
+  }
+  const { id: pageId, parent, url } = parsed.output;
+  if (
+    (expectedPageId && (pageId !== expectedPageId || !parent)) ||
+    (parent &&
+      (parent.type !== "data_source_id" ||
+        parent.data_source_id !== dataSourceId))
+  ) {
+    return Result.fail({ kind: "unknown-outcome" });
+  }
+  return Result.succeed({ pageId, url });
+}
+
+async function resolvePageWrite(
+  token: string,
+  dataSourceId: string,
+  response: ApiResponse,
+  input: NotionCreatePageInput
+): Promise<NotionResult<NotionCreatedPage>> {
+  const {
+    json,
+    response: { status, ok },
+  } = response;
+  if (ok) {
+    return parseCreatedPage(json, dataSourceId);
+  }
+  const privateValues = [
+    input.title,
+    input.url,
+    ...input.values.flatMap(({ value }) =>
+      typeof value === "boolean" ? [] : value
+    ),
+  ];
+  const error = classifyHttpError(response, token, privateValues);
+  if (status < 500 || status === 529) {
+    return Result.fail(error);
+  }
+  if (status === 503) {
+    const parsed = safeParse(NotionApiErrorSchema, json);
+    const pageId =
+      parsed.success && parsed.output.status === status
+        ? parsed.output.additional_data?.committed_resource_id
+        : undefined;
+    if (pageId) {
+      const retrieved = await requestNotion(token, `/v1/pages/${pageId}`);
+      if (Result.isSuccess(retrieved) && retrieved.value.response.ok) {
+        const page = parseCreatedPage(
+          retrieved.value.json,
+          dataSourceId,
+          pageId
+        );
+        if (Result.isSuccess(page)) {
+          return page;
+        }
+      }
+    }
+  }
+  return Result.fail({ ...error, kind: "unknown-outcome" });
+}
+
+export async function createNotionPage(
+  token: string,
+  form: NotionForm,
+  input: NotionCreatePageInput
+): Promise<NotionResult<NotionCreatedPage>> {
+  const checked = safeParse(NotionCreatePageInputSchema, input);
+  if (!checked.success) {
+    return Result.fail({ kind: "invalid-request" });
+  }
+  const schema = await getNotionDatabaseSchema(token, form);
+  if (Result.isFailure(schema)) {
+    return schema;
+  }
+  const body = buildPageBody(schema.value, form, checked.output);
+  if (Result.isFailure(body)) {
+    return body;
+  }
+  const result = await requestNotion(token, "/v1/pages", body.value);
+  if (Result.isFailure(result)) {
+    return Result.fail({ kind: "unknown-outcome" });
+  }
+  return resolvePageWrite(
+    token,
+    schema.value.dataSourceId,
+    result.value,
+    checked.output
+  );
+}
