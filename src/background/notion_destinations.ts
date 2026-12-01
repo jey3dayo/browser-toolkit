@@ -18,9 +18,7 @@ import {
   notionDestinationKey,
 } from "@/utils/notion_destination";
 import {
-  type DiscoveryDiagnostic,
-  isDiscoveryDebugEnabled,
-  logDiscoveryDiagnostics,
+  createDiscoveryDiagnostics,
   type RecordDiscoveryDiagnostic,
 } from "./notion_destination_diagnostics";
 import {
@@ -150,12 +148,23 @@ async function fetchNotionDatabase(
   if (parsed.output.in_trash) {
     record?.({
       databaseId,
-      databaseName: joinPlainText(parsed.output.title),
       reason: "database-in-trash",
     });
     return;
   }
   return parsed.output;
+}
+
+function diagnosticParentType(type: string | undefined) {
+  switch (type) {
+    case "page_id":
+    case "block_id":
+    case "database_id":
+    case "data_source_id":
+      return type;
+    default:
+      return "unknown";
+  }
 }
 
 async function fetchNotionDatabaseInfo(
@@ -178,8 +187,7 @@ async function fetchNotionDatabaseInfo(
   if (parentLabel === undefined) {
     record?.({
       databaseId,
-      databaseName,
-      parentType: parent?.type ?? "unknown",
+      parentType: diagnosticParentType(parent?.type),
       reason: "parent-label-unresolved",
     });
   }
@@ -208,12 +216,10 @@ function composeDestinationLabels(
     if (!(info.title && info.sourceNames.has(source.dataSourceId))) {
       record?.({
         databaseId: source.databaseId,
-        databaseName: info.title,
         dataSourceId: source.dataSourceId,
         reason: info.title
           ? "source-missing-from-database"
           : "database-title-empty",
-        searchSourceName: source.ownTitle,
       });
       return [];
     }
@@ -244,7 +250,6 @@ function composeDestinationLabels(
       record?.({
         collisionCount: count - 1,
         databaseId: option.databaseId,
-        databaseName: option.label,
         dataSourceId: option.dataSourceId,
         reason: "display-name-collision",
       });
@@ -339,7 +344,6 @@ function addSearchSources(
             source.in_trash === false
               ? "search-source-parent-invalid"
               : trashReason,
-          searchSourceName: joinPlainText(source.title),
         });
       }
       continue;
@@ -410,23 +414,18 @@ async function collectNotionSources(
 export async function listNotionDatabases(
   token: string
 ): Promise<NotionResult<NotionDatabaseSearch>> {
-  const entries: DiscoveryDiagnostic[] = [];
-  const enabled = await isDiscoveryDebugEnabled();
+  const diagnostics = createDiscoveryDiagnostics();
   const sources = new Map<string, RawNotionSource>();
   const result = await collectNotionSources(
     token,
     sources,
     new Set(),
-    enabled ? (entry) => entries.push(entry) : undefined
+    diagnostics?.record
   );
-  if (enabled) {
-    await logDiscoveryDiagnostics(
-      token,
-      entries,
-      sources.size,
-      Result.isSuccess(result) ? result.value.options.length : 0
-    );
-  }
+  diagnostics?.log(
+    sources,
+    Result.isSuccess(result) ? result.value.options.length : 0
+  );
   return result;
 }
 

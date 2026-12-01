@@ -75,12 +75,16 @@ export async function debugLog(
   context: string,
   message: string,
   data?: unknown,
-  level: "debug" | "info" | "warn" | "error" = "debug"
+  level: "debug" | "info" | "warn" | "error" = "debug",
+  isEnabled?: () => boolean
 ): Promise<void> {
   const isTest =
     (globalThis as unknown as { __MBU_IS_VITEST__?: boolean })
       .__MBU_IS_VITEST__ === true;
-  if (isTest && (level === "debug" || level === "info")) {
+  if (
+    isEnabled?.() === false ||
+    (isTest && (level === "debug" || level === "info"))
+  ) {
     return;
   }
 
@@ -109,22 +113,24 @@ export async function debugLog(
       console.log(consoleMessage);
   }
 
-  try {
-    const stored = await new Promise<{ debugMode?: boolean }>((resolve) => {
-      chrome.storage.local.get(["debugMode"], (result) => {
-        resolve(result as { debugMode?: boolean });
+  if (!isEnabled) {
+    try {
+      const stored = await new Promise<Record<string, unknown>>((resolve) => {
+        chrome.storage.local.get(["debugMode"], (result) => {
+          resolve(result);
+        });
       });
-    });
-    const debugMode = stored.debugMode === true;
+      const debugMode = stored.debugMode === true;
 
-    if (!debugMode) {
+      if (!debugMode) {
+        return;
+      }
+    } catch (error) {
+      if (!isExtensionContextInvalidated(error)) {
+        console.error("Failed to check debug mode:", error);
+      }
       return;
     }
-  } catch (error) {
-    if (!isExtensionContextInvalidated(error)) {
-      console.error("Failed to check debug mode:", error);
-    }
-    return;
   }
 
   try {
@@ -133,6 +139,9 @@ export async function debugLog(
         resolve(result);
       });
     });
+    if (isEnabled?.() === false) {
+      return;
+    }
     const logs: DebugLogEntry[] = Array.isArray(stored[DEBUG_LOG_KEY])
       ? stored[DEBUG_LOG_KEY]
       : [];
@@ -143,8 +152,13 @@ export async function debugLog(
       logs.splice(0, logs.length - MAX_LOG_ENTRIES);
     }
 
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       chrome.storage.local.set({ [DEBUG_LOG_KEY]: logs }, () => {
+        const error = chrome.runtime?.lastError;
+        if (error) {
+          reject(new Error(error.message));
+          return;
+        }
         resolve();
       });
     });
