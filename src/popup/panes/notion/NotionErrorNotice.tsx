@@ -32,6 +32,9 @@ export function NotionErrorNotice({
   return (
     <Stack role="alert" spacing="small">
       <p className="notion-error-message">{t(ERROR_MESSAGE[error.kind])}</p>
+      {error.step === "existing-pages" ? (
+        <Hint>{t("notionPane.errors.existingCheckFailed")}</Hint>
+      ) : null}
       {error.code ? <Hint>{error.code}</Hint> : null}
       {error.retryAt ? (
         <Hint>

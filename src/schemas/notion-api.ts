@@ -218,6 +218,28 @@ export const NotionApiPageSchema = object({
   url: NotionPageUrlSchema,
 });
 
+export const NotionApiPageQuerySchema = object({
+  has_more: boolean(),
+  object: literal("list"),
+  results: array(
+    object({
+      id: UuidSchema,
+      in_trash: optional(boolean()),
+      object: literal("page"),
+      properties: record(
+        string(),
+        object({
+          id: IdSchema,
+          title: optional(array(object({ plain_text: string() }))),
+          type: IdSchema,
+          url: nullish(string()),
+        })
+      ),
+      url: NotionPageUrlSchema,
+    })
+  ),
+});
+
 export const NotionApiErrorSchema = object({
   additional_data: optional(
     object({ committed_resource_id: optional(UuidSchema) })

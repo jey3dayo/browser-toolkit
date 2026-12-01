@@ -11,6 +11,7 @@ import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
   type NotionDatabaseSchema,
+  type NotionExistingPages,
   type NotionForm,
   type NotionRequest,
   NotionRequestSchema,
@@ -153,25 +154,36 @@ type Scenario =
   | "forbidden"
   | "pending"
   | "optionForbidden"
+  | "lookupFailed"
   | "unknown";
 
-function createPageResult(scenario: Scenario, createdPage: unknown) {
+type StoryExtras = {
+  createdPage?: unknown;
+  destinationLabel?: string;
+  existingPages?: NotionExistingPages;
+  onRequest?: (request: NotionRequest) => void;
+  readContent?: PopupRuntime["readNotionArticleContent"];
+};
+
+function createPageResult(
+  scenario: Scenario,
+  { createdPage, existingPages }: StoryExtras,
+  allowDuplicate: boolean
+) {
+  if (existingPages && !allowDuplicate) {
+    return Result.succeed(existingPages);
+  }
   switch (scenario) {
     case "forbidden":
       return Result.fail({ kind: "forbidden", status: 403 });
     case "unknown":
       return Result.fail({ kind: "unknown-outcome" });
+    case "lookupFailed":
+      return Result.fail({ kind: "network", step: "existing-pages" });
     default:
       return Result.succeed(createdPage ?? savedPage);
   }
 }
-
-type StoryExtras = {
-  createdPage?: unknown;
-  destinationLabel?: string;
-  onRequest?: (request: NotionRequest) => void;
-  readContent?: PopupRuntime["readNotionArticleContent"];
-};
 
 function createNotionStoryRuntime(
   scenario: Scenario,
@@ -179,11 +191,8 @@ function createNotionStoryRuntime(
   storyForm: NotionForm = form,
   extras: StoryExtras = {}
 ): PopupRuntime {
-  const {
-    createdPage,
-    destinationLabel = "記事データベース",
-    onRequest = () => undefined,
-  } = extras;
+  const { destinationLabel = "記事データベース", onRequest = () => undefined } =
+    extras;
   const base = createStoryPopupRuntime({
     activeTab: {
       id: 17,
@@ -262,7 +271,13 @@ function createNotionStoryRuntime(
       return new Promise(() => undefined);
     }
     return Promise.resolve(
-      Result.succeed(createPageResult(scenario, createdPage))
+      Result.succeed(
+        createPageResult(
+          scenario,
+          extras,
+          request.output.allowDuplicate === true
+        )
+      )
     );
   }
   return {
@@ -834,6 +849,186 @@ export const UnknownOutcome: Story = {
     await expect(
       await canvas.findByText("保存先 記事データベース")
     ).toBeVisible();
+  },
+};
+
+const detectingSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    ...schema.properties,
+    { id: "source", name: "出典", type: "url" },
+  ],
+};
+
+const detectingForm: NotionForm = {
+  ...form,
+  detectExistingPages: true,
+  urlPropertyId: "source",
+};
+
+const existingPage = {
+  pageId: "5d2c8f0e-4f4b-4c0f-9a53-1c0f6f1f3a11",
+  title: "保存済みの記事",
+  url: "https://www.notion.so/story-existing-page",
+};
+
+function detectionArgs(
+  existingPages: NotionExistingPages,
+  scenario: Scenario = "success"
+) {
+  return {
+    ...storyArgs(scenario),
+    runtime: createNotionStoryRuntime(
+      scenario,
+      detectingSchema,
+      detectingForm,
+      {
+        existingPages,
+      }
+    ),
+  };
+}
+
+async function saveDetectingClip(
+  canvas: ReturnType<typeof within>
+): Promise<void> {
+  await selectForm(canvas);
+  await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+}
+
+export const ExistingPageFound: Story = {
+  args: detectionArgs({ existing: [existingPage], more: false }),
+  globals: { theme: "light" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await saveDetectingClip(canvas);
+    const notice = await canvas.findByText(
+      "同じ元ページの URL を持つページが、この保存先にすでにあります。まだ保存していません。"
+    );
+    await expect(notice).toHaveFocus();
+    await expect(getComputedStyle(notice).outlineStyle).toBe("none");
+    await expect(canvas.getByText(existingPage.title)).toBeVisible();
+    await expect(canvas.getByText(existingPage.url)).toBeVisible();
+    await expect(
+      canvas.getByText("元ページの URL https://example.test/article")
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("combobox", { name: "Clip Action" })
+    ).toBeNull();
+    const open = canvas.getByRole("button", { name: "既存ページを開く" });
+    const saveNew = canvas.getByRole("button", { name: "新規に保存" });
+    await expect(open).toHaveClass("btn-primary");
+    await expect(saveNew).toHaveClass("btn-ghost");
+    await expect(args.runtime.openUrl).not.toHaveBeenCalled();
+    await userEvent.click(open);
+    await expect(args.runtime.openUrl).toHaveBeenCalledWith(existingPage.url);
+  },
+};
+
+export const ExistingPageBackToInput: Story = {
+  args: detectionArgs({ existing: [existingPage], more: false }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await saveDetectingClip(canvas);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "入力に戻る" })
+    );
+    await expect(
+      await canvas.findByRole("heading", { name: "記事データベース" })
+    ).toHaveFocus();
+    await expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveValue(
+      "タブのタイトル"
+    );
+  },
+};
+
+export const ExistingPagesManyDark: Story = {
+  args: detectionArgs({
+    existing: [
+      {
+        ...existingPage,
+        title:
+          "とても長いタイトルの保存済み記事が折り返されても操作ボタンと重ならないことを確かめる",
+        url: "https://www.notion.so/workspace/a-very-long-existing-page-slug-that-has-to-wrap-inside-the-popup-0ea6f42eb94240dc839207b79563c2b0",
+      },
+      {
+        pageId: "9b6d3a52-0b1d-4f6e-8d7c-2a1e5c4b7f22",
+        title: "",
+        url: "https://www.notion.so/story-existing-untitled",
+      },
+      {
+        pageId: "3c1f7d84-6a2e-4b9d-8f05-7e2a9c4d1b33",
+        title: "三件目の記事",
+        url: "https://www.notion.so/story-existing-third",
+      },
+    ],
+    more: true,
+  }),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await saveDetectingClip(canvas);
+    await expect(
+      await canvas.findByRole("button", { name: "既存ページを開く" })
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "「無題」を開く" })
+    ).toHaveClass("btn-ghost");
+    await expect(
+      canvas.getByRole("button", { name: "「三件目の記事」を開く" })
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(
+        "ほかにも一致するページがあります。Notion の保存先で確認してください。"
+      )
+    ).toBeVisible();
+    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(
+      canvasElement.clientWidth
+    );
+    await expect(canvasElement.ownerDocument.documentElement).toHaveAttribute(
+      "data-theme",
+      "dark"
+    );
+  },
+};
+
+export const ExistingPageSaveNew: Story = {
+  args: detectionArgs({ existing: [existingPage], more: false }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await saveDetectingClip(canvas);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "新規に保存" })
+    );
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toHaveFocus();
+  },
+};
+
+export const ExistingPageLookupFailed: Story = {
+  args: {
+    ...storyArgs("lookupFailed"),
+    runtime: createNotionStoryRuntime(
+      "lookupFailed",
+      detectingSchema,
+      detectingForm
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "残る入力");
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("Notion に接続できませんでした。");
+    await expect(alert).toHaveTextContent(
+      "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。"
+    );
+    await expect(title).toHaveValue("残る入力");
+    await expect(canvas.getByRole("button", { name: "保存" })).toHaveFocus();
   },
 };
 

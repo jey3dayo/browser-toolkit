@@ -29,6 +29,7 @@ import {
   NotionEditor,
   type NotionSaveTarget,
 } from "@/popup/panes/notion/NotionEditor";
+import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
 import {
   type DestinationState,
@@ -58,6 +59,7 @@ import {
   NotionCreatePageSuccessSchema,
   type NotionDatabaseOption,
   type NotionError,
+  type NotionExistingPage,
   type NotionForm,
 } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
@@ -89,10 +91,13 @@ type NotionClipEditorProps = {
   surface: PaneSurface;
   changeInput: (input: NotionCreatePageInput) => void;
   createOption: ComponentProps<typeof NotionEditor>["createOption"];
+  dismissExisting: () => void;
   manageForms: () => void;
+  openExisting: (page: NotionExistingPage) => void;
   openTokenSettings: () => void;
   refreshForm: () => void;
   save: () => void;
+  saveAsNew: () => void;
 };
 
 function clipDestinationState(
@@ -217,11 +222,14 @@ function NotionClipEditor({
   localUnavailable,
   changeInput,
   createOption,
+  dismissExisting,
   manageForms,
+  openExisting,
   openTokenSettings,
   refreshForm,
   retryDestination,
   save,
+  saveAsNew,
   saveTarget,
   surface,
 }: NotionClipEditorProps): React.JSX.Element {
@@ -259,6 +267,20 @@ function NotionClipEditor({
     Boolean(error),
     isActive
   );
+
+  if (active.existing) {
+    return (
+      <NotionExistingPagesNotice
+        blocked={blocked}
+        found={active.existing}
+        isActive={isActive}
+        onBack={dismissExisting}
+        onOpen={openExisting}
+        onSaveNew={saveAsNew}
+        url={draft.input.url}
+      />
+    );
+  }
 
   return (
     <NotionEditor
@@ -434,6 +456,11 @@ export function NotionPane({
     },
     [runtime]
   );
+  const { dismissExisting } = clip;
+  const backToEditor = useCallback(() => {
+    requestHeadingFocus();
+    dismissExisting();
+  }, [dismissExisting]);
 
   useEffect(() => {
     if (saved) {
@@ -565,11 +592,14 @@ export function NotionPane({
           localUnavailable={local.status === "error"}
           changeInput={clip.changeInput}
           createOption={clip.createOption}
+          dismissExisting={backToEditor}
           manageForms={manageForms}
+          openExisting={openPage}
           openTokenSettings={openTokenSettings}
           refreshForm={clip.refreshForm}
           retryDestination={destinations.refresh}
           save={clip.save}
+          saveAsNew={clip.saveAsNew}
           saveTarget={clipSaveTarget(
             form,
             destination,

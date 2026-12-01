@@ -269,9 +269,9 @@ export const settings = {
       "一部の保存先を取得できませんでした。再取得してください。",
     destinationNoMatch: "検索に一致する保存先がありません。",
     detectExistingPages: "既存ページを検出",
+    detectionHint:
+      "保存の前に、元ページの URL が同じページを保存先から探します。見つかったときは保存せず、既存ページを示します。",
     detectionNeedsUrlColumn: "検出には URL 列の割当が必要です。",
-    detectionPending:
-      "フォームを保存すると、この設定も保存されます。既存ページの照会は準備中です。",
     duplicateTemplate: "テンプレートを複製",
     duplicateTemplateInstructions:
       "配布用テンプレートは準備中です。手元にテンプレートがある場合は、Notion で自分のワークスペースに複製し、複製した DB を連携に共有してください。その後「既存 DB を接続」を選びます。",

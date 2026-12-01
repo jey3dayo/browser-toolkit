@@ -668,6 +668,10 @@ input[type="checkbox"] {
   margin: 0;
 }
 
+.notion-outcome-context[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 .notion-error-message {
   color: var(--color-danger);
 }

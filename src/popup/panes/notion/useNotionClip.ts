@@ -40,8 +40,8 @@ import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestination
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
-  NotionCreatedPage,
   NotionCreatePageInput,
+  NotionCreatePageResult,
   NotionError,
   NotionForm,
   NotionProperty,
@@ -191,13 +191,21 @@ async function loadClipDraft(
 }
 
 async function resolveClipSave(
-  result: Result.Result<NotionCreatedPage, NotionError>,
+  result: Result.Result<NotionCreatePageResult, NotionError>,
   view: EditingClip,
   truncated: boolean,
   recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
   recoveryError?: NotionError
 ): Promise<ClipView> {
   if (Result.isSuccess(result)) {
+    if ("existing" in result.value) {
+      return {
+        draft: view.draft,
+        existing: result.value,
+        initialInput: view.initialInput,
+        screen: "editing",
+      };
+    }
     return {
       form: view.draft.form,
       page: result.value,
@@ -497,82 +505,100 @@ export function useNotionClip(
     view.screen === "editing" && view.error?.kind === "unknown-outcome"
       ? view.error
       : undefined;
-  const submit = useCallback(async () => {
-    if (
-      busy.current ||
-      view.screen !== "editing" ||
-      !saveConnection ||
-      contentPlan.blocked
-    ) {
-      return;
-    }
-    const { draft } = view;
-    const { blocks } = contentPlan;
-    const fields = clipFieldErrors(draft);
-    if (fields) {
-      setView({ ...view, fields });
-      return;
-    }
-    busy.current = true;
-    const request = serial.current;
-    setView({
-      ...view,
-      busy: { kind: "save", startedAt: performance.now() },
-    });
-    try {
-      const token = await guardToken();
-      if (request !== serial.current) {
-        return;
-      }
-      if (Result.isFailure(token)) {
-        setView({ ...view, error: recoveryError ?? { kind: token.error } });
-        return;
-      }
+  const submit = useCallback(
+    async (allowDuplicate = false) => {
       if (
-        !sameConnection(saveConnection, connectionRevision.current, token.value)
+        busy.current ||
+        view.screen !== "editing" ||
+        !saveConnection ||
+        contentPlan.blocked
       ) {
-        setView(view);
-        await reload();
         return;
       }
-      const result = await sendNotionRequest(runtime, {
-        ...draft.input,
-        ...(blocks.length > 0 && { blocks }),
-        action: "notionCreatePage",
-        connectionId: saveConnection.connectionId,
-        formId: draft.form.id,
-        revision: draft.form.revision,
-        titlePropertyId: draft.schema.properties.find(
-          ({ type }) => type === "title"
-        )?.id,
+      const editing: EditingClip = { ...view, existing: undefined };
+      const { draft } = editing;
+      const { blocks } = contentPlan;
+      const fields = clipFieldErrors(draft);
+      if (fields) {
+        setView({ ...editing, fields });
+        return;
+      }
+      busy.current = true;
+      const request = serial.current;
+      setView({
+        ...editing,
+        busy: { kind: "save", startedAt: performance.now() },
       });
-      if (request !== serial.current) {
-        return;
+      try {
+        const token = await guardToken();
+        if (request !== serial.current) {
+          return;
+        }
+        if (Result.isFailure(token)) {
+          setView({
+            ...editing,
+            error: recoveryError ?? { kind: token.error },
+          });
+          return;
+        }
+        if (
+          !sameConnection(
+            saveConnection,
+            connectionRevision.current,
+            token.value
+          )
+        ) {
+          setView(editing);
+          await reload();
+          return;
+        }
+        const result = await sendNotionRequest(runtime, {
+          ...draft.input,
+          ...(allowDuplicate && { allowDuplicate }),
+          ...(blocks.length > 0 && { blocks }),
+          action: "notionCreatePage",
+          connectionId: saveConnection.connectionId,
+          formId: draft.form.id,
+          revision: draft.form.revision,
+          titlePropertyId: draft.schema.properties.find(
+            ({ type }) => type === "title"
+          )?.id,
+        });
+        if (request !== serial.current) {
+          return;
+        }
+        const next = await resolveClipSave(
+          result,
+          editing,
+          contentPlan.truncated,
+          (error) =>
+            restoreSchemaAfterFailure(
+              runtime,
+              draft,
+              error,
+              guardToken,
+              reload
+            ),
+          recoveryError
+        );
+        if (request === serial.current) {
+          setView(next);
+        }
+      } finally {
+        busy.current = false;
       }
-      const next = await resolveClipSave(
-        result,
-        view,
-        contentPlan.truncated,
-        (error) =>
-          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
-        recoveryError
-      );
-      if (request === serial.current) {
-        setView(next);
-      }
-    } finally {
-      busy.current = false;
-    }
-  }, [
-    connectionRevision,
-    contentPlan,
-    guardToken,
-    recoveryError,
-    reload,
-    runtime,
-    saveConnection,
-    view,
-  ]);
+    },
+    [
+      connectionRevision,
+      contentPlan,
+      guardToken,
+      recoveryError,
+      reload,
+      runtime,
+      saveConnection,
+      view,
+    ]
+  );
   const save = useCallback(() => {
     if (!recoveryError) {
       return submit();
@@ -583,6 +609,22 @@ export function useNotionClip(
       return submit();
     }
   }, [recoveryError, submit, surface]);
+  const hasExisting = view.screen === "editing" && Boolean(view.existing);
+  const saveAsNew = useCallback(() => {
+    if (hasExisting) {
+      return submit(true);
+    }
+  }, [hasExisting, submit]);
+  const dismissExisting = useCallback(() => {
+    if (busy.current) {
+      return;
+    }
+    setView((current) =>
+      current.screen === "editing" && current.existing
+        ? { ...current, existing: undefined }
+        : current
+    );
+  }, []);
 
   return {
     back,
@@ -602,6 +644,7 @@ export function useNotionClip(
     dirty:
       view.screen === "editing" &&
       !sameNotionInput(view.initialInput, view.draft.input),
+    dismissExisting,
     form,
     latest,
     loadSelection,
@@ -613,6 +656,7 @@ export function useNotionClip(
     retrySelection,
     returnFocus,
     save,
+    saveAsNew,
     stale,
     view,
   };

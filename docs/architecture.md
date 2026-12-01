@@ -345,6 +345,12 @@ Options のフォーム編集画面は、割当済みの列を 1 行ずつ並べ
 
 `notionCreatePage` の要求は任意の `blocks` を持ち、background は実行時にフォームの `clipAction` を見ず、`blocks` の有無だけで本文の追加を決めます。`blocks` は background の入口で `NotionBlocksSchema` により検証します。background はまずページを作成し（プロパティと表紙。従来と同じ要求）、成功したあと `appendNotionContent`（`src/background/notion_content.ts`）が `PATCH /v1/blocks/{ページID}/children` で子ブロックを追加します。1 回の要求の上限（最上位 100 件、入れ子を含めて 1,000 ブロック、500KB）に合わせて順序どおりに分け、1 件ずつ順に送ります。単独で上限を超えるブロックがあれば、そこまでを書いて打ち切り、`validation` のエラーを返します。応答は任意の `content: { saved, total, error? }` を持ち、件数は最上位のブロックで数えます。追加に失敗しても作成済みのページは残り、`content.error` に失敗を載せて成功として返します。通信断と 5xx（529 を除く）は、書けたか分からないので `unknown-outcome` にします。どの失敗でも自動では再送せず、ページも作り直しません。本文の追加で起きたエラーは、Notion のエラーメッセージ本文を保持しません。本文の断片が混ざりうるためです。画面上の規則は同じ仕様の「Save Webpage と Content の設定（C-2）」を参照してください。
 
+フォームの `detectExistingPages` がオンで、元ページの URL を入れる列（`urlPropertyId`）があるとき、`createNotionPage`（`src/background/notion_page.ts`）は、入力の検証を終えたあと、ページを作成する前に `findNotionPagesByUrl`（`src/background/notion_existing_pages.ts`）で保存先を照会します。照会は `POST /v1/data_sources/{id}/query` に、その列の `url` が送る URL と `equals` になる条件を付けて送ります。Notion の `equals` が大文字と小文字を区別するかは公式文書に記載がないため、background は返ってきたページのその列の値を、送る URL と文字列として比べ直し、完全に一致したページだけを残します。URL は正規化しません。一致が 1 件以上あれば、ページを作成せず、`existing`（先頭 5 件のページ ID・タイトル・URL）と、ほかにも一致があるかを示す `more` を成功として返します。0 件なら作成へ進みます。
+
+照会できなかったときは、ページを作成せず、エラーに `step: "existing-pages"` を付けて返します。通信断、Notion のエラー応答、形式が読めない応答のほか、返ってきたページに比べる列がない場合と、完全一致が 0 件のまま続きの結果がある場合も、一致の有無を判断できないので照会の失敗として扱います。作成の要求を送る前に止めるので、`unknown-outcome` にはなりません。popup はこの印を見て、既存ページを確認できなかったため保存していないことを表示します。
+
+利用者が「新規に保存」を選んだときだけ、popup は `notionCreatePage` に `allowDuplicate: true` を付けて送り、background は照会を省いて作成します。照会と作成を background の 1 回の要求にまとめているのは、照会のあとで popup が閉じても、一致がなければ保存まで進めるためです。一致したときの表示は `src/popup/panes/notion/NotionExistingPages.tsx` が描画します。照会から作成までのあいだに別の経路で同じ URL のページが作られた場合は検出できません。画面上の規則は同じ仕様の「Detect existing pages」を参照してください。
+
 最後に使ったフォームは、`chrome.storage.local` の `notionLastFormId` にフォームの ID だけを記録します。`notionForms` とは別のキーなので、フォームの移行や revision には関与しません。popup が保存先の一覧でフォームを選んだときと、background が記事の保存に成功したときに書き込みます。任意のキーの追加だけなので、マイグレーションは追加していません。読み込み時に UUID として検証し、不正な値や削除済みのフォームを指す値は記録なしとして扱います。
 
 popup のホームは、起動後に一度だけ直行表示を判定します（`src/popup/panes/notion/notionDirectClip.ts`）。記録したフォームがあればそれを、なければフォームが 1 件のときに限りそのフォームを候補にします。候補の保存先を解決でき、ほかのフォームと区別できるときだけクリップ画面を開き、それ以外は保存先の一覧を表示します。このとき解決するのは、候補と、候補と保存先か設定の要約が同じフォームの保存先だけです。残りは一覧を開いたときに解決します。`notionResolveDestinations` は、認証エラー・利用上限・過負荷・通信失敗のいずれかが起きた場合、保存先を省かずに失敗を返します。共有を外された保存先（403・404）だけは従来どおり結果から省きます。

@@ -7,6 +7,7 @@ import {
   type NotionCreatedPage,
   type NotionCreatePageInput,
   NotionCreatePageInputSchema,
+  type NotionCreatePageResult,
   type NotionDatabaseSchema,
   NotionDateSchema,
   type NotionError,
@@ -22,6 +23,7 @@ import {
 } from "@/schemas/notion";
 import { missingRequiredPropertyIds } from "@/utils/notion_field_settings";
 import { getNotionDatabaseSchema } from "./notion_destinations";
+import { findNotionPagesByUrl } from "./notion_existing_pages";
 import {
   type ApiResponse,
   classifyHttpError,
@@ -323,8 +325,9 @@ async function resolvePageWrite(
 export async function createNotionPage(
   token: string,
   form: NotionForm,
-  input: NotionCreatePageInput
-): Promise<NotionResult<NotionCreatedPage>> {
+  input: NotionCreatePageInput,
+  allowDuplicate = false
+): Promise<NotionResult<NotionCreatePageResult>> {
   const checked = safeParse(NotionCreatePageInputSchema, input);
   if (!checked.success) {
     return Result.fail({ kind: "invalid-request" });
@@ -336,6 +339,20 @@ export async function createNotionPage(
   const body = buildPageBody(schema.value, form, checked.output);
   if (Result.isFailure(body)) {
     return body;
+  }
+  if (form.detectExistingPages && form.urlPropertyId && !allowDuplicate) {
+    const found = await findNotionPagesByUrl(
+      token,
+      schema.value.dataSourceId,
+      form.urlPropertyId,
+      checked.output.url
+    );
+    if (Result.isFailure(found)) {
+      return Result.fail({ ...found.error, step: "existing-pages" });
+    }
+    if (found.value) {
+      return Result.succeed(found.value);
+    }
   }
   const result = await requestNotion(token, "/v1/pages", body.value);
   if (Result.isFailure(result)) {

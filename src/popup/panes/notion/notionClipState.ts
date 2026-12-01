@@ -10,6 +10,7 @@ import type {
   NotionCreatedPage,
   NotionCreatePageInput,
   NotionError,
+  NotionExistingPages,
   NotionForm,
 } from "@/schemas/notion";
 
@@ -29,6 +30,7 @@ export type EditingClip = {
   initialInput: NotionCreatePageInput;
   busy?: { kind: "save" | "refresh"; startedAt: number };
   error?: NotionError;
+  existing?: NotionExistingPages;
   fields?: NotionPropertyErrors;
 };
 

@@ -152,8 +152,13 @@ async function createPageForForm(
     if (request.connectionId !== (await notionConnectionId(token, form))) {
       return Result.fail({ kind: "stale-connection" });
     }
-    const created = await createNotionPage(token, form, request);
-    if (Result.isFailure(created)) {
+    const created = await createNotionPage(
+      token,
+      form,
+      request,
+      request.allowDuplicate
+    );
+    if (Result.isFailure(created) || "existing" in created.value) {
       return created;
     }
     await rememberLastForm(form.id);
