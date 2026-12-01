@@ -137,6 +137,77 @@ describe("createPopupRuntime", () => {
       );
     });
 
+    describe("readNotionArticleContent", () => {
+      const tab = { id: 10, url: "https://news.example.com/article" };
+
+      it("converts a valid body snapshot into blocks for the requested tab", async () => {
+        chromeStub.scripting.executeScript.mockResolvedValueOnce([
+          {
+            result: {
+              nodes: [{ children: ["Body text"], tag: "p" }],
+              truncated: false,
+            },
+          },
+        ]);
+        const runtime = createPopupRuntime();
+
+        await expect(runtime.readNotionArticleContent(tab)).resolves.toEqual(
+          Result.succeed({
+            blocks: [
+              {
+                paragraph: {
+                  rich_text: [{ text: { content: "Body text" }, type: "text" }],
+                },
+                type: "paragraph",
+              },
+            ],
+            truncated: false,
+          })
+        );
+        expect(
+          chromeStub.scripting.executeScript
+        ).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            args: [tab.url],
+            target: { tabId: tab.id },
+          })
+        );
+      });
+
+      it("reports tab-changed when the page URL no longer matches", async () => {
+        chromeStub.scripting.executeScript.mockResolvedValueOnce([
+          { result: null },
+        ]);
+        const runtime = createPopupRuntime();
+
+        await expect(runtime.readNotionArticleContent(tab)).resolves.toEqual(
+          Result.fail("tab-changed")
+        );
+      });
+
+      it("reports empty when the snapshot has no body", async () => {
+        chromeStub.scripting.executeScript.mockResolvedValueOnce([
+          { result: { nodes: [], truncated: false } },
+        ]);
+        const runtime = createPopupRuntime();
+
+        await expect(runtime.readNotionArticleContent(tab)).resolves.toEqual(
+          Result.fail("empty")
+        );
+      });
+
+      it("reports unavailable when the script cannot run", async () => {
+        chromeStub.scripting.executeScript.mockRejectedValueOnce(
+          new Error("Cannot access page")
+        );
+        const runtime = createPopupRuntime();
+
+        await expect(runtime.readNotionArticleContent(tab)).resolves.toEqual(
+          Result.fail("unavailable")
+        );
+      });
+    });
+
     it("delegates storage reads to the matching Chrome storage area", async () => {
       chromeStub.storage.sync.get.mockImplementation(
         (_keys: unknown, callback?: (items: unknown) => void) => {
