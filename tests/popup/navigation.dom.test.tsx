@@ -81,9 +81,68 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       await flush(dom.window);
     });
 
-    expect(dom.window.location.hash).toBe("#pane-actions");
+    expect(dom.window.location.hash).toBe("#pane-home");
     expect(
       dom.window.document.querySelector('[data-pane="pane-settings"]')
+    ).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it("opens the home pane for an initial popup #pane-notion hash", async () => {
+    vi.unstubAllGlobals();
+    mountDom("chrome-extension://test/popup.html#pane-notion");
+
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp />);
+      await flush(dom.window);
+    });
+
+    expect(dom.window.location.hash).toBe("#pane-home");
+    expect(
+      dom.window.document.querySelector('[data-pane="pane-home"]')
+    ).not.toBeNull();
+    expect(
+      dom.window.document.querySelector('[data-pane="pane-notion"]')
+    ).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it("opens the home pane when the popup hash changes to #pane-notion", async () => {
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp />);
+      await flush(dom.window);
+    });
+
+    await act(async () => {
+      dom.window.location.hash = "#pane-notion";
+      dom.window.dispatchEvent(new dom.window.HashChangeEvent("hashchange"));
+      await flush(dom.window);
+    });
+
+    expect(dom.window.location.hash).toBe("#pane-home");
+    expect(
+      dom.window.document.querySelector('[data-pane="pane-home"]')
+    ).not.toBeNull();
+    expect(
+      dom.window.document.querySelector('[data-pane="pane-table"]')
     ).toBeNull();
 
     act(() => {
@@ -249,18 +308,18 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       "pane-actions",
       "pane-calendar",
       "pane-create-link",
-      "pane-notion",
+      "pane-home",
       "pane-search-blocklist",
       "pane-table",
     ]);
     expect(railValues[railValues.indexOf("pane-create-link") + 1]).toBe(
-      "pane-notion"
+      "pane-home"
     );
     expect(
       dom.window.document
-        .querySelector('[data-value="pane-notion"]')
+        .querySelector('[data-value="pane-home"]')
         ?.getAttribute("aria-label")
-    ).toBe("Notion保存");
+    ).toBe("ホーム");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'
@@ -477,7 +536,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       const paneButton = (label: string) =>
         [
           ...dom.window.document.querySelectorAll(
-            '[data-pane="pane-notion"] button'
+            '[data-pane="pane-home"] button'
           ),
         ].find(
           (button) =>
@@ -504,9 +563,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           await flush(dom.window);
         });
         expect(
-          dom.window.document.querySelector('[data-pane="pane-notion"]')
+          dom.window.document.querySelector('[data-pane="pane-home"]')
         ).toBeNull();
-        await click(railTab("notion"));
+        await click(railTab("home"));
         await click(
           paneButton(
             "「記事一覧 · Bookmark · タイトルに元 URL · 固定値 0 件」を選択"
@@ -520,7 +579,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           await finishSave();
           expect(dom.window.document.activeElement).toBe(tableTab);
         }
-        await click(railTab("notion"));
+        await click(railTab("home"));
         if (!finishesWhileAway) {
           const saving = paneButton("保存中");
           expect(saving?.getAttribute("aria-disabled")).toBe("true");
@@ -528,7 +587,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           await finishSave();
         }
         const saved = dom.window.document.querySelector(
-          '[data-pane="pane-notion"] h2'
+          '[data-pane="pane-home"] h2'
         );
         expect(saved?.textContent).toBe("Notion に保存しました");
         expect(dom.window.document.activeElement).toBe(saved);

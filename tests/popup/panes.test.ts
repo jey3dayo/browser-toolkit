@@ -6,6 +6,7 @@ import {
   getPaneSurface,
   getPaneSurfacePage,
   parsePaneHash,
+  redirectPaneForSurface,
   resolvePaneIdForSurface,
 } from "@/popup/panes";
 
@@ -14,10 +15,11 @@ describe("pane surfaces", () => {
     expect(getPaneSurface("pane-actions")).toBe("popup");
     expect(getPaneSurface("pane-calendar")).toBe("popup");
     expect(getPaneSurface("pane-create-link")).toBe("popup");
-    expect(getPaneSurface("pane-notion")).toBe("popup");
+    expect(getPaneSurface("pane-home")).toBe("popup");
     expect(getPaneSurface("pane-search-blocklist")).toBe("popup");
     expect(getPaneSurface("pane-table")).toBe("popup");
 
+    expect(getPaneSurface("pane-notion")).toBe("options");
     expect(getPaneSurface("pane-search-engines")).toBe("options");
     expect(getPaneSurface("pane-search-groups")).toBe("options");
     expect(getPaneSurface("pane-templates")).toBe("options");
@@ -32,7 +34,7 @@ describe("pane surfaces", () => {
   });
 
   it("defines a default pane per surface", () => {
-    expect(getDefaultPane("popup")).toBe("pane-actions");
+    expect(getDefaultPane("popup")).toBe("pane-home");
     expect(getDefaultPane("options")).toBe("pane-settings");
   });
 });
@@ -41,7 +43,9 @@ describe("surface rendering scope", () => {
   it("keeps the popup limited to the daily panes", () => {
     expect(canSurfaceRender("popup", "pane-actions")).toBe(true);
     expect(canSurfaceRender("popup", "pane-table")).toBe(true);
+    expect(canSurfaceRender("popup", "pane-home")).toBe(true);
 
+    expect(canSurfaceRender("popup", "pane-notion")).toBe(false);
     expect(canSurfaceRender("popup", "pane-settings")).toBe(false);
     expect(canSurfaceRender("popup", "pane-history")).toBe(false);
     expect(canSurfaceRender("popup", "pane-templates")).toBe(false);
@@ -51,6 +55,7 @@ describe("surface rendering scope", () => {
     expect(canSurfaceRender("options", "pane-actions")).toBe(false);
     expect(canSurfaceRender("options", "pane-calendar")).toBe(false);
     expect(canSurfaceRender("options", "pane-create-link")).toBe(false);
+    expect(canSurfaceRender("options", "pane-home")).toBe(false);
     expect(canSurfaceRender("options", "pane-notion")).toBe(true);
     expect(canSurfaceRender("options", "pane-search-blocklist")).toBe(false);
     expect(canSurfaceRender("options", "pane-table")).toBe(false);
@@ -104,14 +109,21 @@ describe("pane resolution per surface", () => {
   });
 
   it("falls back to the popup default for a manage pane", () => {
-    expect(resolvePaneIdForSurface("pane-settings", "popup")).toBe(
-      "pane-actions"
-    );
+    expect(resolvePaneIdForSurface("pane-settings", "popup")).toBe("pane-home");
   });
 
   it("falls back to the surface default for an unresolved hash", () => {
     expect(resolvePaneIdForSurface(null, "options")).toBe("pane-settings");
-    expect(resolvePaneIdForSurface(null, "popup")).toBe("pane-actions");
+    expect(resolvePaneIdForSurface(null, "popup")).toBe("pane-home");
+  });
+
+  it("reads the legacy popup Notion pane as the home pane", () => {
+    expect(resolvePaneIdForSurface("pane-notion", "popup")).toBe("pane-home");
+    expect(redirectPaneForSurface("pane-notion", "popup")).toBe("pane-home");
+    expect(redirectPaneForSurface("pane-notion", "options")).toBe(
+      "pane-notion"
+    );
+    expect(redirectPaneForSurface("pane-table", "popup")).toBe("pane-table");
   });
 
   it("falls back to settings for a known popup-only pane on Options", () => {

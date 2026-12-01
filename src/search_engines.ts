@@ -192,6 +192,13 @@ export function buildSearchUrl(
     .replaceAll("{url}", encodeURIComponent(values.url ?? ""));
 }
 
+export function buildEngineSearchUrl(
+  engine: SearchEngine,
+  values: SearchUrlTemplateValues
+): string {
+  return buildSearchUrl(engine.urlTemplate, values, engine.encoding);
+}
+
 function coerceUrlTemplate(value: unknown): string | null {
   const normalized = normalizeOptionalText(value);
   if (!normalized) {

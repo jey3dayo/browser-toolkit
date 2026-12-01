@@ -29,10 +29,16 @@ export const navigationItems: NavigationItem[] = [
     labelKey: "navigation.createLink",
   },
   {
-    ariaLabelKey: "navigation.notion",
+    ariaLabelKey: "navigation.home",
+    icon: "home",
+    id: "pane-home",
+    labelKey: "navigation.home",
+  },
+  {
+    ariaLabelKey: "settings.notion.heading",
     icon: "bookmark",
     id: "pane-notion",
-    labelKey: "navigation.notion",
+    labelKey: "settings.notion.heading",
   },
   {
     ariaLabelKey: "navigation.searchBlocklist",
@@ -79,15 +85,5 @@ export const navigationItems: NavigationItem[] = [
 ];
 
 export function getNavigationItems(surface: PaneSurface): NavigationItem[] {
-  return navigationItems
-    .filter((item) => canSurfaceRender(surface, item.id))
-    .map((item) =>
-      surface === "options" && item.id === "pane-notion"
-        ? {
-            ...item,
-            ariaLabelKey: "settings.notion.heading",
-            labelKey: "settings.notion.heading",
-          }
-        : item
-    );
+  return navigationItems.filter((item) => canSurfaceRender(surface, item.id));
 }

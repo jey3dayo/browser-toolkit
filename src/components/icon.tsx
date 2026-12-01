@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  House,
   Layers,
   Link,
   type LucideProps,
@@ -44,6 +45,7 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "file-text"
+  | "home"
   | "layers"
   | "link"
   | "menu"
@@ -73,6 +75,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   eye: Eye,
   "eye-off": EyeOff,
   "file-text": FileText,
+  home: House,
   layers: Layers,
   link: Link,
   menu: Menu,

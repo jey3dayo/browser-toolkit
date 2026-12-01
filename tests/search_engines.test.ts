@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SEARCH_ENGINE_GROUPS,
+  resolveGroupSearchEngines,
   SEARCH_ENGINE_GROUP_IDS,
 } from "@/search_engine_groups";
 import {
   BUILTIN_SEARCH_ENGINE_IDS,
+  buildEngineSearchUrl,
   buildSearchUrl,
   DEFAULT_SEARCH_ENGINES,
 } from "@/search_engines";
@@ -182,5 +184,40 @@ describe("search engines", () => {
     expect(deepGroup?.engineIds).toContain(
       BUILTIN_SEARCH_ENGINE_IDS.SOUNDHOUSE
     );
+  });
+
+  it("builds an engine URL with its own encoding and the tab values", () => {
+    expect(
+      buildEngineSearchUrl(
+        {
+          enabled: true,
+          encoding: "shift_jis",
+          id: "engine:sjis",
+          name: "Sjis",
+          urlTemplate: "https://s.test/?q={query}&t={title}&u={url}",
+        },
+        { query: "あ", title: "T T", url: "https://p.test/" }
+      )
+    ).toBe("https://s.test/?q=%82%A0&t=T%20T&u=https%3A%2F%2Fp.test%2F");
+  });
+
+  it("resolves a group to its enabled engines in group order", () => {
+    const engines = [
+      { enabled: true, id: "a", name: "A", urlTemplate: "https://a/{query}" },
+      { enabled: false, id: "b", name: "B", urlTemplate: "https://b/{query}" },
+      { enabled: true, id: "c", name: "C", urlTemplate: "https://c/{query}" },
+    ];
+
+    expect(
+      resolveGroupSearchEngines(
+        {
+          enabled: true,
+          engineIds: ["c", "b", "missing", "a"],
+          id: "group:x",
+          name: "X",
+        },
+        engines
+      ).map((engine) => engine.id)
+    ).toEqual(["c", "a"]);
   });
 });

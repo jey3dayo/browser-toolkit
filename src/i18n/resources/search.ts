@@ -115,3 +115,11 @@ export const searchGroups = {
   },
   title: "まとめて検索",
 } as const;
+
+export const homeSearch = {
+  enginesLegend: "検索エンジン",
+  groupsLegend: "まとめて検索",
+  label: "検索語",
+  openFailed: "検索を開けませんでした",
+  placeholder: "検索語を入力（Enter で先頭のエンジンを開く）",
+} as const;
