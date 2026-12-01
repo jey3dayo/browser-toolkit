@@ -360,6 +360,7 @@ export function NotionOptionsPane({
         comparison={comparisons.get(view.form.id)}
         destination={destinationFor(view.form)}
         form={view.form}
+        loading={destinations.loading}
         onBack={closeEditor}
         onClip={startClip}
       />
@@ -529,12 +530,14 @@ function CreatedNotionForm({
   comparison,
   destination,
   form,
+  loading,
   onBack,
   onClip,
 }: {
   comparison?: NotionFormComparison;
   destination?: NotionDatabaseOption;
   form: NotionForm;
+  loading: boolean;
   onBack: (id: string) => void;
   onClip: (form: NotionForm) => void;
 }): React.JSX.Element {
@@ -546,18 +549,30 @@ function CreatedNotionForm({
   }, []);
 
   const details = destinationDetails(destination);
+  const checkingDestination = loading || comparison?.loading;
+  const canClip = destination && !checkingDestination && !comparison?.blocked;
   return (
     <PaneCard>
       <PaneTitle ref={heading} tabIndex={-1}>
-        {t("settings.notion.formCreated", {
-          name: displayDestinationLabel(destination?.label),
-        })}
+        {destination
+          ? t("settings.notion.formCreated", {
+              name: displayDestinationLabel(destination.label),
+            })
+          : t("settings.notion.formCreatedWithoutName")}
       </PaneTitle>
       {details ? <Hint>{details}</Hint> : null}
-      {comparison?.blocked ? <Hint>{comparison.text}</Hint> : null}
+      {canClip ? null : (
+        <Hint role="status">
+          {t(
+            checkingDestination
+              ? "settings.notion.checkingCreatedDestination"
+              : "settings.notion.retryCreatedDestination"
+          )}
+        </Hint>
+      )}
       <ButtonRow>
         <Button
-          disabled={!destination || comparison?.blocked}
+          disabled={!canClip}
           onClick={clip}
           type="button"
           variant="ghost"

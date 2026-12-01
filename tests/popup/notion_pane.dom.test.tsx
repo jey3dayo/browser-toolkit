@@ -1048,6 +1048,82 @@ describe("Notion Options management", () => {
     );
   });
 
+  it.each([
+    { blocked: false, label: "研究資料" },
+    { blocked: true, label: "記事一覧" },
+  ])(
+    "waits for destination names after form creation (blocked: $blocked)",
+    async ({ blocked, label }) => {
+      const existing = {
+        databaseId: DATABASE,
+        dataSourceId: SOURCE_A,
+        label: "記事一覧",
+      };
+      const candidate = {
+        databaseId: "00000000-0000-4000-8000-000000000144",
+        dataSourceId: SOURCE_B,
+        label: "研究資料",
+      };
+      const pending = deferred<NotionDatabaseOption[]>();
+      const { runtime } = testRuntime({
+        resolveDestinations: (pairs) =>
+          pairs.length > 1
+            ? pending.promise
+            : [pairs[0]?.databaseId === DATABASE ? existing : candidate],
+        respond: async (request) => {
+          switch (request.action) {
+            case "notionListDatabases":
+              return searchResult([candidate]);
+            case "notionGetDatabaseSchema":
+              return Result.succeed({
+                ...schema(request.dataSourceId),
+                databaseId: request.databaseId,
+              });
+            case "notionMutateForm": {
+              if (request.mutation.operation !== "create") {
+                return Result.fail({ kind: "invalid-request" });
+              }
+              const forms = [FORM, { ...request.mutation.form, revision: 1 }];
+              await runtime.storageLocalSet({ notionForms: forms });
+              return Result.succeed(forms);
+            }
+            default:
+              return Result.fail({ kind: "invalid-request" });
+          }
+        },
+      });
+      await renderOptions(runtime);
+      await click("フォームを作成");
+      await click("既存 DB を接続");
+      await act(async () => {
+        dom.window.document
+          .querySelector<HTMLElement>('[role="option"]')
+          ?.click();
+        await flush(dom.window);
+      });
+      await click("フォームを保存");
+
+      expect(getButton("このフォームでクリップ").disabled).toBe(true);
+      expect(dom.window.document.body.textContent).not.toContain(
+        "再取得してから削除してください"
+      );
+      expect(
+        dom.window.document.querySelector('[role="status"]')?.textContent
+      ).toBe("保存先を確認中");
+
+      await act(async () => {
+        pending.complete([existing, { ...candidate, label }]);
+        await flush(dom.window);
+      });
+      expect(getButton("このフォームでクリップ").disabled).toBe(blocked);
+      const retryMessage = "フォーム一覧で保存先を再取得してください";
+      const completion = dom.window.document.body.textContent ?? "";
+      expect(completion.includes(retryMessage)).toBe(blocked);
+      expect(completion).not.toContain("保存先を確認中");
+      expect(completion).not.toContain("再取得してから削除してください");
+    }
+  );
+
   it("starts a clip on the same pane after creating a form and sends only on clip save", async () => {
     const { runtime, requests } = testRuntime({
       forms: [],
