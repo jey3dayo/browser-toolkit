@@ -13,6 +13,7 @@ import {
 
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
+export const NOTION_MAX_BODY_BYTES = 500_000;
 const HTTP_SECONDS = /^\d+$/u;
 const HTTP_DATE = /^[a-z]{3}, \d{2} [a-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/iu;
 const SECRET_IN_MESSAGE =

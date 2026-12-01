@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
 import {
+  appendNotionContent,
   createNotionOption,
   createNotionPage,
   getNotionDatabaseSchema,
@@ -152,10 +153,20 @@ async function createPageForForm(
       return Result.fail({ kind: "stale-connection" });
     }
     const created = await createNotionPage(token, form, request);
-    if (Result.isSuccess(created)) {
-      await rememberLastForm(form.id);
+    if (Result.isFailure(created)) {
+      return created;
     }
-    return created;
+    await rememberLastForm(form.id);
+    const { blocks = [] } = request;
+    if (blocks.length === 0) {
+      return created;
+    }
+    const content = await appendNotionContent(
+      token,
+      created.value.pageId,
+      blocks
+    );
+    return Result.succeed({ ...created.value, content });
   });
 }
 

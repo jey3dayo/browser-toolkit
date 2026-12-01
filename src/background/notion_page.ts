@@ -25,11 +25,10 @@ import { getNotionDatabaseSchema } from "./notion_destinations";
 import {
   type ApiResponse,
   classifyHttpError,
+  NOTION_MAX_BODY_BYTES,
   type NotionResult,
   requestNotion,
 } from "./notion_http";
-
-const NOTION_MAX_BODY_BYTES = 500_000;
 
 function textElement(content: string, url?: string) {
   return { text: { content, ...(url && { link: { url } }) }, type: "text" };
