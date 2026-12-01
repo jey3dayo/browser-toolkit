@@ -3,14 +3,18 @@ import { describe, expect, it } from "vitest";
 import {
   MigratingNotionFormsSchema,
   NOTION_CONTACT_TEXT_LIMIT,
+  NOTION_EXISTING_PAGE_LIMIT,
   NOTION_FORM_BLOCK_LIMIT,
   NOTION_FORM_SCHEMA_VERSION,
+  NOTION_PROTOCOL_VERSION,
   NotionApiSourceSchema,
   NotionContactTextSchema,
+  NotionCreatePageResultSchema,
   NotionCreatePageSuccessSchema,
   NotionExternalFileUrlSchema,
   NotionFormsSchema,
   NotionNumberSchema,
+  NotionRequestSchema,
   notionFieldSources,
   notionFormContent,
 } from "@/schemas/notion";
@@ -381,5 +385,66 @@ describe("NotionCreatePageSuccessSchema content result", () => {
     { error: { kind: "unknown" }, saved: 1, total: 2 },
   ])("rejects %j", (content) => {
     expect(accepts(content)).toBe(false);
+  });
+});
+
+describe("existing page detection", () => {
+  const existingPage = {
+    pageId: "0ea6f42e-b942-40dc-8392-07b79563c2b0",
+    title: "Saved article",
+    url: "https://www.notion.so/existing",
+  };
+  const createRequest = {
+    action: "notionCreatePage",
+    connectionId: "a".repeat(64),
+    formId: "cab599e2-fed0-4506-84fa-9b00ada50792",
+    revision: 1,
+    title: "Article",
+    url: "https://example.test/article",
+    values: [],
+    version: NOTION_PROTOCOL_VERSION,
+  };
+  const acceptsResult = (value: unknown) =>
+    safeParse(NotionCreatePageResultSchema, value).success;
+  const acceptsRequest = (allowDuplicate: unknown) =>
+    safeParse(NotionRequestSchema, { ...createRequest, allowDuplicate })
+      .success;
+
+  it("accepts one to five existing pages as the result of a save", () => {
+    expect(acceptsResult({ existing: [existingPage], more: false })).toBe(true);
+    expect(
+      acceptsResult({
+        existing: Array.from(
+          { length: NOTION_EXISTING_PAGE_LIMIT },
+          () => existingPage
+        ),
+        more: true,
+      })
+    ).toBe(true);
+  });
+
+  it.each([
+    { existing: [], more: false },
+    {
+      existing: Array.from(
+        { length: NOTION_EXISTING_PAGE_LIMIT + 1 },
+        () => existingPage
+      ),
+      more: true,
+    },
+    {
+      existing: [{ ...existingPage, url: "http://www.notion.so/existing" }],
+      more: false,
+    },
+    { existing: [existingPage] },
+  ])("rejects the malformed result %j", (value) => {
+    expect(acceptsResult(value)).toBe(false);
+  });
+
+  it("lets a save skip detection only with an explicit true", () => {
+    expect(acceptsRequest(undefined)).toBe(true);
+    expect(acceptsRequest(true)).toBe(true);
+    expect(acceptsRequest(false)).toBe(false);
+    expect(acceptsRequest("true")).toBe(false);
   });
 });

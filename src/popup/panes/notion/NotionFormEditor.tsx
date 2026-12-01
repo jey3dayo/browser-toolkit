@@ -261,7 +261,7 @@ function NotionFormSettings({
         <Hint id={`${id}-detection-hint`}>
           {t(
             hasUrlColumn
-              ? "settings.notion.detectionPending"
+              ? "settings.notion.detectionHint"
               : "settings.notion.detectionNeedsUrlColumn"
           )}
         </Hint>

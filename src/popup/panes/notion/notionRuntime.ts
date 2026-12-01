@@ -10,7 +10,7 @@ import type {
 import {
   NOTION_PROTOCOL_VERSION,
   NotionCreateOptionSuccessSchema,
-  NotionCreatePageSuccessSchema,
+  NotionCreatePageResultSchema,
   NotionErrorSchema,
   NotionFormsSchema,
   NotionGetDatabaseSchemaSuccessSchema,
@@ -28,7 +28,7 @@ const successSchemas: {
   >;
 } = {
   notionCreateOption: NotionCreateOptionSuccessSchema,
-  notionCreatePage: NotionCreatePageSuccessSchema,
+  notionCreatePage: NotionCreatePageResultSchema,
   notionGetDatabaseSchema: NotionGetDatabaseSchemaSuccessSchema,
   notionListDatabases: NotionListDatabasesSuccessSchema,
   notionMutateForm: NotionFormsSchema,

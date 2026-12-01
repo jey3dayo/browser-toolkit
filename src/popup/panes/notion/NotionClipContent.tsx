@@ -64,7 +64,11 @@ export function NotionClipActionControl({
   content: NotionClipContentView;
   view: ClipView;
 }): React.JSX.Element | null {
-  if (view.screen !== "editing" || view.error?.kind === "unknown-outcome") {
+  if (
+    view.screen !== "editing" ||
+    view.existing ||
+    view.error?.kind === "unknown-outcome"
+  ) {
     return null;
   }
   return (

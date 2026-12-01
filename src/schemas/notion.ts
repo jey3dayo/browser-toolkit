@@ -51,6 +51,7 @@ export {
   NotionApiBotSchema,
   NotionApiDatabaseSchema,
   NotionApiErrorSchema,
+  NotionApiPageQuerySchema,
   NotionApiPageSchema,
   NotionApiPageTitleSchema,
   NotionApiSearchSchema,
@@ -480,6 +481,7 @@ const NotionCreatePageRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...NotionCreatePageInputSchema.entries,
   action: literal("notionCreatePage"),
+  allowDuplicate: optional(literal(true)),
   blocks: optional(NotionBlocksSchema),
   connectionId: NotionConnectionIdSchema,
   formId: UuidSchema,
@@ -588,6 +590,7 @@ export const NotionErrorSchema = object({
   propertyId: optional(IdSchema),
   retryAt: optional(pipe(string(), isoTimestamp())),
   status: optional(pipe(number(), integer(), minValue(100), maxValue(599))),
+  step: optional(literal("existing-pages")),
 });
 
 const NotionContentCountSchema = pipe(number(), integer(), minValue(0));
@@ -603,6 +606,25 @@ export const NotionCreatePageSuccessSchema = object({
   pageId: UuidSchema,
   url: NotionPageUrlSchema,
 });
+
+export const NOTION_EXISTING_PAGE_LIMIT = 5;
+const NotionExistingPageSchema = object({
+  pageId: UuidSchema,
+  title: string(),
+  url: NotionPageUrlSchema,
+});
+export const NotionExistingPagesSchema = object({
+  existing: pipe(
+    array(NotionExistingPageSchema),
+    minLength(1),
+    maxLength(NOTION_EXISTING_PAGE_LIMIT)
+  ),
+  more: boolean(),
+});
+export const NotionCreatePageResultSchema = union([
+  NotionCreatePageSuccessSchema,
+  NotionExistingPagesSchema,
+]);
 
 export type NotionForm = InferOutput<typeof NotionFormSchema>;
 export type NotionFormInput = InferOutput<typeof NotionFormInputSchema>;
@@ -624,6 +646,11 @@ export type NotionConnection = InferOutput<
 >;
 export type NotionCreatedPage = InferOutput<
   typeof NotionCreatePageSuccessSchema
+>;
+export type NotionExistingPage = InferOutput<typeof NotionExistingPageSchema>;
+export type NotionExistingPages = InferOutput<typeof NotionExistingPagesSchema>;
+export type NotionCreatePageResult = InferOutput<
+  typeof NotionCreatePageResultSchema
 >;
 export type NotionCreatedOption = InferOutput<
   typeof NotionCreateOptionSuccessSchema

@@ -720,6 +720,89 @@ describe("Notion runtime listener", () => {
     warn.mockRestore();
   });
 
+  it("returns an existing page without creating, appending or recording the form, and creates only on an explicit duplicate save", async () => {
+    const existingId = "00000000-0000-4000-8000-000000000009";
+    const existingUrl = "https://www.notion.so/existing-page";
+    const urlColumnSource = () =>
+      Response.json({
+        id: SOURCE,
+        in_trash: false,
+        object: "data_source",
+        parent: { database_id: DATABASE, type: "database_id" },
+        properties: {
+          Title: { id: "title", name: "Title", title: {}, type: "title" },
+          URL: { id: "url", name: "URL", type: "url", url: {} },
+        },
+      });
+    persisted.notionApiToken = TOKEN;
+    persisted.notionForms = [
+      { ...STORED_FORM, detectExistingPages: true, urlPropertyId: "url" },
+    ];
+    const connectionId = await resolveConnectionId();
+    const request = {
+      ...CREATE_PAGE,
+      blocks: [paragraph(text("body"))],
+      connectionId,
+    };
+    const requestLines = () =>
+      network.mock.calls.map(
+        ([url, init]) => `${init?.method ?? "GET"} ${url}`
+      );
+
+    network.mockClear();
+    network.mockResolvedValueOnce(urlColumnSource()).mockResolvedValueOnce(
+      Response.json({
+        has_more: false,
+        object: "list",
+        results: [
+          {
+            id: existingId,
+            object: "page",
+            properties: {
+              Title: {
+                id: "title",
+                title: [{ plain_text: "Saved article" }],
+                type: "title",
+              },
+              URL: { id: "url", type: "url", url: CREATE_PAGE.url },
+            },
+            url: existingUrl,
+          },
+        ],
+      })
+    );
+    expect(await send(request)).toEqual(
+      Result.succeed({
+        existing: [
+          { pageId: existingId, title: "Saved article", url: existingUrl },
+        ],
+        more: false,
+      })
+    );
+    expect(requestLines()).toEqual([
+      `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
+      `POST https://api.notion.com/v1/data_sources/${SOURCE}/query`,
+    ]);
+    expect(persisted.notionLastFormId).toBeUndefined();
+
+    network.mockClear();
+    network
+      .mockResolvedValueOnce(urlColumnSource())
+      .mockResolvedValueOnce(
+        Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+      )
+      .mockResolvedValueOnce(Response.json({ object: "list", results: [] }));
+    expect(await send({ ...request, allowDuplicate: true })).toMatchObject(
+      Result.succeed({ pageId: PAGE, url: PAGE_URL })
+    );
+    expect(requestLines()).toEqual([
+      `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
+      "POST https://api.notion.com/v1/pages",
+      `PATCH https://api.notion.com/v1/blocks/${PAGE}/children`,
+    ]);
+    expect(persisted.notionLastFormId).toBe(FORM);
+  });
+
   it.each([
     { kind: "unauthorized", status: 401 },
     { kind: "rate-limited", status: 429 },
@@ -1200,9 +1283,37 @@ describe("Notion popup runtime transport", () => {
     ).toEqual(Result.fail({ kind: "validation", propertyId: "title" }));
   });
 
+  it("keeps a validated list of existing pages and a failed lookup marked as such", async () => {
+    const found = {
+      existing: [{ pageId: PAGE, title: "Saved article", url: PAGE_URL }],
+      more: false,
+    };
+    chromeStub.runtime.sendMessage.mockImplementationOnce((_, callback) =>
+      callback(Result.succeed(found))
+    );
+    expect(
+      await sendNotionRequest(createPopupTabs(true), {
+        ...CREATE_PAGE,
+        values: [],
+      })
+    ).toEqual(Result.succeed(found));
+
+    const lookupFailure = { kind: "network", step: "existing-pages" };
+    chromeStub.runtime.sendMessage.mockImplementationOnce((_, callback) =>
+      callback(Result.fail(lookupFailure))
+    );
+    expect(
+      await sendNotionRequest(createPopupTabs(true), {
+        ...CREATE_PAGE,
+        values: [],
+      })
+    ).toEqual(Result.fail(lookupFailure));
+  });
+
   it.each([
     { payload: { ok: true } },
     { payload: Result.succeed({ pageId: PAGE, url: "http://example.test/" }) },
+    { payload: Result.succeed({ existing: [], more: false }) },
     { payload: Result.fail({ kind: "incorrect" }) },
   ])(
     "maps malformed creation results to unknown outcome without retrying",

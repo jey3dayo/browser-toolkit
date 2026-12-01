@@ -78,6 +78,8 @@ export const notionPane = {
   empty: "保存先のフォームを作成してください。",
   errors: {
     conflict: "変更が競合しました。再読み込みしてからお試しください。",
+    existingCheckFailed:
+      "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。",
     forbidden: "Notion の権限と保存先の共有設定を確認してください。",
     http: "Notion API の処理に失敗しました。",
     invalidRequest: "入力内容を確認してください。",
@@ -100,6 +102,19 @@ export const notionPane = {
     unknownOutcome:
       "保存が完了した可能性があります。再度保存する前に Notion を確認してください。",
     validation: "入力したプロパティを確認してください。",
+  },
+  existing: {
+    backToEdit: "入力に戻る",
+    found:
+      "同じ元ページの URL を持つページが、この保存先にすでにあります。まだ保存していません。",
+    matchedUrl: "元ページの URL {{url}}",
+    more: "ほかにも一致するページがあります。Notion の保存先で確認してください。",
+    open: "既存ページを開く",
+    openNamed: "「{{title}}」を開く",
+    openOther: "開く",
+    saveNew: "新規に保存",
+    saveNewHint: "別のページとして残したいときだけ、新規に保存してください。",
+    untitled: "無題",
   },
   fallbackMapping: "{{name}} の初期値 = {{value}}",
   fieldReview: {

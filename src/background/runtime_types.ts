@@ -9,7 +9,7 @@ import type { DownloadImagePayload } from "@/image-zoom/download-url";
 import type {
   NotionConnection,
   NotionCreatedOption,
-  NotionCreatedPage,
+  NotionCreatePageResult,
   NotionDatabaseOption,
   NotionDatabaseSchema,
   NotionError,
@@ -69,7 +69,7 @@ export type NotionAction = NotionRequest["action"];
 
 export type NotionSuccessByAction = {
   notionCreateOption: NotionCreatedOption;
-  notionCreatePage: NotionCreatedPage;
+  notionCreatePage: NotionCreatePageResult;
   notionGetDatabaseSchema: NotionDatabaseSchema;
   notionListDatabases: { incomplete: boolean; options: NotionDatabaseOption[] };
   notionMutateForm: NotionForm[];
