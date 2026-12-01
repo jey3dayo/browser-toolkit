@@ -1,5 +1,6 @@
 import {
   ArrowUp,
+  AtSign,
   Bookmark,
   Bug,
   Calendar,
@@ -15,6 +16,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Hash,
   House,
   Image,
   Layers,
@@ -25,6 +27,7 @@ import {
   Monitor,
   Moon,
   Pencil,
+  Phone,
   Pin,
   Plus,
   QrCode,
@@ -42,6 +45,7 @@ import {
 
 export type IconName =
   | "arrow-up"
+  | "at-sign"
   | "bookmark"
   | "bug"
   | "calendar"
@@ -58,6 +62,7 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "file-text"
+  | "hash"
   | "home"
   | "image"
   | "layers"
@@ -68,6 +73,7 @@ export type IconName =
   | "moon"
   | "pin"
   | "pencil"
+  | "phone"
   | "plus"
   | "qr-code"
   | "replace"
@@ -82,6 +88,7 @@ export type IconName =
 
 const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   "arrow-up": ArrowUp,
+  "at-sign": AtSign,
   bookmark: Bookmark,
   bug: Bug,
   calendar: Calendar,
@@ -98,6 +105,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   eye: Eye,
   "eye-off": EyeOff,
   "file-text": FileText,
+  hash: Hash,
   home: House,
   image: Image,
   layers: Layers,
@@ -107,6 +115,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   monitor: Monitor,
   moon: Moon,
   pencil: Pencil,
+  phone: Phone,
   pin: Pin,
   plus: Plus,
   "qr-code": QrCode,

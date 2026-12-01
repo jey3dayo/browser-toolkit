@@ -91,6 +91,34 @@ describe("missingRequiredPropertyIds", () => {
     ).toEqual(["tags"]);
   });
 
+  it.each([
+    { type: "number", value: "0" },
+    { type: "email", value: "me@example.test" },
+    { type: "phone_number", value: "0312345678" },
+  ] as const)(
+    "treats a $type column as missing when empty or whitespace-only and as present when filled",
+    ({ type, value }) => {
+      const columns: NotionProperty[] = [{ id: "col", name: "Col", type }];
+      const required = [{ propertyId: "col", required: true }] as const;
+      for (const blank of ["", "  \t"]) {
+        expect(
+          missingRequiredPropertyIds(
+            columns,
+            [{ propertyId: "col", type, value: blank }],
+            required
+          )
+        ).toEqual(["col"]);
+      }
+      expect(
+        missingRequiredPropertyIds(
+          columns,
+          [{ propertyId: "col", type, value }],
+          required
+        )
+      ).toEqual([]);
+    }
+  );
+
   it("returns nothing without settings", () => {
     expect(missingRequiredPropertyIds(properties, [])).toEqual([]);
   });

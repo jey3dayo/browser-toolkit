@@ -97,6 +97,26 @@ const fieldSettingsForm: NotionForm = {
   ],
 };
 
+const contactSchema: NotionDatabaseSchema = {
+  databaseId: schema.databaseId,
+  dataSourceId: schema.dataSourceId,
+  properties: [
+    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "count", name: "数量", type: "number" },
+    { id: "mail", name: "連絡先メール", type: "email" },
+    { id: "tel", name: "電話", type: "phone_number" },
+  ],
+};
+
+const contactForm: NotionForm = {
+  ...form,
+  fieldSources: [
+    { propertyId: "count", source: "none", type: "number" },
+    { propertyId: "mail", source: "none", type: "email" },
+    { propertyId: "tel", source: "none", type: "phone_number" },
+  ],
+};
+
 type Scenario =
   | "success"
   | "unconfigured"
@@ -397,6 +417,47 @@ export const ManyFields: Story = {
     await expect(
       canvas.getByRole("textbox", { name: "感想" })
     ).toBeInTheDocument();
+  },
+};
+
+export const NumberEmailPhoneFields: Story = {
+  args: {
+    navigate: fn(),
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionStoryRuntime("success", contactSchema, contactForm),
+    surface: "popup" as const,
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(
+      canvas.getByText("数量").querySelector("svg.lucide-hash")
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByText("連絡先メール").querySelector("svg.lucide-at-sign")
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByText("電話").querySelector("svg.lucide-phone")
+    ).toBeInTheDocument();
+    const count = canvas.getByRole("textbox", { name: "数量" });
+    await expect(count).toHaveAttribute("type", "text");
+    await expect(count).toHaveAttribute("inputmode", "decimal");
+    await expect(
+      canvas.getByRole("textbox", { name: "連絡先メール" })
+    ).toHaveAttribute("type", "email");
+    await expect(canvas.getByRole("textbox", { name: "電話" })).toHaveAttribute(
+      "type",
+      "tel"
+    );
+
+    await userEvent.type(count, "1e3");
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByText("半角の数値で入力してください。")
+    ).toBeVisible();
+    await expect(count).toHaveAttribute("aria-invalid", "true");
+    await expect(count).toHaveValue("1e3");
   },
 };
 

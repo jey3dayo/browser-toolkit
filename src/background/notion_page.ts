@@ -3,6 +3,7 @@ import { is, safeParse } from "valibot";
 import {
   NotionApiErrorSchema,
   NotionApiPageSchema,
+  NotionContactTextSchema,
   NotionCoverUrlSchema,
   type NotionCreatedPage,
   type NotionCreatePageInput,
@@ -12,6 +13,7 @@ import {
   type NotionError,
   type NotionForm,
   NotionMultiSelectSchema,
+  NotionNumberSchema,
   type NotionProperty,
   type NotionPropertyValue,
   NotionTextSchema,
@@ -41,7 +43,27 @@ type PropertyWrite =
   | { multi_select: OptionId[] }
   | { status: OptionId }
   | { checkbox: boolean }
-  | { date: { start: string } };
+  | { date: { start: string } }
+  | { number: number }
+  | { email: string }
+  | { phone_number: string };
+
+function encodeFormattedText(
+  type: "number" | "email" | "phone_number",
+  value: string
+): PropertyWrite | undefined {
+  if (type === "number") {
+    const parsed = safeParse(NotionNumberSchema, value);
+    return parsed.success ? { number: parsed.output } : undefined;
+  }
+  const parsed = safeParse(NotionContactTextSchema, value);
+  if (!parsed.success) {
+    return undefined;
+  }
+  return type === "email"
+    ? { email: parsed.output }
+    : { phone_number: parsed.output };
+}
 
 function encodeProperty(
   property: NotionProperty,
@@ -63,6 +85,10 @@ function encodeProperty(
         : undefined;
     case "checkbox":
       return { checkbox: value };
+    case "number":
+    case "email":
+    case "phone_number":
+      return encodeFormattedText(type, value);
     case "select":
       return property.type === "select" &&
         property.options.some(({ id }) => id === value)

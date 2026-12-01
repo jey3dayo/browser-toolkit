@@ -386,6 +386,61 @@ describe("replaceFieldAssignment", () => {
     ]);
   });
 
+  it.each([
+    {
+      from: { id: "n1", name: "N1", type: "number" },
+      to: { id: "n2", name: "N2", type: "number" },
+      value: "12.5",
+    },
+    {
+      from: { id: "e1", name: "E1", type: "email" },
+      to: { id: "e2", name: "E2", type: "email" },
+      value: "me@example.test",
+    },
+    {
+      from: { id: "p1", name: "P1", type: "phone_number" },
+      to: { id: "p2", name: "P2", type: "phone_number" },
+      value: "03-1234-5678",
+    },
+  ] as const satisfies {
+    from: NotionProperty;
+    to: NotionProperty;
+    value: string;
+  }[])(
+    "carries a fixed $from.type value between columns of the same type",
+    ({ from, to, value }) => {
+      const next = replaceFieldAssignment(
+        {
+          ...empty,
+          fieldSources: [
+            { propertyId: from.id, source: "fixed", type: from.type },
+          ],
+          values: [{ propertyId: from.id, type: from.type, value }],
+        },
+        [from.id],
+        from,
+        to
+      );
+      expect(next.values).toEqual([
+        { propertyId: to.id, type: to.type, value },
+      ]);
+    }
+  );
+
+  it("does not carry a number value into an email column", () => {
+    const next = replaceFieldAssignment(
+      {
+        ...empty,
+        fieldSources: [{ propertyId: "n1", source: "fixed", type: "number" }],
+        values: [{ propertyId: "n1", type: "number", value: "12" }],
+      },
+      ["n1"],
+      { id: "n1", name: "N1", type: "number" },
+      { id: "e1", name: "E1", type: "email" }
+    );
+    expect(next.values).toEqual([]);
+  });
+
   it("leaves other rows untouched", () => {
     const next = replaceFieldAssignment(
       {

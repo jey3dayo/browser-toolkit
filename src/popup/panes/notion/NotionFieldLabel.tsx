@@ -4,7 +4,10 @@ import type { NotionProperty } from "@/schemas/notion";
 const PROPERTY_TYPE_ICONS: Record<NotionProperty["type"], IconName> = {
   checkbox: "square-check",
   date: "calendar",
+  email: "at-sign",
   multi_select: "list",
+  number: "hash",
+  phone_number: "phone",
   rich_text: "text",
   select: "circle-chevron-down",
   status: "circle-dot",

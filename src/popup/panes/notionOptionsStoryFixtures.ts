@@ -80,6 +80,32 @@ export const fixedChoiceForm: NotionForm = {
   fieldSources: [{ propertyId: "category", source: "fixed", type: "select" }],
 };
 
+export const contactProperties: NotionDatabaseSchema["properties"] = [
+  ...properties,
+  { id: "quantity", name: "Quantity", type: "number" },
+  { id: "contact", name: "Contact email", type: "email" },
+  { id: "phone", name: "Phone", type: "phone_number" },
+];
+
+export const contactTypesForm: NotionForm = {
+  ...form,
+  defaults: [
+    { propertyId: "quantity", type: "number", value: "12.5" },
+    { propertyId: "contact", type: "email", value: "team@example.test" },
+    { propertyId: "phone", type: "phone_number", value: "03-1234-5678" },
+  ],
+  fieldSettings: [
+    { propertyId: "quantity", required: true },
+    { propertyId: "contact" },
+    { propertyId: "phone" },
+  ],
+  fieldSources: [
+    { propertyId: "quantity", source: "fixed", type: "number" },
+    { propertyId: "contact", source: "fixed", type: "email" },
+    { propertyId: "phone", source: "fixed", type: "phone_number" },
+  ],
+};
+
 const CREATED_OPTION_ID = "created-option";
 
 const clipsDestination = {
@@ -88,7 +114,10 @@ const clipsDestination = {
   label: "Web Clips",
   url: "https://app.notion.com/p/web-clips",
 };
-export function storyRuntime(storyForm: NotionForm = form): PopupRuntime {
+export function storyRuntime(
+  storyForm: NotionForm = form,
+  schemaProperties: NotionDatabaseSchema["properties"] = properties
+): PopupRuntime {
   const base = createStoryPopupRuntime({
     local: { notionApiToken: "ntn_story_dummy", notionForms: [storyForm] },
   });
@@ -120,7 +149,7 @@ export function storyRuntime(storyForm: NotionForm = form): PopupRuntime {
             Result.succeed({
               databaseId,
               dataSourceId: parsed.output.dataSourceId,
-              properties,
+              properties: schemaProperties,
             })
           )
         );
@@ -130,7 +159,7 @@ export function storyRuntime(storyForm: NotionForm = form): PopupRuntime {
           Result.succeed(
             Result.succeed({
               optionId: CREATED_OPTION_ID,
-              properties: properties.map((property) =>
+              properties: schemaProperties.map((property) =>
                 property.id === propertyId && "options" in property
                   ? {
                       ...property,

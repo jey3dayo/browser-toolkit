@@ -72,4 +72,7 @@ export const WritablePropertyTypes = [
   "status",
   "checkbox",
   "date",
+  "number",
+  "email",
+  "phone_number",
 ] as const;
