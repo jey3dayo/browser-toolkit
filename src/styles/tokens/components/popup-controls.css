@@ -192,14 +192,16 @@
 }
 
 .mbu-choice-select-input {
-  display: flex;
-  gap: var(--spacing-xs);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
 }
 
 .mbu-choice-select-input input {
-  flex: 1;
+  grid-row: 1;
+  grid-column: 1 / -1;
   min-width: 0;
+  padding-inline-end: calc(28px * 2 + var(--spacing-xs) * 2);
 }
 
 .mbu-choice-select-remove {
@@ -212,13 +214,21 @@
 }
 
 .mbu-choice-select-input .mbu-choice-select-remove {
+  position: relative;
+  z-index: 1;
   display: grid;
-  flex: none;
+  grid-row: 1;
+  grid-column: 2;
   place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;
   color: var(--text-sub);
+}
+
+.mbu-choice-select-input .mbu-choice-select-remove:last-child {
+  grid-column: 3;
+  margin-inline-end: var(--spacing-xs);
 }
 
 .mbu-choice-select-remove:focus-visible,
