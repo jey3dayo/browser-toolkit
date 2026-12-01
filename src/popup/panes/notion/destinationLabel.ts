@@ -29,7 +29,10 @@ export function formMappingSummary(form: NotionForm): string {
         : "notionPane.titleLinkMapping"
     ),
     t("notionPane.fixedValues", { count: fixedCount }),
-  ].join(" · ");
+    form.detectExistingPages && t("notionPane.detectionEnabled"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function formDestinationSummary(

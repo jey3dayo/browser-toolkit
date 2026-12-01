@@ -141,8 +141,8 @@ export function NotionOptionsPane({
   );
   const { blocked: deleteBlocked, comparison: pendingComparison } =
     getDeletionAvailability(comparisons, pendingDeletion, forms);
-  const destinationFor = (form: NotionForm) =>
-    destinations.options?.get(notionDestinationId(form));
+  const destinationFor = (form?: NotionForm) =>
+    form && destinations.options?.get(notionDestinationId(form));
   const ready = state.local.status === "ready";
   const needsDestinationRefresh = canRetryDestinations(
     hasToken,
@@ -324,6 +324,7 @@ export function NotionOptionsPane({
             editedForm ? `${editedForm.id}-${editedForm.revision}` : newFormKey
           }
           form={editedForm}
+          knownDestination={destinationFor(editedForm)}
           onCancel={cancelEditing}
           onDirtyChange={setDirty}
           onReload={reloadWithConfirmation}
@@ -356,6 +357,7 @@ export function NotionOptionsPane({
   if (view?.type === "created") {
     return (
       <CreatedNotionForm
+        comparison={comparisons.get(view.form.id)}
         destination={destinationFor(view.form)}
         form={view.form}
         onBack={closeEditor}
@@ -524,11 +526,13 @@ function NotionOptionsLoading({
 }
 
 function CreatedNotionForm({
+  comparison,
   destination,
   form,
   onBack,
   onClip,
 }: {
+  comparison?: NotionFormComparison;
   destination?: NotionDatabaseOption;
   form: NotionForm;
   onBack: (id: string) => void;
@@ -550,9 +554,10 @@ function CreatedNotionForm({
         })}
       </PaneTitle>
       {details ? <Hint>{details}</Hint> : null}
+      {comparison?.blocked ? <Hint>{comparison.text}</Hint> : null}
       <ButtonRow>
         <Button
-          disabled={!destination}
+          disabled={!destination || comparison?.blocked}
           onClick={clip}
           type="button"
           variant="ghost"

@@ -15,6 +15,7 @@ export const notionPane = {
   },
   chooseForm: "「{{name}}」を選択",
   createForm: "フォームを作成",
+  detectionEnabled: "既存ページを検出する設定",
   discard: "破棄して移動",
   discardDescription: "移動すると、保存していない入力が消えます。",
   discardTitle: "未保存の入力を破棄しますか？",

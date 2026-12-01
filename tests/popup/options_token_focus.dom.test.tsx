@@ -162,10 +162,10 @@ describe("options surface token focus", () => {
     expect(heading?.textContent).toBe("新規フォーム");
     expect(dom.window.document.activeElement).toBe(heading);
 
-    const picker = pane?.querySelector<HTMLButtonElement>(
-      "button[aria-expanded]"
+    const picker = [...(pane?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "既存 DB を接続"
     );
-    expect(picker?.textContent).toBe("保存先を選択");
+    expect(picker).toBeDefined();
     await act(async () => {
       picker?.click();
       await flush(dom.window);

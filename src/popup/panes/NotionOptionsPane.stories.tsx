@@ -180,6 +180,40 @@ export const MappingsLight: Story = {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
     await openMappings(canvas);
+    const detection = canvas.getByRole("switch", { name: "既存ページを検出" });
+    const saveMethod = canvas.getByRole("combobox", { name: "保存方法" });
+    const fields = canvas.getByRole("group", { name: "プロパティと値の割当" });
+    const content = canvas.getByRole("group", { name: "本文" });
+    const save = canvas.getByRole("button", { name: "フォームを保存" });
+    const destination = canvas.getByRole("button", { name: "保存先を変更" });
+    const controls = [
+      destination,
+      detection,
+      saveMethod,
+      fields,
+      content,
+      save,
+    ];
+    await expect(
+      controls
+        .slice(1)
+        .every(
+          (control, index) =>
+            controls[index].compareDocumentPosition(control) ===
+            Node.DOCUMENT_POSITION_FOLLOWING
+        )
+    ).toBe(true);
+    await expect(detection).not.toBeChecked();
+    await expect(saveMethod).toHaveTextContent("Bookmark");
+    await expect(content).toHaveTextContent(
+      "Bookmark では本文を保存しません。"
+    );
+    await userEvent.click(saveMethod);
+    await expect(
+      await page.findByRole("option", { name: "Save Webpage（準備中）" })
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+
     await userEvent.click(canvas.getByRole("combobox", { name: "Status" }));
     const list = within(await page.findByRole("listbox"));
     await expect(list.queryByRole("group")).not.toBeInTheDocument();
@@ -387,7 +421,7 @@ export const NotionForms: Story = {
     await expect(
       canvas.getByRole("heading", { name: "新規フォーム" })
     ).toHaveFocus();
-    const destination = canvas.getByRole("button", { name: "保存先を選択" });
+    const destination = canvas.getByRole("button", { name: "既存 DB を接続" });
     await waitFor(() => expect(destination).toBeEnabled());
     await userEvent.click(destination);
     await userEvent.click(

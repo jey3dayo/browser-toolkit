@@ -9,15 +9,14 @@ import {
 } from "react";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
+import { Fieldset } from "@/components/shared/Fieldset";
 import { Form } from "@/components/shared/Form";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { Select } from "@/components/shared/Select";
+import { SwitchField } from "@/components/shared/SwitchField";
 import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import {
-  type DestinationLookup,
-  NotionDestinationPicker,
-} from "@/popup/panes/notion/NotionDestinationPicker";
+import { NotionDestinationPicker } from "@/popup/panes/notion/NotionDestinationPicker";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormMappings } from "@/popup/panes/notion/NotionFormMappings";
 import {
@@ -51,6 +50,7 @@ type SchemaLookup =
 
 type NotionFormEditorProps = {
   form?: NotionForm;
+  knownDestination?: NotionDatabaseOption;
   savedToken: string | null;
   stale: boolean;
   onReload: () => void;
@@ -61,49 +61,37 @@ type NotionFormEditorProps = {
   runtime: PopupRuntime;
 };
 
-function useNotionFormLookups(
+function useNotionFormSchema(
   runtime: PopupRuntime,
   selection: NotionDatabaseDestination | null,
   savedToken: string | null
 ) {
-  const [destinations, setDestinations] = useState<DestinationLookup>({
-    status: "loading",
-  });
-  const [schema, setSchema] = useState<SchemaLookup>({ status: "loading" });
+  const [loadedSchema, setLoadedSchema] = useState<{
+    lookup: SchemaLookup;
+    runtime: PopupRuntime;
+    savedToken: string;
+    selection: NotionDatabaseDestination;
+  } | null>(null);
   const [lastSchema, setLastSchema] = useState<NotionDatabaseSchema | null>(
     null
   );
   const [knownProperties, setKnownProperties] = useState<
     ReadonlyMap<string, NotionProperty>
   >(new Map());
-  const [destinationsAttempt, setDestinationsAttempt] = useState(0);
   const [schemaAttempt, setSchemaAttempt] = useState(0);
+  let schema: SchemaLookup = { status: "loading" };
+  if (!savedToken) {
+    schema = { error: { kind: "token-missing" }, status: "error" };
+  } else if (
+    loadedSchema?.runtime === runtime &&
+    loadedSchema.savedToken === savedToken &&
+    loadedSchema.selection === selection
+  ) {
+    ({ lookup: schema } = loadedSchema);
+  }
 
   useEffect(() => {
-    let active = true;
-    sendNotionRequest(runtime, { action: "notionListDatabases" }).then(
-      (result) => {
-        if (!active) {
-          return;
-        }
-        if (Result.isFailure(result)) {
-          setDestinations({ error: result.error, status: "error" });
-          return;
-        }
-        setDestinations({
-          incomplete: result.value.incomplete,
-          status: "ready",
-          value: result.value.options,
-        });
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [destinationsAttempt, runtime, savedToken]);
-
-  useEffect(() => {
-    if (!selection) {
+    if (!(selection && savedToken)) {
       return;
     }
     let active = true;
@@ -115,6 +103,8 @@ function useNotionFormLookups(
       if (!active) {
         return;
       }
+      const setSchema = (lookup: SchemaLookup) =>
+        setLoadedSchema({ lookup, runtime, savedToken, selection });
       if (Result.isFailure(result)) {
         setSchema({ error: result.error, status: "error" });
         return;
@@ -135,27 +125,22 @@ function useNotionFormLookups(
     };
   }, [runtime, savedToken, schemaAttempt, selection]);
 
-  const refreshDestinations = useCallback(() => {
-    setDestinations({ status: "loading" });
-    setDestinationsAttempt((value) => value + 1);
-    if (selection) {
-      setSchema({ status: "loading" });
-      setSchemaAttempt((value) => value + 1);
-    }
-  }, [selection]);
+  const refreshSchema = useCallback(() => {
+    setLoadedSchema(null);
+    setSchemaAttempt((value) => value + 1);
+  }, []);
 
   const clearSchema = useCallback(() => {
     setKnownProperties(new Map());
     setLastSchema(null);
-    setSchema({ status: "loading" });
+    setLoadedSchema(null);
   }, []);
 
   return {
     clearSchema,
-    destinations,
     knownProperties,
     lastSchema,
-    refreshDestinations,
+    refreshSchema,
     schema,
   };
 }
@@ -303,9 +288,108 @@ function readFormEditorInput({
   };
 }
 
+function discardedAssignments({
+  detectExistingPages,
+  input,
+  knownProperties,
+  lostDefaults,
+  mappedUrl,
+  properties,
+  storedDefaults,
+  urlPropertyId,
+}: {
+  detectExistingPages: boolean;
+  input: NotionCreatePageInput;
+  knownProperties: ReadonlyMap<string, NotionProperty>;
+  lostDefaults: string[];
+  mappedUrl?: string;
+  properties: NotionProperty[];
+  storedDefaults: NotionPropertyValue[];
+  urlPropertyId?: string;
+}): string[] {
+  const title = properties.find(({ type }) => type === "title");
+  const defaults = title
+    ? toNotionFormDefaults(input, properties, urlPropertyId)
+    : storedDefaults;
+  const propertyIds = new Set(defaults.map(({ propertyId }) => propertyId));
+  if (title) {
+    propertyIds.add(title.id);
+  }
+  if (mappedUrl) {
+    propertyIds.add(mappedUrl);
+  }
+
+  return [
+    ...new Set([
+      ...[...propertyIds].map(
+        (id) =>
+          knownProperties.get(id)?.name ??
+          t("settings.notion.unavailableProperty")
+      ),
+      ...lostDefaults,
+      ...(title ? [] : [t("settings.notion.pageTitle")]),
+      ...(mappedUrl ? [] : [t("notionPane.url")]),
+      ...(detectExistingPages
+        ? [t("settings.notion.detectExistingPages")]
+        : []),
+    ]),
+  ];
+}
+
+function getReloadError(
+  stale: boolean,
+  error: NotionError | null
+): NotionError | null {
+  if (stale) {
+    return { kind: "stale-form" };
+  }
+  return error?.kind === "stale-form" || error?.kind === "conflict"
+    ? error
+    : null;
+}
+
+function useNotionEditorDestination(
+  runtime: PopupRuntime,
+  selection: NotionDatabaseDestination | null,
+  savedToken: string | null,
+  knownDestination?: NotionDatabaseOption
+) {
+  const [refreshRequested, setRefreshRequested] = useState(false);
+  const displayed =
+    !refreshRequested &&
+    knownDestination &&
+    sameDestination(knownDestination, selection)
+      ? knownDestination
+      : undefined;
+  const pairs = useMemo(
+    () => (selection && !displayed ? [selection] : null),
+    [displayed, selection]
+  );
+  const { loading, options, refresh } = useNotionDestinations(
+    runtime,
+    pairs,
+    savedToken
+  );
+  const resolvedDestination =
+    displayed ?? (selection && options?.get(notionDestinationId(selection)));
+  const refreshName = useCallback(() => {
+    setRefreshRequested(true);
+    refresh();
+  }, [refresh]);
+
+  return {
+    currentDestination:
+      resolvedDestination ?? (selection && { ...selection, label: "" }),
+    refreshName,
+    resolvedDestination,
+    resolving: loading,
+  };
+}
+
 function useNotionFormEditor({
   confirmDestinationChange,
   form,
+  knownDestination,
   onDirtyChange,
   onSaved,
   runtime,
@@ -317,14 +401,18 @@ function useNotionFormEditor({
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const saving = useRef<boolean>(false);
   const [pending, setPending] = useState(false);
+  const [formId] = useState(() => form?.id ?? crypto.randomUUID());
+  const clipAction = form?.clipAction ?? "bookmark";
+  const [detectExistingPages, setDetectExistingPages] = useState(
+    form?.detectExistingPages ?? false
+  );
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState<NotionError | null>(null);
   const [inputDraft, setInputDraft] = useState<NotionCreatePageInput | null>(
     null
   );
-  const [selectedUrlId, setSelectedUrlId] = useState<string | null | undefined>(
-    form ? (form.urlPropertyId ?? null) : undefined
-  );
+  const initialUrlId = form && (form.urlPropertyId ?? null);
+  const [selectedUrlId, setSelectedUrlId] = useState(initialUrlId);
   const [selection, setSelection] = useState<NotionDatabaseDestination | null>(
     () =>
       form
@@ -338,25 +426,19 @@ function useNotionFormEditor({
     headingRef.current?.focus();
   }, []);
 
-  const {
-    clearSchema,
-    destinations,
-    knownProperties,
-    lastSchema,
-    refreshDestinations,
-    schema,
-  } = useNotionFormLookups(runtime, selection, savedToken);
-  const pairs = useMemo(() => (selection ? [selection] : null), [selection]);
-  const resolved = useNotionDestinations(runtime, pairs, savedToken);
-  const resolvedDestination = selection
-    ? resolved.options?.get(notionDestinationId(selection))
-    : undefined;
-  const currentDestination =
-    resolvedDestination ?? (selection && { ...selection, label: "" });
+  const { clearSchema, knownProperties, lastSchema, refreshSchema, schema } =
+    useNotionFormSchema(runtime, selection, savedToken);
+  const { currentDestination, refreshName, resolvedDestination, resolving } =
+    useNotionEditorDestination(
+      runtime,
+      selection,
+      savedToken,
+      knownDestination
+    );
   const refresh = useCallback(() => {
-    resolved.refresh();
-    refreshDestinations();
-  }, [resolved.refresh, refreshDestinations]);
+    refreshName();
+    refreshSchema();
+  }, [refreshName, refreshSchema]);
   const currentSchema = sameDestination(lastSchema, selection)
     ? lastSchema
     : null;
@@ -379,7 +461,8 @@ function useNotionFormEditor({
   const errors = validateNotionPropertyInput(input, properties, false);
   const dirty =
     !sameDestination(selection, form ?? null) ||
-    selectedUrlId !== (form ? (form.urlPropertyId ?? null) : undefined) ||
+    detectExistingPages !== (form?.detectExistingPages ?? false) ||
+    selectedUrlId !== initialUrlId ||
     Boolean(
       inputDraft &&
         !sameNotionInput(
@@ -407,34 +490,23 @@ function useNotionFormEditor({
         });
         clearSchema();
         setSelectedUrlId(undefined);
+        setDetectExistingPages(false);
         setInputDraft(EMPTY_NOTION_INPUT);
         setSubmitted(false);
-        setSaveError(null);
+        setSaveError((error) => getReloadError(false, error));
       };
-      const assigned = new Set(
-        toNotionFormDefaults(input, properties, urlPropertyId).map(
-          ({ propertyId }) => propertyId
-        )
-      );
-      const mappedUrl = selectedUrlId || urlPropertyId;
-      if (mappedUrl) {
-        assigned.add(mappedUrl);
-      }
-      const names = [
-        ...new Set(
-          [...assigned].map(
-            (propertyId) =>
-              knownProperties.get(propertyId)?.name ??
-              t("settings.notion.unavailableProperty")
-          )
-        ),
-      ];
-      if (input.url && !urlPropertyId) {
-        names.push(t("notionPane.url"));
-      }
-      if (!currentSchema && destinationForm?.defaults.length) {
-        names.push(t("settings.notion.unavailableProperty"));
-      }
+      const names = selection
+        ? discardedAssignments({
+            detectExistingPages,
+            input,
+            knownProperties,
+            lostDefaults,
+            mappedUrl: selectedUrlId || urlPropertyId,
+            properties,
+            storedDefaults: destinationForm?.defaults ?? [],
+            urlPropertyId,
+          })
+        : [];
       if (names.length === 0) {
         proceed();
         return;
@@ -447,10 +519,11 @@ function useNotionFormEditor({
     [
       clearSchema,
       confirmDestinationChange,
-      currentSchema,
       destinationForm,
+      detectExistingPages,
       input,
       knownProperties,
+      lostDefaults,
       properties,
       selectedUrlId,
       selection,
@@ -470,15 +543,19 @@ function useNotionFormEditor({
       );
       setInputDraft({ ...next, url: next.url || input.url });
       setSelectedUrlId(propertyId || null);
+      if (!propertyId) {
+        setDetectExistingPages(false);
+      }
     },
     [input, properties, urlPropertyId]
   );
 
+  const reloadError = getReloadError(stale, saveError);
   const formUnavailable =
     !(resolvedDestination && currentSchema) ||
     schema.status !== "ready" ||
     needsUrlColumn ||
-    stale;
+    Boolean(reloadError);
   const valid = !(errors.title || errors.url) && errors.properties.size === 0;
 
   const submit = useCallback(async () => {
@@ -490,13 +567,13 @@ function useNotionFormEditor({
     setPending(true);
     setSaveError(null);
     const formInput: NotionFormInput = {
-      clipAction: "bookmark",
+      clipAction,
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
       defaults: toNotionFormDefaults(input, properties, urlPropertyId),
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
-      detectExistingPages: false,
-      id: form?.id ?? crypto.randomUUID(),
+      detectExistingPages: Boolean(urlPropertyId && detectExistingPages),
+      id: formId,
       schemaVersion: NOTION_FORM_SCHEMA_VERSION,
       urlPropertyId,
     };
@@ -517,7 +594,10 @@ function useNotionFormEditor({
     }
     onSaved(result.value, formInput.id);
   }, [
+    clipAction,
+    detectExistingPages,
     form,
+    formId,
     formUnavailable,
     input,
     onSaved,
@@ -531,8 +611,9 @@ function useNotionFormEditor({
   return {
     changeDestination,
     changeUrlColumn,
+    clipAction,
     currentDestination,
-    destinations,
+    detectExistingPages,
     errors,
     formUnavailable,
     headingId,
@@ -543,10 +624,12 @@ function useNotionFormEditor({
     pending,
     properties,
     refresh,
-    resolving: resolved.loading,
+    reloadError,
+    resolving,
     saveError,
     schema,
     selection,
+    setDetectExistingPages,
     setInputDraft,
     submit,
     submitted,
@@ -558,12 +641,13 @@ function useNotionFormEditor({
 export function NotionFormEditor(
   props: NotionFormEditorProps
 ): React.JSX.Element {
-  const { form, onCancel, onReload, stale } = props;
+  const { form, onCancel, onReload, runtime, savedToken } = props;
   const {
     changeDestination,
     changeUrlColumn,
+    clipAction,
     currentDestination,
-    destinations,
+    detectExistingPages,
     errors,
     formUnavailable,
     headingId,
@@ -571,6 +655,7 @@ export function NotionFormEditor(
     id,
     input,
     lostDefaults,
+    reloadError,
     pending,
     properties,
     refresh,
@@ -578,6 +663,7 @@ export function NotionFormEditor(
     saveError,
     schema,
     selection,
+    setDetectExistingPages,
     setInputDraft,
     submit,
     submitted,
@@ -596,22 +682,23 @@ export function NotionFormEditor(
       <PaneSubtitle id={headingId} ref={headingRef} tabIndex={-1}>
         {t(form ? "settings.notion.editorEdit" : "settings.notion.newForm")}
       </PaneSubtitle>
-      {stale || saveError?.kind === "stale-form" ? (
+      {reloadError ? (
         <Stack spacing="small">
-          <NotionErrorNotice error={{ kind: "stale-form" }} />
+          <NotionErrorNotice error={reloadError} />
           <ButtonRow>
             <Button onClick={onReload} type="button" variant="ghost">
-              {t("notionPane.retry")}
+              {t("notionPane.reloadForm")}
             </Button>
           </ButtonRow>
         </Stack>
       ) : null}
       <NotionDestinationPicker
         current={currentDestination}
-        destinations={destinations}
         disabled={pending}
         onChoose={changeDestination}
-        onRefresh={refresh}
+        onRefreshCurrent={refresh}
+        runtime={runtime}
+        savedToken={savedToken}
       />
       {selection &&
       !resolving &&
@@ -626,6 +713,15 @@ export function NotionFormEditor(
       ) : null}
       {selection ? (
         <NotionSchemaFeedback onRetry={refresh} schema={schema} />
+      ) : null}
+      {selection ? (
+        <NotionFormSettings
+          clipAction={clipAction}
+          detectExistingPages={detectExistingPages}
+          disabled={pending || schema.status !== "ready"}
+          hasUrlColumn={Boolean(urlPropertyId)}
+          onDetectChange={setDetectExistingPages}
+        />
       ) : null}
       {lostDefaults.length > 0 ? (
         <Hint role="status">
@@ -653,17 +749,24 @@ export function NotionFormEditor(
           }
         />
       ) : null}
-      {saveError && saveError.kind !== "stale-form" ? (
-        <NotionErrorNotice error={saveError} />
+      {selection ? (
+        <Fieldset legend={t("settings.notion.content")}>
+          <Hint>{t("settings.notion.contentPaused")}</Hint>
+        </Fieldset>
+      ) : null}
+      {saveError && !reloadError ? (
+        <NotionFormSaveNotice error={saveError} />
       ) : null}
       <ButtonRow className="notion-form-footer">
-        <Button
-          disabled={pending || formUnavailable}
-          type="submit"
-          variant="primary"
-        >
-          {t("settings.notion.saveForm")}
-        </Button>
+        {selection ? (
+          <Button
+            disabled={pending || formUnavailable}
+            type="submit"
+            variant="primary"
+          >
+            {t("settings.notion.saveForm")}
+          </Button>
+        ) : null}
         <Button
           disabled={pending}
           onClick={onCancel}
@@ -675,6 +778,80 @@ export function NotionFormEditor(
       </ButtonRow>
     </Form>
   );
+}
+
+const keepBookmark = () => undefined;
+
+function NotionFormSettings({
+  clipAction,
+  detectExistingPages,
+  disabled,
+  hasUrlColumn,
+  onDetectChange,
+}: {
+  clipAction: NotionFormInput["clipAction"];
+  detectExistingPages: boolean;
+  disabled: boolean;
+  hasUrlColumn: boolean;
+  onDetectChange: (enabled: boolean) => void;
+}): React.JSX.Element {
+  const id = useId();
+  return (
+    <>
+      <Stack spacing="small">
+        <SwitchField
+          aria-describedby={`${id}-detection-hint`}
+          checked={hasUrlColumn && detectExistingPages}
+          disabled={disabled || !hasUrlColumn}
+          id={`${id}-detection`}
+          label={t("settings.notion.detectExistingPages")}
+          onCheckedChange={onDetectChange}
+        />
+        <Hint id={`${id}-detection-hint`}>
+          {t(
+            hasUrlColumn
+              ? "settings.notion.detectionPending"
+              : "settings.notion.detectionNeedsUrlColumn"
+          )}
+        </Hint>
+      </Stack>
+      <Field
+        htmlFor={`${id}-clip-action`}
+        label={t("settings.notion.clipAction")}
+      >
+        <Select
+          disabled={disabled}
+          onValueChange={keepBookmark}
+          options={[
+            { label: t("settings.notion.bookmark"), value: "bookmark" },
+            {
+              disabled: true,
+              label: t("settings.notion.saveWebpagePending"),
+              value: "webpage-content",
+            },
+          ]}
+          triggerId={`${id}-clip-action`}
+          value={clipAction}
+          variant="pattern"
+        />
+      </Field>
+    </>
+  );
+}
+
+function NotionFormSaveNotice({
+  error,
+}: {
+  error: NotionError;
+}): React.JSX.Element {
+  if (error.kind === "storage") {
+    return (
+      <p className="notion-error-message" role="alert">
+        {t("settings.notion.saveFormFailed")}
+      </p>
+    );
+  }
+  return <NotionErrorNotice error={error} />;
 }
 
 function NotionSchemaFeedback({
@@ -697,9 +874,6 @@ function NotionSchemaFeedback({
           </Button>
         </>
       ) : null}
-      <Hint>
-        {t("settings.notion.clipAction")} · {t("settings.notion.bookmark")}
-      </Hint>
     </>
   );
 }

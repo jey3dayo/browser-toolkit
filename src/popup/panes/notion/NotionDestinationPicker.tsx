@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import {
   type KeyboardEvent,
   useCallback,
@@ -12,27 +13,30 @@ import { Field } from "@/components/shared/Field";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ListItemRow } from "@/components/shared/ListItemRow";
 import { SearchSelect } from "@/components/shared/Select";
-import { Hint } from "@/components/shared/Typography";
+import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import type { PopupRuntime } from "@/popup/runtime";
 import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
 import {
   notionDestinationDetails,
   notionDestinationId,
 } from "@/utils/notion_destination";
 
-export type DestinationLookup =
+type DestinationLookup =
   | { status: "loading" }
   | { status: "error"; error: NotionError }
   | { status: "ready"; incomplete: boolean; value: NotionDatabaseOption[] };
 
 type DestinationPickerProps = {
   current: NotionDatabaseOption | null;
-  destinations: DestinationLookup;
   disabled: boolean;
   onChoose: (destination: NotionDatabaseOption) => void;
-  onRefresh: () => void;
+  onRefreshCurrent: () => void;
+  runtime: PopupRuntime;
+  savedToken: string | null;
 };
 
 type SelectableDestination = {
@@ -68,109 +72,260 @@ function matchesDestination(
   ).includes(searchableDestinationText(query));
 }
 
+type DestinationPickerView = "closed" | "template" | "search";
+
 export function NotionDestinationPicker({
   current,
-  destinations,
   disabled,
   onChoose,
-  onRefresh,
+  onRefreshCurrent,
+  runtime,
+  savedToken,
 }: DestinationPickerProps): React.JSX.Element {
   const id = useId();
   const trigger = useRef<HTMLElement | null>(null);
-  const [open, setOpen] = useState(false);
+  const restoreFocus = useRef(false);
+  const [view, setView] = useState<DestinationPickerView>("closed");
   const close = useCallback(() => {
-    setOpen(false);
-    trigger.current?.focus();
+    restoreFocus.current = true;
+    setView("closed");
   }, []);
   const choose = useCallback(
     (option: NotionDatabaseOption) => {
-      close();
+      trigger.current?.focus();
+      restoreFocus.current = !current;
+      setView("closed");
       onChoose(option);
     },
-    [close, onChoose]
+    [current, onChoose]
   );
-  const toggle = useCallback(() => {
-    if (open) {
+  const openSearch = useCallback(() => setView("search"), []);
+  const toggleTemplate = useCallback(() => {
+    setView((previous) => (previous === "template" ? "closed" : "template"));
+  }, []);
+  const toggleSearch = useCallback(() => {
+    if (view === "search") {
       close();
     } else {
-      setOpen(true);
+      openSearch();
     }
-  }, [close, open]);
+  }, [close, openSearch, view]);
+
+  useEffect(() => {
+    if (view === "closed" && restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [view]);
+
+  if (!current && view !== "search") {
+    return (
+      <NotionCreationMethod
+        connectRef={trigger}
+        disabled={disabled || !savedToken}
+        id={`${id}-template`}
+        onConnect={openSearch}
+        onToggleTemplate={toggleTemplate}
+        showTemplate={view === "template"}
+      />
+    );
+  }
 
   return (
     <Stack spacing="small">
-      <Field label={t("settings.notion.destination")}>
-        {current ? (
-          <ListItemRow
-            leading={<Icon aria-hidden="true" name="table" size={16} />}
-            meta={
-              notionDestinationDetails(
-                displayDestinationLabel(current.label),
-                current.sourceName,
-                current.parentLabel
-              ) || undefined
-            }
-            title={displayDestinationLabel(current.label)}
-            actions={
-              current.url ? (
-                <a
-                  className="btn btn-ghost"
-                  href={current.url}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {t("notionPane.openPage")}
-                </a>
-              ) : undefined
-            }
-          />
-        ) : null}
-        <ButtonRow>
-          <Button
-            aria-controls={open ? id : undefined}
-            aria-expanded={open}
-            className="notion-select-trigger"
-            disabled={disabled}
-            onClick={toggle}
-            ref={trigger}
-            type="button"
-            variant="ghost"
-          >
-            {t(
-              current
-                ? "settings.notion.changeDestination"
-                : "settings.notion.chooseDestination"
-            )}
-          </Button>
-        </ButtonRow>
-      </Field>
-      {open ? (
+      {current ? (
+        <Field label={t("settings.notion.destination")}>
+          <CurrentNotionDestination current={current} />
+          <ButtonRow>
+            <Button
+              aria-controls={view === "search" ? id : undefined}
+              aria-expanded={view === "search"}
+              disabled={disabled}
+              onClick={toggleSearch}
+              ref={trigger}
+              type="button"
+              variant="ghost"
+            >
+              {t("settings.notion.changeDestination")}
+            </Button>
+          </ButtonRow>
+        </Field>
+      ) : null}
+      {view === "search" ? (
         <NotionDestinationSearch
-          destinations={destinations}
-          disabled={disabled}
+          cancelLabel={t(
+            current
+              ? "notionPane.keepEditing"
+              : "settings.notion.returnToCreation"
+          )}
+          disabled={disabled || !savedToken}
           id={id}
           onCancel={close}
           onChoose={choose}
-          onRefresh={onRefresh}
+          onRefreshCurrent={onRefreshCurrent}
+          runtime={runtime}
+          savedToken={savedToken}
         />
       ) : null}
     </Stack>
   );
 }
 
+function NotionCreationMethod({
+  connectRef,
+  disabled,
+  id,
+  onConnect,
+  onToggleTemplate,
+  showTemplate,
+}: {
+  connectRef: React.Ref<HTMLElement>;
+  disabled: boolean;
+  id: string;
+  onConnect: () => void;
+  onToggleTemplate: () => void;
+  showTemplate: boolean;
+}): React.JSX.Element {
+  return (
+    <Stack spacing="small">
+      <PaneSubtitle>{t("settings.notion.articles")}</PaneSubtitle>
+      {showTemplate ? (
+        <Hint id={id} role="status">
+          {t("settings.notion.duplicateTemplateInstructions")}
+        </Hint>
+      ) : null}
+      <ButtonRow>
+        <Button
+          aria-describedby={showTemplate ? id : undefined}
+          disabled={disabled}
+          onClick={onConnect}
+          ref={connectRef}
+          type="button"
+          variant="primary"
+        >
+          {t("settings.notion.connectExistingDatabase")}
+        </Button>
+        <Button
+          aria-controls={showTemplate ? id : undefined}
+          aria-expanded={showTemplate}
+          onClick={onToggleTemplate}
+          type="button"
+          variant="ghost"
+        >
+          {t("settings.notion.duplicateTemplate")}
+        </Button>
+      </ButtonRow>
+    </Stack>
+  );
+}
+
+function CurrentNotionDestination({
+  current,
+}: {
+  current: NotionDatabaseOption;
+}): React.JSX.Element {
+  const label = displayDestinationLabel(current.label);
+  return (
+    <ListItemRow
+      leading={<Icon aria-hidden="true" name="table" size={16} />}
+      meta={
+        notionDestinationDetails(
+          label,
+          current.sourceName,
+          current.parentLabel
+        ) || undefined
+      }
+      title={label}
+      actions={
+        current.url ? (
+          <a
+            className="btn btn-ghost"
+            href={current.url}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {t("notionPane.openPage")}
+          </a>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function useDestinationSearch(
+  runtime: PopupRuntime,
+  savedToken: string | null
+) {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<{
+    attempt: number;
+    lookup: DestinationLookup;
+    runtime: PopupRuntime;
+    savedToken: string;
+  } | null>(null);
+  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
+
+  useEffect(() => {
+    if (!savedToken) {
+      return;
+    }
+    let active = true;
+    sendNotionRequest(runtime, { action: "notionListDatabases" }).then(
+      (result) => {
+        if (active) {
+          const lookup: DestinationLookup = Result.isFailure(result)
+            ? { error: result.error, status: "error" }
+            : {
+                incomplete: result.value.incomplete,
+                status: "ready",
+                value: result.value.options,
+              };
+          setLoaded({ attempt, lookup, runtime, savedToken });
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [attempt, runtime, savedToken]);
+
+  let lookup: DestinationLookup = { status: "loading" };
+  if (!savedToken) {
+    lookup = { error: { kind: "token-missing" }, status: "error" };
+  } else if (
+    loaded?.attempt === attempt &&
+    loaded.runtime === runtime &&
+    loaded.savedToken === savedToken
+  ) {
+    ({ lookup } = loaded);
+  }
+  return { lookup, refresh };
+}
+
 function NotionDestinationSearch({
-  destinations,
+  cancelLabel,
   disabled,
   id,
   onCancel,
   onChoose,
-  onRefresh,
+  onRefreshCurrent,
+  runtime,
+  savedToken,
 }: Omit<DestinationPickerProps, "current"> & {
+  cancelLabel: string;
   id: string;
   onCancel: () => void;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
+  const { lookup: destinations, refresh } = useDestinationSearch(
+    runtime,
+    savedToken
+  );
+  const onRefresh = useCallback(() => {
+    refresh();
+    onRefreshCurrent();
+  }, [refresh, onRefreshCurrent]);
   const candidates =
     destinations.status === "ready"
       ? selectableDestinations(destinations.value)
@@ -251,7 +406,7 @@ function NotionDestinationSearch({
           )}
         </Button>
         <Button onClick={onCancel} type="button" variant="ghost">
-          {t("settings.notion.cancel")}
+          {cancelLabel}
         </Button>
       </ButtonRow>
     </Stack>

@@ -11,6 +11,7 @@ import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
+  NOTION_PROTOCOL_VERSION,
   type NotionDatabaseOption,
   type NotionDatabaseSchema,
   type NotionForm,
@@ -49,6 +50,7 @@ const SECOND_FORM = {
 };
 
 const CONNECTION_ID = "a".repeat(64);
+const EDIT_ARTICLES = /^「記事一覧 · .*」を編集$/u;
 const CHOOSE_ARTICLES = /^「記事一覧 · .*」を選択$/u;
 const CHOOSE_OTHER = /^「別の保存先 · .*」を選択$/u;
 
@@ -338,12 +340,13 @@ function pageCreates(requests: ReturnType<typeof testRuntime>["requests"]) {
 }
 
 const noop = () => undefined;
+const acceptDestinationChange = (proceed: () => void) => proceed();
 
 async function renderFormEditor(runtime: PopupRuntime, form: NotionForm) {
   await act(async () => {
     root.render(
       <NotionFormEditor
-        confirmDestinationChange={noop}
+        confirmDestinationChange={acceptDestinationChange}
         form={form}
         onCancel={noop}
         onDirtyChange={noop}
@@ -382,6 +385,100 @@ function editorRuntime(
 }
 
 describe("Notion form editor", () => {
+  it("looks up only the saved destination until a replacement is requested", async () => {
+    const resolveDestinations = vi.fn((pairs) =>
+      pairs.map((pair: NotionDatabaseOption) => ({
+        ...pair,
+        label: "記事一覧",
+      }))
+    );
+    const { requests, runtime } = testRuntime({
+      resolveDestinations,
+      respond: (request) =>
+        request.action === "notionListDatabases"
+          ? searchResult([])
+          : Result.succeed(schema()),
+    });
+    await renderOptions(runtime);
+    await click(EDIT_ARTICLES);
+    expect(getButton("フォームを保存").disabled).toBe(false);
+    expect(resolveDestinations).toHaveBeenCalledExactlyOnceWith([
+      { databaseId: DATABASE, dataSourceId: SOURCE_A },
+    ]);
+    expect(requests).toHaveBeenCalledExactlyOnceWith({
+      action: "notionGetDatabaseSchema",
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_A,
+      version: NOTION_PROTOCOL_VERSION,
+    });
+    await click("保存先を変更");
+    expect(requests).toHaveBeenCalledWith({
+      action: "notionListDatabases",
+      version: NOTION_PROTOCOL_VERSION,
+    });
+    await click("編集に戻る");
+    expect(dom.window.document.activeElement).toBe(getButton("保存先を変更"));
+  });
+
+  it("keeps detection and mappings on a save failure and asks to reload a conflicting revision", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaultUrl: undefined,
+      urlPropertyId: "source",
+    };
+    const replies = [{ kind: "storage" }, { kind: "stale-form" }];
+    const { requests, runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(
+              schema(SOURCE_A, [{ id: "source", name: "Source", type: "url" }])
+            )
+          : Result.fail(replies.shift()),
+    });
+    await renderFormEditor(runtime, form);
+    const detection =
+      dom.window.document.querySelector<HTMLElement>('[role="switch"]');
+    expect(detection?.getAttribute("aria-checked")).toBe("false");
+    await act(async () => {
+      detection?.click();
+      await flush(dom.window);
+    });
+    await edit("取得できない場合のタイトル", "編集中のタイトル");
+    await click("フォームを保存");
+    expect(
+      dom.window.document.querySelector('[role="alert"]')?.textContent
+    ).toContain("フォームを保存できませんでした。もう一度お試しください。");
+    expect(detection?.getAttribute("aria-checked")).toBe("true");
+    expect(getInput("取得できない場合のタイトル").value).toBe(
+      "編集中のタイトル"
+    );
+
+    await click("フォームを保存");
+    expect(requests).toHaveBeenLastCalledWith({
+      action: "notionMutateForm",
+      mutation: {
+        form: expect.objectContaining({
+          clipAction: "bookmark",
+          detectExistingPages: true,
+          id: form.id,
+          revision: form.revision,
+          urlPropertyId: "source",
+        }),
+        operation: "update",
+      },
+      version: NOTION_PROTOCOL_VERSION,
+    });
+    expect(pageCreates(requests)).toHaveLength(0);
+    expect(
+      dom.window.document.querySelector('[role="alert"]')?.textContent
+    ).toContain("フォームが変更されました。");
+    expect(getButton("フォームを再読み込み").disabled).toBe(false);
+    expect(getButton("フォームを保存").disabled).toBe(true);
+    expect(getInput("取得できない場合のタイトル").value).toBe(
+      "編集中のタイトル"
+    );
+  });
+
   it("searches live titles and supplemental names as displayed", async () => {
     const { runtime } = testRuntime({
       respond: (request) =>
@@ -571,7 +668,7 @@ describe("Notion form editor", () => {
     expect(requests.mock.calls.map(([request]) => request)).toContainEqual({
       action: "notionMutateForm",
       mutation: { form: FORM, operation: "update" },
-      version: 1,
+      version: NOTION_PROTOCOL_VERSION,
     });
   });
 
@@ -624,7 +721,7 @@ describe("Notion form editor", () => {
         },
         operation: "update",
       },
-      version: 1,
+      version: NOTION_PROTOCOL_VERSION,
     });
   });
 
@@ -836,7 +933,7 @@ describe("Notion form editor", () => {
         },
         operation: "update",
       },
-      version: 1,
+      version: NOTION_PROTOCOL_VERSION,
     });
   });
 });
@@ -983,7 +1080,12 @@ describe("Notion Options management", () => {
     await renderOptions(runtime);
     await click("最初のフォームを作成");
     expect(dom.window.document.activeElement?.textContent).toBe("新規フォーム");
-    await click("保存先を選択");
+    await click("テンプレートを複製");
+    expect(dom.window.document.body.textContent).toContain(
+      "複製した DB を連携に共有してください"
+    );
+    expect(requests).not.toHaveBeenCalled();
+    await click("既存 DB を接続");
     const option =
       dom.window.document.querySelector<HTMLElement>('[role="option"]');
     expect(option?.textContent).toBe("記事一覧");
@@ -991,6 +1093,9 @@ describe("Notion Options management", () => {
       option?.click();
       await flush(dom.window);
     });
+    expect(dom.window.document.body.textContent).toContain(
+      "検出には URL 列の割当が必要です。"
+    );
     await click("フォームを保存");
     expect(pageCreates(requests)).toHaveLength(0);
     await click("このフォームでクリップ");
@@ -1114,7 +1219,7 @@ describe("Notion clip pane", () => {
       databaseId: DATABASE,
       dataSourceId: SOURCE_A,
       includeDatabaseUrl: true,
-      version: 1,
+      version: NOTION_PROTOCOL_VERSION,
     });
 
     await act(async () => {
@@ -1149,7 +1254,7 @@ describe("Notion clip pane", () => {
         title: "編集したタイトル",
         url: "https://example.test/edited",
         values: [],
-        version: 1,
+        version: NOTION_PROTOCOL_VERSION,
       },
     ]);
     await act(async () => {
@@ -1329,7 +1434,7 @@ describe("Notion clip pane", () => {
         title: INITIAL_TAB.title,
         url: INITIAL_TAB.url,
         values: [{ propertyId: "tags", type: "multi_select", value: ["keep"] }],
-        version: 1,
+        version: NOTION_PROTOCOL_VERSION,
       },
     ]);
   });

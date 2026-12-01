@@ -8,6 +8,7 @@ import {
   OPENAI_MODELS,
 } from "@/constants/models";
 import { createPopupStorage } from "@/popup/runtime_storage";
+import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import { inputValue, selectBaseUiOption } from "../helpers/forms";
 import {
@@ -154,12 +155,18 @@ describe("popup Settings pane", () => {
       (request: unknown, callback: (response: unknown) => void) => {
         if (
           JSON.stringify(request) ===
-          JSON.stringify({ action: "notionReadForms", version: 1 })
+          JSON.stringify({
+            action: "notionReadForms",
+            version: NOTION_PROTOCOL_VERSION,
+          })
         ) {
           callback(Result.succeed([]));
           return;
         }
-        expect(request).toEqual({ action: "notionTestConnection", version: 1 });
+        expect(request).toEqual({
+          action: "notionTestConnection",
+          version: NOTION_PROTOCOL_VERSION,
+        });
         callbacks.push(callback);
       }
     );
