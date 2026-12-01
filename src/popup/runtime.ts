@@ -95,7 +95,10 @@ export type PopupRuntime = {
     changed: () => boolean;
     stop: () => void;
   };
-  checkNotionCover: (url: string) => Promise<boolean>;
+  checkNotionCover: (
+    url: string,
+    tab: { id: number; url: string }
+  ) => Promise<boolean>;
   readNotionArticle: (tab: {
     id: number;
     includeCover: boolean;

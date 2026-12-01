@@ -69,6 +69,43 @@ describe("createPopupRuntime", () => {
       vi.stubGlobal("chrome", chromeStub);
     });
 
+    it("uses the next cover when the probe fails or reports a different destination", async () => {
+      const tab = {
+        id: 10,
+        includeCover: true,
+        url: "https://news.example.com/article",
+      };
+      const covers = [
+        "https://images.example.com/redirect.jpg",
+        "https://images.example.com/unknown-destination.jpg",
+        "https://images.example.com/direct.jpg",
+      ];
+      const { executeScript } = chromeStub.scripting;
+      executeScript
+        .mockResolvedValueOnce([
+          {
+            result: {
+              descriptions: [],
+              metaAuthors: [],
+              ogImages: ["https://203.0.113.1/not-public.jpg", ...covers],
+              publishedTimes: [],
+              structured: [],
+            },
+          },
+        ])
+        .mockRejectedValueOnce(new Error("Redirect refused"))
+        .mockResolvedValueOnce([{ result: "https://192.0.2.1/private.jpg" }])
+        .mockResolvedValueOnce([{ result: covers[2] }]);
+      const runtime = createPopupRuntime();
+
+      await expect(runtime.readNotionArticle(tab)).resolves.toEqual(
+        Result.succeed({ coverUrl: covers[2] })
+      );
+      expect(
+        executeScript.mock.calls.slice(1).map(([script]) => script.args)
+      ).toEqual(covers.map((cover) => [cover, tab.url]));
+    });
+
     it("delegates storage reads to the matching Chrome storage area", async () => {
       chromeStub.storage.sync.get.mockImplementation(
         (_keys: unknown, callback?: (items: unknown) => void) => {

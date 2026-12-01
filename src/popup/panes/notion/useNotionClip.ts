@@ -297,10 +297,13 @@ async function omitUnavailableCover(
 ): Promise<EditingClip | undefined> {
   const { draft } = view;
   const { coverUrl } = draft.input;
+  const { id, url } = draft.tab;
   if (
     !coverUrl ||
     coverUrl === view.initialInput.coverUrl ||
-    (await runtime.checkNotionCover(coverUrl))
+    (id !== undefined &&
+      url &&
+      (await runtime.checkNotionCover(coverUrl, { id, url })))
   ) {
     return undefined;
   }

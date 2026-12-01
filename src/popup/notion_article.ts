@@ -86,8 +86,8 @@ function hasType(node: StructuredNode, pattern: RegExp): boolean {
   );
 }
 
-function structuredNodes(scripts: unknown[]): StructuredNode[] {
-  const pending = scripts.flatMap(list);
+function structuredNodes(script: unknown): StructuredNode[] {
+  const pending = [...list(script)];
   const nodes: StructuredNode[] = [];
   for (const raw of pending) {
     const parsed = safeParse(NotionStructuredArticleNodeSchema, raw);
@@ -116,72 +116,99 @@ function absoluteUrl(
   }
 }
 
-function referenceUrl(value: unknown, pageUrl: string): string | undefined {
-  if (typeof value === "string") {
-    return absoluteUrl(value, pageUrl);
+function documentUrl(value: string | undefined, pageUrl: string) {
+  const href = absoluteUrl(value, pageUrl);
+  if (!href) {
+    return;
   }
-  const ref = safeParse(NotionStructuredReferenceSchema, value);
-  return ref.success
-    ? absoluteUrl(ref.output.url ?? ref.output["@id"], pageUrl)
-    : undefined;
-}
-
-function pageEntities(nodes: StructuredNode[], pageUrl: string): unknown[] {
-  return nodes
-    .filter((node) => {
-      if (!hasType(node, WEB_PAGE_TYPE)) {
-        return false;
-      }
-      if (node.url) {
-        return absoluteUrl(node.url, pageUrl) === pageUrl;
-      }
-      const id = absoluteUrl(node["@id"], pageUrl);
-      return id === pageUrl || id === `${pageUrl}#webpage`;
-    })
-    .flatMap((node) => list(node.mainEntity));
+  const url = new URL(href);
+  url.hash = "";
+  return url.href;
 }
 
 function articleForEntity(
   entity: unknown,
-  articles: StructuredNode[],
+  nodes: StructuredNode[],
   pageUrl: string
-) {
+): StructuredNode | undefined {
   const parsed = safeParse(NotionStructuredArticleNodeSchema, entity);
-  if (parsed.success && hasType(parsed.output, ARTICLE_TYPE)) {
-    return parsed.output;
-  }
-  const ref = referenceUrl(entity, pageUrl);
-  if (!ref) {
-    return;
-  }
-  const matches = articles.filter(
-    (node) =>
-      absoluteUrl(node["@id"], pageUrl) === ref ||
-      absoluteUrl(node.url, pageUrl) === ref
+  const inline = parsed.success ? parsed.output : undefined;
+  const inlineArticle =
+    inline && hasType(inline, ARTICLE_TYPE) ? inline : undefined;
+  const id = absoluteUrl(
+    typeof entity === "string" ? entity : inline?.["@id"],
+    pageUrl
   );
-  return matches.length === 1 ? matches[0] : undefined;
+  const url = absoluteUrl(inline?.url, pageUrl);
+  if (!(id || url)) {
+    return inlineArticle;
+  }
+  const matches = nodes.filter((node) => {
+    const hasDetails =
+      node.url ||
+      node.mainEntityOfPage ||
+      node.author ||
+      node.datePublished ||
+      node.image;
+    const matchesReference = id
+      ? absoluteUrl(node["@id"], pageUrl) === id
+      : absoluteUrl(node.url, pageUrl) === url;
+    return (
+      hasDetails &&
+      matchesReference &&
+      (hasType(node, ARTICLE_TYPE) ||
+        (inlineArticle && node["@type"] === undefined))
+    );
+  });
+  return matches.length === 1 ? matches[0] : inlineArticle;
+}
+
+function pageReferenceUrl(value: unknown, pageUrl: string) {
+  if (typeof value === "string") {
+    return documentUrl(value, pageUrl);
+  }
+  const ref = safeParse(NotionStructuredReferenceSchema, value);
+  return ref.success
+    ? (documentUrl(ref.output.url, pageUrl) ??
+        absoluteUrl(ref.output["@id"], pageUrl))
+    : undefined;
+}
+
+function isTargetWebPage(node: StructuredNode, target: string): boolean {
+  if (!hasType(node, WEB_PAGE_TYPE)) {
+    return false;
+  }
+  if (node.url) {
+    return documentUrl(node.url, target) === target;
+  }
+  const id = absoluteUrl(node["@id"], target);
+  return id === target || id === `${target}#webpage`;
 }
 
 function structuredArticle(scripts: unknown[], pageUrl: string) {
-  const target = absoluteUrl(pageUrl, pageUrl);
+  const target = documentUrl(pageUrl, pageUrl);
   if (!target) {
     return;
   }
-  const nodes = structuredNodes(scripts);
-  const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
+  const graphs = scripts.map(structuredNodes);
+  const articles = graphs.flat().filter((node) => hasType(node, ARTICLE_TYPE));
   const exact = articles.filter(
-    (node) => absoluteUrl(node.url, target) === target
+    (node) => documentUrl(node.url, target) === target
   );
   if (exact.length === 1) {
     return exact[0];
   }
   const primary = new Set(
-    pageEntities(nodes, target)
-      .map((entity) => articleForEntity(entity, articles, target))
-      .filter(
-        (node) =>
-          node && (!node.url || absoluteUrl(node.url, target) === target)
-      )
+    graphs.flatMap((nodes) =>
+      nodes
+        .filter((node) => isTargetWebPage(node, target))
+        .flatMap((node) => list(node.mainEntity))
+        .map((entity) => articleForEntity(entity, nodes, target))
+        .filter(
+          (node) =>
+            node && (!node.url || documentUrl(node.url, target) === target)
+        )
+    )
   );
   if (primary.size === 1) {
     return primary.values().next().value;
@@ -190,7 +217,7 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
     (node) =>
       !node.url &&
       (absoluteUrl(node["@id"], target) === target ||
-        referenceUrl(node.mainEntityOfPage, target) === target)
+        pageReferenceUrl(node.mainEntityOfPage, target) === target)
   );
   return exact.length === 0 && primary.size === 0 && linked.length === 1
     ? linked[0]
@@ -277,43 +304,41 @@ export function readNotionArticleMetadata(snapshot: unknown, pageUrl: string) {
   };
 }
 
-const COVER_PROBE_TIMEOUT_MS = 1500;
 const MAX_COVER_PROBES = 3;
 
-export function canLoadNotionCover(url: string): Promise<boolean> {
-  if (!is(NotionCoverUrlSchema, url)) {
-    return Promise.resolve(false);
+export async function fetchNotionCover(
+  url: string,
+  expectedPageUrl: string
+): Promise<string | null> {
+  if (location.href !== expectedPageUrl) {
+    return null;
   }
-  return new Promise((resolve) => {
-    const image = new Image();
-    function finish(loaded: boolean): void {
-      clearTimeout(timeout);
-      image.onload = null;
-      image.onerror = null;
-      if (!loaded) {
-        image.removeAttribute("src");
-      }
-      resolve(loaded);
-    }
-    const timeout = setTimeout(() => finish(false), COVER_PROBE_TIMEOUT_MS);
-    image.crossOrigin = "anonymous";
-    image.referrerPolicy = "no-referrer";
-    image.onload = () => finish(image.naturalWidth > 0);
-    image.onerror = () => finish(false);
-    image.src = url;
+
+  const response = await fetch(url, {
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(1500),
   });
+  await response.body?.cancel();
+  return response.ok &&
+    !response.redirected &&
+    response.headers.get("Content-Type")?.toLowerCase().startsWith("image/")
+    ? response.url
+    : null;
 }
 
-async function firstLoadableCover([url, ...rest]: string[]): Promise<
-  string | undefined
-> {
-  return url && !(await canLoadNotionCover(url))
-    ? firstLoadableCover(rest)
-    : url;
+async function firstLoadableCover(
+  [url, ...rest]: string[],
+  check: (url: string) => Promise<boolean>
+): Promise<string | undefined> {
+  return url && !(await check(url)) ? firstLoadableCover(rest, check) : url;
 }
 
 export function findNotionCover(
-  candidates: string[]
+  candidates: string[],
+  check: (url: string) => Promise<boolean>
 ): Promise<string | undefined> {
-  return firstLoadableCover(candidates.slice(0, MAX_COVER_PROBES));
+  return firstLoadableCover(candidates.slice(0, MAX_COVER_PROBES), check);
 }

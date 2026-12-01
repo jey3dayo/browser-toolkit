@@ -2,18 +2,18 @@ import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   captureNotionArticle,
-  findNotionCover,
+  fetchNotionCover,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
 
 const ARTICLE_URL = "https://news.example.com/section/article";
 
-function capture(html: string) {
-  const page = new JSDOM(html, { url: ARTICLE_URL });
+function capture(html: string, url = ARTICLE_URL) {
+  const page = new JSDOM(html, { url });
   vi.stubGlobal("document", page.window.document);
   vi.stubGlobal("location", page.window.location);
   try {
-    return captureNotionArticle(ARTICLE_URL);
+    return captureNotionArticle(url);
   } finally {
     page.window.close();
   }
@@ -90,6 +90,42 @@ it("follows the target page’s mainEntity reference past related articles and p
   });
 });
 
+it("uses the same article metadata when a heading fragment is present in the tab URL", () => {
+  const url = `${ARTICLE_URL}#heading`;
+  const snapshot = capture(
+    `
+    <script type="application/ld+json">{
+      "@type":"Article","url":"/section/article","author":{"name":"Article author"},
+      "datePublished":"2026-12-01","image":"/article.jpg"
+    }</script>
+  `,
+    url
+  );
+  expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
+    author: "Article author",
+    coverCandidates: ["https://news.example.com/article.jpg"],
+    publicationDate: "2026-12-01",
+  });
+});
+
+it("resolves a typed mainEntity reference by its full ID within its graph", () => {
+  const snapshot = capture(`
+    <script type="application/ld+json">{"@graph":[
+      {"@id":"#article","@type":"Article","author":{"name":"Other graph"}}
+    ]}</script>
+    <script type="application/ld+json">{"@graph":[
+      {"@id":"#related","@type":"Article","author":{"name":"Other fragment"}},
+      {"@id":"#webpage","@type":"WebPage","mainEntity":{"@type":"NewsArticle","@id":"#article"}},
+      {"@id":"#article","author":{"name":"Article author"},"datePublished":"2026-12-01","image":"/article.jpg"}
+    ]}</script>
+  `);
+  expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
+    author: "Article author",
+    coverCandidates: ["https://news.example.com/article.jpg"],
+    publicationDate: "2026-12-01",
+  });
+});
+
 it("uses meta tags when none of the declared articles can be associated with the target URL", () => {
   const snapshot = capture(`
     <meta name="author" content="Page author">
@@ -106,56 +142,52 @@ it("uses meta tags when none of the declared articles can be associated with the
   });
 });
 
-it("skips blocked and anonymously unreadable images while preserving candidate order", async () => {
-  const unreadable = "https://images.example.com/requires-auth.jpg";
-  const publicImage = "https://images.example.com/available.jpg";
-  const requests: {
-    url: string;
-    crossOrigin: string;
-    referrerPolicy: string;
-  }[] = [];
-  vi.stubGlobal(
-    "Image",
-    class {
-      crossOrigin = "";
-      referrerPolicy = "";
-      naturalWidth = 0;
-      onload?: () => void;
-      onerror?: () => void;
-      removeAttribute(): void {}
+it("only accepts an anonymous, direct image response in the selected tab", async () => {
+  const url = "https://images.example.com/available.jpg";
+  const imageHeaders = { "Content-Type": "image/png" };
+  const fetchImage = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(
+      new Response(null, { headers: { "Content-Type": "text/html" } })
+    )
+    .mockResolvedValueOnce(
+      Object.defineProperties(new Response(null, { headers: imageHeaders }), {
+        redirected: { value: true },
+        url: { value: url },
+      })
+    )
+    .mockResolvedValueOnce(
+      Object.defineProperty(
+        new Response(null, { headers: imageHeaders }),
+        "url",
+        { value: url }
+      )
+    );
+  vi.stubGlobal("fetch", fetchImage);
+  vi.stubGlobal("location", new URL(ARTICLE_URL));
 
-      set src(url: string) {
-        requests.push({
-          crossOrigin: this.crossOrigin,
-          referrerPolicy: this.referrerPolicy,
-          url,
-        });
-        queueMicrotask(() => {
-          if (url === publicImage) {
-            this.naturalWidth = 100;
-            this.onload?.();
-          } else {
-            this.onerror?.();
-          }
-        });
-      }
-    }
-  );
-  expect(
-    await findNotionCover([
-      "https://203.0.113.1/test.jpg",
-      unreadable,
-      publicImage,
-    ])
-  ).toBe(publicImage);
-  expect(requests).toEqual(
-    [unreadable, publicImage].map((url) => ({
-      crossOrigin: "anonymous",
-      referrerPolicy: "no-referrer",
+  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBeNull();
+  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBeNull();
+  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBeNull();
+  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBe(url);
+  for (const request of fetchImage.mock.calls) {
+    expect(request).toEqual([
       url,
-    }))
-  );
-  expect(await findNotionCover([unreadable])).toBeUndefined();
+      expect.objectContaining({
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+      }),
+    ]);
+  }
+
+  fetchImage.mockClear();
+  await expect(
+    fetchNotionCover(url, `${ARTICLE_URL}#other`)
+  ).resolves.toBeNull();
+  expect(fetchImage).not.toHaveBeenCalled();
 });
 
 it("does not access the document if the committed URL differs from the selected URL", () => {

@@ -1,7 +1,8 @@
 import { Result } from "@praha/byethrow";
+import { is } from "valibot";
 import {
-  canLoadNotionCover,
   captureNotionArticle,
+  fetchNotionCover,
   findNotionCover,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
@@ -12,6 +13,7 @@ import type {
   PopupRuntime,
 } from "@/popup/runtime";
 import { hasChromeApi, wrapChromeApi } from "@/popup/runtime_chrome";
+import { NotionCoverUrlSchema } from "@/schemas/notion";
 import { toErrorMessage } from "@/utils/errors";
 import { matchesAnyPattern } from "@/utils/url-pattern";
 
@@ -210,6 +212,35 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     };
   };
 
+  const checkNotionCover: PopupRuntime["checkNotionCover"] = async (
+    url,
+    tab
+  ) => {
+    if (
+      !(
+        is(NotionCoverUrlSchema, url) &&
+        hasChromeApi(isExtensionPage, "scripting")
+      )
+    ) {
+      return false;
+    }
+    try {
+      const requested = new URL(url);
+      requested.hash = "";
+      const results = await chrome.scripting.executeScript({
+        args: [requested.href, tab.url],
+        func: fetchNotionCover,
+        target: { tabId: tab.id },
+      });
+      const responseUrl = results[0]?.result;
+      return (
+        is(NotionCoverUrlSchema, responseUrl) && responseUrl === requested.href
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const readNotionArticle: PopupRuntime["readNotionArticle"] = async (tab) => {
     if (!hasChromeApi(isExtensionPage, "scripting")) {
       return Result.fail("unavailable");
@@ -230,7 +261,9 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       }
       const { coverCandidates, ...metadata } = article;
       const coverUrl = tab.includeCover
-        ? await findNotionCover(coverCandidates)
+        ? await findNotionCover(coverCandidates, (url) =>
+            checkNotionCover(url, tab)
+          )
         : undefined;
       return Result.succeed({ ...metadata, coverUrl });
     } catch {
@@ -422,7 +455,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
   };
 
   return {
-    checkNotionCover: canLoadNotionCover,
+    checkNotionCover,
     diagnoseFocusOverride,
     getActiveTab,
     getActiveTabId,
