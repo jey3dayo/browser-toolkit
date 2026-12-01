@@ -31,6 +31,12 @@
   cursor: pointer;
   background: transparent;
   border: 0;
+  border-radius: calc(var(--radius-lg) - 1px);
+}
+
+.mbu-accordion-trigger:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .mbu-accordion-title {
