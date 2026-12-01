@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MigratingNotionFormsSchema,
   NOTION_CONTACT_TEXT_LIMIT,
+  NOTION_FORM_BLOCK_LIMIT,
   NOTION_FORM_SCHEMA_VERSION,
   NotionApiSourceSchema,
   NotionContactTextSchema,
@@ -239,6 +240,88 @@ describe("Clip Action and content in forms", () => {
     { content: { imageSource: "main-image" } },
   ])("rejects %j", (overrides) => {
     expect(parse(overrides).success).toBe(false);
+  });
+
+  describe("added blocks", () => {
+    const withBlocks = (blocks: unknown) =>
+      parse({ content: { blocks, pageContent: true } });
+
+    it("accepts the four block types with their value settings", () => {
+      const blocks = [
+        { position: "before", text: "出典メモ\n二行目", type: "paragraph" },
+        { position: "before", source: "author-avatar", type: "image" },
+        {
+          position: "after",
+          source: "fixed",
+          type: "image",
+          url: "https://images.example.com/a.png",
+        },
+        { position: "after", type: "divider" },
+        { position: "after", source: "url", type: "bookmark" },
+        {
+          position: "after",
+          source: "fixed",
+          type: "bookmark",
+          url: "http://example.com/reference",
+        },
+      ];
+      const result = withBlocks(blocks);
+      expect(result.success && result.output[0]?.content?.blocks).toEqual(
+        blocks
+      );
+    });
+
+    it.each([
+      [{ position: "after", text: "  ", type: "paragraph" }],
+      [{ position: "after", text: "a".repeat(2001), type: "paragraph" }],
+      [{ position: "after", type: "paragraph" }],
+      [{ position: "middle", type: "divider" }],
+      [{ type: "divider" }],
+      [{ position: "after", text: "x", type: "divider" }],
+      [{ position: "after", source: "fixed", type: "image" }],
+      [
+        {
+          position: "after",
+          source: "fixed",
+          type: "image",
+          url: "http://images.example.com/a.png",
+        },
+      ],
+      [
+        {
+          position: "after",
+          source: "main-image",
+          type: "image",
+          url: "https://images.example.com/a.png",
+        },
+      ],
+      [{ position: "after", source: "url", type: "image" }],
+      [{ position: "after", source: "main-image", type: "bookmark" }],
+      [
+        {
+          position: "after",
+          source: "fixed",
+          type: "bookmark",
+          url: "mailto:a@example.com",
+        },
+      ],
+      [{ position: "after", text: "x", type: "heading_1" }],
+    ])("rejects the block %j", (block) => {
+      expect(withBlocks([block]).success).toBe(false);
+    });
+
+    it("limits the list and stores no empty list", () => {
+      const dividers = (count: number) =>
+        Array.from({ length: count }, () => ({
+          position: "after",
+          type: "divider",
+        }));
+      expect(withBlocks(dividers(NOTION_FORM_BLOCK_LIMIT)).success).toBe(true);
+      expect(withBlocks(dividers(NOTION_FORM_BLOCK_LIMIT + 1)).success).toBe(
+        false
+      );
+      expect(withBlocks([]).success).toBe(false);
+    });
   });
 
   it("defaults to page content without an image when the form has no content", () => {

@@ -136,6 +136,7 @@ export type NotionBlock =
   | { type: "quote"; quote: ContainerBody }
   | { type: "code"; code: RichTextBody & { language: NotionCodeLanguage } }
   | { type: "divider"; divider: Record<string, never> }
+  | { type: "bookmark"; bookmark: { url: string } }
   | {
       type: "image";
       image: {
@@ -194,6 +195,10 @@ const NotionBlockSchema: GenericSchema<NotionBlock> = lazy(() =>
       type: literal("code"),
     }),
     strictObject({ divider: strictObject({}), type: literal("divider") }),
+    strictObject({
+      bookmark: strictObject({ url: NotionWebUrlSchema }),
+      type: literal("bookmark"),
+    }),
     strictObject({
       image: strictObject({
         caption: optional(RichTextArraySchema),

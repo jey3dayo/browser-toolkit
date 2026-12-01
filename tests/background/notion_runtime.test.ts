@@ -1051,6 +1051,28 @@ describe("Notion page content", () => {
     expect(sizes).toEqual([100, 100, 50]);
   });
 
+  it("appends the blocks a form adds, a bookmark and a divider included, in the given order", async () => {
+    const request = await prepareCreate();
+    createdPage();
+    network.mockResolvedValueOnce(appended());
+    const content = [
+      { divider: {}, type: "divider" },
+      paragraph(text("本文")),
+      { bookmark: { url: "http://example.com/a?b=1" }, type: "bookmark" },
+    ];
+
+    expect(await send({ ...request, blocks: content })).toEqual(
+      Result.succeed({
+        content: { saved: 3, total: 3 },
+        pageId: PAGE,
+        url: PAGE_URL,
+      })
+    );
+    expect(JSON.parse(String(network.mock.calls[2]?.[1]?.body))).toEqual({
+      children: content,
+    });
+  });
+
   it("keeps the created page as a success and stops when an append is refused", async () => {
     const request = await prepareCreate();
     createdPage();
@@ -1129,6 +1151,10 @@ describe("Notion page content", () => {
         },
       ],
       name: "an http image URL",
+    },
+    {
+      invalid: [{ bookmark: { url: "javascript:alert(1)" }, type: "bookmark" }],
+      name: "a bookmark that is not a web URL",
     },
     { invalid: [nested(3)], name: "three levels of nested children" },
     {
