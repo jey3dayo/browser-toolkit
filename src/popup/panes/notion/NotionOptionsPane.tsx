@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import {
   ButtonRow,
@@ -14,7 +15,8 @@ import {
   RowBetween,
   Stack,
 } from "@/components/shared/Layout";
-import { ListItemRow } from "@/components/shared/ListItemRow";
+import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Hint, PaneSubtitle, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionFocusRequest, PaneNavigator } from "@/popup/panes";
@@ -382,14 +384,7 @@ export function NotionOptionsPane({
     <PaneCard>
       <Stack spacing="small">
         {hasToken ? (
-          <Button
-            aria-expanded={showToken}
-            onClick={toggleToken}
-            type="button"
-            variant="ghost"
-          >
-            {t("settings.notion.connectionSettings")}
-          </Button>
+          <NotionConnectionToggle expanded={showToken} onToggle={toggleToken} />
         ) : null}
         {showToken ? (
           <NotionTokenSettings state={state} tokenInputRef={tokenInputRef} />
@@ -412,7 +407,7 @@ export function NotionOptionsPane({
               ref={newButton}
               size="small"
               type="button"
-              variant="ghost"
+              variant={newFormVariant(forms.length, hasToken)}
             >
               {t(
                 forms.length === 0
@@ -429,17 +424,19 @@ export function NotionOptionsPane({
           tokenAvailable={state.savedToken !== null}
         />
         {destinations.loading ? (
-          <Hint role="status">{t("notionPane.loading")}</Hint>
+          <ProgressStatus label={t("notionPane.loading")} standalone />
         ) : null}
         {needsDestinationRefresh ? (
-          <Button
-            onClick={destinations.refresh}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            {t("settings.notion.refresh")}
-          </Button>
+          <ButtonRow>
+            <Button
+              onClick={destinations.refresh}
+              size="small"
+              type="button"
+              variant="ghost"
+            >
+              {t("settings.notion.refresh")}
+            </Button>
+          </ButtonRow>
         ) : null}
         {forms?.map((form) => (
           <NotionFormRow
@@ -474,6 +471,37 @@ export function NotionOptionsPane({
   );
 }
 
+function newFormVariant(count: number, hasToken: boolean): "ghost" | "primary" {
+  return count === 0 && hasToken ? "primary" : "ghost";
+}
+
+function NotionConnectionToggle({
+  expanded,
+  onToggle,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+}): React.JSX.Element {
+  return (
+    <ButtonRow>
+      <Button
+        aria-expanded={expanded}
+        onClick={onToggle}
+        size="small"
+        type="button"
+        variant="ghost"
+      >
+        <Icon
+          aria-hidden="true"
+          name={expanded ? "chevron-down" : "chevron-right"}
+          size={14}
+        />
+        {t("settings.notion.connectionSettings")}
+      </Button>
+    </ButtonRow>
+  );
+}
+
 function NotionFormsFeedback({
   count,
   hasToken,
@@ -489,9 +517,11 @@ function NotionFormsFeedback({
     return (
       <Stack spacing="small">
         <NotionErrorNotice error={{ kind: "storage" }} />
-        <Button onClick={onRetry} size="small" type="button" variant="ghost">
-          {t("notionPane.retry")}
-        </Button>
+        <ButtonRow>
+          <Button onClick={onRetry} size="small" type="button" variant="ghost">
+            {t("notionPane.retry")}
+          </Button>
+        </ButtonRow>
       </Stack>
     );
   }
@@ -513,13 +543,15 @@ function NotionOptionsLoading({
   return (
     <PaneCard>
       {loading ? (
-        <Hint role="status">{t("notionPane.loading")}</Hint>
+        <ProgressStatus label={t("notionPane.loading")} standalone />
       ) : (
         <>
           <NotionErrorNotice error={{ kind: "storage" }} />
-          <Button onClick={onRetry} type="button" variant="ghost">
-            {t("notionPane.retry")}
-          </Button>
+          <ButtonRow>
+            <Button onClick={onRetry} type="button" variant="ghost">
+              {t("notionPane.retry")}
+            </Button>
+          </ButtonRow>
         </>
       )}
     </PaneCard>
@@ -575,7 +607,7 @@ function CreatedNotionForm({
           disabled={!canClip}
           onClick={clip}
           type="button"
-          variant="ghost"
+          variant="primary"
         >
           {t("settings.notion.clipForm")}
         </Button>
@@ -680,11 +712,6 @@ function NotionFormRow({
   const label = formDestinationLabel(destination, form, comparison?.text);
   return (
     <ListItemRow
-      meta={formDestinationSummary(destination, form, comparison?.text)}
-      title={
-        destination?.label ||
-        t(loading ? "notionPane.loading" : "settings.notion.repairDestination")
-      }
       actions={
         <>
           <Button
@@ -721,6 +748,16 @@ function NotionFormRow({
           </Button>
         </>
       }
-    />
+    >
+      <ListItemRowText
+        title={
+          destination?.label ||
+          t(
+            loading ? "notionPane.loading" : "settings.notion.repairDestination"
+          )
+        }
+      />
+      <Hint>{formDestinationSummary(destination, form, comparison?.text)}</Hint>
+    </ListItemRow>
   );
 }

@@ -51,12 +51,12 @@ export function NotionUnknownOutcome({
   return (
     <Stack spacing="small">
       {error ? <NotionErrorNotice error={error} /> : null}
-      <p ref={context} tabIndex={-1}>
+      <p className="notion-outcome-context" ref={context} tabIndex={-1}>
         {t("notionPane.unknownOutcome.destination", {
           name: destinationName,
         })}
       </p>
-      <p>
+      <p className="notion-outcome-context">
         {t("notionPane.unknownOutcome.title", { title: draft.input.title })}
       </p>
       {databaseUrl ? null : (

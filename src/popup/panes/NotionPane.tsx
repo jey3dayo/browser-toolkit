@@ -10,7 +10,7 @@ import {
   RowBetween,
   Stack,
 } from "@/components/shared/Layout";
-import { ListItemRow } from "@/components/shared/ListItemRow";
+import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { TextOutput } from "@/components/shared/TextOutput";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
@@ -92,8 +92,6 @@ function NotionFormRow({
   return (
     <ListItemRow
       className="notion-form-row"
-      meta={formDestinationSummary(destination, form, comparison?.text)}
-      title={destination.label}
       actions={
         <Button
           aria-label={t("notionPane.chooseForm", {
@@ -108,7 +106,10 @@ function NotionFormRow({
           <Icon aria-hidden="true" name="chevron-right" size={16} />
         </Button>
       }
-    />
+    >
+      <ListItemRowText title={destination.label} />
+      <Hint>{formDestinationSummary(destination, form, comparison?.text)}</Hint>
+    </ListItemRow>
   );
 }
 
@@ -141,7 +142,7 @@ function NotionFormList({
     destinations.options
   );
   if (local.status === "loading") {
-    return <Hint role="status">{t("notionPane.loading")}</Hint>;
+    return <ProgressStatus label={t("notionPane.loading")} standalone />;
   }
   if (local.status !== "ready") {
     return (
@@ -188,7 +189,7 @@ function NotionFormList({
     <PaneCard>
       {local.forms.length === 0 ? <Hint>{t("notionPane.empty")}</Hint> : null}
       {destinations.loading ? (
-        <Hint role="status">{t("notionPane.loading")}</Hint>
+        <ProgressStatus label={t("notionPane.loading")} standalone />
       ) : null}
       {resolved.map(({ destination, form }) => (
         <NotionFormRow
@@ -261,7 +262,11 @@ function NotionRecovery({
           </Button>
         ) : null}
         {manages ? (
-          <Button onClick={manageForms} type="button" variant="ghost">
+          <Button
+            onClick={manageForms}
+            type="button"
+            variant={settings ? "ghost" : "primary"}
+          >
             {t("notionPane.manage")}
           </Button>
         ) : null}
@@ -307,7 +312,7 @@ function NotionDestinationRecovery({
 }: Omit<RecoveryProps, "error"> & { state: DestinationState }) {
   switch (state) {
     case "loading":
-      return <Hint role="status">{t("notionPane.loading")}</Hint>;
+      return <ProgressStatus label={t("notionPane.loading")} standalone />;
     case "unavailable":
       return (
         <NotionRecovery

@@ -5,6 +5,7 @@ import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Form } from "@/components/shared/Form";
 import { Input, InputWithIcon } from "@/components/shared/Input";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Toggle } from "@/components/shared/Toggle";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
@@ -131,7 +132,9 @@ function NotionConnectionFeedback({
   connection: NotionSettings["connection"];
 }): React.JSX.Element | null {
   if (connection.status === "testing") {
-    return <Hint role="status">{t("settings.notion.connecting")}</Hint>;
+    return (
+      <ProgressStatus label={t("settings.notion.connecting")} standalone />
+    );
   }
   if (connection.status !== "done") {
     return null;
