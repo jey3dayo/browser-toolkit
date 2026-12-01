@@ -11,6 +11,12 @@ export type NavigationItem = {
 
 export const navigationItems: NavigationItem[] = [
   {
+    ariaLabelKey: "navigation.home",
+    icon: "home",
+    id: "pane-home",
+    labelKey: "navigation.home",
+  },
+  {
     ariaLabelKey: "navigation.actions",
     icon: "zap",
     id: "pane-actions",
@@ -27,12 +33,6 @@ export const navigationItems: NavigationItem[] = [
     icon: "link",
     id: "pane-create-link",
     labelKey: "navigation.createLink",
-  },
-  {
-    ariaLabelKey: "navigation.home",
-    icon: "home",
-    id: "pane-home",
-    labelKey: "navigation.home",
   },
   {
     ariaLabelKey: "settings.notion.heading",

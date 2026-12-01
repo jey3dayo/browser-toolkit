@@ -305,16 +305,14 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       tab.getAttribute("data-value")
     );
     expect(railValues).toEqual([
+      "pane-home",
       "pane-actions",
       "pane-calendar",
       "pane-create-link",
-      "pane-home",
       "pane-search-blocklist",
       "pane-table",
     ]);
-    expect(railValues[railValues.indexOf("pane-create-link") + 1]).toBe(
-      "pane-home"
-    );
+    expect(railValues[0]).toBe("pane-home");
     expect(
       dom.window.document
         .querySelector('[data-value="pane-home"]')
@@ -373,8 +371,8 @@ describe("popup navigation (React + Base UI Tabs)", () => {
 
   it("keeps navigation metadata as translation keys for render-time resolution", () => {
     expect(navigationItems[0]).toMatchObject({
-      ariaLabelKey: "navigation.actions",
-      labelKey: "navigation.actions",
+      ariaLabelKey: "navigation.home",
+      labelKey: "navigation.home",
     });
     expect(navigationItems[0]).not.toHaveProperty("label");
     expect(navigationItems[0]).not.toHaveProperty("ariaLabel");
