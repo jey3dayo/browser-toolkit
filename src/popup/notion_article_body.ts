@@ -11,6 +11,8 @@ export function captureNotionArticleBody(expectedUrl: string) {
   const MAX_NODES = 5000;
   const MAX_TEXT_LENGTH = 200_000;
   const MAX_DEPTH = 40;
+  const MAX_SCAN_NODES = 100_000;
+  const MAX_SCAN_TEXT_LENGTH = 2_000_000;
   const EXCLUDED_TAGS = new Set([
     "script",
     "style",
@@ -37,6 +39,8 @@ export function captureNotionArticleBody(expectedUrl: string) {
   const EXCLUDED_ROLES = new Set(["navigation", "complementary"]);
   const LANGUAGE_PREFIXES = ["language-", "lang-"];
 
+  type WalkAction = "descend" | "skip" | "stop";
+
   const isElement = (node: Node): node is Element => node.nodeType === 1;
   const isImage = (element: Element): element is HTMLImageElement =>
     element.localName === "img";
@@ -59,32 +63,68 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return style.display === "none" || style.visibility === "hidden";
   };
 
-  const excludedCache = new WeakMap<Element, boolean>();
-  const isInsideExcluded = (element: Element): boolean => {
-    const cached = excludedCache.get(element);
-    if (cached !== undefined) {
-      return cached;
+  let truncated = false;
+
+  const walkVisible = (
+    top: Element,
+    enter: (node: Node, parent: Element, depth: number) => WalkAction,
+    leave: (element: Element, parent: Element) => void
+  ) => {
+    let parent = top;
+    let depth = 1;
+    let current: Node | null = top.firstChild;
+
+    const close = (): Node | null => {
+      const closed = parent;
+      parent = closed.parentElement ?? top;
+      depth -= 1;
+      leave(closed, parent);
+      return closed.nextSibling;
+    };
+
+    const step = (node: Node): "stop" | "next" | "down" => {
+      const element = isElement(node) ? node : null;
+      if (element && isExcluded(element)) {
+        return "next";
+      }
+      const action = enter(node, parent, depth);
+      if (action === "stop") {
+        return "stop";
+      }
+      if (element?.firstChild && action === "descend") {
+        return "down";
+      }
+      if (element) {
+        leave(element, parent);
+      }
+      return "next";
+    };
+
+    while (current) {
+      const move = step(current);
+      if (move === "stop") {
+        break;
+      }
+      if (move === "down" && isElement(current)) {
+        parent = current;
+        current = current.firstChild;
+        depth += 1;
+        continue;
+      }
+      current = current.nextSibling;
+      while (!current && parent !== top) {
+        current = close();
+      }
     }
-    const parent = element.parentElement;
-    const result =
-      isExcluded(element) || (parent ? isInsideExcluded(parent) : false);
-    excludedCache.set(element, result);
-    return result;
+    while (parent !== top) {
+      close();
+    }
   };
 
-  const visibleText = (node: Node): string => {
-    if (!isElement(node)) {
-      return node.nodeType === 3 ? (node.textContent ?? "") : "";
-    }
-    if (isInsideExcluded(node)) {
-      return "";
-    }
-    return Array.from(node.childNodes, visibleText).join("");
-  };
-  const visibleLength = (element: Element): number => {
+  const collapsedLength = (text: string): number => {
     let length = 0;
     let pendingSpace = false;
-    for (const char of visibleText(element)) {
+    for (const char of text) {
       if (char.trim() === "") {
         pendingSpace = length > 0;
         continue;
@@ -95,14 +135,49 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return length;
   };
 
+  const lengths = new Map<Element, number>();
+  let scannedNodes = 0;
+  let scannedText = 0;
+
+  const addLength = (element: Element, length: number) => {
+    lengths.set(element, (lengths.get(element) ?? 0) + length);
+  };
+
+  const scanNode = (node: Node, parent: Element): WalkAction => {
+    if (scannedNodes >= MAX_SCAN_NODES || scannedText >= MAX_SCAN_TEXT_LENGTH) {
+      truncated = true;
+      return "stop";
+    }
+    scannedNodes += 1;
+    if (isElement(node)) {
+      lengths.set(node, 0);
+      return "descend";
+    }
+    const data = node.nodeType === 3 ? (node.textContent ?? "") : "";
+    const counted = data.slice(0, MAX_SCAN_TEXT_LENGTH - scannedText);
+    truncated = truncated || counted.length < data.length;
+    scannedText += counted.length;
+    addLength(parent, collapsedLength(counted));
+    return "descend";
+  };
+
+  const measureBody = () => {
+    const { body } = document;
+    if (!body || isExcluded(body)) {
+      return;
+    }
+    lengths.set(body, 0);
+    walkVisible(body, scanNode, (element, parent) =>
+      addLength(parent, lengths.get(element) ?? 0)
+    );
+  };
+  measureBody();
+
   const longestCandidate = (selector: string): Element | undefined => {
     let longest: Element | undefined;
     let longestLength = MIN_BODY_LENGTH - 1;
     for (const element of Array.from(document.querySelectorAll(selector))) {
-      if (isInsideExcluded(element)) {
-        continue;
-      }
-      const length = visibleLength(element);
+      const length = lengths.get(element) ?? 0;
       if (length > longestLength) {
         longest = element;
         longestLength = length;
@@ -121,10 +196,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
     for (const paragraph of Array.from(
       document.body?.querySelectorAll("p") ?? []
     )) {
-      if (isInsideExcluded(paragraph)) {
-        continue;
-      }
-      const length = visibleLength(paragraph);
+      const length = lengths.get(paragraph) ?? 0;
       if (length >= MIN_PARAGRAPH_LENGTH) {
         addScore(paragraph.parentElement, length);
         addScore(paragraph.parentElement?.parentElement ?? null, length / 2);
@@ -138,7 +210,9 @@ export function captureNotionArticleBody(expectedUrl: string) {
         bestScore = score;
       }
     }
-    return best && visibleLength(best) >= MIN_BODY_LENGTH ? best : undefined;
+    return best && (lengths.get(best) ?? 0) >= MIN_BODY_LENGTH
+      ? best
+      : undefined;
   };
 
   const findRoot = (): Element | undefined =>
@@ -149,12 +223,11 @@ export function captureNotionArticleBody(expectedUrl: string) {
 
   const root = findRoot();
   if (!root) {
-    return { nodes: [], truncated: false };
+    return { nodes: [], truncated };
   }
 
   let nodeCount = 0;
   let textLength = 0;
-  let truncated = false;
   let stopped = false;
 
   const reserveNode = (): boolean => {
@@ -192,8 +265,8 @@ export function captureNotionArticleBody(expectedUrl: string) {
   };
 
   const codeLanguage = (element: Element): string | undefined => {
-    const carriers = [element, ...Array.from(element.querySelectorAll("code"))];
-    for (const carrier of carriers) {
+    const code = element.querySelector("code");
+    for (const carrier of code ? [element, code] : [element]) {
       for (const name of Array.from(carrier.classList)) {
         const prefix = LANGUAGE_PREFIXES.find((candidate) =>
           name.startsWith(candidate)
@@ -206,6 +279,44 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return undefined;
   };
 
+  const preNodeAction = (node: Node, depth: number): WalkAction => {
+    if (stopped) {
+      return "stop";
+    }
+    const element = isElement(node) ? node : null;
+    if (!(element || node.nodeType === 3)) {
+      return "descend";
+    }
+    if (element && depth > MAX_DEPTH) {
+      truncated = true;
+      return "skip";
+    }
+    return reserveNode() ? "descend" : "stop";
+  };
+
+  const preNodeText = (node: Node): string => {
+    if (node.nodeType === 3) {
+      return fitText(node.textContent ?? "");
+    }
+    return isElement(node) && node.localName === "br" ? fitText("\n") : "";
+  };
+
+  const preformattedText = (pre: Element, depth: number): string => {
+    let text = "";
+    walkVisible(
+      pre,
+      (node, _parent, relativeDepth) => {
+        const action = preNodeAction(node, depth + relativeDepth);
+        if (action === "descend") {
+          text += preNodeText(node);
+        }
+        return action;
+      },
+      () => undefined
+    );
+    return text;
+  };
+
   const serializeText = (node: Node): string => {
     const data = node.nodeType === 3 ? (node.textContent ?? "") : "";
     return data && reserveNode() ? fitText(data) : "";
@@ -216,10 +327,11 @@ export function captureNotionArticleBody(expectedUrl: string) {
     depth: number
   ): NotionArticleBodyNode[] => {
     const nodes: NotionArticleBodyNode[] = [];
-    for (const child of Array.from(parent.childNodes)) {
-      if (stopped) {
-        break;
-      }
+    for (
+      let child = parent.firstChild;
+      child && !stopped;
+      child = child.nextSibling
+    ) {
       const node = isElement(child)
         ? serializeElement(child, depth)
         : serializeText(child);
@@ -234,7 +346,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
     element: Element,
     depth: number
   ): NotionArticleBodyNode | undefined => {
-    if (isInsideExcluded(element)) {
+    if (isExcluded(element)) {
       return undefined;
     }
     if (depth > MAX_DEPTH) {
@@ -255,7 +367,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
     if (tag === "pre") {
       const language = codeLanguage(element);
       return {
-        children: [fitText(visibleText(element))],
+        children: [preformattedText(element, depth)],
         ...(language && { language }),
         tag,
       };

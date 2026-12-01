@@ -13,6 +13,7 @@ import { BODY_PAGE_URL, captureBody } from "../helpers/captureArticleBody";
 afterEach(() => vi.unstubAllGlobals());
 
 const LONG = FILLER.repeat(2);
+const X_ONLY_CHILDREN = /"children":\["(x+)"\]/u;
 
 function serialized(html: string): string {
   return JSON.stringify(captureBody(html));
@@ -151,6 +152,118 @@ describe("serialization", () => {
       )
     );
     expect(output).toContain('"children":["const a = 1;"]');
+  });
+
+  it("turns br elements inside pre into newlines", () => {
+    const snapshot = captureBody(
+      articlePage(
+        `<article><p>${LONG}</p><pre>const a = 1;<br>const b = 2;</pre></article>`
+      )
+    );
+    expect(JSON.stringify(snapshot)).toContain(
+      JSON.stringify(["const a = 1;\nconst b = 2;"])
+    );
+    const result = readNotionArticleBlocks(snapshot);
+    expect(result).toMatchObject({
+      value: {
+        blocks: expect.arrayContaining([
+          {
+            code: {
+              language: "plain text",
+              rich_text: [
+                {
+                  text: { content: "const a = 1;\nconst b = 2;" },
+                  type: "text",
+                },
+              ],
+            },
+            type: "code",
+          },
+        ]),
+      },
+    });
+  });
+
+  it("bounds the text read from a pre with thousands of descendants", () => {
+    const snapshot = captureBody(
+      articlePage(
+        `<article><p>${LONG}</p><pre>${"<span>x</span>".repeat(5100)}</pre></article>`
+      )
+    );
+    expect(snapshot?.truncated).toBe(true);
+    const text = JSON.stringify(snapshot).match(X_ONLY_CHILDREN)?.[1];
+    expect(text?.length).toBeLessThan(5100);
+    expect(text?.length).toBeGreaterThan(0);
+  });
+
+  it("skips pre descendants nested deeper than 40 levels and reports truncation", () => {
+    const deep = `${"<span>".repeat(60)}DEEP CODE${"</span>".repeat(60)}`;
+    const snapshot = captureBody(
+      articlePage(`<article><p>${LONG}</p><pre>top ${deep}</pre></article>`)
+    );
+    const output = JSON.stringify(snapshot);
+    expect(snapshot?.truncated).toBe(true);
+    expect(output).toContain('"children":["top "]');
+    expect(output).not.toContain("DEEP CODE");
+  });
+
+  it("survives a DOM nested thousands of levels deep and reports truncation", () => {
+    const snapshot = captureBody(
+      articlePage(`<article><p>${LONG}</p></article>`),
+      BODY_PAGE_URL,
+      {
+        alwaysVisible: true,
+        prepare: (document) => {
+          let node = document.querySelector("article");
+          for (let depth = 0; depth < 6000 && node; depth += 1) {
+            const child = document.createElement("div");
+            node.append(child);
+            node = child;
+          }
+          node?.append("DEEPEST TEXT");
+        },
+      }
+    );
+    const output = JSON.stringify(snapshot);
+    expect(snapshot?.truncated).toBe(true);
+    expect(output).toContain("This filler sentence");
+    expect(output).not.toContain("DEEPEST TEXT");
+  });
+
+  it("reports truncation when the page has more nodes than the scan budget", () => {
+    const snapshot = captureBody(
+      articlePage(`<article><p>${LONG}</p></article>`),
+      BODY_PAGE_URL,
+      {
+        alwaysVisible: true,
+        prepare: (document) => {
+          const filler = document.createDocumentFragment();
+          for (let index = 0; index < 100_500; index += 1) {
+            filler.append(document.createElement("i"));
+          }
+          document.body.append(filler);
+        },
+      }
+    );
+    expect(snapshot?.truncated).toBe(true);
+    expect(JSON.stringify(snapshot)).toContain("This filler sentence");
+  });
+
+  it("reports truncation when the page has more text than the scan budget", () => {
+    const snapshot = captureBody(
+      articlePage(`<article><p>${LONG}</p></article>`),
+      BODY_PAGE_URL,
+      {
+        alwaysVisible: true,
+        prepare: (document) => {
+          const block = document.createElement("div");
+          block.append("y".repeat(2_500_000));
+          document.body.append(block);
+        },
+      }
+    );
+    expect(snapshot?.truncated).toBe(true);
+    expect(JSON.stringify(snapshot)).toContain("This filler sentence");
   });
 
   it("omits images that are 1 to 39 pixels on a side", () => {
