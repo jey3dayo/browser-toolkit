@@ -137,6 +137,33 @@ describe("utils/debug_log", () => {
     );
   });
 
+  it("reports a callback-based storage write failure", async () => {
+    vi.stubGlobal("chrome", {
+      runtime: { lastError: { message: "Quota exceeded" } },
+      storage: {
+        local: {
+          get: (_keys: string[], callback: (result: object) => void) =>
+            callback({ debugMode: true }),
+          set: (_data: object, callback: () => void) => callback(),
+        },
+      },
+    });
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await debugLog("context", "event", undefined, "warn", () => true);
+      expect(consoleWarn).toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        "Failed to save debug log to storage:",
+        new Error("Quota exceeded")
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("storage の get が失敗したとき getDebugLogs は reject する", async () => {
     vi.mocked(chrome.storage.local.get).mockRejectedValueOnce(
       new Error("storage unavailable")

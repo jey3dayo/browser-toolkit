@@ -6,6 +6,7 @@ import {
   listNotionDatabases,
   testNotionConnection,
 } from "@/background/notion";
+import { initializeDiscoveryDebugMode } from "@/background/notion_destination_diagnostics";
 import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
 
 const TOKEN = "ntn_dummy_test_token";
@@ -158,6 +159,324 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+function captureDiscoveryLogs(
+  debugMode: boolean,
+  initialMode = Promise.resolve({ debugMode }),
+  finishSave = Promise.resolve()
+) {
+  const stored: Record<string, unknown> = { debugMode };
+  const listeners: ((
+    changes: Record<string, chrome.storage.StorageChange>,
+    area: string
+  ) => void)[] = [];
+  vi.stubGlobal("__MBU_IS_VITEST__", false);
+  vi.stubGlobal("chrome", {
+    storage: {
+      local: {
+        get: (keys: string[], callback?: (result: object) => void) => {
+          if (keys.includes("debugMode") && !callback) {
+            return initialMode;
+          }
+          const values = Object.fromEntries(
+            keys.map((key) => [key, stored[key]])
+          );
+          callback?.(values);
+          return Promise.resolve(values);
+        },
+        set: (values: object, callback: () => void) => {
+          finishSave.then(() => {
+            Object.assign(stored, values);
+            callback();
+          });
+        },
+      },
+      onChanged: {
+        addListener: (listener: (typeof listeners)[number]) => {
+          listeners.push(listener);
+        },
+      },
+    },
+  });
+  const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+  initializeDiscoveryDebugMode();
+  return {
+    consoleLog,
+    setDebugMode(enabled: boolean) {
+      stored.debugMode = enabled;
+      for (const listener of listeners) {
+        listener({ debugMode: { newValue: enabled } }, "local");
+      }
+    },
+    stored,
+  };
+}
+
+describe("Notion destination discovery diagnostics", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("records a malformed later search page and candidate exclusions without changing the partial result", async () => {
+    const { stored, consoleLog } = captureDiscoveryLogs(true);
+    const titleSecret = "other-service-key-without-a-known-prefix";
+    network
+      .mockResolvedValueOnce(
+        search(
+          [
+            source(),
+            source({ id: SECOND_SOURCE }),
+            source({ id: THIRD_SOURCE, title: [{ plain_text: titleSecret }] }),
+          ],
+          true,
+          "next"
+        )
+      )
+      .mockResolvedValueOnce(search([{ id: TOKEN }]))
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [
+            { id: SOURCE, name: "Articles" },
+            { id: SECOND_SOURCE, name: "Articles" },
+          ],
+          parent: { page_id: PAGE, type: "page_id" },
+          title: [{ plain_text: `Bookmarks ${TOKEN} ${titleSecret}` }],
+        })
+      )
+      .mockResolvedValueOnce(apiError(403, "restricted_resource"));
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.succeed({ incomplete: true, options: [] })
+    );
+    await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());
+    expect(stored.debugLogs).toEqual([
+      expect.objectContaining({
+        context: "notion-destinations",
+        data: {
+          counts: {
+            "display-name-collision": 2,
+            "parent-label-unresolved": 1,
+            "search-invalid-response": 1,
+            "source-missing-from-database": 1,
+          },
+          diagnostics: expect.arrayContaining([
+            { page: 2, reason: "search-invalid-response" },
+            {
+              databaseId: DATABASE,
+              parentType: "page_id",
+              reason: "parent-label-unresolved",
+            },
+            expect.objectContaining({
+              databaseId: DATABASE,
+              dataSourceId: THIRD_SOURCE,
+              reason: "source-missing-from-database",
+            }),
+            ...[SOURCE, SECOND_SOURCE].map((dataSourceId) => ({
+              collisionCount: 1,
+              databaseId: DATABASE,
+              dataSourceId,
+              reason: "display-name-collision",
+            })),
+          ]),
+          omittedDiagnosticCount: 0,
+          optionCount: 0,
+          searchedSourceCount: 3,
+        },
+        message: "discovery summary",
+      }),
+    ]);
+    expect(JSON.stringify(stored.debugLogs)).not.toContain(TOKEN);
+    expect(JSON.stringify(consoleLog.mock.calls)).not.toContain(TOKEN);
+    expect(JSON.stringify(stored.debugLogs)).not.toContain(titleSecret);
+    expect(JSON.stringify(consoleLog.mock.calls)).not.toContain(titleSecret);
+    expect(JSON.stringify(stored.debugLogs)).not.toContain("Bookmarks");
+  });
+
+  it.each([
+    {
+      diagnostic: {
+        errorKind: "http",
+        reason: "database-request-failed",
+        status: 404,
+      },
+      response: () => apiError(404, "object_not_found", { message: TOKEN }),
+    },
+    {
+      diagnostic: { errorKind: "network", reason: "database-request-failed" },
+      response: () => Promise.reject(new Error(TOKEN)),
+    },
+    {
+      diagnostic: { reason: "database-invalid-response" },
+      response: () => database({ data_sources: TOKEN }),
+    },
+    {
+      diagnostic: { reason: "database-in-trash" },
+      response: () => database({ in_trash: true }),
+    },
+  ])(
+    "records a dropped database as $diagnostic",
+    async ({ response, diagnostic }) => {
+      const { stored } = captureDiscoveryLogs(true);
+      network
+        .mockResolvedValueOnce(search([source()]))
+        .mockImplementationOnce(async () => response());
+      expect(await listNotionDatabases(TOKEN)).toEqual(
+        Result.succeed({ incomplete: true, options: [] })
+      );
+      await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());
+      expect(stored.debugLogs).toEqual([
+        expect.objectContaining({
+          data: expect.objectContaining({
+            counts: { [diagnostic.reason]: 1 },
+            diagnostics: [{ databaseId: DATABASE, ...diagnostic }],
+          }),
+        }),
+      ]);
+    }
+  );
+
+  it("starts discovery before mode is loaded and returns before debug storage saves", async () => {
+    const initialMode = Promise.withResolvers<{ debugMode: boolean }>();
+    const finishSave = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<Response>();
+    const { stored } = captureDiscoveryLogs(
+      true,
+      initialMode.promise,
+      finishSave.promise
+    );
+    network.mockReturnValueOnce(response.promise);
+
+    const discovery = listNotionDatabases(TOKEN);
+    expect(network).toHaveBeenCalled();
+    initialMode.resolve({ debugMode: true });
+    response.resolve(Response.json({}));
+
+    expect(await discovery).toEqual(Result.fail({ kind: "invalid-response" }));
+    expect(stored.debugLogs).toBeUndefined();
+    finishSave.resolve();
+    await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());
+  });
+
+  it("honors a change to disabled during discovery, even before startup storage responds", async () => {
+    const initialMode = Promise.withResolvers<{ debugMode: boolean }>();
+    const response = Promise.withResolvers<Response>();
+    const { consoleLog, setDebugMode, stored } = captureDiscoveryLogs(
+      true,
+      initialMode.promise
+    );
+    network.mockReturnValueOnce(response.promise);
+    const discovery = listNotionDatabases(TOKEN);
+
+    setDebugMode(false);
+    initialMode.resolve({ debugMode: true });
+    response.resolve(Response.json({}));
+    expect(await discovery).toEqual(Result.fail({ kind: "invalid-response" }));
+    expect(stored.debugLogs).toBeUndefined();
+    expect(consoleLog).not.toHaveBeenCalled();
+  });
+
+  it("counts each rejected source ID once and ignores IDs admitted on any page", async () => {
+    const { stored } = captureDiscoveryLogs(true);
+    const rejected = source({ id: SECOND_SOURCE, in_trash: true });
+    network
+      .mockResolvedValueOnce(
+        search([source({ in_trash: true }), rejected], true, "next")
+      )
+      .mockResolvedValueOnce(search([source(), rejected]))
+      .mockResolvedValueOnce(database());
+
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.succeed({
+        incomplete: false,
+        options: [
+          {
+            databaseId: DATABASE,
+            dataSourceId: SOURCE,
+            label: "Bookmarks",
+            sourceName: "記事",
+          },
+        ],
+      })
+    );
+    await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());
+    expect(stored.debugLogs).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({
+          counts: { "search-source-in-trash": 1 },
+          diagnostics: [
+            {
+              databaseId: DATABASE,
+              dataSourceId: SECOND_SOURCE,
+              page: 1,
+              reason: "search-source-in-trash",
+            },
+          ],
+        }),
+      }),
+    ]);
+  });
+
+  it("keeps full counts when diagnostic detail reaches its UTF-8 byte limit", async () => {
+    const { stored } = captureDiscoveryLogs(true);
+    const rejected = Array.from({ length: 200 }, (_, i) =>
+      source({
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        in_trash: true,
+      })
+    );
+    network.mockResolvedValueOnce(search(rejected));
+
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.succeed({ incomplete: false, options: [] })
+    );
+    await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());
+    const diagnosticRecord = stored.debugLogs;
+    expect(diagnosticRecord).toEqual([
+      expect.objectContaining({
+        data: {
+          counts: { "search-source-in-trash": rejected.length },
+          diagnostics: expect.any(Array),
+          omittedDiagnosticCount: expect.any(Number),
+          optionCount: 0,
+          searchedSourceCount: 0,
+        },
+      }),
+    ]);
+    const logs: readonly unknown[] = Array.isArray(diagnosticRecord)
+      ? diagnosticRecord
+      : [];
+    const [entry] = logs;
+    const data =
+      entry && typeof entry === "object" && "data" in entry
+        ? entry.data
+        : undefined;
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("diagnostics" in data) ||
+      !Array.isArray(data.diagnostics) ||
+      !("omittedDiagnosticCount" in data) ||
+      typeof data.omittedDiagnosticCount !== "number"
+    ) {
+      throw new Error("Missing discovery log details");
+    }
+    const { diagnostics, omittedDiagnosticCount } = data;
+    expect(omittedDiagnosticCount).toBeGreaterThan(0);
+    expect(diagnostics.length + omittedDiagnosticCount).toBe(rejected.length);
+    expect(
+      new TextEncoder().encode(JSON.stringify(diagnostics)).length
+    ).toBeLessThanOrEqual(16 * 1024);
+  });
+
+  it("does not emit discovery diagnostics when debug mode is disabled", async () => {
+    const { consoleLog, stored } = captureDiscoveryLogs(false);
+    network.mockResolvedValueOnce(Response.json({}));
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.fail({ kind: "invalid-response" })
+    );
+    expect(stored.debugLogs).toBeUndefined();
+    expect(consoleLog).not.toHaveBeenCalled();
+  });
 });
 
 describe("Notion API", () => {
