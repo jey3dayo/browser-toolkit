@@ -685,6 +685,83 @@ describe("Notion runtime listener", () => {
     expect(pageUrl).toBe("https://api.notion.com/v1/pages");
   });
 
+  it("records the last used form only after a page is created, and keeps the result if the record fails", async () => {
+    persisted.notionApiToken = TOKEN;
+    persisted.notionForms = [STORED_FORM];
+    expect(await send({ ...CREATE_PAGE, revision: 2 })).toEqual(
+      failure("stale-form")
+    );
+    expect(persisted.notionLastFormId).toBeUndefined();
+
+    const connectionId = await resolveConnectionId();
+    const createPage = () => {
+      network
+        .mockResolvedValueOnce(notionTitleSource())
+        .mockResolvedValueOnce(
+          Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+        );
+      return send({ ...CREATE_PAGE, connectionId });
+    };
+    expect(await createPage()).toEqual(
+      Result.succeed({ pageId: PAGE, url: PAGE_URL })
+    );
+    expect(persisted.notionLastFormId).toBe(FORM);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    persisted.notionLastFormId = SECOND_FORM;
+    chromeStub.storage.local.set.mockImplementationOnce(() => {
+      throw new Error("write failed");
+    });
+    expect(await createPage()).toEqual(
+      Result.succeed({ pageId: PAGE, url: PAGE_URL })
+    );
+    expect(persisted.notionLastFormId).toBe(SECOND_FORM);
+    warn.mockRestore();
+  });
+
+  it.each([
+    { kind: "unauthorized", status: 401 },
+    { kind: "rate-limited", status: 429 },
+  ])(
+    "fails destination resolution with $kind instead of dropping the destination",
+    async ({ kind, status }) => {
+      persisted.notionApiToken = TOKEN;
+      network.mockResolvedValueOnce(
+        Response.json(
+          { code: "error", message: "failed", object: "error", status },
+          { status }
+        )
+      );
+      expect(
+        await send({
+          action: "notionResolveDestinations",
+          destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
+        })
+      ).toMatchObject(failure(kind));
+    }
+  );
+
+  it("keeps omitting only the destination that is no longer shared", async () => {
+    persisted.notionApiToken = TOKEN;
+    network.mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "object_not_found",
+          message: "missing",
+          object: "error",
+          status: 404,
+        },
+        { status: 404 }
+      )
+    );
+    expect(
+      await send({
+        action: "notionResolveDestinations",
+        destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
+      })
+    ).toEqual(Result.succeed([]));
+  });
+
   it("rejects a save when the token changes after sending and before reading the form", async () => {
     persisted.notionApiToken = TOKEN;
     persisted.notionForms = [STORED_FORM];

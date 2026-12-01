@@ -22,6 +22,8 @@ import {
   type NotionRequest,
 } from "@/schemas/notion";
 import type { LocalStorageData } from "@/storage/types";
+import { debugLog } from "@/utils/debug_log";
+import { toErrorMessage } from "@/utils/errors";
 
 type NotionRequestByAction = {
   [Action in NotionAction]: Extract<NotionRequest, { action: Action }>;
@@ -148,8 +150,25 @@ async function createPageForForm(
     if (request.connectionId !== (await notionConnectionId(token, form))) {
       return Result.fail({ kind: "stale-connection" });
     }
-    return createNotionPage(token, form, request);
+    const created = await createNotionPage(token, form, request);
+    if (Result.isSuccess(created)) {
+      await rememberLastForm(form.id);
+    }
+    return created;
   });
+}
+
+async function rememberLastForm(formId: string): Promise<void> {
+  try {
+    await storageLocalSet({ notionLastFormId: formId });
+  } catch (error) {
+    await debugLog(
+      "notion",
+      "last form was not recorded",
+      { message: toErrorMessage(error, "storage") },
+      "warn"
+    );
+  }
 }
 
 function applyFormMutation(
