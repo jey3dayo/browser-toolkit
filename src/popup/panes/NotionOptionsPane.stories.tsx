@@ -13,6 +13,7 @@ import {
   articleForms,
   contactProperties,
   contactTypesForm,
+  contentBlocksForm,
   createNotionFirstFormRuntime,
   createNotionTokenUnsetRuntime,
   databaseId,
@@ -217,6 +218,132 @@ export const SaveWebpageContent: Story = {
   },
 };
 
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 100));
+
+const contentBlocksArgs = { runtime: storyRuntime(contentBlocksForm) };
+
+function contentBlockNames(canvas: ReturnType<typeof within>) {
+  return [
+    ...canvas
+      .getByRole("group", { name: "ページに入れるブロック" })
+      .querySelectorAll(".notion-row-name"),
+  ].map((element) => element.textContent);
+}
+
+export const ContentBlocks: Story = {
+  args: contentBlocksArgs,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    await expect(contentBlockNames(canvas)).toEqual([
+      "画像",
+      "区切り線",
+      "ページ本文",
+      "テキスト",
+      "リンク（ブックマーク）",
+    ]);
+    const blocks = within(
+      canvas.getByRole("group", { name: "ページに入れるブロック" })
+    );
+    await expect(blocks.getByText("著者アバター")).toBeVisible();
+    await expect(blocks.getByText("記事の本文をこの位置に保存")).toBeVisible();
+    await expect(
+      blocks.queryByRole("button", {
+        name: "「ブロック 2（区切り線）」の値の編集",
+      })
+    ).toBeNull();
+    await userEvent.click(
+      blocks.getByRole("button", {
+        name: "「ブロック 3（テキスト）」の値の編集",
+      })
+    );
+    await expect(
+      blocks.getByRole("textbox", { name: "テキストの内容" })
+    ).toHaveValue("このページは Browser Toolkit でクリップしました。");
+    await userEvent.click(
+      blocks.getByRole("button", { name: "「ブロック 1（画像）」の値の編集" })
+    );
+    await expect(
+      blocks.getByRole("combobox", {
+        name: "「ブロック 1（画像）」の値の取得元",
+      })
+    ).toHaveTextContent("著者アバター");
+  },
+};
+
+export const ContentBlocksDark: Story = {
+  ...ContentBlocks,
+  globals: { theme: "dark" },
+};
+
+export const ContentBlockAdd: Story = {
+  args: contentBlocksArgs,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await openEditor(canvas);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "ブロックを追加" })
+    );
+    const menu = within(await page.findByRole("menu"));
+    await expect(
+      menu.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["テキスト", "画像", "区切り線", "リンク（ブックマーク）"]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "画像" }));
+    const source = await canvas.findByRole("combobox", {
+      name: "「ブロック 5（画像）」の値の取得元",
+    });
+    await waitFor(() => expect(source).toHaveFocus());
+    await userEvent.click(source);
+    await userEvent.click(
+      await page.findByRole("option", { name: "固定値を設定" })
+    );
+    const url = await canvas.findByRole("textbox", { name: "URL" });
+    await userEvent.type(url, "http://images.example.com/a.png");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "フォームを保存" })
+    );
+    await expect(
+      await canvas.findByText(
+        "公開 HTTPS の URL を2,000文字以内で入力してください。"
+      )
+    ).toBeVisible();
+    await expect(url).toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+export const ContentBlockReorder: Story = {
+  args: contentBlocksArgs,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    const handles = within(
+      canvas.getByRole("group", { name: "ページに入れるブロック" })
+    ).getAllByRole("button", { name: "ドラッグして並び替え" });
+    handles[1].focus();
+    await userEvent.keyboard("[Space]");
+    await pause();
+    await userEvent.keyboard("[ArrowDown]");
+    await pause();
+    await userEvent.keyboard("[Space]");
+    await waitFor(() =>
+      expect(contentBlockNames(canvas)).toEqual([
+        "画像",
+        "ページ本文",
+        "区切り線",
+        "テキスト",
+        "リンク（ブックマーク）",
+      ])
+    );
+    await expect(
+      canvas.getByRole("button", { name: "「ブロック 2（区切り線）」の設定" })
+    ).toBeVisible();
+  },
+};
+
 export const MappingsAuto: Story = {
   globals: { theme: "auto" },
   play: async ({ canvasElement }) => {
@@ -229,8 +356,6 @@ export const MappingsAuto: Story = {
     await expect(memo).toHaveValue("Replacement");
   },
 };
-
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 100));
 
 const fieldRowsArgs = { runtime: storyRuntime(fieldRowsForm) };
 
@@ -492,9 +617,11 @@ export const FieldReorder: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const names = () =>
-      [...canvasElement.querySelectorAll(".notion-row-name")].map(
-        (element) => element.textContent
-      );
+      [
+        ...canvas
+          .getByRole("group", { name: "プロパティと値の割当" })
+          .querySelectorAll(".notion-row-name"),
+      ].map((element) => element.textContent);
     await openEditor(canvas);
     await expect(names().slice(-4)).toEqual([
       "Status",

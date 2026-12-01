@@ -8,6 +8,8 @@ import {
   type NotionClipAction,
   NotionExternalFileUrlSchema,
   type NotionForm,
+  type NotionFormBlock,
+  NotionWebUrlSchema,
   notionFormContent,
 } from "@/schemas/notion";
 import type { NotionBlock } from "@/schemas/notion_blocks";
@@ -27,6 +29,7 @@ export type NotionClipContent = {
 type NotionContentPlan = {
   blocked: boolean;
   blocks: NotionBlock[];
+  blocksOmitted: number;
   imageOmitted: boolean;
   needsBody: boolean;
   truncated: boolean;
@@ -46,6 +49,7 @@ export const IDLE_CONTENT_STATE: NotionContentState = { status: "idle" };
 export const NO_CONTENT_PLAN: NotionContentPlan = {
   blocked: false,
   blocks: [],
+  blocksOmitted: 0,
   imageOmitted: false,
   needsBody: false,
   truncated: false,
@@ -73,23 +77,65 @@ function truncationBlock(text: string): NotionBlock {
   };
 }
 
+function addedBlock(
+  block: NotionFormBlock,
+  images: NotionArticleMetadata["images"],
+  pageUrl: string
+): NotionBlock | undefined {
+  switch (block.type) {
+    case "paragraph":
+      return {
+        paragraph: {
+          rich_text: [{ text: { content: block.text }, type: "text" }],
+        },
+        type: "paragraph",
+      };
+    case "image": {
+      const url = block.source === "fixed" ? block.url : images?.[block.source];
+      return is(NotionExternalFileUrlSchema, url) ? imageBlock(url) : undefined;
+    }
+    case "bookmark": {
+      const url = block.source === "fixed" ? block.url : pageUrl;
+      return is(NotionWebUrlSchema, url)
+        ? { bookmark: { url }, type: "bookmark" }
+        : undefined;
+    }
+    default:
+      return { divider: {}, type: "divider" };
+  }
+}
+
 export function planNotionClipContent({
   action,
   form,
   images,
+  pageUrl,
   state,
   truncationNote,
 }: {
   action: NotionClipAction;
   form: NotionForm;
   images: NotionArticleMetadata["images"];
+  pageUrl: string;
   state: NotionContentState;
   truncationNote: string;
 }): NotionContentPlan {
   if (action !== "webpage-content") {
     return NO_CONTENT_PLAN;
   }
-  const { imageSource, pageContent } = notionFormContent(form);
+  const {
+    blocks: formBlocks = [],
+    imageSource,
+    pageContent,
+  } = notionFormContent(form);
+  const added = formBlocks.map((formBlock) => ({
+    block: addedBlock(formBlock, images, pageUrl),
+    position: formBlock.position,
+  }));
+  const addedAt = (target: NotionFormBlock["position"]) =>
+    added.flatMap(({ block, position }) =>
+      block && position === target ? [block] : []
+    );
   const imageUrl = imageSource ? images?.[imageSource] : undefined;
   const image = is(NotionExternalFileUrlSchema, imageUrl)
     ? imageUrl
@@ -100,9 +146,12 @@ export function planNotionClipContent({
     blocked: pageContent && state.status !== "ready",
     blocks: [
       ...(image ? [imageBlock(image)] : []),
+      ...addedAt("before"),
       ...(body?.blocks ?? []),
       ...(truncated ? [truncationBlock(truncationNote)] : []),
+      ...addedAt("after"),
     ],
+    blocksOmitted: added.filter(({ block }) => !block).length,
     imageOmitted: Boolean(imageSource) && !image,
     needsBody: pageContent,
     truncated,

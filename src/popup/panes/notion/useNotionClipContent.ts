@@ -26,6 +26,7 @@ export function useNotionClipContent(
   const form = draft?.form;
   const images = draft?.images;
   const tab = draft?.tab;
+  const pageUrl = draft?.input.url ?? "";
   const plan = useMemo(
     () =>
       form
@@ -33,11 +34,12 @@ export function useNotionClipContent(
             action: content.action,
             form,
             images,
+            pageUrl,
             state: content.state,
             truncationNote: t("notionPane.content.truncatedNote"),
           })
         : NO_CONTENT_PLAN,
-    [content, form, images]
+    [content, form, images, pageUrl]
   );
   const reads = plan.needsBody && content.state.status === "idle";
 

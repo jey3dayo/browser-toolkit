@@ -6,6 +6,8 @@ import { Select } from "@/components/shared/Select";
 import { SwitchField } from "@/components/shared/SwitchField";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { NotionFormContentBlocks } from "@/popup/panes/notion/NotionFormContentBlocks";
+import type { FormBlockRow } from "@/popup/panes/notion/notionFormBlocks";
 import {
   NOTION_IMAGE_SOURCES,
   type NotionClipAction,
@@ -13,15 +15,25 @@ import {
 } from "@/schemas/notion";
 
 export function NotionFormContentFields({
+  blockErrors,
+  blockRows,
   clipAction,
   content,
   disabled,
+  onBlockRowsChange,
   onChange,
+  submitAttempt,
+  submitted,
 }: {
+  blockErrors: ReadonlyMap<string, string>;
+  blockRows: FormBlockRow[];
   clipAction: NotionClipAction;
   content: NotionFormContent;
   disabled: boolean;
+  onBlockRowsChange: (rows: FormBlockRow[]) => void;
   onChange: (content: NotionFormContent) => void;
+  submitAttempt: number;
+  submitted: boolean;
 }): React.JSX.Element {
   const id = useId();
   const paused = clipAction === "bookmark";
@@ -73,10 +85,18 @@ export function NotionFormContentFields({
             variant="pattern"
           />
         </Field>
+        <NotionFormContentBlocks
+          disabled={disabled || paused}
+          errors={submitted ? blockErrors : undefined}
+          onChange={onBlockRowsChange}
+          pageContent={pageContent}
+          rows={blockRows}
+          submitAttempt={submitAttempt}
+        />
         {paused ? (
           <Hint id={`${id}-paused`}>{t("settings.notion.contentPaused")}</Hint>
         ) : null}
-        {paused || pageContent || imageSource ? null : (
+        {paused || pageContent || imageSource || blockRows.length > 0 ? null : (
           <Hint role="status">
             {t("settings.notion.contentSameAsBookmark")}
           </Hint>

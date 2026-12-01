@@ -31,6 +31,8 @@ export function NotionFormEditor(
   const { form, onCancel, onReload, runtime, savedToken } = props;
   const {
     addField,
+    blockErrors,
+    blockRows,
     changeDestination,
     changeFieldFlag,
     changeFieldSource,
@@ -64,6 +66,7 @@ export function NotionFormEditor(
     saveError,
     schema,
     selection,
+    setBlockRows,
     setClipAction,
     setContent,
     setCoverSource,
@@ -174,10 +177,15 @@ export function NotionFormEditor(
       ) : null}
       {selection ? (
         <NotionFormContentFields
+          blockErrors={blockErrors}
+          blockRows={blockRows}
           clipAction={clipAction}
           content={content}
           disabled={pending || schema.status !== "ready"}
+          onBlockRowsChange={setBlockRows}
           onChange={setContent}
+          submitAttempt={submitAttempt}
+          submitted={submitted}
         />
       ) : null}
       {saveError && !reloadError ? (

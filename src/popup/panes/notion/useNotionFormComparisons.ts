@@ -5,6 +5,10 @@ import {
   formDestinationLabel,
   formMappingSummary,
 } from "@/popup/panes/notion/destinationLabel";
+import {
+  describeFormBlock,
+  normalizeFormBlock,
+} from "@/popup/panes/notion/notionFormBlocks";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
@@ -41,7 +45,11 @@ function settingsKey(form: NotionForm): string {
     form.clipAction === "webpage-content" ? notionFormContent(form) : undefined;
   return JSON.stringify([
     form.clipAction,
-    content && [content.pageContent, content.imageSource ?? null],
+    content && [
+      content.pageContent,
+      content.imageSource ?? null,
+      (content.blocks ?? []).map(normalizeFormBlock),
+    ],
     form.detectExistingPages,
     form.urlPropertyId,
     form.defaultUrl,
@@ -119,6 +127,11 @@ function describeMappings(
         name: propertyById.get(propertyId)?.name || unavailable,
         source: t(`notionPane.source.${source}`),
       })
+    );
+  }
+  if (form.clipAction === "webpage-content") {
+    mappings.push(
+      ...(notionFormContent(form).blocks ?? []).map(describeFormBlock)
     );
   }
   if (!form.urlPropertyId && form.defaultUrl) {

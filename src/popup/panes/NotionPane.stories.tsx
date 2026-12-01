@@ -916,6 +916,95 @@ export const SaveWebpageReady: Story = {
   },
 };
 
+const addedBlocksRequests: RequestLog = fn();
+
+export const SaveWebpageAddedBlocks: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: webpageRuntime(
+      {
+        ...webpageForm,
+        content: {
+          blocks: [
+            { position: "before", type: "divider" },
+            { position: "after", text: "出典メモ", type: "paragraph" },
+            { position: "after", source: "url", type: "bookmark" },
+            {
+              position: "after",
+              source: "fixed",
+              type: "image",
+              url: "https://images.example.com/banner.png",
+            },
+          ],
+          pageContent: true,
+        },
+      },
+      {
+        onRequest: addedBlocksRequests,
+        readContent: async () => Result.succeed(storyBody),
+      }
+    ),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(
+      await canvas.findByText("ページに 6 件のブロックを保存します。")
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await canvas.findByRole("button", { name: "クリップ画面に戻る" });
+    const [created] = createdPages(addedBlocksRequests);
+    await expect(created.blocks?.map(({ type }) => type)).toEqual([
+      "divider",
+      "paragraph",
+      "paragraph",
+      "paragraph",
+      "bookmark",
+      "image",
+    ]);
+    await expect(created.blocks?.[4]).toEqual({
+      bookmark: { url: created.url },
+      type: "bookmark",
+    });
+  },
+};
+
+export const SaveWebpageBlockOmitted: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: {
+      ...webpageRuntime(
+        {
+          ...webpageForm,
+          content: {
+            blocks: [
+              { position: "before", source: "site-icon", type: "image" },
+              { position: "after", type: "divider" },
+            ],
+            pageContent: true,
+          },
+        },
+        { readContent: async () => Result.succeed(storyBody) }
+      ),
+      readNotionArticle: async () => Result.succeed({ images: {} }),
+    },
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(
+      await canvas.findByText("ページに 3 件のブロックを保存します。")
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(
+        "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
+      )
+    ).toBeVisible();
+  },
+};
+
 export const SaveWebpageEmpty: Story = {
   args: {
     ...storyArgs("success"),

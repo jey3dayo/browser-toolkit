@@ -133,6 +133,13 @@ export function NotionClipContentNotice({
       {plan.imageOmitted ? (
         <Hint>{t("notionPane.content.imageOmitted")}</Hint>
       ) : null}
+      {plan.blocksOmitted > 0 ? (
+        <Hint>
+          {t("notionPane.content.blocksOmitted", {
+            count: plan.blocksOmitted,
+          })}
+        </Hint>
+      ) : null}
     </Stack>
   );
 }
