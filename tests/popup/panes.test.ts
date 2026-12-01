@@ -81,6 +81,10 @@ describe("pane hash parsing", () => {
       focus: null,
       paneId: "pane-settings",
     });
+    expect(parsePaneHash("#pane-home?focus=notion-clip")).toEqual({
+      focus: "notion-clip",
+      paneId: "pane-home",
+    });
     expect(parsePaneHash("#pane-settings?focus=notion-token").focus).toBe(
       "notion-token"
     );

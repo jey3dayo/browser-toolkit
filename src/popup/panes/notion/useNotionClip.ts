@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PaneSurface } from "@/popup/panes";
 import {
   canUseNotionUrlColumn,
@@ -22,6 +22,11 @@ import {
   sameConnection,
   selectedForm,
 } from "@/popup/panes/notion/notionClipState";
+import {
+  directClipCandidate,
+  directClipStep,
+  formsComparedWith,
+} from "@/popup/panes/notion/notionDirectClip";
 import { loadNotionLocalState } from "@/popup/panes/notion/notionLocalState";
 import {
   sameNotionInput,
@@ -29,6 +34,7 @@ import {
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
+import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionCreatedPage,
@@ -62,6 +68,7 @@ function useLocalClipState(runtime: PopupRuntime) {
         ? {
             connectionRevision: revision,
             forms: result.forms,
+            lastFormId: result.lastFormId,
             status: "ready",
             token: result.token,
           }
@@ -199,20 +206,49 @@ async function resolveClipSave(
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
-  guardToken: TokenGuard
+  guardToken: TokenGuard,
+  direct = false
 ) {
   const { connectionRevision, local, reload, retryLocal } =
     useLocalClipState(runtime);
   const [view, setView] = useState<ClipView>({ screen: "list" });
   const [returnFocus, setReturnFocus] = useState<{ id: string } | null>(null);
+  const [deciding, setDeciding] = useState(direct);
+  const [resolvesAll, setResolvesAll] = useState(!direct);
   const serial = useRef(0);
   const busy = useRef<boolean>(false);
   const form = selectedForm(view);
+  const forms = local.status === "ready" ? local.forms : null;
+  const candidate =
+    deciding && local.status === "ready" && local.token
+      ? directClipCandidate(local.forms, local.lastFormId)
+      : undefined;
+  const judged = form ?? candidate;
+  const resolved = useMemo(
+    () =>
+      forms && judged && !resolvesAll
+        ? formsComparedWith(forms, judged)
+        : forms,
+    [forms, judged, resolvesAll]
+  );
   const destinations = useNotionDestinations(
     runtime,
-    local.status === "ready" ? local.forms : null,
+    resolved,
     local.status === "ready" ? local.token : null
   );
+  const { comparisons, failed: comparisonFailed } = useNotionFormComparisons(
+    runtime,
+    forms,
+    destinations.options
+  );
+  const step = deciding
+    ? directClipStep({
+        candidate,
+        comparison: candidate && comparisons.get(candidate.id),
+        destinations,
+        local,
+      })
+    : undefined;
   const destination = form
     ? destinations.options?.get(notionDestinationId(form))
     : undefined;
@@ -237,11 +273,12 @@ export function useNotionClip(
     if (form) {
       setReturnFocus({ id: form.id });
     }
+    setResolvesAll(true);
     setView({ screen: "list" });
   }, [form]);
 
   const loadSelection = useCallback(
-    async (selected: NotionForm) => {
+    async (selected: NotionForm, { quiet = false } = {}) => {
       if (busy.current) {
         return;
       }
@@ -256,7 +293,7 @@ export function useNotionClip(
       if (Result.isFailure(result)) {
         const { error } = result;
         setView({ error, form: selected, screen: "load-error" });
-        if (error.kind === "token-missing") {
+        if (error.kind === "token-missing" && !quiet) {
           guardToken();
         }
         return;
@@ -266,6 +303,22 @@ export function useNotionClip(
     },
     [guardToken, runtime, surface]
   );
+
+  useEffect(() => {
+    if (step === "clip" && candidate) {
+      setDeciding(false);
+      loadSelection(candidate, { quiet: true });
+    } else if (step === "choose") {
+      setDeciding(false);
+      setResolvesAll(true);
+    }
+  }, [candidate, loadSelection, step]);
+
+  const restart = useCallback(() => {
+    if (form) {
+      loadSelection(latest ?? form);
+    }
+  }, [form, latest, loadSelection]);
 
   const retrySelection = useCallback(() => {
     if (view.screen === "load-error") {
@@ -441,6 +494,12 @@ export function useNotionClip(
     back,
     canSave: Boolean(saveConnection),
     changeInput,
+    comparisonFailed,
+    comparisons,
+    deciding:
+      deciding &&
+      local.status === "ready" &&
+      (step === "clip" || (step === "wait" && !destinations.error)),
     destination,
     destinationLoading,
     destinations,
@@ -452,6 +511,7 @@ export function useNotionClip(
     loadSelection,
     local,
     refreshForm,
+    restart,
     retryLocal,
     retrySave,
     retrySelection,

@@ -4,9 +4,8 @@ import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard } from "@/components/shared/Layout";
 import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
-import { Hint } from "@/components/shared/Typography";
+import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 import {
@@ -14,12 +13,10 @@ import {
   formDestinationSummary,
 } from "./destinationLabel";
 import { NotionErrorNotice } from "./NotionErrorNotice";
+import { NotionRecovery } from "./NotionRecovery";
 import type { LocalClipState } from "./useNotionClip";
 import type { useNotionDestinations } from "./useNotionDestinations";
-import {
-  type NotionFormComparison,
-  useNotionFormComparisons,
-} from "./useNotionFormComparisons";
+import type { NotionFormComparison } from "./useNotionFormComparisons";
 
 type NotionFormRowProps = {
   comparison?: NotionFormComparison;
@@ -66,9 +63,12 @@ function NotionFormRow({
 }
 
 type NotionListProps = {
-  runtime: PopupPaneBaseProps["runtime"];
   local: LocalClipState;
   destinations: ReturnType<typeof useNotionDestinations>;
+  comparisons: ReadonlyMap<string, NotionFormComparison>;
+  comparisonFailed: boolean;
+  deciding: boolean;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
   createForm: () => void;
   manageRef: React.RefObject<HTMLElement | null>;
   manageForms: () => void;
@@ -79,6 +79,10 @@ type NotionListProps = {
 export function NotionFormList({
   local,
   destinations,
+  comparisons,
+  comparisonFailed,
+  deciding,
+  headingRef,
   createForm,
   manageRef,
   manageForms,
@@ -86,14 +90,8 @@ export function NotionFormList({
   onSelect,
   registerRow,
   retryLocal,
-  runtime,
 }: NotionListProps): React.JSX.Element {
-  const { comparisons, failed } = useNotionFormComparisons(
-    runtime,
-    local.status === "ready" ? local.forms : null,
-    destinations.options
-  );
-  if (local.status === "loading") {
+  if (local.status === "loading" || deciding) {
     return <ProgressStatus label={t("notionPane.loading")} standalone />;
   }
   if (local.status !== "ready") {
@@ -139,9 +137,23 @@ export function NotionFormList({
   });
   return (
     <PaneCard>
-      {local.forms.length === 0 ? <Hint>{t("notionPane.empty")}</Hint> : null}
+      {local.forms.length === 0 ? (
+        <Hint>{t("notionPane.empty")}</Hint>
+      ) : (
+        <PaneTitle ref={headingRef} tabIndex={-1}>
+          {t("notionPane.chooseDestination")}
+        </PaneTitle>
+      )}
       {destinations.loading ? (
         <ProgressStatus label={t("notionPane.loading")} standalone />
+      ) : null}
+      {destinations.error ? (
+        <NotionRecovery
+          error={destinations.error}
+          manageForms={manageForms}
+          openTokenSettings={openTokenSettings}
+          retry={destinations.refresh}
+        />
       ) : null}
       {resolved.map(({ destination, form }) => (
         <NotionFormRow
@@ -153,11 +165,12 @@ export function NotionFormList({
           registerRow={registerRow}
         />
       ))}
-      {!destinations.loading && resolved.length < local.forms.length ? (
+      {!(destinations.loading || destinations.error) &&
+      resolved.length < local.forms.length ? (
         <Hint role="status">{t("notionPane.unresolvedForms")}</Hint>
       ) : null}
       <ButtonRow>
-        {failed ? (
+        {comparisonFailed ? (
           <Button onClick={destinations.refresh} type="button" variant="ghost">
             {t("settings.notion.refresh")}
           </Button>

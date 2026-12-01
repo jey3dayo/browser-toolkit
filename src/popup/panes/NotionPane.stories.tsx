@@ -178,7 +178,7 @@ export const Saved: Story = {
     ).toHaveFocus();
     await userEvent.tab();
     await expect(
-      canvas.getByRole("button", { name: "一覧に戻る" })
+      canvas.getByRole("button", { name: "保存先を切り替え" })
     ).toHaveFocus();
     await userEvent.tab();
     const title = canvas.getByRole("textbox", { name: "タイトル" });
@@ -200,10 +200,17 @@ export const Saved: Story = {
       canvas.getByRole("button", { name: "Notion で開く" })
     );
     await expect(args.runtime.openUrl).toHaveBeenCalledWith(savedPage.url);
-    await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
+    await expect(canvas.getByText("保存先 記事データベース")).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "クリップ画面に戻る" })
+    );
     await expect(
-      canvas.getByRole("button", { name: CHOOSE_ARTICLES })
+      await canvas.findByRole("heading", { name: "記事データベース" })
     ).toHaveFocus();
+    await expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveValue(
+      "タブのタイトル"
+    );
+    await expect(canvas.getByText("記事データベース に保存")).toBeVisible();
   },
 };
 
@@ -270,7 +277,7 @@ export const SavingDark: Story = {
       canvas.getByRole("button", { name: "保存中" })
     ).toHaveAttribute("aria-disabled", "true");
     await expect(
-      canvas.getByRole("button", { name: "一覧に戻る" })
+      canvas.getByRole("button", { name: "保存先を切り替え" })
     ).toBeDisabled();
     await expect(title).toHaveValue("タブのタイトル");
     await expect(save.getBoundingClientRect().top).toBe(before.top);

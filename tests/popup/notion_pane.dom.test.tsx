@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotionArticleMetadata } from "@/popup/notion_article";
-import type { PaneSurface } from "@/popup/panes";
+import type { HomeFocusRequest, PaneSurface } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
@@ -15,6 +15,7 @@ import {
   NOTION_PROTOCOL_VERSION,
   type NotionDatabaseOption,
   type NotionDatabaseSchema,
+  type NotionError,
   type NotionForm,
   type NotionRequest,
   NotionRequestSchema,
@@ -25,9 +26,11 @@ import { createPopupDom } from "../helpers/popupDom";
 
 const FORM_A = "b7c65d60-0c76-4482-b715-2a42e98070fe";
 const FORM_B = "eccd903e-f9c8-4398-92d4-6953a22f27a2";
+const FORM_C = "0d4b7a55-7a1e-4f0c-9d0b-3f1f5f6f7a10";
 const DATABASE = "295ea6a4-eaa8-4aac-836e-70f58b27a4a4";
 const SOURCE_A = "7a0f31ae-5cca-42d9-9ef5-0235c21b9508";
 const SOURCE_B = "5ca3991f-d32d-44db-ac13-ab9d06cebe75";
+const SOURCE_C = "c1a0a4f2-52b7-4d0e-8a44-0f6a1f9f6b21";
 const PAGE = {
   pageId: "74b37ecf-37f5-4ac2-8d7e-6a7ab89efe31",
   url: "https://www.notion.so/saved",
@@ -186,6 +189,7 @@ afterEach(() => {
 
 function testRuntime({
   forms = [FORM],
+  lastFormId,
   token = "ntn_example_for_test",
   getActive = async () => Result.succeed(INITIAL_TAB),
   resolveDestinations = (pairs) =>
@@ -202,6 +206,7 @@ function testRuntime({
       : Result.succeed(PAGE),
 }: {
   forms?: NotionForm[];
+  lastFormId?: string;
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
   getRecent?: PopupRuntime["getRecentWebTab"];
@@ -212,11 +217,18 @@ function testRuntime({
       NotionRequest,
       { action: "notionResolveDestinations" }
     >["destinations"]
-  ) => NotionDatabaseOption[] | Promise<NotionDatabaseOption[]>;
+  ) =>
+    | NotionDatabaseOption[]
+    | Result.Failure<NotionError>
+    | Promise<NotionDatabaseOption[]>;
   respond?: (request: NotionRequest) => unknown | Promise<unknown>;
 } = {}) {
   const base = createStoryPopupRuntime({
-    local: { notionApiToken: token, notionForms: forms },
+    local: {
+      notionApiToken: token,
+      notionForms: forms,
+      notionLastFormId: lastFormId,
+    },
   });
   const requests = vi.fn(respond);
   function send<TRequest, TResponse>(
@@ -238,12 +250,16 @@ function testRuntime({
       );
     }
     if (parsed.output.action === "notionResolveDestinations") {
+      const resolved = await resolveDestinations(parsed.output.destinations);
       return Result.succeed(
-        Result.succeed(
-          (await resolveDestinations(parsed.output.destinations)).map(
-            (destination) => ({ ...destination, connectionId: CONNECTION_ID })
-          )
-        )
+        Array.isArray(resolved)
+          ? Result.succeed(
+              resolved.map((destination) => ({
+                ...destination,
+                connectionId: CONNECTION_ID,
+              }))
+            )
+          : resolved
       );
     }
     return Result.succeed(await requests(parsed.output));
@@ -273,6 +289,36 @@ async function render(runtime: PopupRuntime, surface: PaneSurface = "popup") {
     );
     await flush(dom.window);
   });
+}
+
+async function renderDirect(
+  runtime: PopupRuntime,
+  clipIntent: HomeFocusRequest | null = null
+) {
+  await act(async () => {
+    root.render(
+      <NotionPane
+        clipIntent={clipIntent}
+        direct
+        navigate={navigate}
+        notify={notify}
+        runtime={runtime}
+        surface="popup"
+      />
+    );
+    await flush(dom.window);
+  });
+}
+
+function focusSearchStandIn(): HTMLInputElement {
+  const input = dom.window.document.createElement("input");
+  dom.window.document.body.append(input);
+  input.focus();
+  return input;
+}
+
+function saveTarget() {
+  return dom.window.document.querySelector(".notion-save-target")?.textContent;
 }
 
 async function renderOptions(runtime: PopupRuntime) {
@@ -810,7 +856,8 @@ describe("Notion form editor", () => {
             values: [{ propertyId: "pinned", type: "checkbox", value: false }],
           },
         ]);
-        await click("一覧に戻る");
+        await click("クリップ画面に戻る");
+        await click("保存先を切り替え");
       };
       await verifyClip(INITIAL_TAB);
       await verifyClip(null);
@@ -1415,7 +1462,7 @@ describe("Notion clip pane", () => {
     });
     expect(getButton("保存中").getAttribute("aria-disabled")).toBe("true");
     expect(getInput("タイトル").value).toBe("編集したタイトル");
-    expect(getButton("一覧に戻る").disabled).toBe(true);
+    expect(getButton("保存先を切り替え").disabled).toBe(true);
     expect(
       dom.window.document.querySelector('[role="status"]')?.textContent
     ).toContain("保存中");
@@ -1444,7 +1491,12 @@ describe("Notion clip pane", () => {
     expect(runtime.openUrl).not.toHaveBeenCalled();
     await click("Notion で開く");
     expect(runtime.openUrl).toHaveBeenCalledWith(PAGE.url);
-    await click("一覧に戻る");
+    expect(dom.window.document.body.textContent).toContain("保存先 記事一覧");
+    await click("クリップ画面に戻る");
+    expect(heading()).toBe("記事一覧");
+    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+    await click("保存先を切り替え");
     expect(dom.window.document.activeElement).toBe(getButton(CHOOSE_ARTICLES));
   });
 
@@ -1496,7 +1548,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await click("一覧に戻る");
+    await click("保存先を切り替え");
     await click(CHOOSE_OTHER);
     expect(getInput("タイトル").value).toBe("2番目のタブ");
     await edit("タイトル", "編集中");
@@ -2079,4 +2131,225 @@ describe("Notion clip pane", () => {
       title: "自分の入力",
     });
   });
+});
+
+describe("Notion direct clip", () => {
+  const NOTED_FORM: NotionForm = {
+    ...FORM,
+    dataSourceId: SOURCE_C,
+    defaults: [
+      ...FORM.defaults,
+      { propertyId: "note", type: "rich_text", value: "メモ" },
+    ],
+    id: FORM_C,
+  };
+
+  it("opens the last used form without moving focus and resolves only what judging it needs", async () => {
+    const resolveDestinations = vi.fn(
+      (pairs: { databaseId: string; dataSourceId: string }[]) =>
+        pairs.map((pair) => ({
+          ...pair,
+          label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
+        }))
+    );
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, NOTED_FORM],
+      lastFormId: FORM_B,
+      resolveDestinations,
+    });
+    const search = focusSearchStandIn();
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("別の保存先");
+    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+    expect(dom.window.document.activeElement).toBe(search);
+    expect(saveTarget()).toBe("別の保存先 に保存");
+    expect(getButton("保存").getAttribute("aria-describedby")).toBe(
+      dom.window.document.querySelector(".notion-save-target")?.id
+    );
+    expect(resolveDestinations.mock.calls).toEqual([
+      [
+        [
+          { databaseId: DATABASE, dataSourceId: SOURCE_A },
+          { databaseId: DATABASE, dataSourceId: SOURCE_B },
+        ],
+      ],
+    ]);
+    expect(notify.error).not.toHaveBeenCalled();
+
+    await click("保存先を切り替え");
+    expect(heading()).toBe("保存先を選択");
+    expect(resolveDestinations).toHaveBeenLastCalledWith([
+      { databaseId: DATABASE, dataSourceId: SOURCE_A },
+      { databaseId: DATABASE, dataSourceId: SOURCE_B },
+      { databaseId: DATABASE, dataSourceId: SOURCE_C },
+    ]);
+    expect(
+      dom.window.document.querySelectorAll(".notion-form-row")
+    ).toHaveLength(3);
+    search.remove();
+  });
+
+  it("opens the only form when nothing is recorded", async () => {
+    const { runtime } = testRuntime();
+    await renderDirect(runtime);
+    expect(heading()).toBe("記事一覧");
+    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+  });
+
+  it("asks for a choice instead of switching forms when the recorded form is gone, then records the choice", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM],
+      lastFormId: FORM_C,
+    });
+    await renderDirect(runtime);
+    expect(heading()).toBe("保存先を選択");
+    expect(requests).not.toHaveBeenCalled();
+    expect(runtime.getActiveTab).not.toHaveBeenCalled();
+
+    await click(CHOOSE_OTHER);
+    expect(heading()).toBe("別の保存先");
+    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(await runtime.storageLocalGet(["notionLastFormId"])).toEqual(
+      Result.succeed({ notionLastFormId: FORM_B })
+    );
+  });
+
+  it("asks for a choice when the last used form cannot be told apart from another", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        pairs.map((pair) => ({ ...pair, label: "記事一覧" })),
+    });
+    await renderDirect(runtime);
+    expect(heading()).toBe("保存先を選択");
+    expect(requests).not.toHaveBeenCalled();
+    const rows = [
+      ...dom.window.document.querySelectorAll<HTMLButtonElement>(
+        ".notion-form-select"
+      ),
+    ];
+    expect(rows.map((row) => row.disabled)).toEqual([true, true]);
+  });
+
+  it("shows the unconfigured state without a toast or a Notion request when the token is missing", async () => {
+    const resolveDestinations = vi.fn(() => []);
+    const { requests, runtime } = testRuntime({
+      lastFormId: FORM_A,
+      resolveDestinations,
+      token: "",
+    });
+    await renderDirect(runtime);
+    expect(getButton("設定を開く")).toBeDefined();
+    expect(dom.window.document.querySelector("h2")).toBeNull();
+    expect(requests).not.toHaveBeenCalled();
+    expect(resolveDestinations).not.toHaveBeenCalled();
+    expect(notify.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps a startup load failure inside the pane and leaves the selector reachable", async () => {
+    const schemaResponse = deferred<unknown>();
+    const { runtime } = testRuntime({
+      lastFormId: FORM_A,
+      respond: () => schemaResponse.promise,
+    });
+    await renderDirect(runtime);
+    await runtime.storageLocalRemove("notionApiToken");
+    await act(async () => {
+      schemaResponse.complete(Result.fail({ kind: "token-missing" }));
+      await flush(dom.window);
+    });
+    expect(heading()).toBe("記事一覧");
+    expect(dom.window.document.body.textContent).toContain(
+      "Notion の連携トークンを設定してください。"
+    );
+    expect(notify.error).not.toHaveBeenCalled();
+    await click("保存先を切り替え");
+    expect(getButton(CHOOSE_ARTICLES)).toBeDefined();
+  });
+
+  it("says why destinations could not be resolved and opens the clip after a retry", async () => {
+    let failure: NotionError | undefined = {
+      kind: "rate-limited",
+      status: 429,
+    };
+    const { runtime } = testRuntime({
+      resolveDestinations: (pairs) =>
+        failure
+          ? Result.fail(failure)
+          : pairs.map((pair) => ({ ...pair, label: "記事一覧" })),
+    });
+    await renderDirect(runtime);
+    const { body } = dom.window.document;
+    expect(body.textContent).toContain(
+      "Notion の利用上限に達しました。時間をおいてお試しください。"
+    );
+    expect(body.textContent).not.toContain(
+      "保存先を確認できないフォームがあります。"
+    );
+    expect(notify.error).not.toHaveBeenCalled();
+
+    failure = undefined;
+    await click("再試行");
+    expect(heading()).toBe("記事一覧");
+    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+  });
+
+  it("offers token settings and a retry when the destination fails to resolve during a clip", async () => {
+    let failure: NotionError | undefined;
+    const { requests, runtime } = testRuntime({
+      resolveDestinations: (pairs) =>
+        failure
+          ? Result.fail(failure)
+          : pairs.map((pair) => ({ ...pair, label: "記事一覧" })),
+    });
+    await renderDirect(runtime);
+    await edit("タイトル", "維持するタイトル");
+    failure = { kind: "unauthorized", status: 401 };
+    await replaceToken(runtime, "ntn_revoked_for_test");
+
+    expect(dom.window.document.body.textContent).toContain(
+      "Notion の連携トークンを確認してください。"
+    );
+    expect(getButton("保存").getAttribute("aria-disabled")).toBe("true");
+    expect(getButton("設定を開く")).toBeDefined();
+    expect(saveTarget()).toBeUndefined();
+
+    failure = undefined;
+    await click("再試行");
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      { title: "維持するタイトル" },
+    ]);
+  });
+
+  it("adds the assignment to the footer when forms share a database", async () => {
+    const { runtime } = testRuntime({
+      forms: STATUS_FORMS,
+      lastFormId: FORM_B,
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, STATUS_COLUMNS))
+          : Result.succeed(PAGE),
+    });
+    await renderDirect(runtime);
+    expect(saveTarget()).toContain("記事一覧 に保存");
+    expect(saveTarget()).toContain("状態 = 資料");
+  });
+
+  it.each([
+    { forms: [FORM], title: "記事一覧" },
+    { forms: [FORM, SECOND_FORM], title: "保存先を選択" },
+  ])(
+    "moves focus to the heading $title for a clip-intent launch",
+    async ({ forms, title }) => {
+      const { runtime } = testRuntime({ forms });
+      const search = focusSearchStandIn();
+      await renderDirect(runtime, { target: "notion-clip" });
+      expect(dom.window.document.activeElement?.tagName).toBe("H2");
+      expect(dom.window.document.activeElement?.textContent).toBe(title);
+      search.remove();
+    }
+  );
 });

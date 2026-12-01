@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Button } from "@/components/shared/Button";
 import { Form } from "@/components/shared/Form";
 import { Stack } from "@/components/shared/Layout";
@@ -93,6 +94,8 @@ function NotionUnavailableFields({
   );
 }
 
+export type NotionSaveTarget = { assignment?: string; destination: string };
+
 export function NotionEditor({
   active,
   blocked,
@@ -105,6 +108,7 @@ export function NotionEditor({
   openTokenSettings,
   retry,
   saveButton,
+  saveTarget,
   submit,
   surface,
 }: {
@@ -119,10 +123,12 @@ export function NotionEditor({
   openTokenSettings: () => void;
   retry?: () => void;
   saveButton: React.RefObject<HTMLElement | null>;
+  saveTarget?: NotionSaveTarget;
   submit: () => void;
   surface: PaneSurface;
 }): React.JSX.Element {
   const { busy, draft } = active;
+  const saveTargetId = useId();
 
   return (
     <Stack>
@@ -158,6 +164,16 @@ export function NotionEditor({
         <Hint>{t("notionPane.bodyOmitted")}</Hint>
         <NotionUnavailableFields draft={draft} />
         <div className="notion-editor-footer">
+          {saveTarget ? (
+            <div className="notion-save-target" id={saveTargetId}>
+              <p className="notion-save-destination">
+                {t("notionPane.saveTo", { name: saveTarget.destination })}
+              </p>
+              {saveTarget.assignment ? (
+                <Hint>{saveTarget.assignment}</Hint>
+              ) : null}
+            </div>
+          ) : null}
           <div className="notion-editor-status">
             <ProgressStatus
               label={
@@ -174,6 +190,7 @@ export function NotionEditor({
             />
           </div>
           <Button
+            aria-describedby={saveTarget ? saveTargetId : undefined}
             aria-disabled={Boolean(busy) || blocked}
             className="notion-save-button"
             ref={saveButton}

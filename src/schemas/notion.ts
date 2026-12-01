@@ -294,6 +294,7 @@ export const NotionFormsSchema = pipe(
   array(NotionFormSchema),
   check((forms) => new Set(forms.map(({ id }) => id)).size === forms.length)
 );
+export const NotionLastFormIdSchema = UuidSchema;
 const LegacyNotionFormSchema = object({
   ...BookmarkFields,
   destinationLabel: IdSchema,

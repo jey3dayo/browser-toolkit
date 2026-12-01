@@ -63,12 +63,17 @@ export type DestinationState =
   | "loading"
   | "unavailable"
   | "token-missing"
+  | "failed"
   | "resolved";
 
 export function NotionDestinationRecovery({
+  failure,
   state,
   ...actions
-}: Omit<RecoveryProps, "error"> & { state: DestinationState }) {
+}: Omit<RecoveryProps, "error"> & {
+  failure?: NotionError;
+  state: DestinationState;
+}) {
   switch (state) {
     case "loading":
       return <ProgressStatus label={t("notionPane.loading")} standalone />;
@@ -87,6 +92,8 @@ export function NotionDestinationRecovery({
           retry={undefined}
         />
       );
+    case "failed":
+      return failure ? <NotionRecovery error={failure} {...actions} /> : null;
     default:
       return null;
   }

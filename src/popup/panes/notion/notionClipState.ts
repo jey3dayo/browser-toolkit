@@ -19,6 +19,7 @@ export type LocalClipState =
       status: "ready";
       token: string;
       forms: NotionForm[];
+      lastFormId: string | undefined;
       connectionRevision: number;
     };
 
