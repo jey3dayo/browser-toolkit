@@ -39,6 +39,8 @@ const form: NotionForm = {
   schemaVersion: 1,
 };
 
+const CREATED_OPTION_ID = "created-option";
+
 const savedPage = {
   pageId: "0ea6f42e-b942-40dc-8392-07b79563c2b0",
   url: "https://www.notion.so/story-page",
@@ -101,6 +103,7 @@ type Scenario =
   | "empty"
   | "forbidden"
   | "pending"
+  | "optionForbidden"
   | "unknown";
 
 function createPageResult(scenario: Scenario) {
@@ -162,6 +165,32 @@ function createNotionStoryRuntime(
     }
     if (request.output.action === "notionGetDatabaseSchema") {
       return Promise.resolve(Result.succeed(Result.succeed(schemaOverride)));
+    }
+    if (request.output.action === "notionCreateOption") {
+      if (scenario === "optionForbidden") {
+        return Promise.resolve(
+          Result.succeed(Result.fail({ kind: "forbidden", status: 403 }))
+        );
+      }
+      const { name, propertyId } = request.output;
+      return Promise.resolve(
+        Result.succeed(
+          Result.succeed({
+            optionId: CREATED_OPTION_ID,
+            properties: schemaOverride.properties.map((property) =>
+              property.id === propertyId && "options" in property
+                ? {
+                    ...property,
+                    options: [
+                      ...property.options,
+                      { id: CREATED_OPTION_ID, name },
+                    ],
+                  }
+                : property
+            ),
+          })
+        )
+      );
     }
     if (request.output.action !== "notionCreatePage") {
       return Promise.resolve(Result.fail("Unexpected Notion story request"));
@@ -490,9 +519,7 @@ export const SearchableTags: Story = {
     await expect(chipRect.top).toBeLessThan(tagsRect.bottom);
 
     await userEvent.type(tags, "missing");
-    await expect(
-      await page.findByText("検索に一致する選択肢がありません。")
-    ).toBeVisible();
+    await expect(await page.findByText("「missing」を追加")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
       expect(page.queryByRole("listbox")).not.toBeInTheDocument()
@@ -510,6 +537,90 @@ export const SearchableTags: Story = {
     await expect(tags).toHaveFocus();
     await userEvent.click(remove);
     await expect(remove).not.toBeInTheDocument();
+  },
+};
+
+export const OptionCreateConfirm: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", choiceSchema, choiceForm),
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const tags = canvas.getByRole("combobox", { name: "Tags" });
+    await userEvent.type(tags, "新しいタグ");
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByText(
+        "「新しいタグ」を選択肢として Notion に追加します。"
+      )
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "追加する" })).toHaveFocus()
+    );
+    await expect(
+      canvas.queryByRole("button", { name: "「新しいタグ」を解除" })
+    ).not.toBeInTheDocument();
+  },
+};
+
+export const OptionCreated: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", choiceSchema, choiceForm),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const tags = canvas.getByRole("combobox", { name: "Tags" });
+    await userEvent.type(tags, "新しいタグ");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "追加する" })
+    );
+    await expect(
+      await canvas.findByRole("button", { name: "「新しいタグ」を解除" })
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "追加する" })
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(tags).toHaveFocus());
+  },
+};
+
+export const OptionCreateFailed: Story = {
+  args: {
+    ...storyArgs("optionForbidden"),
+    runtime: createNotionStoryRuntime(
+      "optionForbidden",
+      choiceSchema,
+      choiceForm
+    ),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const tags = canvas.getByRole("combobox", { name: "Tags" });
+    await userEvent.type(tags, "新しいタグ");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "追加する" })
+    );
+    await expect(
+      await canvas.findByText(
+        "Notion の権限と保存先の共有設定を確認してください。"
+      )
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "追加する" })
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "「新しいタグ」を解除" })
+    ).not.toBeInTheDocument();
   },
 };
 

@@ -38,7 +38,8 @@ export type ApiResponse = {
 export async function requestNotion(
   token: string,
   path: NotionPath,
-  body?: string
+  body?: string,
+  method?: "PATCH"
 ): Promise<NotionResult<ApiResponse>> {
   const url = `${NOTION_API_ORIGIN}${path}`;
   if (!isAllowedApiOrigin(url)) {
@@ -60,7 +61,7 @@ export async function requestNotion(
       cache: "no-store",
       credentials: "omit",
       headers,
-      method: body === undefined ? "GET" : "POST",
+      method: method ?? (body === undefined ? "GET" : "POST"),
       redirect: "error",
       signal: controller.signal,
     });

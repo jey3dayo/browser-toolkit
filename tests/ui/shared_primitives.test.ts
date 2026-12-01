@@ -18,6 +18,7 @@ const allowedBaseUiImportFiles = new Set([
   "src/components/shared/Fieldset.tsx",
   "src/components/shared/Form.tsx",
   "src/components/shared/Input.tsx",
+  "src/components/shared/Menu.tsx",
   "src/components/shared/Popover.tsx",
   "src/components/shared/RadioFieldset.tsx",
   "src/components/shared/ScrollArea.tsx",

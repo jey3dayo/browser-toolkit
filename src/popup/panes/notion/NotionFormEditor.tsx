@@ -26,25 +26,34 @@ export function NotionFormEditor(
 ): React.JSX.Element {
   const { form, onCancel, onReload, runtime, savedToken } = props;
   const {
+    addField,
     changeDestination,
+    changeFieldFlag,
     changeFieldSource,
     changeUrlColumn,
     clipAction,
     coverSource,
+    createOption,
     currentFieldSources,
     currentDestination,
     detectExistingPages,
     errors,
+    fieldRows,
+    fieldSettings,
     formUnavailable,
     headingId,
     headingRef,
     id,
     input,
     lostDefaults,
+    needsUrlColumn,
     reloadError,
     pending,
     properties,
     refresh,
+    removeField,
+    reorderFields,
+    replaceField,
     resolving,
     saveError,
     schema,
@@ -53,7 +62,9 @@ export function NotionFormEditor(
     setDetectExistingPages,
     setInputDraft,
     submit,
+    submitAttempt,
     submitted,
+    unassignedProperties,
     urlPropertyId,
     urlSelector,
   } = useNotionFormEditor(props);
@@ -122,13 +133,24 @@ export function NotionFormEditor(
           coverSource={coverSource}
           disabled={pending || schema.status !== "ready"}
           errors={submitted ? errors : undefined}
+          fieldRows={fieldRows}
+          fieldSettings={fieldSettings}
           fieldSources={currentFieldSources}
           input={input}
           key={selection?.dataSourceId}
+          needsUrlColumn={needsUrlColumn}
           onChange={setInputDraft}
           onCoverChange={setCoverSource}
+          onCreateOption={createOption}
+          onFieldAdd={addField}
+          onFieldFlagChange={changeFieldFlag}
+          onFieldRemove={removeField}
+          onFieldReplace={replaceField}
+          onFieldsReorder={reorderFields}
           onSourceChange={changeFieldSource}
           properties={properties}
+          submitAttempt={submitAttempt}
+          unassigned={unassignedProperties}
           urlPropertyId={urlPropertyId}
           urlColumn={
             urlSelector ? (

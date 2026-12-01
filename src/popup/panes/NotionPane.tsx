@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useId, useReducer, useRef } from "react";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+} from "react";
 import { is } from "valibot";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard, RowBetween } from "@/components/shared/Layout";
@@ -78,6 +85,7 @@ type NotionClipEditorProps = {
   saveTarget?: NotionSaveTarget;
   surface: PaneSurface;
   changeInput: (input: NotionCreatePageInput) => void;
+  createOption: ComponentProps<typeof NotionEditor>["createOption"];
   manageForms: () => void;
   openTokenSettings: () => void;
   refreshForm: () => void;
@@ -204,6 +212,7 @@ function NotionClipEditor({
   isActive,
   localUnavailable,
   changeInput,
+  createOption,
   manageForms,
   openTokenSettings,
   refreshForm,
@@ -255,6 +264,7 @@ function NotionClipEditor({
       error={error}
       headingId={headingId}
       changeInput={changeInput}
+      createOption={createOption}
       manageForms={manageForms}
       openTokenSettings={openTokenSettings}
       retry={showRefresh ? retryEditor : undefined}
@@ -545,6 +555,7 @@ export function NotionPane({
           isActive={isActive}
           localUnavailable={local.status === "error"}
           changeInput={clip.changeInput}
+          createOption={clip.createOption}
           manageForms={manageForms}
           openTokenSettings={openTokenSettings}
           refreshForm={clip.refreshForm}

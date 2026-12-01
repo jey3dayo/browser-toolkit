@@ -1,12 +1,26 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { type KeyboardEvent, type RefObject, useMemo, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "@/components/icon";
 import { Badge } from "@/components/shared/Badge";
 
 type Choice = { id: string; name: string };
 export type ChoiceGroup = { id: string; name: string; items: Choice[] };
+export type ChoiceCreate = {
+  getLabel: (name: string) => string;
+  onRequest: (name: string) => void;
+};
+
+const CREATE_ID = "__choice-select-create__";
 
 type ChoiceSelectProps = {
+  create?: ChoiceCreate;
   disabled?: boolean;
   emptyMessage: string;
   errorId?: string;
@@ -14,6 +28,7 @@ type ChoiceSelectProps = {
   id: string;
   options: Choice[];
   placeholder: string;
+  required?: boolean;
 } & (
   | {
       getRemoveLabel: (name: string) => string;
@@ -42,6 +57,18 @@ function preventSubmit(event: KeyboardEvent<HTMLInputElement>): void {
 }
 
 function ChoiceRow(choice: Choice) {
+  if (choice.id === CREATE_ID) {
+    return (
+      <Combobox.Item
+        className="mbu-select-item mbu-choice-select-create"
+        key={choice.id}
+        value={choice.id}
+      >
+        <Icon aria-hidden="true" name="plus" size={14} />
+        <span className="mbu-choice-select-create-label">{choice.name}</span>
+      </Combobox.Item>
+    );
+  }
   return (
     <Combobox.Item
       className="mbu-select-item"
@@ -96,18 +123,95 @@ function ChoicePopup({
   );
 }
 
+function getChoiceName(choice: Choice): string {
+  return choice.name;
+}
+
 export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
-  const { disabled, errorId, id, emptyMessage, options, groups, placeholder } =
-    props;
-  const items = useMemo(
-    () =>
-      Combobox.createItems(groups?.length ? groups : options, choiceAccessors),
-    [groups, options]
+  const {
+    create,
+    disabled,
+    errorId,
+    id,
+    emptyMessage,
+    options,
+    groups,
+    placeholder,
+    required,
+  } = props;
+  const selectedLabel = props.multiple
+    ? ""
+    : (options.find((choice) => choice.id === props.selected)?.name ?? "");
+  const [inputText, setInputText] = useState(selectedLabel);
+  const [syncedLabel, setSyncedLabel] = useState(selectedLabel);
+  if (syncedLabel !== selectedLabel) {
+    setSyncedLabel(selectedLabel);
+    setInputText(selectedLabel);
+  }
+  const actionsRef = useRef<Combobox.Root.Actions | null>(null);
+  const { contains } = Combobox.useFilter({
+    multiple: props.multiple === true,
+    value: props.multiple ? undefined : props.selected,
+  });
+  const typed = inputText.trim();
+  const typedKey = typed.toLowerCase();
+  const createLabel =
+    create &&
+    typed !== "" &&
+    !options.some((choice) => choice.name.trim().toLowerCase() === typedKey)
+      ? create.getLabel(typed)
+      : null;
+  const items = useMemo(() => {
+    if (!create) {
+      return Combobox.createItems(
+        groups?.length ? groups : options,
+        choiceAccessors
+      );
+    }
+    return Combobox.createItems(
+      createLabel === null
+        ? options
+        : [...options, { id: CREATE_ID, name: createLabel }],
+      choiceAccessors
+    );
+  }, [create, createLabel, groups, options]);
+  const filter = useCallback(
+    (choice: Choice, query: string, itemToString?: (item: Choice) => string) =>
+      choice.id === CREATE_ID ||
+      contains(choice, query, itemToString ?? getChoiceName),
+    [contains]
+  );
+  const createProps = create
+    ? { filter, inputValue: inputText, onInputValueChange: setInputText }
+    : {};
+  const changeValue = useCallback(
+    (
+      value: string | string[] | null,
+      details: Combobox.Root.ChangeEventDetails
+    ) => {
+      const picksCreate = Array.isArray(value)
+        ? value.includes(CREATE_ID)
+        : value === CREATE_ID;
+      if (picksCreate) {
+        details.cancel();
+        create?.onRequest(typed);
+        setInputText("");
+        actionsRef.current?.close();
+      } else if (props.multiple) {
+        if (Array.isArray(value)) {
+          props.onSelect(value);
+        }
+      } else if (!Array.isArray(value)) {
+        props.onSelect(value);
+      }
+    },
+    [create, props, typed]
   );
   const chipsFrame = useRef<HTMLDivElement | null>(null);
   const input = (
     <Combobox.Input
       aria-describedby={errorId}
+      aria-required={required ? true : undefined}
       className={
         props.multiple ? "mbu-choice-select-chips-input" : "form-control"
       }
@@ -118,18 +222,20 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
     />
   );
   if (props.multiple) {
-    const { onSelect, selected } = props;
+    const { selected } = props;
     const choices = selected.flatMap((optionId) => {
       const option = options.find((choice) => choice.id === optionId);
       return option ? [option] : [];
     });
     return (
       <Combobox.Root<string, true, Choice>
+        {...createProps}
+        actionsRef={actionsRef}
         autoHighlight
         disabled={disabled}
         items={items}
         multiple
-        onValueChange={onSelect}
+        onValueChange={changeValue}
         value={selected}
       >
         <Combobox.Chips className="mbu-choice-select-chips" ref={chipsFrame}>
@@ -154,13 +260,15 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
       </Combobox.Root>
     );
   }
-  const { onSelect, selected } = props;
+  const { selected } = props;
   return (
     <Combobox.Root<string, false, Choice>
+      {...createProps}
+      actionsRef={actionsRef}
       autoHighlight
       disabled={disabled}
       items={items}
-      onValueChange={onSelect}
+      onValueChange={changeValue}
       value={selected || null}
     >
       <Combobox.InputGroup className="mbu-choice-select-input">
@@ -183,7 +291,7 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
       </Combobox.InputGroup>
       <ChoicePopup
         emptyMessage={emptyMessage}
-        grouped={Boolean(groups?.length)}
+        grouped={!create && Boolean(groups?.length)}
       />
     </Combobox.Root>
   );

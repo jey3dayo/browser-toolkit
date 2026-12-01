@@ -26,15 +26,26 @@ const SORTABLE_LIST_CLASS_NAMES = {
   list: "sortable-list",
 } as const;
 
+const HANDLE_SPACER_STYLE: React.CSSProperties = { visibility: "hidden" };
+
+interface LeadingItem {
+  content: React.ReactNode;
+  id: string;
+}
+
 interface SortableListProps<T extends { id: string }> {
   children: (item: T) => React.ReactNode;
+  disabled?: boolean;
   items: T[];
+  leadingItems?: LeadingItem[];
   onReorder: (items: T[]) => void;
 }
 
 export function SortableList<T extends { id: string }>({
   children,
+  disabled = false,
   items,
+  leadingItems = [],
   onReorder,
 }: SortableListProps<T>) {
   const sensors = useSensors(
@@ -70,8 +81,25 @@ export function SortableList<T extends { id: string }>({
     >
       <SortableContext items={items} strategy={verticalListSortingStrategy}>
         <ul className={SORTABLE_LIST_CLASS_NAMES.list}>
+          {leadingItems.map(({ content, id }) => (
+            <li key={id}>
+              <div className={SORTABLE_LIST_CLASS_NAMES.item}>
+                <span
+                  aria-hidden="true"
+                  className="drag-handle"
+                  style={HANDLE_SPACER_STYLE}
+                >
+                  ⋮⋮
+                </span>
+                <div className={SORTABLE_LIST_CLASS_NAMES.itemContent}>
+                  {content}
+                </div>
+              </div>
+            </li>
+          ))}
           {items.map((item) => (
             <SortableListItem
+              disabled={disabled}
               item={item}
               key={item.id}
               renderContent={children}
@@ -84,25 +112,32 @@ export function SortableList<T extends { id: string }>({
 }
 
 interface SortableListItemProps<T extends { id: string }> {
+  disabled: boolean;
   item: T;
   renderContent: (item: T) => React.ReactNode;
 }
 
 function SortableListItem<T extends { id: string }>({
+  disabled,
   item,
   renderContent,
 }: SortableListItemProps<T>) {
   const content = renderContent(item);
 
-  return <SortableItem id={item.id}>{content}</SortableItem>;
+  return (
+    <SortableItem disabled={disabled} id={item.id}>
+      {content}
+    </SortableItem>
+  );
 }
 
 interface SortableItemProps {
   children: React.ReactNode;
+  disabled: boolean;
   id: string;
 }
 
-function SortableItem({ id, children }: SortableItemProps) {
+function SortableItem({ id, children, disabled }: SortableItemProps) {
   const {
     attributes,
     listeners,
@@ -110,7 +145,7 @@ function SortableItem({ id, children }: SortableItemProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({ disabled, id });
 
   const style: React.CSSProperties = {
     opacity: isDragging ? 0.5 : 1,
@@ -125,6 +160,7 @@ function SortableItem({ id, children }: SortableItemProps) {
         data-dragging={isDragging || undefined}
       >
         <Button
+          disabled={disabled}
           type="button"
           variant="dragHandle"
           {...listeners}

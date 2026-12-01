@@ -24,6 +24,12 @@ const properties: NotionDatabaseSchema["properties"] = [
     type: "status",
   },
   { id: "pinned", name: "Pinned", type: "checkbox" },
+  {
+    id: "category",
+    name: "Category",
+    options: [{ id: "news", name: "News" }],
+    type: "select",
+  },
 ];
 const form: NotionForm = {
   clipAction: "bookmark",
@@ -42,15 +48,49 @@ const form: NotionForm = {
   urlPropertyId: "source",
 };
 
+export const fieldRowsForm: NotionForm = {
+  ...form,
+  coverSource: "main-image",
+  defaults: [
+    { propertyId: "memo", type: "rich_text", value: "Notes" },
+    { propertyId: "pinned", type: "checkbox", value: true },
+    { propertyId: "status", type: "status", value: "inbox" },
+  ],
+  fieldSettings: [
+    { propertyId: "status", required: true },
+    { hidden: true, propertyId: "memo" },
+    { propertyId: "published" },
+    { propertyId: "pinned" },
+  ],
+  fieldSources: [
+    { propertyId: "status", source: "fixed", type: "status" },
+    { propertyId: "memo", source: "page-title", type: "rich_text" },
+    { propertyId: "published", source: "publication-date", type: "date" },
+    { propertyId: "pinned", source: "fixed", type: "checkbox" },
+  ],
+};
+
+export const fixedChoiceForm: NotionForm = {
+  ...form,
+  defaults: [
+    ...form.defaults,
+    { propertyId: "category", type: "select", value: "news" },
+  ],
+  fieldSettings: [{ propertyId: "category", required: true }],
+  fieldSources: [{ propertyId: "category", source: "fixed", type: "select" }],
+};
+
+const CREATED_OPTION_ID = "created-option";
+
 const clipsDestination = {
   databaseId,
   dataSourceId,
   label: "Web Clips",
   url: "https://app.notion.com/p/web-clips",
 };
-export function storyRuntime(): PopupRuntime {
+export function storyRuntime(storyForm: NotionForm = form): PopupRuntime {
   const base = createStoryPopupRuntime({
-    local: { notionApiToken: "ntn_story_dummy", notionForms: [form] },
+    local: { notionApiToken: "ntn_story_dummy", notionForms: [storyForm] },
   });
   function sendMessageToBackground<TRequest, TResponse>(
     request: TRequest
@@ -64,7 +104,7 @@ export function storyRuntime(): PopupRuntime {
     }
     switch (parsed.output.action) {
       case "notionReadForms":
-        return Promise.resolve(Result.succeed(Result.succeed([form])));
+        return Promise.resolve(Result.succeed(Result.succeed([storyForm])));
       case "notionResolveDestinations":
         return Promise.resolve(
           Result.succeed(
@@ -84,6 +124,27 @@ export function storyRuntime(): PopupRuntime {
             })
           )
         );
+      case "notionCreateOption": {
+        const { name, propertyId } = parsed.output;
+        return Promise.resolve(
+          Result.succeed(
+            Result.succeed({
+              optionId: CREATED_OPTION_ID,
+              properties: properties.map((property) =>
+                property.id === propertyId && "options" in property
+                  ? {
+                      ...property,
+                      options: [
+                        ...property.options,
+                        { id: CREATED_OPTION_ID, name },
+                      ],
+                    }
+                  : property
+              ),
+            })
+          )
+        );
+      }
       case "notionListDatabases":
         return Promise.resolve(
           Result.succeed(

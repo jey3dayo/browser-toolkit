@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import type { PaneSurface } from "@/popup/panes";
 import type { NotionCreatePageInput, NotionError } from "@/schemas/notion";
 import { NotionPropertyFields } from "./NotionPropertyFields";
+import type { AdditionalFieldProps } from "./NotionPropertyInputs";
 import { type DestinationState, NotionRecovery } from "./NotionRecovery";
 import type { NotionTabInput } from "./notionClipInput";
 import type { EditingClip } from "./useNotionClip";
@@ -104,6 +105,7 @@ export function NotionEditor({
   error,
   headingId,
   changeInput,
+  createOption,
   manageForms,
   openTokenSettings,
   retry,
@@ -119,6 +121,7 @@ export function NotionEditor({
   error?: NotionError;
   headingId: string;
   changeInput: (input: NotionCreatePageInput) => void;
+  createOption: NonNullable<AdditionalFieldProps["onCreateOption"]>;
   manageForms: () => void;
   openTokenSettings: () => void;
   retry?: () => void;
@@ -163,6 +166,7 @@ export function NotionEditor({
           fieldSettings={draft.form.fieldSettings}
           input={draft.input}
           onChange={changeInput}
+          onCreateOption={createOption}
           required
         />
         <Hint>{t("notionPane.bodyOmitted")}</Hint>

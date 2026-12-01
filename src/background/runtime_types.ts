@@ -8,6 +8,7 @@ import type {
 import type { DownloadImagePayload } from "@/image-zoom/download-url";
 import type {
   NotionConnection,
+  NotionCreatedOption,
   NotionCreatedPage,
   NotionDatabaseOption,
   NotionDatabaseSchema,
@@ -67,6 +68,7 @@ type ChatGptSignOutResponse = Result.Result<
 export type NotionAction = NotionRequest["action"];
 
 export type NotionSuccessByAction = {
+  notionCreateOption: NotionCreatedOption;
   notionCreatePage: NotionCreatedPage;
   notionGetDatabaseSchema: NotionDatabaseSchema;
   notionListDatabases: { incomplete: boolean; options: NotionDatabaseOption[] };

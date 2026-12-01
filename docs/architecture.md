@@ -335,6 +335,8 @@ popup と Options は background の `notionReadForms` で端末のフォーム�
 
 フォームは、列ごとの設定を任意の `fieldSettings` に持ちます（`src/schemas/notion.ts`）。要素は列の ID と、必須（`required`）・非表示（`hidden`）の有無です。並び順は配列の順で表します。設定を付けられるのは、割当済みで、タイトルでも元 URL でもない列だけです。任意のキーの追加なので、スキーマ版は上げず、マイグレーションも追加していません。`fieldSettings` のないフォームでは、どの列も必須でも非表示でもなく、保存先の列順で表示します。並び替えと必須の未入力判定は `src/utils/notion_field_settings.ts` に置き、popup の表示・検証と、background が書き込みの直前に行う検証で同じ関数を使います。画面上の規則は [導線の再設計の仕様](superpowers/specs/2026-11-30-notion-clip-flow-rework.md) の「フィールド単位の設定（F-1）」を参照してください。
 
+Options のフォーム編集画面は、割当済みの列を 1 行ずつ並べ、行ごとのメニューで必須・非表示・値の編集・差し替え・解除を操作します。行の並べ替えや設定の切り替えを `fieldSettings` へ反映する規則は `src/popup/panes/notion/notionFieldRows.ts` にまとめています。select と multi_select の選択肢は、利用者が確認したときに限り `notionCreateOption` で新規作成します（`src/background/notion_options.ts`）。background は保存先の列定義を取得し直し、既存の選択肢をすべて残したうえで新しい名前を足して `PATCH /v1/data_sources/{id}` を送ります。この API は送らなかった選択肢を削除します。作成の要求が同時に走ると、後の更新が先に作った選択肢を消してしまうので、要求は background の 1 本のキューで順に処理します。画面上の規則は同じ仕様の「フィールドの編集と選択肢の新規作成（F-2）」を参照してください。
+
 最後に使ったフォームは、`chrome.storage.local` の `notionLastFormId` にフォームの ID だけを記録します。`notionForms` とは別のキーなので、フォームの移行や revision には関与しません。popup が保存先の一覧でフォームを選んだときと、background が記事の保存に成功したときに書き込みます。任意のキーの追加だけなので、マイグレーションは追加していません。読み込み時に UUID として検証し、不正な値や削除済みのフォームを指す値は記録なしとして扱います。
 
 popup のホームは、起動後に一度だけ直行表示を判定します（`src/popup/panes/notion/notionDirectClip.ts`）。記録したフォームがあればそれを、なければフォームが 1 件のときに限りそのフォームを候補にします。候補の保存先を解決でき、ほかのフォームと区別できるときだけクリップ画面を開き、それ以外は保存先の一覧を表示します。このとき解決するのは、候補と、候補と保存先か設定の要約が同じフォームの保存先だけです。残りは一覧を開いたときに解決します。`notionResolveDestinations` は、認証エラー・利用上限・過負荷・通信失敗のいずれかが起きた場合、保存先を省かずに失敗を返します。共有を外された保存先（403・404）だけは従来どおり結果から省きます。

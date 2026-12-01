@@ -1,4 +1,5 @@
-import { type ChangeEvent, useCallback, useId } from "react";
+import type { Result } from "@praha/byethrow";
+import { type ChangeEvent, useCallback, useId, useMemo } from "react";
 import type { IconName } from "@/components/icon";
 import { CheckboxInline } from "@/components/shared/Checkbox";
 import { Field } from "@/components/shared/Field";
@@ -13,6 +14,7 @@ import {
 import { NotionOptionField } from "@/popup/panes/notion/NotionOptionField";
 import {
   NOTION_TEXT_LIMIT,
+  type NotionError,
   type NotionProperty,
   type NotionPropertyValue,
 } from "@/schemas/notion";
@@ -76,6 +78,10 @@ export type AdditionalFieldProps = {
   unselectedLabel?: string;
   label?: string;
   onChange: (value: NotionPropertyValue) => void;
+  onCreateOption?: (
+    property: NotionProperty,
+    name: string
+  ) => Promise<Result.Result<unknown, NotionError>>;
   disabled?: boolean;
   error?: string;
   required?: boolean;
@@ -86,6 +92,7 @@ export function AdditionalNotionField({
   property,
   entry,
   onChange,
+  onCreateOption,
   disabled,
   error,
   required = false,
@@ -135,6 +142,14 @@ export function AdditionalNotionField({
     (next: string[]) =>
       onChange({ propertyId, type: "multi_select", value: next }),
     [onChange, propertyId]
+  );
+
+  const creatable = useMemo(
+    () =>
+      onCreateOption
+        ? (name: string) => onCreateOption(property, name)
+        : undefined,
+    [onCreateOption, property]
   );
 
   switch (property.type) {
@@ -202,6 +217,7 @@ export function AdditionalNotionField({
           icon={icon}
           id={id}
           multiple
+          onCreateOption={creatable}
           onSelect={changeMultiple}
           property={property}
           required={marked}
@@ -210,6 +226,20 @@ export function AdditionalNotionField({
         />
       );
     case "select":
+      return (
+        <NotionOptionField
+          disabled={disabled}
+          error={error}
+          icon={icon}
+          id={id}
+          onCreateOption={creatable}
+          onSelect={changeText}
+          property={property}
+          required={marked}
+          selected={text}
+          unselectedLabel={unselectedLabel}
+        />
+      );
     case "status":
       return (
         <NotionOptionField

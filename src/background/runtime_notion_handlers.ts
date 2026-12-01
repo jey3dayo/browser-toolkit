@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
 import {
+  createNotionOption,
   createNotionPage,
   getNotionDatabaseSchema,
   listNotionDatabases,
@@ -237,6 +238,17 @@ const notionRuntimeHandlers: {
     sendResponse: RuntimeSendResponse
   ) => true;
 } = {
+  notionCreateOption: (
+    request: RequestFor<"notionCreateOption">,
+    sendResponse: RuntimeSendResponse
+  ) =>
+    sendNotionResponse(
+      withToken((token) =>
+        createNotionOption(token, request, request.propertyId, request.name)
+      ),
+      sendResponse,
+      { kind: "network" }
+    ),
   notionCreatePage: (
     request: RequestFor<"notionCreatePage">,
     sendResponse: RuntimeSendResponse

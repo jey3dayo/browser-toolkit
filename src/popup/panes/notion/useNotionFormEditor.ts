@@ -9,6 +9,17 @@ import {
 } from "react";
 import { t } from "@/i18n";
 import {
+  addFieldAssignment,
+  type FieldAssignment,
+  type FieldFlag,
+  materializeFieldSettings,
+  removeFieldAssignment,
+  replaceFieldAssignment,
+  sameFieldSettings,
+  setFieldFlag,
+  splitFieldProperties,
+} from "@/popup/panes/notion/notionFieldRows";
+import {
   discardedAssignments,
   readFormEditorInput,
 } from "@/popup/panes/notion/notionFormAssignments";
@@ -18,6 +29,7 @@ import {
   sameNotionInput,
   toNotionFormDefaults,
   validateNotionPropertyInput,
+  withCreatedOption,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
@@ -132,6 +144,7 @@ export function useNotionFormEditor({
     () => form?.fieldSettings ?? []
   );
   const [submitted, setSubmitted] = useState(false);
+  const [submitAttempt, setSubmitAttempt] = useState(0);
   const [saveError, setSaveError] = useState<NotionError | null>(null);
   const [inputDraft, setInputDraft] = useState<NotionCreatePageInput | null>(
     null
@@ -151,8 +164,14 @@ export function useNotionFormEditor({
     headingRef.current?.focus();
   }, []);
 
-  const { clearSchema, knownProperties, lastSchema, refreshSchema, schema } =
-    useNotionFormSchema(runtime, selection, savedToken);
+  const {
+    clearSchema,
+    knownProperties,
+    lastSchema,
+    refreshSchema,
+    replaceProperties,
+    schema,
+  } = useNotionFormSchema(runtime, selection, savedToken);
   const { currentDestination, refreshName, resolvedDestination, resolving } =
     useNotionEditorDestination(
       runtime,
@@ -196,6 +215,107 @@ export function useNotionFormEditor({
       selectedUrlId,
     ]
   );
+  const { rows: fieldRows, unassigned: unassignedProperties } = useMemo(
+    () =>
+      splitFieldProperties({
+        fieldSettings,
+        fieldSources: currentFieldSources,
+        properties,
+        urlPropertyId,
+        values: input.values,
+      }),
+    [
+      currentFieldSources,
+      fieldSettings,
+      input.values,
+      properties,
+      urlPropertyId,
+    ]
+  );
+  const latest = useRef({ input, selection });
+  useEffect(() => {
+    latest.current = { input, selection };
+  }, [input, selection]);
+  const createOption = useCallback(
+    async (
+      property: NotionProperty,
+      name: string
+    ): Promise<Result.Result<void, NotionError>> => {
+      if (!selection) {
+        return Result.fail({ kind: "invalid-request" });
+      }
+      const result = await sendNotionRequest(runtime, {
+        action: "notionCreateOption",
+        databaseId: selection.databaseId,
+        dataSourceId: selection.dataSourceId,
+        name,
+        propertyId: property.id,
+      });
+      if (Result.isFailure(result)) {
+        return Result.fail(result.error);
+      }
+      if (sameDestination(latest.current.selection, selection)) {
+        const { optionId, properties: updated } = result.value;
+        replaceProperties(selection, updated);
+        setInputDraft(
+          withCreatedOption(latest.current.input, property, optionId)
+        );
+      }
+      return Result.succeed();
+    },
+    [replaceProperties, runtime, selection]
+  );
+  const rowIds = useMemo(
+    () => fieldRows.map(({ id: propertyId }) => propertyId),
+    [fieldRows]
+  );
+  const applyAssignment = useCallback(
+    (next: FieldAssignment) => {
+      setFieldSources(next.fieldSources);
+      setFieldSettings(next.fieldSettings);
+      setInputDraft({ ...input, values: next.values });
+    },
+    [input]
+  );
+  const currentAssignment = useCallback(
+    (): FieldAssignment => ({
+      fieldSettings,
+      fieldSources,
+      values: input.values,
+    }),
+    [fieldSettings, fieldSources, input.values]
+  );
+  const changeFieldFlag = useCallback(
+    (propertyId: string, flag: FieldFlag, on: boolean) =>
+      setFieldSettings(
+        setFieldFlag(rowIds, fieldSettings, propertyId, flag, on)
+      ),
+    [fieldSettings, rowIds]
+  );
+  const reorderFields = useCallback(
+    (orderedIds: string[]) =>
+      setFieldSettings(materializeFieldSettings(orderedIds, fieldSettings)),
+    [fieldSettings]
+  );
+  const addField = useCallback(
+    (property: NotionProperty) =>
+      applyAssignment(
+        addFieldAssignment(currentAssignment(), rowIds, property)
+      ),
+    [applyAssignment, currentAssignment, rowIds]
+  );
+  const replaceField = useCallback(
+    (from: NotionProperty, to: NotionProperty) =>
+      applyAssignment(
+        replaceFieldAssignment(currentAssignment(), rowIds, from, to)
+      ),
+    [applyAssignment, currentAssignment, rowIds]
+  );
+  const removeField = useCallback(
+    (property: NotionProperty) =>
+      applyAssignment(removeFieldAssignment(currentAssignment(), property.id)),
+    [applyAssignment, currentAssignment]
+  );
   const changeFieldSource = useCallback(
     (property: NotionProperty, source: NotionFieldSource | undefined) => {
       const { id: propertyId, type } = property;
@@ -229,6 +349,7 @@ export function useNotionFormEditor({
     selectedUrlId !== initialUrlId ||
     coverSource !== form?.coverSource ||
     JSON.stringify(fieldSources) !== JSON.stringify(form?.fieldSources ?? []) ||
+    !sameFieldSettings(fieldRows, fieldSettings, form?.fieldSettings ?? []) ||
     Boolean(
       inputDraft &&
         !sameNotionInput(
@@ -347,6 +468,7 @@ export function useNotionFormEditor({
 
   const submit = useCallback(async () => {
     setSubmitted(true);
+    setSubmitAttempt((attempt) => attempt + 1);
     if (saving.current || formUnavailable || !selection || !valid) {
       return;
     }
@@ -416,25 +538,34 @@ export function useNotionFormEditor({
   ]);
 
   return {
+    addField,
     changeDestination,
+    changeFieldFlag,
     changeFieldSource,
     changeUrlColumn,
     clipAction,
     coverSource,
+    createOption,
     currentDestination,
     currentFieldSources,
     detectExistingPages,
     errors,
+    fieldRows,
+    fieldSettings,
     formUnavailable,
     headingId,
     headingRef,
     id,
     input,
     lostDefaults,
+    needsUrlColumn,
     pending,
     properties,
     refresh,
     reloadError,
+    removeField,
+    reorderFields,
+    replaceField,
     resolving,
     saveError,
     schema,
@@ -443,7 +574,9 @@ export function useNotionFormEditor({
     setDetectExistingPages,
     setInputDraft,
     submit,
+    submitAttempt,
     submitted,
+    unassignedProperties,
     urlPropertyId,
     urlSelector,
   };

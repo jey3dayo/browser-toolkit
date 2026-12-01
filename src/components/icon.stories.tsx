@@ -26,6 +26,10 @@ const iconNames: IconName[] = [
   "list",
   "circle-dot",
   "image",
+  "ellipsis",
+  "plus",
+  "replace",
+  "square-check",
 ];
 
 function IconGallery(): React.JSX.Element {

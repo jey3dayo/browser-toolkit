@@ -55,6 +55,7 @@ export { NotionDatabaseUrlSchema } from "./notion-shared";
 
 export const NOTION_TEXT_LIMIT = 2000;
 const NOTION_MULTI_SELECT_LIMIT = 100;
+const NOTION_OPTION_NAME_LIMIT = 100;
 const NOTION_CONNECTION_ID = /^[a-f0-9]{64}$/u;
 
 const RevisionSchema = pipe(number(), safeInteger(), minValue(1));
@@ -70,6 +71,14 @@ export const NotionTitleSchema = pipe(
     (title) =>
       title.trim().length > 0 && !title.includes("\n") && !title.includes("\r")
   )
+);
+
+export const NotionOptionNameSchema = pipe(
+  string(),
+  trim(),
+  nonEmpty(),
+  maxLength(NOTION_OPTION_NAME_LIMIT),
+  check((name) => !name.includes(","))
 );
 
 export const NotionWebUrlSchema = pipe(NotionTextSchema, check(isWebUrl));
@@ -422,6 +431,13 @@ const NotionResolveDestinationsRequestSchema = strictObject({
   action: literal("notionResolveDestinations"),
   destinations: array(NotionDatabaseDestinationSchema),
 });
+const NotionCreateOptionRequestSchema = strictObject({
+  ...VersionedRequestFields,
+  ...NotionDatabaseDestinationSchema.entries,
+  action: literal("notionCreateOption"),
+  name: NotionOptionNameSchema,
+  propertyId: IdSchema,
+});
 export const NotionRequestSchema = variant("action", [
   NotionTestConnectionRequestSchema,
   NotionListDatabasesRequestSchema,
@@ -430,6 +446,7 @@ export const NotionRequestSchema = variant("action", [
   NotionMutateFormRequestSchema,
   NotionReadFormsRequestSchema,
   NotionResolveDestinationsRequestSchema,
+  NotionCreateOptionRequestSchema,
 ]);
 
 export const NotionTestConnectionSuccessSchema = object({
@@ -460,6 +477,10 @@ export const NotionListDatabasesSuccessSchema = object({
 export const NotionGetDatabaseSchemaSuccessSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
   databaseUrl: fallback(optional(NotionDatabaseUrlSchema), undefined),
+  properties: array(NotionPropertySchema),
+});
+export const NotionCreateOptionSuccessSchema = object({
+  optionId: IdSchema,
   properties: array(NotionPropertySchema),
 });
 export const NotionCreatePageSuccessSchema = object({
@@ -515,6 +536,9 @@ export type NotionConnection = InferOutput<
 >;
 export type NotionCreatedPage = InferOutput<
   typeof NotionCreatePageSuccessSchema
+>;
+export type NotionCreatedOption = InferOutput<
+  typeof NotionCreateOptionSuccessSchema
 >;
 export type NotionCreatePageInput = InferOutput<
   typeof NotionCreatePageInputSchema

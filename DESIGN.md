@@ -186,7 +186,7 @@ Shared React primitives in `src/components/shared/` are the default building blo
 
 Buttons use semantic variants: primary for the main action, outline for secondary actions that sit in the same action row as filled buttons, ghost for supporting actions inside list rows or beside headings, danger for destructive actions, overlay variants for Shadow DOM surfaces, and icon-only variants when a familiar symbol is enough. Disabled controls must visibly reduce emphasis and must not imply success.
 
-Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popovers, tooltips, and scroll areas should use the existing shared primitives before adding local markup. Form labels and helper text stay close to their control and use muted text. A multi-select combobox keeps its selected chips and the search input inside one bordered frame that shows focus.
+Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popovers, menus, tooltips, and scroll areas should use the existing shared primitives before adding local markup. Form labels and helper text stay close to their control and use muted text. A multi-select combobox keeps its selected chips and the search input inside one bordered frame that shows focus.
 
 A heading that receives programmatic focus to announce a screen change (`tabindex="-1"`) is not a control and draws no focus ring.
 
@@ -205,7 +205,7 @@ Conversation views put user messages in a right-aligned bubble (`--color-surface
 Storybook is the visual reference surface for shared UI, popup panes, and overlay states. Use `pnpm run storybook` to inspect current behavior, and use the toolbar theme selector to verify Auto, Dark, and Light.
 
 - Popup layout and pane composition are covered by [App](src/popup/App.stories.tsx) and stories under `src/popup/panes/`.
-- Reusable controls include [ThemeCycleButton](src/components/ThemeCycleButton.stories.tsx) and [Select](src/components/shared/Select.stories.tsx).
+- Reusable controls include [ThemeCycleButton](src/components/ThemeCycleButton.stories.tsx), [Select](src/components/shared/Select.stories.tsx), [ChoiceSelect](src/components/shared/ChoiceSelect.stories.tsx), and [Menu](src/components/shared/Menu.stories.tsx).
 - Overlay references include [action states](src/content/overlay/OverlayApp.stories.tsx), [calendar output](src/content/overlay/OverlayAppCalendar.stories.tsx), [icons](src/content/overlay/icons.stories.tsx), and [toast placement](src/content/overlay/OverlayToastPlacement.stories.tsx). See also the [shared toast stories](src/ui/toast.stories.tsx).
 
 Add or update a Storybook story for each new reusable state before treating it as part of the design system. See [DESIGN_REVIEW.md](DESIGN_REVIEW.md) for review criteria.

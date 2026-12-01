@@ -82,6 +82,7 @@ const STATUS_COLUMNS = [
     type: "status",
   },
 ] satisfies NotionDatabaseSchema["properties"];
+const MORE_FIELDS = /^さらに\d+件/u;
 const CHOOSE_UNREAD = /状態 = 未読.*を選択/u;
 const CHOOSE_REFERENCE = /状態 = 資料.*を選択/u;
 const DELETE_REFERENCE = /状態 = 資料.*を削除/u;
@@ -383,6 +384,38 @@ async function click(label: string | RegExp) {
   });
 }
 
+async function openRow(name: string) {
+  await click(`「${name}」の値の編集`);
+}
+
+function menuItems(): HTMLElement[] {
+  return [
+    ...dom.window.document.querySelectorAll<HTMLElement>(
+      '[role="menuitem"], [role="menuitemcheckbox"]'
+    ),
+  ];
+}
+
+function menuItem(name: string): HTMLElement {
+  const match = menuItems().find((item) => item.textContent?.trim() === name);
+  if (!match) {
+    throw new Error(`Menu item not found: ${name}`);
+  }
+  return match;
+}
+
+async function chooseMenuItem(name: string) {
+  await act(async () => {
+    menuItem(name).click();
+    await flush(dom.window);
+  });
+}
+
+async function chooseFieldFromMenu(trigger: string, name: string) {
+  await click(trigger);
+  await chooseMenuItem(name);
+}
+
 async function edit(label: string, value: string) {
   await act(async () => {
     inputValue(dom.window, getInput(label), value);
@@ -504,6 +537,7 @@ describe("Notion form editor", () => {
       detection?.click();
       await flush(dom.window);
     });
+    await openRow("Title");
     await edit("取得できない場合のタイトル", "編集中のタイトル");
     await click("フォームを保存");
     expect(
@@ -767,6 +801,7 @@ describe("Notion form editor", () => {
     expect(dom.window.document.body.textContent).toContain(
       "保存先で変更された項目の初期値を見直してください。"
     );
+    await openRow("Title");
     expect(getInput("取得できない場合のタイトル").value).toBe("初期タイトル");
     expect(dom.window.document.body.textContent).toContain("型を変更した項目");
     await click("フォームを保存");
@@ -829,6 +864,7 @@ describe("Notion form editor", () => {
     it("keeps a column's settings when its source is changed", async () => {
       const { requests, runtime } = editorRuntime(settingsForm, columns);
       await renderFormEditor(runtime, settingsForm);
+      await openRow("項目A");
       await act(async () => {
         await selectBaseUiOption(
           dom.window,
@@ -969,8 +1005,11 @@ describe("Notion form editor", () => {
     ]);
     await renderFormEditor(runtime, form);
     await click("フィールドを追加");
-    expect(() => getButton("記事 URL")).toThrow();
-    await click("日付");
+    expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+      "参考 URL",
+      "日付",
+    ]);
+    await chooseMenuItem("日付");
     await click("「日付」の値の取得元");
     const labels = [
       ...dom.window.document.querySelectorAll('[role="option"]'),
@@ -1013,6 +1052,7 @@ describe("Notion form editor", () => {
       { id: "headline", name: "見出し", type: "rich_text" },
     ]);
     await renderFormEditor(runtime, form);
+    await openRow("見出し");
     const label = [...dom.window.document.querySelectorAll("label")].find(
       (item) => item.textContent === "「見出し」のタイトル取得失敗時の固定値"
     );
@@ -1053,8 +1093,9 @@ describe("Notion form editor", () => {
       { id: "pinned", name: "Pinned", type: "checkbox" },
     ]);
     await renderFormEditor(runtime, form);
+    await openRow("Pinned");
     expect(getInput("Pinned").checked).toBe(false);
-    await click("「Pinned」の割当を解除");
+    await chooseFieldFromMenu("「Pinned」の設定", "フィールドを外す");
     await click("フォームを保存");
 
     const update = requests.mock.calls
@@ -1172,6 +1213,427 @@ describe("Notion form editor", () => {
       },
       version: NOTION_PROTOCOL_VERSION,
     });
+  });
+});
+
+describe("Notion form field rows", () => {
+  const columns: NotionDatabaseSchema["properties"] = [
+    { id: "col-a", name: "項目A", type: "rich_text" },
+    { id: "col-b", name: "項目B", type: "rich_text" },
+    { id: "col-c", name: "項目C", type: "rich_text" },
+    { id: "day", name: "日付", type: "date" },
+    { id: "memo", name: "備考", type: "rich_text" },
+    { id: "pinned", name: "Pinned", type: "checkbox" },
+    {
+      id: "state",
+      name: "状態",
+      options: [{ id: "inbox", name: "Inbox" }],
+      type: "status",
+    },
+    {
+      id: "state2",
+      name: "進行",
+      options: [{ id: "doing", name: "Doing" }],
+      type: "status",
+    },
+  ];
+  const rowsForm: NotionForm = {
+    ...FORM,
+    fieldSources: [
+      { propertyId: "col-a", source: "none", type: "rich_text" },
+      { propertyId: "col-b", source: "none", type: "rich_text" },
+      { propertyId: "col-c", source: "none", type: "rich_text" },
+    ],
+  };
+
+  const updatedForm = (
+    requests: ReturnType<typeof testRuntime>["requests"]
+  ) => {
+    const mutation = requests.mock.calls
+      .map(([request]) => request)
+      .flatMap((request) =>
+        request.action === "notionMutateForm" ? [request.mutation] : []
+      )
+      .at(-1);
+    if (mutation?.operation !== "update") {
+      throw new Error("Form was not saved");
+    }
+    return mutation.form;
+  };
+
+  const closeMenu = async () => {
+    await act(async () => {
+      dom.window.document.querySelector('[role="menu"]')?.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", {
+          bubbles: true,
+          key: "Escape",
+        })
+      );
+      await flush(dom.window);
+    });
+  };
+
+  const rowText = (name: string) =>
+    dom.window.document
+      .querySelector(`[aria-label="「${name}」の値の編集"]`)
+      ?.closest(".notion-row")
+      ?.querySelector(".notion-row-summary")?.textContent;
+
+  const rowNames = () =>
+    [...dom.window.document.querySelectorAll(".notion-row-name")].map(
+      (element) => element.textContent
+    );
+
+  it("saves required and hidden flags without moving the row order", async () => {
+    const { requests, runtime } = editorRuntime(rowsForm, columns);
+    await renderFormEditor(runtime, rowsForm);
+    await chooseFieldFromMenu("「項目C」の設定", "必須");
+    await closeMenu();
+    await chooseFieldFromMenu("「項目B」の設定", "クリップ画面で非表示");
+    await closeMenu();
+    expect(rowNames().slice(-3)).toEqual(["項目A", "項目B", "項目C"]);
+    expect(rowText("項目C")).toContain("必須");
+    expect(rowText("項目B")).toContain("非表示");
+    await click("フォームを保存");
+    expect(updatedForm(requests).fieldSettings).toEqual([
+      { propertyId: "col-a" },
+      { hidden: true, propertyId: "col-b" },
+      { propertyId: "col-c", required: true },
+    ]);
+  });
+
+  it("removes the flag key when a flag is turned off again", async () => {
+    const form: NotionForm = {
+      ...rowsForm,
+      fieldSettings: [{ propertyId: "col-a", required: true }],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    await chooseFieldFromMenu("「項目A」の設定", "必須");
+    await click("フォームを保存");
+    const saved = updatedForm(requests).fieldSettings;
+    expect(saved?.[0]).toEqual({ propertyId: "col-a" });
+    expect(JSON.stringify(saved)).not.toContain("false");
+  });
+
+  it("does not offer Required on a checkbox row", async () => {
+    const form: NotionForm = {
+      ...rowsForm,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "pinned", type: "checkbox", value: true },
+      ],
+    };
+    const { runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    await click("「Pinned」の設定");
+    const names = menuItems().map((item) => item.textContent?.trim());
+    expect(names).toContain("クリップ画面で非表示");
+    expect(names).not.toContain("必須");
+  });
+
+  it("replaces a field in place and moves its fixed value, flags and source", async () => {
+    const form: NotionForm = {
+      ...rowsForm,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "col-b", type: "rich_text", value: "Notes" },
+      ],
+      fieldSettings: [
+        { propertyId: "col-a" },
+        { propertyId: "col-b", required: true },
+        { propertyId: "col-c" },
+      ],
+      fieldSources: [
+        { propertyId: "col-a", source: "none", type: "rich_text" },
+        { propertyId: "col-b", source: "fixed", type: "rich_text" },
+        { propertyId: "col-c", source: "none", type: "rich_text" },
+      ],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    await click("「項目B」の設定");
+    await chooseMenuItem("別のフィールドに差し替え");
+    expect(menuItems().map((item) => item.textContent?.trim())).toEqual(
+      expect.arrayContaining(["日付", "備考", "Pinned", "状態", "進行"])
+    );
+    await chooseMenuItem("備考");
+    expect(rowNames().slice(-3)).toEqual(["項目A", "備考", "項目C"]);
+    const memoLabel = [...dom.window.document.querySelectorAll("label")].find(
+      (label) => label.textContent === "備考"
+    );
+    expect(memoLabel?.control).toHaveProperty("value", "Notes");
+    await click("フォームを保存");
+    const saved = updatedForm(requests);
+    expect(saved.fieldSettings).toEqual([
+      { propertyId: "col-a" },
+      { propertyId: "memo", required: true },
+      { propertyId: "col-c" },
+    ]);
+    expect(saved.fieldSources).toContainEqual({
+      propertyId: "memo",
+      source: "fixed",
+      type: "rich_text",
+    });
+    expect(saved.defaults).toContainEqual({
+      propertyId: "memo",
+      type: "rich_text",
+      value: "Notes",
+    });
+    expect(
+      saved.fieldSources?.some(({ propertyId }) => propertyId === "col-b")
+    ).toBe(false);
+    expect(
+      saved.defaults.some(({ propertyId }) => propertyId === "col-b")
+    ).toBe(false);
+    expect(dom.window.document.activeElement?.getAttribute("aria-label")).toBe(
+      "「備考」の設定"
+    );
+  });
+
+  it("drops a fixed status choice when it is replaced by another status column", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "state", type: "status", value: "inbox" },
+      ],
+      fieldSources: [{ propertyId: "state", source: "fixed", type: "status" }],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    expect(rowText("状態")).toContain("固定値: Inbox");
+    await click("「状態」の設定");
+    await chooseMenuItem("別のフィールドに差し替え");
+    await chooseMenuItem("進行");
+    expect(rowText("進行")).toContain("固定値（未設定）");
+    await click("フォームを保存");
+    const saved = updatedForm(requests);
+    expect(saved.fieldSources).toEqual([
+      { propertyId: "state2", source: "fixed", type: "status" },
+    ]);
+    expect(
+      saved.defaults.some(({ propertyId }) => propertyId === "state")
+    ).toBe(false);
+  });
+
+  it("drops Required and starts a checkbox off when a text field is replaced by a checkbox", async () => {
+    const form: NotionForm = {
+      ...rowsForm,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "col-a", type: "rich_text", value: "text" },
+      ],
+      fieldSettings: [{ propertyId: "col-a", required: true }],
+      fieldSources: [
+        { propertyId: "col-a", source: "fixed", type: "rich_text" },
+      ],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    await click("「項目A」の設定");
+    await chooseMenuItem("別のフィールドに差し替え");
+    await chooseMenuItem("Pinned");
+    await click("フォームを保存");
+    const saved = updatedForm(requests);
+    expect(saved.fieldSettings?.[0]).toEqual({ propertyId: "pinned" });
+    expect(saved.defaults).toContainEqual({
+      propertyId: "pinned",
+      type: "checkbox",
+      value: false,
+    });
+  });
+
+  it("removes a field together with its value and setting", async () => {
+    const form: NotionForm = {
+      ...rowsForm,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "pinned", type: "checkbox", value: true },
+      ],
+      fieldSettings: [
+        { propertyId: "col-a" },
+        { hidden: true, propertyId: "pinned" },
+        { propertyId: "col-b" },
+        { propertyId: "col-c" },
+      ],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    await chooseFieldFromMenu("「Pinned」の設定", "フィールドを外す");
+    expect(rowNames()).not.toContain("Pinned");
+    expect(dom.window.document.activeElement?.getAttribute("aria-label")).toBe(
+      "「項目B」の設定"
+    );
+    await click("フォームを保存");
+    const saved = updatedForm(requests);
+    expect(saved.fieldSettings).toEqual([
+      { propertyId: "col-a" },
+      { propertyId: "col-b" },
+      { propertyId: "col-c" },
+    ]);
+    expect(
+      saved.defaults.some(({ propertyId }) => propertyId === "pinned")
+    ).toBe(false);
+  });
+
+  it("adds a field last, opens its panel and focuses the source select", async () => {
+    const form: NotionForm = {
+      ...rowsForm,
+      fieldSettings: [{ propertyId: "col-c" }, { propertyId: "col-a" }],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    expect(rowNames().slice(-3)).toEqual(["項目C", "項目A", "項目B"]);
+    await chooseFieldFromMenu("フィールドを追加", "日付");
+    expect(rowNames().slice(-4)).toEqual(["項目C", "項目A", "項目B", "日付"]);
+    expect(dom.window.document.activeElement?.getAttribute("aria-label")).toBe(
+      "「日付」の値の取得元"
+    );
+    await click("フォームを保存");
+    const saved = updatedForm(requests);
+    expect(saved.fieldSettings).toEqual([
+      { propertyId: "col-c" },
+      { propertyId: "col-a" },
+      { propertyId: "col-b" },
+      { propertyId: "day" },
+    ]);
+    expect(saved.fieldSources).toContainEqual({
+      propertyId: "day",
+      source: "none",
+      type: "date",
+    });
+  });
+
+  it("hides the add button when every column is assigned", async () => {
+    const only: NotionDatabaseSchema["properties"] = [
+      { id: "col-a", name: "項目A", type: "rich_text" },
+    ];
+    const { runtime } = editorRuntime(
+      {
+        ...FORM,
+        fieldSources: [
+          { propertyId: "col-a", source: "none", type: "rich_text" },
+        ],
+      },
+      only
+    );
+    await renderFormEditor(runtime, {
+      ...FORM,
+      fieldSources: [
+        { propertyId: "col-a", source: "none", type: "rich_text" },
+      ],
+    });
+    expect(() => getButton("フィールドを追加")).toThrow();
+    expect(getButton("「項目A」の設定")).toBeDefined();
+  });
+
+  it("explains each row in a summary without exposing internal ids", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "state", type: "status", value: "inbox" },
+        { propertyId: "pinned", type: "checkbox", value: true },
+        { propertyId: "col-b", type: "rich_text", value: "予備" },
+      ],
+      fieldSources: [
+        { propertyId: "col-a", source: "none", type: "rich_text" },
+        { propertyId: "col-b", source: "page-title", type: "rich_text" },
+        { propertyId: "day", source: "publication-date", type: "date" },
+      ],
+    };
+    const { runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    expect(rowText("項目A")).toContain("初期値なし（クリップ時に入力）");
+    expect(rowText("項目B")).toContain("ページタイトル（取得失敗時: 予備）");
+    expect(rowText("日付")).toContain("公開日");
+    expect(rowText("状態")).toContain("固定値: Inbox");
+    expect(rowText("状態")).not.toContain("inbox");
+    expect(rowText("Pinned")).toContain("固定値: オン");
+    expect(rowText("Title")).toContain("必須");
+  });
+
+  it("opens only the rows that have a validation error when saving", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "day", type: "date", value: "not-a-date" },
+      ],
+      fieldSources: [
+        { propertyId: "day", source: "fixed", type: "date" },
+        { propertyId: "col-a", source: "none", type: "rich_text" },
+      ],
+    };
+    const { requests, runtime } = editorRuntime(form, columns);
+    await renderFormEditor(runtime, form);
+    expect(
+      dom.window.document.querySelector('[aria-expanded="true"]')
+    ).toBeNull();
+    await click("フォームを保存");
+    expect(
+      requests.mock.calls.some(
+        ([request]) => request.action === "notionMutateForm"
+      )
+    ).toBe(false);
+    const open = [
+      ...dom.window.document.querySelectorAll('[aria-expanded="true"]'),
+    ].map((button) => button.getAttribute("aria-label"));
+    expect(open).toEqual(["「日付」の値の編集"]);
+    expect(dom.window.document.body.textContent).toContain(
+      "有効な日付を入力してください。"
+    );
+  });
+
+  it("keeps the URL row open while a URL column must be chosen", async () => {
+    const form: NotionForm = { ...FORM, urlPropertyId: "lost-column" };
+    const { runtime } = editorRuntime(form, [
+      { id: "new-url", name: "代替URL", type: "url" },
+    ]);
+    await renderFormEditor(runtime, form);
+    const toggle = getButton("「元ページの URL」の値の編集");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.disabled).toBe(true);
+    expect(rowText("元ページの URL")).toContain("URL 列を選択");
+  });
+
+  it("focuses the first control of the panel when Edit value is chosen", async () => {
+    const { runtime } = editorRuntime(rowsForm, columns);
+    await renderFormEditor(runtime, rowsForm);
+    await chooseFieldFromMenu("「項目A」の設定", "値を編集");
+    expect(getButton("「項目A」の値の編集").getAttribute("aria-expanded")).toBe(
+      "true"
+    );
+    expect(dom.window.document.activeElement?.getAttribute("aria-label")).toBe(
+      "「項目A」の値の取得元"
+    );
+  });
+
+  it("is not dirty after only turning a flag on and off again", async () => {
+    const onDirtyChange = vi.fn();
+    const { runtime } = editorRuntime(rowsForm, columns);
+    await act(async () => {
+      root.render(
+        <NotionFormEditor
+          confirmDestinationChange={acceptDestinationChange}
+          form={rowsForm}
+          onCancel={noop}
+          onDirtyChange={onDirtyChange}
+          onReload={noop}
+          onSaved={noop}
+          runtime={runtime}
+          savedToken="ntn_example_for_test"
+          stale={false}
+        />
+      );
+      await flush(dom.window);
+    });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    await chooseFieldFromMenu("「項目B」の設定", "必須");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await chooseMenuItem("必須");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });
 
@@ -2637,5 +3099,371 @@ describe("Notion direct clip", () => {
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
     expect(getInput("元ページの URL").value).toBe(launched.url);
     expect(getInput("タイトル").value).toBe(launched.title);
+  });
+});
+
+describe("Notion option creation", () => {
+  const tagOptions = [{ id: "keep", name: "残すタグ" }];
+  const baseColumns = [
+    { id: "title", name: "Title", type: "title" },
+    { id: "tags", name: "タグ", options: tagOptions, type: "multi_select" },
+    {
+      id: "category",
+      name: "カテゴリ",
+      options: [{ id: "cat-a", name: "既存カテゴリ" }],
+      type: "select",
+    },
+    {
+      id: "state",
+      name: "状態",
+      options: [{ id: "unread-id", name: "未読" }],
+      type: "status",
+    },
+  ] satisfies NotionDatabaseSchema["properties"];
+  const optionsForm: NotionForm = {
+    ...FORM,
+    defaults: [
+      ...FORM.defaults,
+      { propertyId: "tags", type: "multi_select", value: ["keep"] },
+      { propertyId: "category", type: "select", value: "cat-a" },
+      { propertyId: "state", type: "status", value: "unread-id" },
+    ],
+  };
+  const NEW_TAG = "新タグ";
+  const NEW_OPTION_ID = "created-option-id";
+
+  function withNewOption(
+    propertyId: string,
+    name: string
+  ): NotionDatabaseSchema["properties"] {
+    return baseColumns.map((column) =>
+      column.id === propertyId && "options" in column
+        ? {
+            ...column,
+            options: [...column.options, { id: NEW_OPTION_ID, name }],
+          }
+        : column
+    );
+  }
+
+  function creations(requests: ReturnType<typeof testRuntime>["requests"]) {
+    return requests.mock.calls.flatMap(([request]) =>
+      request.action === "notionCreateOption" ? [request] : []
+    );
+  }
+
+  function optionRuntime(
+    onCreate: (
+      request: Extract<NotionRequest, { action: "notionCreateOption" }>
+    ) => unknown = (request) =>
+      Result.succeed({
+        optionId: NEW_OPTION_ID,
+        properties: withNewOption(request.propertyId, request.name),
+      }),
+    form: NotionForm = optionsForm
+  ) {
+    return testRuntime({
+      forms: [form],
+      respond: (request) => {
+        switch (request.action) {
+          case "notionGetDatabaseSchema":
+            return Result.succeed({
+              databaseId: DATABASE,
+              dataSourceId: request.dataSourceId,
+              properties: baseColumns,
+            });
+          case "notionCreateOption":
+            return onCreate(request);
+          case "notionMutateForm":
+            return Result.succeed([form]);
+          default:
+            return Result.succeed(PAGE);
+        }
+      },
+    });
+  }
+
+  async function typeInto(label: string, text: string) {
+    const input = getInput(label);
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(
+        dom.window.HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, text);
+      input.dispatchEvent(
+        new dom.window.InputEvent("input", {
+          bubbles: true,
+          data: text,
+          inputType: "insertText",
+        })
+      );
+      await flush(dom.window);
+    });
+  }
+
+  async function pressEnter(label: string) {
+    await act(async () => {
+      getInput(label).dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Enter",
+        })
+      );
+      await flush(dom.window);
+    });
+  }
+
+  async function requestCreation(label: string, name: string) {
+    await typeInto(label, name);
+    await pressEnter(label);
+  }
+
+  const bodyText = () => dom.window.document.body.textContent ?? "";
+  const confirmText = (name: string) =>
+    `「${name}」を選択肢として Notion に追加します。`;
+  const createRows = () =>
+    dom.window.document.querySelectorAll(".mbu-choice-select-create");
+
+  async function openClipEditor(runtime: PopupRuntime) {
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+  }
+
+  it("asks for confirmation before sending anything, and cancelling sends nothing", async () => {
+    const { requests, runtime } = optionRuntime();
+    await openClipEditor(runtime);
+    await requestCreation("タグ", NEW_TAG);
+    expect(bodyText()).toContain(confirmText(NEW_TAG));
+    expect(creations(requests)).toHaveLength(0);
+    expect(dom.window.document.activeElement).toBe(getButton("追加する"));
+    await click("キャンセル");
+    expect(bodyText()).not.toContain(confirmText(NEW_TAG));
+    expect(creations(requests)).toHaveLength(0);
+    expect(dom.window.document.activeElement).toBe(getInput("タグ"));
+  });
+
+  it("does not ask for confirmation when the input only loses focus", async () => {
+    const { requests, runtime } = optionRuntime();
+    await openClipEditor(runtime);
+    await typeInto("タグ", NEW_TAG);
+    await act(async () => {
+      getInput("タグ").blur();
+      await flush(dom.window);
+    });
+    expect(bodyText()).not.toContain(confirmText(NEW_TAG));
+    expect(creations(requests)).toHaveLength(0);
+  });
+
+  it("adds a new tag to the selection and saves its id with the page", async () => {
+    const { requests, runtime } = optionRuntime();
+    await openClipEditor(runtime);
+    await requestCreation("タグ", NEW_TAG);
+    await click("追加する");
+    expect(creations(requests)).toEqual([
+      {
+        action: "notionCreateOption",
+        databaseId: DATABASE,
+        dataSourceId: SOURCE_A,
+        name: NEW_TAG,
+        propertyId: "tags",
+        version: NOTION_PROTOCOL_VERSION,
+      },
+    ]);
+    expect(bodyText()).not.toContain(confirmText(NEW_TAG));
+    expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
+    expect(getButton("「残すタグ」を解除")).toBeDefined();
+    expect(dom.window.document.activeElement).toBe(getInput("タグ"));
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      {
+        values: expect.arrayContaining([
+          {
+            propertyId: "tags",
+            type: "multi_select",
+            value: ["keep", NEW_OPTION_ID],
+          },
+        ]),
+      },
+    ]);
+  });
+
+  it("selects the created option of a select field", async () => {
+    const { requests, runtime } = optionRuntime();
+    await openClipEditor(runtime);
+    await requestCreation("カテゴリ", "新カテゴリ");
+    await click("追加する");
+    expect(creations(requests)).toMatchObject([
+      { name: "新カテゴリ", propertyId: "category" },
+    ]);
+    expect(getInput("カテゴリ").value).toBe("新カテゴリ");
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      {
+        values: expect.arrayContaining([
+          { propertyId: "category", type: "select", value: NEW_OPTION_ID },
+        ]),
+      },
+    ]);
+  });
+
+  it("creates from the collapsed extra fields too", async () => {
+    const { requests, runtime } = optionRuntime(undefined, FORM);
+    await openClipEditor(runtime);
+    await click(MORE_FIELDS);
+    await requestCreation("タグ", NEW_TAG);
+    await click("追加する");
+    expect(creations(requests)).toHaveLength(1);
+    expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
+  });
+
+  it("keeps the confirmation and the value when creation fails, and allows a retry", async () => {
+    let attempts = 0;
+    const { requests, runtime } = optionRuntime((request) => {
+      attempts += 1;
+      return attempts === 1
+        ? Result.fail({ kind: "forbidden" })
+        : Result.succeed({
+            optionId: NEW_OPTION_ID,
+            properties: withNewOption(request.propertyId, request.name),
+          });
+    });
+    await openClipEditor(runtime);
+    await requestCreation("タグ", NEW_TAG);
+    await click("追加する");
+    const alerts = [
+      ...dom.window.document.querySelectorAll(
+        ".notion-option-confirm [role='alert']"
+      ),
+    ];
+    expect(alerts.map((alert) => alert.textContent)).toEqual([
+      "Notion の権限と保存先の共有設定を確認してください。",
+    ]);
+    expect(bodyText()).toContain(confirmText(NEW_TAG));
+    expect(() => getButton(`「${NEW_TAG}」を解除`)).toThrow();
+    expect(getButton("「残すタグ」を解除")).toBeDefined();
+    await click("追加する");
+    expect(creations(requests)).toHaveLength(2);
+    expect(bodyText()).not.toContain(confirmText(NEW_TAG));
+    expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
+  });
+
+  it("rejects a name with a comma without confirming or sending", async () => {
+    const { requests, runtime } = optionRuntime();
+    await openClipEditor(runtime);
+    await requestCreation("タグ", "a,b");
+    expect(createRows().length).toBeLessThanOrEqual(1);
+    const alerts = [
+      ...dom.window.document.querySelectorAll("[role='alert']"),
+    ].map((alert) => alert.textContent);
+    expect(alerts).toContain("選択肢の名前に「,」は使えません。");
+    expect(bodyText()).not.toContain("を選択肢として Notion に追加します");
+    expect(creations(requests)).toHaveLength(0);
+  });
+
+  it("never offers creation on a status field", async () => {
+    const { runtime } = optionRuntime();
+    await openClipEditor(runtime);
+    await typeInto("状態", "新しい状態");
+    expect(createRows()).toHaveLength(0);
+    await typeInto("カテゴリ", "新しい状態");
+    expect(createRows()).toHaveLength(1);
+  });
+
+  it("keeps edits made to other fields while the creation is pending", async () => {
+    const pending = deferred<unknown>();
+    const { runtime } = optionRuntime(() => pending.promise);
+    await openClipEditor(runtime);
+    await requestCreation("タグ", NEW_TAG);
+    await click("追加する");
+    expect(dom.window.document.body.textContent).toContain(
+      "選択肢を追加しています"
+    );
+    expect(getButton("追加する").getAttribute("aria-disabled")).toBe("true");
+    await edit("タイトル", "待機中に編集したタイトル");
+    await act(async () => {
+      pending.complete(
+        Result.succeed({
+          optionId: NEW_OPTION_ID,
+          properties: withNewOption("tags", NEW_TAG),
+        })
+      );
+      await flush(dom.window);
+    });
+    expect(getInput("タイトル").value).toBe("待機中に編集したタイトル");
+    expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
+  });
+
+  it("does not apply a result that arrives after returning to the form list", async () => {
+    const pending = deferred<unknown>();
+    const { requests, runtime } = optionRuntime(() => pending.promise);
+    await openClipEditor(runtime);
+    await requestCreation("タグ", NEW_TAG);
+    await click("追加する");
+    await click("保存先を切り替え");
+    await act(async () => {
+      pending.complete(
+        Result.succeed({
+          optionId: NEW_OPTION_ID,
+          properties: withNewOption("tags", NEW_TAG),
+        })
+      );
+      await flush(dom.window);
+    });
+    await click(CHOOSE_ARTICLES);
+    expect(() => getButton(`「${NEW_TAG}」を解除`)).toThrow();
+    expect(creations(requests)).toHaveLength(1);
+  });
+
+  describe("in the form editor", () => {
+    const fixedForm: NotionForm = {
+      ...optionsForm,
+      fieldSettings: [{ propertyId: "category", required: true }],
+    };
+
+    function savedDefaults(
+      requests: ReturnType<typeof testRuntime>["requests"]
+    ) {
+      const mutation = requests.mock.calls
+        .map(([request]) => request)
+        .flatMap((request) =>
+          request.action === "notionMutateForm" ? [request.mutation] : []
+        )
+        .at(-1);
+      if (mutation?.operation !== "update") {
+        throw new Error("Form was not saved");
+      }
+      return mutation.form.defaults;
+    }
+
+    it("saves the created option as the fixed value", async () => {
+      const { requests, runtime } = optionRuntime(undefined, fixedForm);
+      await renderFormEditor(runtime, fixedForm);
+      await openRow("カテゴリ");
+      await requestCreation("カテゴリ", "新カテゴリ");
+      expect(creations(requests)).toHaveLength(0);
+      await click("追加する");
+      expect(creations(requests)).toMatchObject([
+        { name: "新カテゴリ", propertyId: "category" },
+      ]);
+      await click("フォームを保存");
+      expect(savedDefaults(requests)).toContainEqual({
+        propertyId: "category",
+        type: "select",
+        value: NEW_OPTION_ID,
+      });
+    });
+
+    it("does not mark the fixed-value label as required", async () => {
+      const { runtime } = optionRuntime(undefined, fixedForm);
+      await renderFormEditor(runtime, fixedForm);
+      await openRow("カテゴリ");
+      const labels = [
+        ...dom.window.document.querySelectorAll(".notion-row-panel label"),
+      ].map((label) => label.textContent?.trim());
+      expect(labels).toContain("カテゴリ");
+      expect(labels).not.toContain("カテゴリ *");
+    });
   });
 });

@@ -14,6 +14,8 @@ import {
   createNotionFirstFormRuntime,
   createNotionTokenUnsetRuntime,
   databaseId,
+  fieldRowsForm,
+  fixedChoiceForm,
   nextSourceId,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
@@ -43,9 +45,23 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-async function openMappings(canvas: ReturnType<typeof within>) {
+async function openEditor(canvas: ReturnType<typeof within>) {
   await userEvent.click(
     await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
+  );
+  await canvas.findByRole("button", { name: "「Memo」の値の編集" });
+}
+
+async function openMappings(canvas: ReturnType<typeof within>) {
+  await openEditor(canvas);
+  await userEvent.click(
+    canvas.getByRole("button", { name: "「Memo」の値の編集" })
+  );
+  await userEvent.click(
+    canvas.getByRole("button", { name: "「Pinned」の値の編集" })
+  );
+  await userEvent.click(
+    canvas.getByRole("button", { name: "「Status」の値の編集" })
   );
   const memo = await canvas.findByRole("textbox", { name: "Memo" });
   await expect(memo).toHaveValue("Notes");
@@ -125,6 +141,175 @@ export const MappingsAuto: Story = {
     await expect(memo).toHaveFocus();
     await userEvent.type(memo, "Replacement");
     await expect(memo).toHaveValue("Replacement");
+  },
+};
+
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 100));
+
+const fieldRowsArgs = { runtime: storyRuntime(fieldRowsForm) };
+
+function rowOf(canvas: ReturnType<typeof within>, name: string) {
+  const toggle: HTMLElement = canvas.getByRole("button", {
+    name: `「${name}」の値の編集`,
+  });
+  const row = toggle.closest(".notion-row");
+  if (!(row instanceof HTMLElement)) {
+    throw new Error(`Row missing: ${name}`);
+  }
+  return within(row);
+}
+
+export const FieldRows: Story = {
+  args: fieldRowsArgs,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    const status = rowOf(canvas, "Status");
+    await expect(status.getByText("必須")).toBeVisible();
+    await expect(status.getByText("固定値: Inbox")).toBeVisible();
+    const memo = rowOf(canvas, "Memo");
+    await expect(memo.getByText("非表示")).toBeVisible();
+    await expect(
+      memo.getByText("ページタイトル（取得失敗時: Notes）")
+    ).toBeVisible();
+    await expect(rowOf(canvas, "Published").getByText("公開日")).toBeVisible();
+    await expect(
+      rowOf(canvas, "Pinned").getByText("固定値: オン")
+    ).toBeVisible();
+    await expect(rowOf(canvas, "Name").getByText("必須")).toBeVisible();
+    await expect(
+      rowOf(canvas, "元ページの URL").getByText("元 URL → Original URL")
+    ).toBeVisible();
+    await expect(rowOf(canvas, "表紙").getByText("メイン画像")).toBeVisible();
+  },
+};
+
+export const FieldMenu: Story = {
+  args: fieldRowsArgs,
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await openEditor(canvas);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Status」の設定" })
+    );
+    await expect(
+      await page.findByRole("menuitemcheckbox", { name: "必須" })
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(
+      page.getByRole("menuitemcheckbox", { name: "クリップ画面で非表示" })
+    ).toHaveAttribute("aria-checked", "false");
+    await expect(
+      page.getByRole("menuitem", { name: "値を編集" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "フィールドを外す" })
+    ).toBeVisible();
+  },
+};
+
+export const FieldMenuReplace: Story = {
+  args: fieldRowsArgs,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await openEditor(canvas);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Memo」の設定" })
+    );
+    await userEvent.click(
+      await page.findByRole("menuitem", { name: "別のフィールドに差し替え" })
+    );
+    await expect(
+      await page.findByRole("menuitem", { name: "Category" })
+    ).toBeVisible();
+  },
+};
+
+export const FieldPanelOpen: Story = {
+  args: fieldRowsArgs,
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Status」の値の編集" })
+    );
+    await expect(
+      canvas.getByRole("combobox", { name: "「Status」の値の取得元" })
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Memo」の値の編集" })
+    );
+    await expect(
+      canvas.getByRole("textbox", {
+        name: "「Memo」のタイトル取得失敗時の固定値",
+      })
+    ).toHaveValue("Notes");
+  },
+};
+
+export const FieldPanelCreateOption: Story = {
+  args: { runtime: storyRuntime(fixedChoiceForm) },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Category」の値の編集" })
+    );
+    const category = await canvas.findByRole("combobox", { name: "Category" });
+    await userEvent.type(category, "Opinion", {
+      initialSelectionEnd: "News".length,
+      initialSelectionStart: 0,
+    });
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByText("「Opinion」を選択肢として Notion に追加します。")
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "追加する" })).toHaveFocus()
+    );
+    await expect(category).toHaveValue("News");
+  },
+};
+
+export const FieldReorder: Story = {
+  args: fieldRowsArgs,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const names = () =>
+      [...canvasElement.querySelectorAll(".notion-row-name")].map(
+        (element) => element.textContent
+      );
+    await openEditor(canvas);
+    await expect(names().slice(-4)).toEqual([
+      "Status",
+      "Memo",
+      "Published",
+      "Pinned",
+    ]);
+    const handles = canvas.getAllByRole("button", {
+      name: "ドラッグして並び替え",
+    });
+    handles[0].focus();
+    await userEvent.keyboard("[Space]");
+    await pause();
+    await userEvent.keyboard("[ArrowDown]");
+    await pause();
+    await userEvent.keyboard("[Space]");
+    await waitFor(() =>
+      expect(names().slice(-4)).toEqual([
+        "Memo",
+        "Status",
+        "Published",
+        "Pinned",
+      ])
+    );
   },
 };
 
@@ -228,6 +413,11 @@ export const NotionForms: Story = {
     await userEvent.click(
       await canvas.findByRole("option", { name: "記事一覧" })
     );
+    await userEvent.click(
+      await canvas.findByRole("button", {
+        name: "「元ページの URL」の値の編集",
+      })
+    );
     await canvas.findByText("この保存先ではタイトルにリンクを付けます。");
     await userEvent.type(
       canvas.getByRole("textbox", { name: "取得できない場合の URL" }),
@@ -236,7 +426,12 @@ export const NotionForms: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "フィールドを追加" })
     );
-    await userEvent.click(canvas.getByRole("button", { name: "メモ" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "メモ" }));
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("combobox", { name: "「メモ」の値の取得元" })
+      ).toHaveFocus()
+    );
     await userEvent.click(
       canvas.getByRole("combobox", { name: "「メモ」の値の取得元" })
     );
@@ -269,6 +464,11 @@ export const NotionForms: Story = {
     });
     await expect(edit).toHaveFocus();
     await userEvent.click(edit);
+    await userEvent.click(
+      await canvas.findByRole("button", {
+        name: "「元ページの URL」の値の編集",
+      })
+    );
     await expect(
       await canvas.findByRole("textbox", { name: "取得できない場合の URL" })
     ).toHaveValue("https://example.test/bookmark");
