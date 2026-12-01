@@ -143,7 +143,7 @@ export function NotionFormEditor(
         />
       ) : null}
       {selection ? (
-        <Fieldset legend={t("settings.notion.content")}>
+        <Fieldset legend={t("settings.notion.content")} legendVariant="editor">
           <Hint>{t("settings.notion.contentPaused")}</Hint>
         </Fieldset>
       ) : null}
@@ -151,6 +151,14 @@ export function NotionFormEditor(
         <NotionFormSaveNotice error={saveError} />
       ) : null}
       <ButtonRow className="notion-form-footer">
+        <Button
+          disabled={pending}
+          onClick={onCancel}
+          type="button"
+          variant="ghost"
+        >
+          {t("settings.notion.cancel")}
+        </Button>
         {selection ? (
           <Button
             disabled={pending || formUnavailable}
@@ -160,14 +168,6 @@ export function NotionFormEditor(
             {t("settings.notion.saveForm")}
           </Button>
         ) : null}
-        <Button
-          disabled={pending}
-          onClick={onCancel}
-          type="button"
-          variant="ghost"
-        >
-          {t("settings.notion.cancel")}
-        </Button>
       </ButtonRow>
     </Form>
   );

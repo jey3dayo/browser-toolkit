@@ -136,20 +136,23 @@ export function NotionDestinationPicker({
     <Stack spacing="small">
       {current ? (
         <Field label={t("settings.notion.destination")}>
-          <CurrentNotionDestination current={current} />
-          <ButtonRow>
-            <Button
-              aria-controls={view === "search" ? id : undefined}
-              aria-expanded={view === "search"}
-              disabled={disabled}
-              onClick={toggleSearch}
-              ref={trigger}
-              type="button"
-              variant="ghost"
-            >
-              {t("settings.notion.changeDestination")}
-            </Button>
-          </ButtonRow>
+          <CurrentNotionDestination
+            changeAction={
+              <Button
+                aria-controls={view === "search" ? id : undefined}
+                aria-expanded={view === "search"}
+                disabled={disabled}
+                onClick={toggleSearch}
+                ref={trigger}
+                size="small"
+                type="button"
+                variant="ghost"
+              >
+                {t("settings.notion.changeDestination")}
+              </Button>
+            }
+            current={current}
+          />
         </Field>
       ) : null}
       {view === "search" ? (
@@ -221,13 +224,16 @@ function NotionCreationMethod({
 }
 
 function CurrentNotionDestination({
+  changeAction,
   current,
 }: {
+  changeAction: React.ReactNode;
   current: NotionDatabaseOption;
 }): React.JSX.Element {
   const label = displayDestinationLabel(current.label);
   return (
     <ListItemRow
+      className="notion-current-destination"
       leading={<Icon aria-hidden="true" name="table" size={16} />}
       meta={
         notionDestinationDetails(
@@ -238,16 +244,19 @@ function CurrentNotionDestination({
       }
       title={label}
       actions={
-        current.url ? (
-          <a
-            className="btn btn-ghost"
-            href={current.url}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {t("notionPane.openPage")}
-          </a>
-        ) : undefined
+        <ButtonRow>
+          {current.url ? (
+            <a
+              className="btn btn-ghost btn-small"
+              href={current.url}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {t("notionPane.openPage")}
+            </a>
+          ) : null}
+          {changeAction}
+        </ButtonRow>
       }
     />
   );

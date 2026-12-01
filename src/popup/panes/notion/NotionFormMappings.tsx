@@ -1,4 +1,5 @@
 import { useCallback, useId, useState } from "react";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Fieldset } from "@/components/shared/Fieldset";
@@ -95,25 +96,30 @@ function OptionalMapping({
     () => onSourceChange(property, undefined),
     [onSourceChange, property]
   );
+  const removeLabel = t("settings.notion.removeDefault", {
+    name: property.name,
+  });
   const titleFallback =
     property.type === "rich_text" && source === "page-title";
   return (
     <li className="notion-mapping-row">
-      <Stack spacing="small">
-        <Field label={property.name}>{null}</Field>
-        <Button
-          aria-label={t("settings.notion.removeDefault", {
-            name: property.name,
-          })}
-          disabled={disabled}
-          onClick={remove}
-          size="small"
-          type="button"
-          variant="ghost"
-        >
-          {t("settings.notion.removeDefaultButton")}
-        </Button>
-      </Stack>
+      <Field
+        label={property.name}
+        labelAccessory={
+          <Button
+            aria-label={removeLabel}
+            className="notion-mapping-remove"
+            disabled={disabled}
+            onClick={remove}
+            title={removeLabel}
+            type="button"
+          >
+            <Icon aria-hidden="true" name="close" size={14} />
+          </Button>
+        }
+      >
+        {null}
+      </Field>
       <Stack spacing="small">
         <FieldSourceSelect
           disabled={disabled}
@@ -263,7 +269,11 @@ export function NotionFormMappings({
   );
 
   return (
-    <Fieldset legend={t("settings.notion.mappings")} spacing="stack">
+    <Fieldset
+      legend={t("settings.notion.mappings")}
+      legendVariant="editor"
+      spacing="stack"
+    >
       <ul className="notion-mapping-list">
         {title ? (
           <TitleMapping
@@ -280,17 +290,19 @@ export function NotionFormMappings({
         <li className="notion-mapping-row">
           <Field label={`${t("notionPane.url")} *`}>
             <Hint>{t("notionPane.source.url")}</Hint>
-            {urlColumn ?? <Hint>{t("notionPane.titleLink")}</Hint>}
           </Field>
-          <NotionTextField
-            disabled={disabled}
-            error={errors?.url}
-            id={`${id}-fallback-url`}
-            label={t("settings.notion.urlFallback")}
-            onChange={changeUrl}
-            type="url"
-            value={input.url}
-          />
+          <Stack spacing="small">
+            {urlColumn ?? <Hint>{t("notionPane.titleLink")}</Hint>}
+            <NotionTextField
+              disabled={disabled}
+              error={errors?.url}
+              id={`${id}-fallback-url`}
+              label={t("settings.notion.urlFallback")}
+              onChange={changeUrl}
+              type="url"
+              value={input.url}
+            />
+          </Stack>
         </li>
         <li className="notion-mapping-row">
           <Field label={t("notionPane.cover")}>{null}</Field>
@@ -326,14 +338,19 @@ export function NotionFormMappings({
           <Button
             aria-controls={showProperties ? `${id}-fields` : undefined}
             aria-expanded={showProperties}
+            className="notion-more-fields"
             disabled={disabled}
             onClick={toggleProperties}
+            size="small"
             type="button"
             variant="ghost"
           >
-            {showProperties
-              ? t("settings.notion.moreProperties", { count: remaining.length })
-              : t("settings.notion.addField")}
+            <Icon
+              aria-hidden="true"
+              name={showProperties ? "chevron-down" : "chevron-right"}
+              size={14}
+            />
+            {t("settings.notion.addField")}
           </Button>
           {showProperties ? (
             <ButtonRow id={`${id}-fields`}>
@@ -365,6 +382,7 @@ function NotionAddPropertyButton({
   const add = useCallback(() => onAdd(property), [onAdd, property]);
   return (
     <Button
+      className="notion-field-choice"
       disabled={disabled}
       onClick={add}
       size="small"
