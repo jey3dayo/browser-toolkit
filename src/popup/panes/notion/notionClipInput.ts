@@ -1,5 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { is } from "valibot";
+import type { NotionArticleMetadata } from "@/popup/notion_article";
 import type { PaneSurface } from "@/popup/panes";
 import {
   readNotionPropertyInput,
@@ -8,13 +9,19 @@ import {
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { NotionResponse, PopupRuntime } from "@/popup/runtime";
 import {
+  NOTION_TEXT_LIMIT,
   type NotionCreatePageInput,
   type NotionDatabaseSchema,
+  type NotionFieldSource,
   type NotionForm,
+  type NotionProperty,
+  NotionTitleSchema,
   NotionWebUrlSchema,
 } from "@/schemas/notion";
 
 export type NotionTabInput = {
+  id?: number;
+  navigating?: boolean;
   title?: string;
   url?: string;
   hint?: "fallback" | "readFailed" | "unsupported";
@@ -25,7 +32,9 @@ export type NotionClipDraft = {
   schema: NotionDatabaseSchema;
   input: NotionCreatePageInput;
   tab: NotionTabInput;
-  needsReview?: boolean;
+  review: Map<string, { kind: "column" | "choice"; name?: string }>;
+  missing: Map<string, "absent" | "unavailable" | "unset">;
+  coverMissing?: "absent" | "unavailable";
 };
 
 export async function readNotionTab(
@@ -36,16 +45,20 @@ export async function readNotionTab(
     const result =
       surface === "popup"
         ? await runtime.getActiveTab({ fallbackToWebTab: false })
-        : await runtime.getActiveTab();
+        : await runtime.getRecentWebTab();
     if (Result.isFailure(result)) {
       return { hint: "readFailed" };
     }
-    const { url, title } = result.value ?? {};
+    const { id, url, title, pendingUrl } = result.value ?? {};
+    if (pendingUrl) {
+      return { navigating: true };
+    }
     if (!is(NotionWebUrlSchema, url)) {
       return { hint: "unsupported" };
     }
     return {
       hint: surface === "options" ? "fallback" : undefined,
+      id,
       title: title?.trim() || undefined,
       url,
     };
@@ -74,25 +87,173 @@ export async function readNotionClipSchema(
   return result;
 }
 
+function sourcedValue(
+  source: NotionFieldSource,
+  tab: NotionTabInput,
+  metadata: NotionArticleMetadata
+): string | undefined {
+  switch (source) {
+    case "page-title":
+      return tab.title;
+    case "page-description":
+      return metadata.description;
+    case "author":
+      return metadata.author;
+    case "publication-date":
+      return metadata.publicationDate;
+    case "url":
+      return tab.url;
+    default:
+      return undefined;
+  }
+}
+
+const DANGLING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/u;
+
+function fitText(value: string | undefined, singleLine = false): string {
+  const text = singleLine ? value?.replace(/[\r\n]+/gu, " ").trim() : value;
+  if (!text || text.length <= NOTION_TEXT_LIMIT) {
+    return text ?? "";
+  }
+  return text.slice(0, NOTION_TEXT_LIMIT).replace(DANGLING_HIGH_SURROGATE, "");
+}
+
+function reviewRows(
+  form: NotionForm,
+  schema: NotionDatabaseSchema,
+  values: NotionCreatePageInput["values"],
+  previous: NotionProperty[] = []
+): NotionClipDraft["review"] {
+  const { review } = readNotionPropertyInput(
+    [...form.defaults, ...values],
+    schema.properties,
+    form.urlPropertyId
+  );
+  for (const { propertyId, type } of form.fieldSources ?? []) {
+    if (
+      !schema.properties.some(
+        (property) => property.id === propertyId && property.type === type
+      )
+    ) {
+      review.set(propertyId, "column");
+    }
+  }
+  return new Map(
+    [...review].map(([id, kind]) => [
+      id,
+      {
+        kind,
+        name:
+          schema.properties.find((property) => property.id === id)?.name ??
+          previous.find((property) => property.id === id)?.name,
+      },
+    ])
+  );
+}
+
+export function needsNotionArticleMetadata(form: NotionForm): boolean {
+  return Boolean(
+    form.coverSource ||
+      form.fieldSources?.some(
+        ({ source }) =>
+          source === "page-description" ||
+          source === "author" ||
+          source === "publication-date"
+      )
+  );
+}
+
+function readTitle(
+  form: NotionForm,
+  schema: NotionDatabaseSchema,
+  tab: NotionTabInput,
+  article: NotionArticleMetadata,
+  fallback: string
+): string {
+  const titleId = schema.properties.find(({ type }) => type === "title")?.id;
+  const mapping = form.fieldSources?.find(({ type }) => type === "title");
+  if (mapping && mapping.propertyId !== titleId) {
+    return "";
+  }
+  const title = fitText(
+    sourcedValue(mapping?.source ?? "page-title", tab, article),
+    true
+  );
+  return is(NotionTitleSchema, title) ? title : fallback;
+}
+
+function missingReason(
+  source: NotionFieldSource,
+  tab: NotionTabInput,
+  metadata: NotionArticleMetadata | undefined
+): "absent" | "unavailable" | "unset" {
+  if (source === "fixed" || source === "none") {
+    return "unset";
+  }
+  const available =
+    source === "page-title" || source === "url"
+      ? Boolean(tab.url)
+      : metadata !== undefined;
+  return available ? "absent" : "unavailable";
+}
+
+function readSourcedProperties(
+  form: NotionForm,
+  tab: NotionTabInput,
+  metadata: NotionArticleMetadata | undefined,
+  review: NotionClipDraft["review"],
+  defaults: NotionCreatePageInput["values"]
+) {
+  const missing: NotionClipDraft["missing"] = new Map();
+  const values = new Map(defaults.map((entry) => [entry.propertyId, entry]));
+  for (const { propertyId, source, type } of form.fieldSources ?? []) {
+    if (type === "title" || review.get(propertyId)?.kind === "column") {
+      continue;
+    }
+    const raw = sourcedValue(source, tab, metadata ?? {});
+    if (raw && (type === "date" || type === "url" || type === "rich_text")) {
+      const value = type === "rich_text" ? fitText(raw) : raw;
+      values.set(propertyId, { propertyId, type, value });
+    } else if (!values.has(propertyId)) {
+      missing.set(propertyId, missingReason(source, tab, metadata));
+    }
+  }
+  return { missing, values: [...values.values()] };
+}
+
 export function createNotionClipDraft(
   form: NotionForm,
   schema: NotionDatabaseSchema,
-  tab: NotionTabInput
+  tab: NotionTabInput,
+  metadata?: NotionArticleMetadata
 ): NotionClipDraft {
-  const { input, needsReview } = readNotionPropertyInput(
+  const { input } = readNotionPropertyInput(
     form.defaults,
     schema.properties,
     form.urlPropertyId,
     form.defaultUrl
   );
+  const review = reviewRows(form, schema, []);
+  const { missing, values } = readSourcedProperties(
+    form,
+    tab,
+    metadata,
+    review,
+    input.values
+  );
+  const metadataStatus = metadata === undefined ? "unavailable" : "absent";
+  const coverUrl = form.coverSource ? metadata?.coverUrl : undefined;
   return {
+    coverMissing: form.coverSource && !coverUrl ? metadataStatus : undefined,
     form,
     input: {
-      ...input,
-      title: tab.title ?? input.title,
+      ...(coverUrl && { coverUrl }),
+      title: readTitle(form, schema, tab, metadata ?? {}, input.title),
       url: tab.url ?? input.url,
+      values,
     },
-    needsReview,
+    missing,
+    review,
     schema,
     tab,
   };
@@ -108,12 +269,29 @@ export function updateNotionClipSchema(
     schema.properties,
     form.urlPropertyId
   );
-  const input = { ...draft.input, values: kept.values };
+  const input = {
+    ...draft.input,
+    coverUrl: form.coverSource ? draft.input.coverUrl : undefined,
+    values: kept.values,
+  };
   const { properties: errors } = validateNotionPropertyInput(
     input,
     schema.properties,
     true
   );
+  const review = reviewRows(
+    form,
+    schema,
+    draft.input.values,
+    draft.schema.properties
+  );
+  const title = schema.properties.find(({ type }) => type === "title");
+  const previousTitle = draft.schema.properties.find(
+    ({ type }) => type === "title"
+  );
+  if (title && previousTitle && title.id !== previousTitle.id) {
+    review.set(title.id, { kind: "column", name: title.name });
+  }
   return {
     ...draft,
     form,
@@ -121,7 +299,7 @@ export function updateNotionClipSchema(
       ...input,
       values: kept.values.filter(({ propertyId }) => !errors.has(propertyId)),
     },
-    needsReview: true,
+    review,
     schema,
   };
 }

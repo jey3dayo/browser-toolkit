@@ -1,6 +1,7 @@
 export const notionPane = {
   ambiguousForm: "保存先を区別できません。再取得してから削除してください。",
   back: "一覧に戻る",
+  bodyOmitted: "Bookmark では本文を保存しません。",
   bookmark: "Bookmark",
   checkboxOff: "オフ",
   checkboxOn: "オン",
@@ -14,6 +15,11 @@ export const notionPane = {
     ungrouped: "グループなし",
   },
   chooseForm: "「{{name}}」を選択",
+  cover: "表紙",
+  coverFallback: "公開 HTTPS の画像 URL が見つからないため、表紙を省きます。",
+  coverOmitted: "空欄のまま保存すると表紙を省きます。",
+  coverUnavailable:
+    "元ページから表紙の URL を取得できなかったため、表紙を省きます。",
   createForm: "フォームを作成",
   detectionEnabled: "既存ページを検出する設定",
   discard: "破棄して移動",
@@ -37,6 +43,8 @@ export const notionPane = {
       "Notion の接続が変わりました。保存先を再取得してください。",
     staleForm: "フォームが変更されました。再読み込みしてください。",
     storage: "Notion の設定を読み込めませんでした。",
+    tabChanged:
+      "読み込み中に対象タブのページが変わりました。対象を選び直してください。",
     unauthorized: "Notion の連携トークンを確認してください。",
     unavailableDestination:
       "この保存先を利用できません。フォームの保存先を確認してください。",
@@ -45,9 +53,17 @@ export const notionPane = {
     validation: "入力したプロパティを確認してください。",
   },
   fallbackMapping: "{{name}} の初期値 = {{value}}",
+  fieldReview: {
+    choice:
+      "選択肢が変更されました。必要なら現在の候補から選び直してください。",
+    column:
+      "列が削除されたか、種類が変更されました。フォームで割当を見直してください。",
+    unavailable: "フォームで利用できなくなった列があります。",
+  },
   fixedMapping: "{{name}} = {{value}}",
   fixedValues: "固定値 {{count}} 件",
   format: {
+    cover: "公開 HTTPS の画像 URL を入力してください。",
     date: "有効な日付を入力してください。",
     multiSelect: "有効な選択肢を100件以内で選んでください。",
     option: "現在の選択肢から選び直してください。",
@@ -60,12 +76,21 @@ export const notionPane = {
   loading: "読み込み中",
   loadingMappings: "割当を読み込み中",
   manage: "フォームを管理",
+  manualTitle: "タイトルを入力してください。",
+  manualUrl: "元ページの URL を入力してください。",
+  missingField: {
+    absent: "ページに値が見つかりませんでした。空欄のまま保存できます。",
+    unavailable: "ページから値を取得できませんでした。空欄のまま保存できます。",
+    unset: "初期値が設定されていません。未指定のまま保存できます。",
+  },
   moreFields: "さらに{{count}}件のフィールド",
   noSelection: "未選択",
+  omitValue: "未指定に戻す",
   openPage: "Notion で開く",
   openSettings: "設定を開く",
   originMapping: "元 URL → {{name}}",
   reloadForm: "フォームを再読み込み",
+  reselectTab: "対象を選び直す",
   retry: "再試行",
   reviewProperties:
     "保存先の項目が変更されました。入力内容を見直してください。",
@@ -73,6 +98,17 @@ export const notionPane = {
   saved: "Notion に保存しました",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
+  source: {
+    author: "著者",
+    fixed: "固定値を設定",
+    "main-image": "メイン画像",
+    none: "初期値なし",
+    "page-description": "ページの説明",
+    "page-title": "ページタイトル",
+    "publication-date": "公開日",
+    url: "ページ URL",
+  },
+  sourceMapping: "{{name}} ← {{source}}",
   tab: {
     fallback: "同じウィンドウの直近の Web タブから入力",
     readFailed:

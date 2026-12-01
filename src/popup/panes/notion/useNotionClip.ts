@@ -5,7 +5,7 @@ import {
   canUseNotionUrlColumn,
   createNotionClipDraft,
   type NotionClipDraft,
-  type NotionTabInput,
+  needsNotionArticleMetadata,
   readNotionClipSchema,
   readNotionTab,
   updateNotionClipSchema,
@@ -53,7 +53,6 @@ type ClipView =
       screen: "load-error";
       form: NotionForm;
       error: NotionError;
-      tab: NotionTabInput;
     }
   | EditingClip
   | { screen: "saved"; form: NotionForm; page: NotionCreatedPage };
@@ -207,6 +206,91 @@ function editingClipAfterFailure(
   };
 }
 
+async function loadClipDraft(
+  runtime: PopupRuntime,
+  surface: PaneSurface,
+  form: NotionForm,
+  isCurrent: () => boolean
+): Promise<Result.Result<NotionClipDraft, NotionError> | undefined> {
+  const pendingSchema = readNotionClipSchema(runtime, form);
+  const tab = await readNotionTab(runtime, surface);
+  if (!isCurrent()) {
+    return undefined;
+  }
+  if (tab.navigating) {
+    return Result.fail({ kind: "tab-changed" });
+  }
+  const watch =
+    tab.id === undefined ? undefined : runtime.watchNotionTab(tab.id);
+  try {
+    const schema = await pendingSchema;
+    if (!isCurrent()) {
+      return undefined;
+    }
+    if (watch?.changed()) {
+      return Result.fail({ kind: "tab-changed" });
+    }
+    if (Result.isFailure(schema)) {
+      return schema;
+    }
+    const article =
+      tab.id !== undefined && tab.url && needsNotionArticleMetadata(form)
+        ? await runtime.readNotionArticle({
+            id: tab.id,
+            includeCover: Boolean(form.coverSource),
+            url: tab.url,
+          })
+        : undefined;
+    if (
+      watch?.changed() ||
+      (article && Result.isFailure(article) && article.error === "tab-changed")
+    ) {
+      return Result.fail({ kind: "tab-changed" });
+    }
+    const metadata =
+      article && Result.isSuccess(article) ? article.value : undefined;
+    return Result.succeed(
+      createNotionClipDraft(form, schema.value, tab, metadata)
+    );
+  } finally {
+    watch?.stop();
+  }
+}
+
+async function resolveClipSave(
+  result: Result.Result<NotionCreatedPage, NotionError>,
+  view: EditingClip,
+  recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
+  recoveryError?: NotionError
+): Promise<ClipView> {
+  if (Result.isSuccess(result)) {
+    return { form: view.draft.form, page: result.value, screen: "saved" };
+  }
+  const { error } = result;
+  const draft = await recoverSchema(error);
+  return editingClipAfterFailure(
+    view,
+    draft,
+    preserveUnknownOutcome(error, recoveryError)
+  );
+}
+
+function clipFieldErrors(
+  draft: NotionClipDraft
+): NotionPropertyErrors | undefined {
+  const fields = validateNotionPropertyInput(
+    draft.input,
+    draft.schema.properties,
+    true
+  );
+  return fields.title ||
+    fields.url ||
+    fields.cover ||
+    fields.properties.size > 0
+    ? fields
+    : undefined;
+}
+
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -252,42 +336,35 @@ export function useNotionClip(
   }, [form]);
 
   const loadSelection = useCallback(
-    async (selected: NotionForm, initialTab?: NotionTabInput) => {
+    async (selected: NotionForm) => {
       if (busy.current) {
         return;
       }
       serial.current += 1;
       const request = serial.current;
       setView({ form: selected, screen: "loading" });
-      const tabInput = initialTab ?? readNotionTab(runtime, surface);
-      const [schema, tab] = await Promise.all([
-        readNotionClipSchema(runtime, selected),
-        tabInput,
-      ]);
-      if (request !== serial.current) {
+      const isCurrent = () => request === serial.current;
+      const result = await loadClipDraft(runtime, surface, selected, isCurrent);
+      if (!(isCurrent() && result)) {
         return;
       }
-      if (Result.isSuccess(schema)) {
-        const draft = createNotionClipDraft(selected, schema.value, tab);
-        setView({ draft, initialInput: draft.input, screen: "editing" });
+      if (Result.isFailure(result)) {
+        const { error } = result;
+        setView({ error, form: selected, screen: "load-error" });
+        if (error.kind === "token-missing") {
+          guardToken();
+        }
         return;
       }
-      setView({
-        error: schema.error,
-        form: selected,
-        screen: "load-error",
-        tab,
-      });
-      if (schema.error.kind === "token-missing") {
-        guardToken();
-      }
+      const draft = result.value;
+      setView({ draft, initialInput: draft.input, screen: "editing" });
     },
     [guardToken, runtime, surface]
   );
 
   const retrySelection = useCallback(() => {
     if (view.screen === "load-error") {
-      loadSelection(latest ?? view.form, view.tab);
+      loadSelection(latest ?? view.form);
     }
   }, [latest, loadSelection, view]);
 
@@ -367,7 +444,10 @@ export function useNotionClip(
   }, [guardToken, reload, runtime, view]);
 
   const saveConnection =
-    !stale && destination && local.status === "ready"
+    !stale &&
+    destination &&
+    local.status === "ready" &&
+    (view.screen !== "editing" || canUseNotionUrlColumn(view.draft))
       ? { ...local, connectionId: destination.connectionId }
       : undefined;
   const recoveryError =
@@ -375,21 +455,12 @@ export function useNotionClip(
       ? view.error
       : undefined;
   const submit = useCallback(async () => {
-    if (
-      busy.current ||
-      view.screen !== "editing" ||
-      !saveConnection ||
-      !canUseNotionUrlColumn(view.draft)
-    ) {
+    if (busy.current || view.screen !== "editing" || !saveConnection) {
       return;
     }
     const { draft } = view;
-    const fields = validateNotionPropertyInput(
-      draft.input,
-      draft.schema.properties,
-      true
-    );
-    if (fields.title || fields.url || fields.properties.size > 0) {
+    const fields = clipFieldErrors(draft);
+    if (fields) {
       setView({ ...view, fields });
       return;
     }
@@ -421,32 +492,23 @@ export function useNotionClip(
         connectionId: saveConnection.connectionId,
         formId: draft.form.id,
         revision: draft.form.revision,
+        titlePropertyId: draft.schema.properties.find(
+          ({ type }) => type === "title"
+        )?.id,
       });
       if (request !== serial.current) {
         return;
       }
-      if (Result.isSuccess(result)) {
-        setView({ form: draft.form, page: result.value, screen: "saved" });
-        return;
-      }
-      const { error } = result;
-      const current = await restoreSchemaAfterFailure(
-        runtime,
-        draft,
-        error,
-        guardToken,
-        reload
+      const next = await resolveClipSave(
+        result,
+        view,
+        (error) =>
+          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
+        recoveryError
       );
-      if (request !== serial.current) {
-        return;
+      if (request === serial.current) {
+        setView(next);
       }
-      setView(
-        editingClipAfterFailure(
-          view,
-          current,
-          preserveUnknownOutcome(error, recoveryError)
-        )
-      );
     } finally {
       busy.current = false;
     }

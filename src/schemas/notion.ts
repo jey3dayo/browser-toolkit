@@ -86,6 +86,61 @@ const NotionPageUrlSchema = pipe(
   check((value) => isWebUrl(value, true))
 );
 
+const TRAILING_DOT = /\.$/u;
+const LOCAL_COVER_HOST =
+  /(?:^|\.)(?:localhost|local|internal|invalid|test|example|onion|home\.arpa)$/iu;
+const IPV4_HOST = /^(?:\d+\.){3}\d+$/u;
+
+// IANA special-purpose ranges and multicast are unsuitable as external covers.
+const NON_PUBLIC_IPV4_PREFIXES = [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.0.0.0/24",
+  "192.0.2.0/24",
+  "192.88.99.0/24",
+  "192.168.0.0/16",
+  "198.18.0.0/15",
+  "198.51.100.0/24",
+  "203.0.113.0/24",
+  "224.0.0.0/3",
+].map((cidr) => {
+  const [address, bits] = cidr.split("/");
+  const start = ipv4Number(address);
+  const end = start + 2 ** (32 - Number(bits));
+  return { end, start };
+});
+
+function ipv4Number(host: string): number {
+  return host
+    .split(".")
+    .reduce((value, octet) => value * 256 + Number(octet), 0);
+}
+
+function isPublicCoverHost(host: string): boolean {
+  if (IPV4_HOST.test(host)) {
+    const address = ipv4Number(host);
+    return !NON_PUBLIC_IPV4_PREFIXES.some(
+      ({ end, start }) => address >= start && address < end
+    );
+  }
+  return host.includes(".") && !LOCAL_COVER_HOST.test(host);
+}
+
+export const NotionCoverUrlSchema = pipe(
+  NotionTextSchema,
+  check((value) => {
+    if (!isWebUrl(value, true)) {
+      return false;
+    }
+    const host = new URL(value).hostname.replace(TRAILING_DOT, "");
+    return isPublicCoverHost(host);
+  })
+);
+
 export const NotionDateSchema = pipe(
   string(),
   isoDate(),
@@ -175,6 +230,53 @@ const NotionPropertyValueSchema = variant("type", [
   }),
 ]);
 
+const ArticleFieldSources = [
+  "page-title",
+  "page-description",
+  "author",
+  "publication-date",
+  "url",
+  "fixed",
+  "none",
+] as const;
+
+const NotionFieldSourceSchema = picklist(ArticleFieldSources);
+export type NotionFieldSource = InferOutput<typeof NotionFieldSourceSchema>;
+
+export function notionFieldSources(
+  type: NotionProperty["type"]
+): readonly NotionFieldSource[] {
+  switch (type) {
+    case "title":
+      return [
+        "page-title",
+        "page-description",
+        "author",
+        "publication-date",
+        "url",
+        "fixed",
+      ];
+    case "rich_text":
+      return ArticleFieldSources;
+    case "date":
+      return ["publication-date", "fixed", "none"];
+    case "url":
+      return ["url", "fixed", "none"];
+    default:
+      return ["fixed", "none"];
+  }
+}
+
+const NotionFieldMappingSchema = pipe(
+  strictObject({
+    propertyId: IdSchema,
+    source: NotionFieldSourceSchema,
+    type: picklist(WritablePropertyTypes),
+  }),
+  check(({ source, type }) => notionFieldSources(type).includes(source))
+);
+export type NotionFieldMapping = InferOutput<typeof NotionFieldMappingSchema>;
+
 const BookmarkFields = {
   ...NotionDatabaseDestinationSchema.entries,
   clipAction: literal("bookmark"),
@@ -186,25 +288,51 @@ const BookmarkFields = {
 export const NOTION_FORM_SCHEMA_VERSION = 1;
 const FormFields = {
   ...BookmarkFields,
+  coverSource: optional(literal("main-image")),
   detectExistingPages: boolean(),
+  fieldSources: optional(array(NotionFieldMappingSchema)),
   schemaVersion: literal(NOTION_FORM_SCHEMA_VERSION),
 };
-function hasDetectionUrlColumn({
+function hasValidAssignments({
+  defaults,
   detectExistingPages,
+  fieldSources = [],
   urlPropertyId,
 }: {
+  defaults: NotionPropertyValue[];
   detectExistingPages: boolean;
+  fieldSources?: NotionFieldMapping[];
   urlPropertyId?: string;
 }): boolean {
-  return !detectExistingPages || Boolean(urlPropertyId);
+  if (detectExistingPages && !urlPropertyId) {
+    return false;
+  }
+  const mappings = new Map(
+    fieldSources.map((mapping) => [mapping.propertyId, mapping])
+  );
+  return (
+    mappings.size === fieldSources.length &&
+    fieldSources.filter(({ type }) => type === "title").length < 2 &&
+    !(urlPropertyId && mappings.has(urlPropertyId)) &&
+    defaults.every(({ propertyId, type }) => {
+      const mapping = mappings.get(propertyId);
+      return (
+        !mapping ||
+        (mapping.type === type &&
+          (mapping.source === "fixed" ||
+            ((type === "title" || type === "rich_text") &&
+              mapping.source === "page-title")))
+      );
+    })
+  );
 }
 const NotionFormInputSchema = pipe(
   strictObject(FormFields),
-  check((form) => hasDetectionUrlColumn(form))
+  check((form) => hasValidAssignments(form))
 );
 const NotionFormSchema = pipe(
   strictObject({ ...FormFields, revision: RevisionSchema }),
-  check((form) => hasDetectionUrlColumn(form))
+  check((form) => hasValidAssignments(form))
 );
 export const NotionFormsSchema = pipe(
   array(NotionFormSchema),
@@ -243,12 +371,14 @@ export const MigratingNotionFormsSchema = pipe(
   NotionFormsSchema
 );
 export const NotionCreatePageInputSchema = object({
+  coverUrl: optional(string()),
   title: string(),
+  titlePropertyId: optional(IdSchema),
   url: string(),
   values: array(NotionPropertyValueSchema),
 });
 
-export const NOTION_PROTOCOL_VERSION = 2;
+export const NOTION_PROTOCOL_VERSION = 3;
 const VersionedRequestFields = {
   version: literal(NOTION_PROTOCOL_VERSION),
 };
@@ -365,6 +495,7 @@ export const NotionErrorSchema = object({
     "invalid-response",
     "unknown-outcome",
     "unavailable-destination",
+    "tab-changed",
     "http",
   ]),
   message: optional(pipe(string(), maxLength(300))),

@@ -1,5 +1,6 @@
 import type { Result } from "@praha/byethrow";
 import type { SummaryTarget } from "@/background/types";
+import type { NotionArticleMetadata } from "@/popup/notion_article";
 import type { PaneId, PaneNavigateOptions } from "@/popup/panes";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { createPopupTabs } from "@/popup/runtime_tabs";
@@ -58,6 +59,7 @@ export type ChatGptSignOutResponse = Result.Result<
 
 export type ActiveTabInfo = {
   id: number;
+  pendingUrl?: string;
   title?: string;
   url?: string;
 };
@@ -89,7 +91,20 @@ export type PopupRuntime = {
   getActiveTab: (options?: {
     fallbackToWebTab?: boolean;
   }) => Result.ResultAsync<ActiveTabInfo | null, string>;
+  watchNotionTab: (tabId: number) => {
+    changed: () => boolean;
+    stop: () => void;
+  };
+  readNotionArticle: (tab: {
+    id: number;
+    includeCover: boolean;
+    url: string;
+  }) => Result.ResultAsync<
+    NotionArticleMetadata,
+    "unavailable" | "tab-changed"
+  >;
   getActiveTabId: () => Result.ResultAsync<number | null, string>;
+  getRecentWebTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
   getSearchResultTabId: () => Result.ResultAsync<number | null, string>;
   matchesFocusOverridePatterns: (patterns: string[], url: string) => boolean;
   diagnoseFocusOverride: (

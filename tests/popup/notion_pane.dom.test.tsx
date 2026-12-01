@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NotionArticleMetadata } from "@/popup/notion_article";
 import type { PaneSurface } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
@@ -192,6 +193,9 @@ function testRuntime({
       ...pair,
       label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
     })),
+  getRecent,
+  readArticle,
+  watchTab,
   respond = (request) =>
     request.action === "notionGetDatabaseSchema"
       ? Result.succeed(schema(request.dataSourceId))
@@ -200,6 +204,9 @@ function testRuntime({
   forms?: NotionForm[];
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
+  getRecent?: PopupRuntime["getRecentWebTab"];
+  readArticle?: PopupRuntime["readNotionArticle"];
+  watchTab?: PopupRuntime["watchNotionTab"];
   resolveDestinations?: (
     pairs: Extract<
       NotionRequest,
@@ -244,9 +251,12 @@ function testRuntime({
   const runtime = {
     ...base,
     getActiveTab: vi.fn(getActive),
+    getRecentWebTab: vi.fn(getRecent ?? getActive),
     isExtensionPage: true,
     openUrl: vi.fn<(url: string) => void>(),
+    readNotionArticle: vi.fn(readArticle ?? base.readNotionArticle),
     sendMessageToBackground: send,
+    watchNotionTab: watchTab ?? base.watchNotionTab,
   } satisfies PopupRuntime;
   return { requests, runtime };
 }
@@ -807,6 +817,94 @@ describe("Notion form editor", () => {
     }
   );
 
+  it("offers only compatible date sources and excludes the assigned original URL column", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      defaultUrl: undefined,
+      urlPropertyId: "article-url",
+    };
+    const { requests, runtime } = editorRuntime(form, [
+      { id: "article-url", name: "記事 URL", type: "url" },
+      { id: "reference-url", name: "参考 URL", type: "url" },
+      { id: "date", name: "日付", type: "date" },
+    ]);
+    await renderFormEditor(runtime, form);
+    await click("フィールドを追加");
+    expect(() => getButton("記事 URL")).toThrow();
+    await click("日付");
+    await click("「日付」の値の取得元");
+    const labels = [
+      ...dom.window.document.querySelectorAll('[role="option"]'),
+    ].map((option) => option.textContent?.trim());
+    expect(labels).toEqual(["公開日", "固定値を設定", "初期値なし✓"]);
+    await act(async () => {
+      const option =
+        dom.window.document.querySelector<HTMLElement>('[role="option"]');
+      option?.dispatchEvent(
+        new dom.window.MouseEvent("mousemove", { bubbles: true })
+      );
+      await flush(dom.window);
+      option?.click();
+      await flush(dom.window);
+    });
+    await click("フォームを保存");
+    expect(requests.mock.calls.map(([request]) => request)).toContainEqual(
+      expect.objectContaining({
+        action: "notionMutateForm",
+        mutation: expect.objectContaining({
+          form: expect.objectContaining({
+            fieldSources: [
+              { propertyId: "date", source: "publication-date", type: "date" },
+            ],
+            urlPropertyId: "article-url",
+          }),
+        }),
+      })
+    );
+  });
+
+  it("saves a fixed fallback for a rich-text column mapped to Page Title", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      fieldSources: [
+        { propertyId: "headline", source: "page-title", type: "rich_text" },
+      ],
+    };
+    const { requests, runtime } = editorRuntime(form, [
+      { id: "headline", name: "見出し", type: "rich_text" },
+    ]);
+    await renderFormEditor(runtime, form);
+    const label = [...dom.window.document.querySelectorAll("label")].find(
+      (item) => item.textContent === "「見出し」のタイトル取得失敗時の固定値"
+    );
+    const control = label?.control;
+    if (!(control instanceof dom.window.HTMLTextAreaElement)) {
+      throw new Error("Page Title fallback field missing");
+    }
+    await act(async () => {
+      inputValue(dom.window, control, "予備の見出し");
+      await flush(dom.window);
+    });
+    await click("フォームを保存");
+    expect(requests.mock.calls.map(([request]) => request)).toContainEqual(
+      expect.objectContaining({
+        action: "notionMutateForm",
+        mutation: expect.objectContaining({
+          form: expect.objectContaining({
+            defaults: expect.arrayContaining([
+              {
+                propertyId: "headline",
+                type: "rich_text",
+                value: "予備の見出し",
+              },
+            ]),
+            fieldSources: form.fieldSources,
+          }),
+        }),
+      })
+    );
+  });
+
   it("reopens an explicit off default and can remove it independently", async () => {
     const form: NotionForm = {
       ...FORM,
@@ -1328,6 +1426,7 @@ describe("Notion clip pane", () => {
         formId: FORM_A,
         revision: 1,
         title: "編集したタイトル",
+        titlePropertyId: "title",
         url: "https://example.test/edited",
         values: [],
         version: NOTION_PROTOCOL_VERSION,
@@ -1410,6 +1509,201 @@ describe("Notion clip pane", () => {
     expect(getInput("タイトル").value).toBe("編集中");
   });
 
+  it("reads configured article values once and keeps edits in the clip", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      coverSource: "main-image",
+      fieldSources: [
+        { propertyId: "author", source: "author", type: "rich_text" },
+        { propertyId: "date", source: "publication-date", type: "date" },
+        { propertyId: "extra-url", source: "url", type: "url" },
+      ],
+      urlPropertyId: "url",
+    };
+    const coverUrl = "https://cdn.example.com/cover.jpg";
+    const { requests, runtime } = testRuntime({
+      forms: [form],
+      readArticle: async () =>
+        Result.succeed({
+          author: "山田、佐藤",
+          coverUrl,
+          publicationDate: "2026-11-30",
+        }),
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(
+              schema(SOURCE_A, [
+                { id: "author", name: "著者", type: "rich_text" },
+                { id: "date", name: "公開日", type: "date" },
+                { id: "extra-url", name: "参考 URL", type: "url" },
+                { id: "url", name: "記事 URL", type: "url" },
+              ])
+            )
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(getInput("公開日").value).toBe("2026-11-30");
+    expect(getInput("参考 URL").value).toBe(INITIAL_TAB.url);
+    expect(getInput("表紙").value).toBe(coverUrl);
+    await edit("元ページの URL", "https://example.test/revised");
+    await edit("表紙", "https://cdn.example.com/revised.jpg");
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([
+      {
+        coverUrl: "https://cdn.example.com/revised.jpg",
+        url: "https://example.test/revised",
+        values: [
+          { propertyId: "author", value: "山田、佐藤" },
+          { propertyId: "date", value: "2026-11-30" },
+          { propertyId: "extra-url", value: INITIAL_TAB.url },
+        ],
+      },
+    ]);
+    expect(runtime.readNotionArticle).toHaveBeenCalledExactlyOnceWith({
+      id: INITIAL_TAB.id,
+      includeCover: true,
+      url: INITIAL_TAB.url,
+    });
+    expect(await runtime.storageLocalGet(["notionForms"])).toEqual(
+      Result.succeed({ notionForms: [form] })
+    );
+  });
+
+  it.each([
+    { expected: INITIAL_TAB.title, tabTitle: INITIAL_TAB.title },
+    { expected: "予備の見出し", tabTitle: undefined },
+  ])(
+    "sends one Page Title value to rich text when tab title is $tabTitle",
+    async ({ tabTitle, expected }) => {
+      const form: NotionForm = {
+        ...FORM,
+        defaults: [
+          ...FORM.defaults,
+          { propertyId: "headline", type: "rich_text", value: "予備の見出し" },
+        ],
+        fieldSources: [
+          { propertyId: "headline", source: "page-title", type: "rich_text" },
+        ],
+      };
+      const { requests, runtime } = testRuntime({
+        forms: [form],
+        getActive: async () =>
+          Result.succeed({ ...INITIAL_TAB, title: tabTitle }),
+        respond: (request) =>
+          request.action === "notionGetDatabaseSchema"
+            ? Result.succeed(
+                schema(SOURCE_A, [
+                  { id: "headline", name: "見出し", type: "rich_text" },
+                ])
+              )
+            : Result.succeed(PAGE),
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("保存");
+      expect(pageCreates(requests)).toMatchObject([
+        {
+          values: [
+            { propertyId: "headline", type: "rich_text", value: expected },
+          ],
+        },
+      ]);
+    }
+  );
+
+  it("keeps an invalid cover URL editable and saves after the user clears it", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const invalidCover = "https://192.0.2.1/cover.jpg";
+    await edit("表紙", invalidCover);
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    expect(getInput("表紙").value).toBe(invalidCover);
+    expect(dom.window.document.body.textContent).toContain(
+      "公開 HTTPS の画像 URL を入力してください。"
+    );
+    await edit("表紙", "");
+    await click("保存");
+    expect(pageCreates(requests)).toMatchObject([{ coverUrl: "" }]);
+  });
+
+  it("prompts for a missing required value and can omit absent metadata and cover", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      coverSource: "main-image",
+      defaults: [],
+      fieldSources: [
+        { propertyId: "title", source: "page-description", type: "title" },
+        { propertyId: "author", source: "author", type: "rich_text" },
+      ],
+    };
+    const { requests, runtime } = testRuntime({
+      forms: [form],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(
+              schema(SOURCE_A, [
+                { id: "author", name: "著者", type: "rich_text" },
+              ])
+            )
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(getInput("タイトル").value).toBe("");
+    const { body } = dom.window.document;
+    expect(body.textContent).toContain("タイトルを入力してください");
+    expect(body.textContent).toContain("ページに値が見つかりませんでした");
+    expect(body.textContent).toContain("表紙を省きます");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await edit("タイトル", "手入力した記事");
+    await click("保存");
+    const [saved] = pageCreates(requests);
+    expect(saved).toMatchObject({ title: "手入力した記事", values: [] });
+    expect(saved).not.toHaveProperty("coverUrl");
+  });
+
+  it("discards metadata when the selected tab navigates during collection", async () => {
+    const reading =
+      deferred<
+        Result.Result<NotionArticleMetadata, "unavailable" | "tab-changed">
+      >();
+    let changed = false;
+    const stop = vi.fn();
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      readArticle: vi
+        .fn<PopupRuntime["readNotionArticle"]>()
+        .mockReturnValueOnce(reading.promise)
+        .mockResolvedValueOnce(
+          Result.succeed({ coverUrl: "https://cdn.example.com/new.jpg" })
+        ),
+      watchTab: () => ({ changed: () => changed, stop }),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await act(async () => {
+      changed = true;
+      reading.complete(
+        Result.succeed({ coverUrl: "https://cdn.example.com/old.jpg" })
+      );
+      await flush(dom.window);
+    });
+    expect(dom.window.document.body.textContent).not.toContain(
+      "cdn.example.com/old.jpg"
+    );
+    expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+    expect(stop).toHaveBeenCalled();
+    changed = false;
+    await click("対象を選び直す");
+    expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
+  });
+
   it("uses stored title and link defaults when the popup's active URL is unsupported", async () => {
     const { runtime } = testRuntime({
       getActive: async () =>
@@ -1431,11 +1725,39 @@ describe("Notion clip pane", () => {
     const { runtime } = testRuntime();
     await render(runtime, "options");
     await click(CHOOSE_ARTICLES);
-    expect(runtime.getActiveTab).toHaveBeenCalledWith();
+    expect(runtime.getRecentWebTab).toHaveBeenCalledWith();
+    expect(runtime.getActiveTab).not.toHaveBeenCalled();
     expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
     expect(dom.window.document.body.textContent).toContain(
       "同じウィンドウの直近の Web タブから入力"
     );
+  });
+
+  it("saves a manually entered cover without reading another tab when the Options target is unavailable", async () => {
+    const coverUrl = "https://images.example.com/available.jpg";
+    const { requests, runtime } = testRuntime({
+      forms: [
+        {
+          ...FORM,
+          coverSource: "main-image",
+          defaults: [],
+          defaultUrl: undefined,
+        },
+      ],
+      getRecent: async () => Result.succeed(null),
+    });
+    await render(runtime, "options");
+    await click(CHOOSE_ARTICLES);
+    expect(getInput("タイトル").value).toBe("");
+    expect(getInput("元ページの URL").value).toBe("");
+    await edit("タイトル", "手入力の記事");
+    await edit("元ページの URL", "https://news.example.com/article");
+    await edit("表紙", coverUrl);
+    await click("保存");
+
+    expect(pageCreates(requests)).toMatchObject([{ coverUrl }]);
+    expect(runtime.readNotionArticle).not.toHaveBeenCalled();
+    expect(runtime.getActiveTab).not.toHaveBeenCalled();
   });
 
   it("omits unavailable destinations and sends the user to Options to repair them", async () => {
@@ -1508,6 +1830,7 @@ describe("Notion clip pane", () => {
         formId: FORM_A,
         revision: 1,
         title: INITIAL_TAB.title,
+        titlePropertyId: "title",
         url: INITIAL_TAB.url,
         values: [{ propertyId: "tags", type: "multi_select", value: ["keep"] }],
         version: NOTION_PROTOCOL_VERSION,

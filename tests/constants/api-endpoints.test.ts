@@ -103,10 +103,10 @@ describe("API Endpoints Whitelist", () => {
       expect(manifest.host_permissions).toContain("https://api.notion.com/*");
     });
 
-    it("should allow every whitelisted origin in the manifest connect-src", () => {
-      for (const origin of ALLOWED_API_ORIGINS) {
-        expect(connectSrcTokens).toContain(origin);
-      }
+    it("restricts connect-src to extension resources and the whitelisted API origins", () => {
+      expect(new Set(connectSrcTokens)).toEqual(
+        new Set(["'self'", ...ALLOWED_API_ORIGINS])
+      );
     });
   });
 });

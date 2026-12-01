@@ -41,6 +41,12 @@ function settingsKey(form: NotionForm): string {
     form.detectExistingPages,
     form.urlPropertyId,
     form.defaultUrl,
+    form.coverSource,
+    form.fieldSources
+      ?.map(({ propertyId, source, type }) =>
+        JSON.stringify([propertyId, type, source])
+      )
+      .sort() ?? [],
     values.sort(),
   ]);
 }
@@ -91,13 +97,26 @@ function describeMappings(
     const property = propertyById.get(value.propertyId);
     const name = property?.name || unavailable;
     const label = valueLabel(value, property);
+    const source = form.fieldSources?.find(
+      ({ propertyId }) => propertyId === value.propertyId
+    )?.source;
     const fallback =
-      value.type === "title" || value.propertyId === form.urlPropertyId;
+      source === "page-title" ||
+      (value.type === "title" && source !== "fixed") ||
+      value.propertyId === form.urlPropertyId;
     return t(
       fallback ? "notionPane.fallbackMapping" : "notionPane.fixedMapping",
       { name, value: label }
     );
   });
+  for (const { propertyId, source } of form.fieldSources ?? []) {
+    mappings.push(
+      t("notionPane.sourceMapping", {
+        name: propertyById.get(propertyId)?.name || unavailable,
+        source: t(`notionPane.source.${source}`),
+      })
+    );
+  }
   if (!form.urlPropertyId && form.defaultUrl) {
     mappings.push(
       t("notionPane.fallbackMapping", {

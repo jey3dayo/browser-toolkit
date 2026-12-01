@@ -69,6 +69,40 @@ describe("createPopupRuntime", () => {
       vi.stubGlobal("chrome", chromeStub);
     });
 
+    it("selects a valid cover URL after an invalid OG image without fetching it", async () => {
+      const tab = {
+        id: 10,
+        includeCover: true,
+        url: "https://news.example.com/article",
+      };
+      const coverUrl = "https://images.example.com/cover.jpg";
+      const { executeScript } = chromeStub.scripting;
+      executeScript.mockResolvedValueOnce([
+        {
+          result: {
+            descriptions: [],
+            metaAuthors: [],
+            ogImages: ["https://203.0.113.1/not-public.jpg"],
+            publishedTimes: [],
+            structured: [{ "@type": "Article", image: coverUrl, url: tab.url }],
+          },
+        },
+      ]);
+      const fetchCover = vi
+        .fn<typeof fetch>()
+        .mockRejectedValue(new Error("Unavailable"));
+      vi.stubGlobal("fetch", fetchCover);
+      const runtime = createPopupRuntime();
+
+      await expect(runtime.readNotionArticle(tab)).resolves.toEqual(
+        Result.succeed({ coverUrl })
+      );
+      expect(executeScript).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ args: [tab.url], target: { tabId: tab.id } })
+      );
+      expect(fetchCover).not.toHaveBeenCalled();
+    });
+
     it("delegates storage reads to the matching Chrome storage area", async () => {
       chromeStub.storage.sync.get.mockImplementation(
         (_keys: unknown, callback?: (items: unknown) => void) => {
@@ -278,6 +312,39 @@ describe("createPopupRuntime", () => {
         });
       }
     });
+
+    it.each([
+      {
+        expected: { id: 3, title: "recent", url: "https://example.com/recent" },
+        recent: {
+          id: 3,
+          lastAccessed: 300,
+          title: "recent",
+          url: "https://example.com/recent",
+        },
+      },
+      { expected: null, recent: { id: 3, lastAccessed: 300 } },
+    ])(
+      "selects the newest Web tab in the Options window without skipping a tab whose URL is hidden",
+      async ({ recent, expected }) => {
+        chromeStub.tabs.getCurrent.mockResolvedValue({ id: 1, windowId: 19 });
+        chromeStub.tabs.query.mockResolvedValue([
+          { id: 1, lastAccessed: 400 },
+          {
+            id: 2,
+            lastAccessed: 100,
+            title: "old",
+            url: "https://example.com/old",
+          },
+          recent,
+        ]);
+
+        expect(await createPopupRuntime().getRecentWebTab()).toEqual(
+          Result.succeed(expected)
+        );
+        expect(chromeStub.tabs.query).toHaveBeenCalledWith({ windowId: 19 });
+      }
+    );
 
     it.each(["chrome://settings", "file:///Users/test/file.html", undefined])(
       "ignores an unsupported active page (%s) with web fallback disabled",

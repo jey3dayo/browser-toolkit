@@ -1,4 +1,8 @@
 import { Result } from "@praha/byethrow";
+import {
+  captureNotionArticle,
+  readNotionArticleMetadata,
+} from "@/popup/notion_article";
 import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
 import type {
   ActiveTabInfo,
@@ -51,10 +55,18 @@ function isWebPageUrl(url: string | undefined): url is string {
   );
 }
 
+function tabInfo(tab: chrome.tabs.Tab, id: number): ActiveTabInfo {
+  const { pendingUrl, title, url } = tab;
+  return { id, ...(pendingUrl && { pendingUrl }), title, url };
+}
+
 export type PopupTabsRuntime = Pick<
   PopupRuntime,
   | "getActiveTab"
   | "getActiveTabId"
+  | "getRecentWebTab"
+  | "watchNotionTab"
+  | "readNotionArticle"
   | "getSearchResultTabId"
   | "matchesFocusOverridePatterns"
   | "diagnoseFocusOverride"
@@ -83,11 +95,11 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             tabs.filter((tab) => isWebPageUrl(tab.url))
           );
           const pickedId = picked?.id;
-          if (pickedId === undefined) {
+          if (!picked || pickedId === undefined) {
             resolve(null);
             return;
           }
-          resolve({ id: pickedId, title: picked?.title, url: picked?.url });
+          resolve(tabInfo(picked, pickedId));
         });
       };
 
@@ -121,10 +133,105 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             resolveFromWebTabs();
             return;
           }
-          resolve({ id, title: tab?.title, url });
+          resolve(tabInfo(tab, id));
         }
       );
     }, "タブ情報の取得に失敗しました");
+  };
+
+  const getRecentWebTab: PopupRuntime["getRecentWebTab"] = async () => {
+    if (!hasChromeApi(isExtensionPage, "tabs")) {
+      return Result.succeed(null);
+    }
+    return await Result.try({
+      catch: (error) => toErrorMessage(error, "タブ情報の取得に失敗しました"),
+      try: async () => {
+        const origin = await chrome.tabs.getCurrent();
+        if (!origin) {
+          return null;
+        }
+        const tabs = await chrome.tabs.query({ windowId: origin.windowId });
+        const picked = pickMostRecentlyAccessedTab(
+          tabs.filter(
+            (tab) =>
+              tab.id !== origin.id &&
+              (tab.url === undefined ||
+                isWebPageUrl(tab.url) ||
+                isWebPageUrl(tab.pendingUrl))
+          )
+        );
+        if (
+          !picked ||
+          picked.id === undefined ||
+          !(isWebPageUrl(picked.url) || isWebPageUrl(picked.pendingUrl))
+        ) {
+          return null;
+        }
+        return tabInfo(picked, picked.id);
+      },
+    });
+  };
+
+  const watchNotionTab: PopupRuntime["watchNotionTab"] = (tabId) => {
+    if (!hasChromeApi(isExtensionPage, "tabs")) {
+      return { changed: () => false, stop: () => undefined };
+    }
+    let changed = false;
+    const onUpdated = (
+      id: number,
+      update: { url?: string; status?: string }
+    ) => {
+      if (
+        id === tabId &&
+        (update.url !== undefined || update.status === "loading")
+      ) {
+        changed = true;
+      }
+    };
+    const onRemoved = (id: number) => {
+      if (id === tabId) {
+        changed = true;
+      }
+    };
+    chrome.tabs.onUpdated?.addListener(onUpdated);
+    chrome.tabs.onRemoved?.addListener(onRemoved);
+    const onReplaced = (_added: number, removed: number) => onRemoved(removed);
+    chrome.tabs.onReplaced?.addListener(onReplaced);
+    return {
+      changed: () => changed,
+      stop: () => {
+        chrome.tabs.onUpdated?.removeListener(onUpdated);
+        chrome.tabs.onRemoved?.removeListener(onRemoved);
+        chrome.tabs.onReplaced?.removeListener(onReplaced);
+      },
+    };
+  };
+
+  const readNotionArticle: PopupRuntime["readNotionArticle"] = async (tab) => {
+    if (!hasChromeApi(isExtensionPage, "scripting")) {
+      return Result.fail("unavailable");
+    }
+    try {
+      const results = await chrome.scripting.executeScript({
+        args: [tab.url],
+        func: captureNotionArticle,
+        target: { tabId: tab.id },
+      });
+      const snapshot = results[0]?.result;
+      if (snapshot === null) {
+        return Result.fail("tab-changed");
+      }
+      const article = readNotionArticleMetadata(snapshot, tab.url);
+      if (!article) {
+        return Result.fail("unavailable");
+      }
+      return Result.succeed({
+        ...article,
+        coverUrl: tab.includeCover ? article.coverUrl : undefined,
+      });
+    } catch {
+      return Result.fail("unavailable");
+    }
   };
 
   const getActiveTabId: PopupRuntime["getActiveTabId"] = async () => {
@@ -314,12 +421,15 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     diagnoseFocusOverride,
     getActiveTab,
     getActiveTabId,
+    getRecentWebTab,
     getSearchResultTabId,
     matchesFocusOverridePatterns,
     openOptionsPane,
     openUrl,
+    readNotionArticle,
     reloadTab,
     sendMessageToBackground,
     sendMessageToTab,
+    watchNotionTab,
   };
 }

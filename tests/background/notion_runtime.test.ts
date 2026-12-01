@@ -651,7 +651,9 @@ describe("Notion runtime listener", () => {
       hint: "readFailed",
     });
     expect(draft.input.title).toBe("");
-    expect(draft.needsReview).toBe(true);
+    expect(draft.review.get(oldTitle.propertyId)).toMatchObject({
+      kind: "column",
+    });
     expect(draft.form.defaults).toEqual([oldTitle]);
     expect(
       createNotionClipDraft(stored.value[0], schema, { title: "Current title" })

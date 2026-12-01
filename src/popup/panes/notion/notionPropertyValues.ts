@@ -1,6 +1,7 @@
 import { is } from "valibot";
 import { t } from "@/i18n";
 import {
+  NotionCoverUrlSchema,
   type NotionCreatePageInput,
   NotionDateSchema,
   NotionMultiSelectSchema,
@@ -12,6 +13,7 @@ import {
 } from "@/schemas/notion";
 
 export type NotionPropertyErrors = {
+  cover?: string;
   title?: string;
   url?: string;
   properties: ReadonlyMap<string, string>;
@@ -40,6 +42,7 @@ export function sameNotionInput(
       }))
       .sort((a, b) => a.propertyId.localeCompare(b.propertyId));
   return (
+    (left.coverUrl ?? "") === (right.coverUrl ?? "") &&
     left.title === right.title &&
     left.url === right.url &&
     JSON.stringify(byProperty(left)) === JSON.stringify(byProperty(right))
@@ -51,7 +54,10 @@ export function readNotionPropertyInput(
   properties: NotionProperty[],
   urlPropertyId?: string,
   defaultUrl?: string
-): { input: NotionCreatePageInput; needsReview: boolean } {
+): {
+  input: NotionCreatePageInput;
+  review: Map<string, "column" | "choice">;
+} {
   const titleId = properties.find((property) => property.type === "title")?.id;
   const title = values.find(
     (value) => value.propertyId === titleId && value.type === "title"
@@ -60,11 +66,11 @@ export function readNotionPropertyInput(
     (value) => value.propertyId === urlPropertyId && value.type === "url"
   )?.value;
   const byId = new Map(properties.map((property) => [property.id, property]));
-  let needsReview = false;
+  const review = new Map<string, "column" | "choice">();
   const additional = values.flatMap((entry) => {
     const property = byId.get(entry.propertyId);
     if (!property || property.type !== entry.type) {
-      needsReview = true;
+      review.set(entry.propertyId, "column");
       return [];
     }
     if (entry.type === "title" || entry.propertyId === urlPropertyId) {
@@ -73,14 +79,16 @@ export function readNotionPropertyInput(
     if (entry.type === "multi_select" && property.type === "multi_select") {
       const options = new Set(property.options.map(({ id }) => id));
       const remaining = entry.value.filter((value) => options.has(value));
-      needsReview ||= remaining.length !== entry.value.length;
+      if (remaining.length !== entry.value.length) {
+        review.set(entry.propertyId, "choice");
+      }
       return remaining.length > 0 ? [{ ...entry, value: remaining }] : [];
     }
     if (
       (entry.type === "select" || entry.type === "status") &&
       propertyError(property, entry)
     ) {
-      needsReview = true;
+      review.set(entry.propertyId, "choice");
       return [];
     }
     return [entry];
@@ -92,7 +100,7 @@ export function readNotionPropertyInput(
       url: typeof url === "string" ? url : fallbackUrl,
       values: additional,
     },
-    needsReview,
+    review,
   };
 }
 
@@ -169,6 +177,10 @@ export function validateNotionPropertyInput(
     }
   }
   return {
+    cover:
+      input.coverUrl && !is(NotionCoverUrlSchema, input.coverUrl)
+        ? t("notionPane.format.cover")
+        : undefined,
     properties: errors,
     title:
       (required || input.title) && !is(NotionTitleSchema, input.title)
