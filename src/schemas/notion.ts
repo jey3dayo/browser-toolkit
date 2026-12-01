@@ -186,14 +186,26 @@ const BookmarkFields = {
 export const NOTION_FORM_SCHEMA_VERSION = 1;
 const FormFields = {
   ...BookmarkFields,
-  detectExistingPages: literal(false),
+  detectExistingPages: boolean(),
   schemaVersion: literal(NOTION_FORM_SCHEMA_VERSION),
 };
-const NotionFormInputSchema = strictObject(FormFields);
-const NotionFormSchema = strictObject({
-  ...FormFields,
-  revision: RevisionSchema,
-});
+function hasDetectionUrlColumn({
+  detectExistingPages,
+  urlPropertyId,
+}: {
+  detectExistingPages: boolean;
+  urlPropertyId?: string;
+}): boolean {
+  return !detectExistingPages || Boolean(urlPropertyId);
+}
+const NotionFormInputSchema = pipe(
+  strictObject(FormFields),
+  check((form) => hasDetectionUrlColumn(form))
+);
+const NotionFormSchema = pipe(
+  strictObject({ ...FormFields, revision: RevisionSchema }),
+  check((form) => hasDetectionUrlColumn(form))
+);
 export const NotionFormsSchema = pipe(
   array(NotionFormSchema),
   check((forms) => new Set(forms.map(({ id }) => id)).size === forms.length)
@@ -236,7 +248,7 @@ export const NotionCreatePageInputSchema = object({
   values: array(NotionPropertyValueSchema),
 });
 
-export const NOTION_PROTOCOL_VERSION = 1;
+export const NOTION_PROTOCOL_VERSION = 2;
 const VersionedRequestFields = {
   version: literal(NOTION_PROTOCOL_VERSION),
 };

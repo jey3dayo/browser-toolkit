@@ -141,8 +141,8 @@ export function NotionOptionsPane({
   );
   const { blocked: deleteBlocked, comparison: pendingComparison } =
     getDeletionAvailability(comparisons, pendingDeletion, forms);
-  const destinationFor = (form: NotionForm) =>
-    destinations.options?.get(notionDestinationId(form));
+  const destinationFor = (form?: NotionForm) =>
+    form && destinations.options?.get(notionDestinationId(form));
   const ready = state.local.status === "ready";
   const needsDestinationRefresh = canRetryDestinations(
     hasToken,
@@ -324,6 +324,7 @@ export function NotionOptionsPane({
             editedForm ? `${editedForm.id}-${editedForm.revision}` : newFormKey
           }
           form={editedForm}
+          knownDestination={destinationFor(editedForm)}
           onCancel={cancelEditing}
           onDirtyChange={setDirty}
           onReload={reloadWithConfirmation}
@@ -356,8 +357,10 @@ export function NotionOptionsPane({
   if (view?.type === "created") {
     return (
       <CreatedNotionForm
+        comparison={comparisons.get(view.form.id)}
         destination={destinationFor(view.form)}
         form={view.form}
+        loading={destinations.loading}
         onBack={closeEditor}
         onClip={startClip}
       />
@@ -524,13 +527,17 @@ function NotionOptionsLoading({
 }
 
 function CreatedNotionForm({
+  comparison,
   destination,
   form,
+  loading,
   onBack,
   onClip,
 }: {
+  comparison?: NotionFormComparison;
   destination?: NotionDatabaseOption;
   form: NotionForm;
+  loading: boolean;
   onBack: (id: string) => void;
   onClip: (form: NotionForm) => void;
 }): React.JSX.Element {
@@ -542,17 +549,30 @@ function CreatedNotionForm({
   }, []);
 
   const details = destinationDetails(destination);
+  const checkingDestination = loading || comparison?.loading;
+  const canClip = destination && !checkingDestination && !comparison?.blocked;
   return (
     <PaneCard>
       <PaneTitle ref={heading} tabIndex={-1}>
-        {t("settings.notion.formCreated", {
-          name: displayDestinationLabel(destination?.label),
-        })}
+        {destination
+          ? t("settings.notion.formCreated", {
+              name: displayDestinationLabel(destination.label),
+            })
+          : t("settings.notion.formCreatedWithoutName")}
       </PaneTitle>
       {details ? <Hint>{details}</Hint> : null}
+      {canClip ? null : (
+        <Hint role="status">
+          {t(
+            checkingDestination
+              ? "settings.notion.checkingCreatedDestination"
+              : "settings.notion.retryCreatedDestination"
+          )}
+        </Hint>
+      )}
       <ButtonRow>
         <Button
-          disabled={!destination}
+          disabled={!canClip}
           onClick={clip}
           type="button"
           variant="ghost"

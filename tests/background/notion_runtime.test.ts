@@ -7,7 +7,11 @@ import {
 } from "@/popup/panes/notion/notionClipInput";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { createPopupTabs } from "@/popup/runtime_tabs";
-import type { NotionForm, NotionFormInput } from "@/schemas/notion";
+import {
+  NOTION_PROTOCOL_VERSION,
+  type NotionForm,
+  type NotionFormInput,
+} from "@/schemas/notion";
 import {
   legacyReadLaterForm,
   legacyResearchForm,
@@ -47,7 +51,6 @@ const STORED_FORM: NotionForm = { ...FORM_INPUT, revision: 1 };
 
 const TEST_CONNECTION = { action: "notionTestConnection" } as const;
 const READ_FORMS = { action: "notionReadForms" } as const;
-const VERSION = 1;
 
 const CREATE_PAGE = {
   action: "notionCreatePage",
@@ -110,7 +113,7 @@ function send(
   let returnValue: unknown;
   const response = new Promise<unknown>((resolve) => {
     returnValue = listener(
-      versioned ? { version: VERSION, ...request } : request,
+      versioned ? { version: NOTION_PROTOCOL_VERSION, ...request } : request,
       sender,
       resolve
     );
@@ -736,6 +739,27 @@ describe("Notion runtime listener", () => {
     expect(persisted.notionForms).toEqual(saved);
     expect(network).not.toHaveBeenCalled();
     expect(chromeStub.storage.sync.set).not.toHaveBeenCalled();
+  });
+
+  it("stores detection only with a URL column and keeps form saves local", async () => {
+    const form = { ...FORM_INPUT, detectExistingPages: true };
+    expect(await send(createForm(form), OPTIONS, false)).toEqual(
+      failure("invalid-request")
+    );
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+
+    const configured = { ...form, urlPropertyId: "source" };
+    expect(await send(createForm(configured), OPTIONS)).toEqual(
+      Result.succeed([{ ...configured, revision: 1 }])
+    );
+    expect(await send(READ_FORMS, OPTIONS)).toEqual(
+      Result.succeed([{ ...configured, revision: 1 }])
+    );
+    expect(
+      await send({ ...updateForm(STORED_FORM), version: 1 }, OPTIONS, false)
+    ).toEqual(failure("stale-form"));
+    expect(persisted.notionForms).toEqual([{ ...configured, revision: 1 }]);
+    expect(network).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate creation and an update competing for the same revision", async () => {
