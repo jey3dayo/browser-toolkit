@@ -22,6 +22,7 @@ import {
   type RecordDiscoveryDiagnostic,
 } from "./notion_destination_diagnostics";
 import {
+  type ApiResponse,
   classifyHttpError,
   type NotionResult,
   requestNotion,
@@ -463,24 +464,23 @@ export async function listNotionDatabases(
   return result;
 }
 
-export async function getNotionDatabaseSchema(
+type NotionSourceSchema = Pick<
+  NotionDatabaseSchema,
+  "databaseId" | "dataSourceId" | "properties"
+>;
+
+export function parseNotionSourceSchema(
+  { json, response }: ApiResponse,
   token: string,
-  destination: NotionDatabaseDestination,
-  includeDatabaseUrl = false
-): Promise<NotionResult<NotionDatabaseSchema>> {
-  const target = safeParse(NotionDatabaseDestinationSchema, destination);
-  if (!target.success) {
-    return Result.fail({ kind: "invalid-request" });
+  { databaseId, dataSourceId }: NotionDatabaseDestination,
+  privateValues: readonly string[] = []
+): NotionResult<NotionSourceSchema> {
+  if (!response.ok) {
+    return Result.fail(
+      classifyHttpError({ json, response }, token, privateValues)
+    );
   }
-  const { databaseId, dataSourceId } = target.output;
-  const result = await requestNotion(token, `/v1/data_sources/${dataSourceId}`);
-  if (Result.isFailure(result)) {
-    return result;
-  }
-  if (!result.value.response.ok) {
-    return Result.fail(classifyHttpError(result.value, token));
-  }
-  const parsed = safeParse(NotionApiSourceSchema, result.value.json);
+  const parsed = safeParse(NotionApiSourceSchema, json);
   if (!parsed.success) {
     return Result.fail({ kind: "invalid-response" });
   }
@@ -500,13 +500,45 @@ export async function getNotionDatabaseSchema(
   ) {
     return Result.fail({ kind: "invalid-response" });
   }
-  const databaseUrl = includeDatabaseUrl
-    ? (await fetchNotionDatabase(token, databaseId))?.url
-    : undefined;
   return Result.succeed({
     databaseId,
     dataSourceId,
     properties: source.properties,
+  });
+}
+
+export async function fetchNotionSourceSchema(
+  token: string,
+  destination: NotionDatabaseDestination
+): Promise<NotionResult<NotionSourceSchema>> {
+  const target = safeParse(NotionDatabaseDestinationSchema, destination);
+  if (!target.success) {
+    return Result.fail({ kind: "invalid-request" });
+  }
+  const result = await requestNotion(
+    token,
+    `/v1/data_sources/${target.output.dataSourceId}`
+  );
+  if (Result.isFailure(result)) {
+    return result;
+  }
+  return parseNotionSourceSchema(result.value, token, target.output);
+}
+
+export async function getNotionDatabaseSchema(
+  token: string,
+  destination: NotionDatabaseDestination,
+  includeDatabaseUrl = false
+): Promise<NotionResult<NotionDatabaseSchema>> {
+  const schema = await fetchNotionSourceSchema(token, destination);
+  if (Result.isFailure(schema)) {
+    return schema;
+  }
+  const databaseUrl = includeDatabaseUrl
+    ? (await fetchNotionDatabase(token, schema.value.databaseId))?.url
+    : undefined;
+  return Result.succeed({
+    ...schema.value,
     ...(databaseUrl && { databaseUrl }),
   });
 }

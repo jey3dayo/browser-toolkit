@@ -1,9 +1,8 @@
 import { Icon, type IconName } from "@/components/icon";
 import type { NotionProperty } from "@/schemas/notion";
 
-type LabeledPropertyType = Exclude<NotionProperty["type"], "checkbox">;
-
-const PROPERTY_TYPE_ICONS: Record<LabeledPropertyType, IconName> = {
+const PROPERTY_TYPE_ICONS: Record<NotionProperty["type"], IconName> = {
+  checkbox: "square-check",
   date: "calendar",
   multi_select: "list",
   rich_text: "text",
@@ -13,7 +12,7 @@ const PROPERTY_TYPE_ICONS: Record<LabeledPropertyType, IconName> = {
   url: "link",
 };
 
-export function notionPropertyIcon(type: LabeledPropertyType): IconName {
+export function notionPropertyIcon(type: NotionProperty["type"]): IconName {
   return PROPERTY_TYPE_ICONS[type];
 }
 

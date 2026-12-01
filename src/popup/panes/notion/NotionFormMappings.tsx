@@ -1,199 +1,191 @@
-import { useCallback, useId, useState } from "react";
-import { Icon } from "@/components/icon";
-import { Button } from "@/components/shared/Button";
-import { Field } from "@/components/shared/Field";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { SortableList } from "@/components/SortableList";
 import { Fieldset } from "@/components/shared/Fieldset";
-import { ButtonRow, Stack } from "@/components/shared/Layout";
-import { Select } from "@/components/shared/Select";
-import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
 import {
-  AdditionalNotionField,
-  NotionTextField,
-} from "@/popup/panes/notion/NotionPropertyInputs";
+  NotionAddFieldMenu,
+  NotionFieldMenu,
+} from "@/popup/panes/notion/NotionFieldMenu";
+import {
+  CoverPanel,
+  FieldPanel,
+  type SourceChange,
+  TitlePanel,
+  UrlPanel,
+} from "@/popup/panes/notion/NotionFieldPanels";
+import { NotionFieldRow } from "@/popup/panes/notion/NotionFieldRow";
+import type { AdditionalFieldProps } from "@/popup/panes/notion/NotionPropertyInputs";
+import type { FieldFlag } from "@/popup/panes/notion/notionFieldRows";
+import {
+  summarizeCover,
+  summarizeFieldSource,
+  summarizeTitle,
+  summarizeUrl,
+} from "@/popup/panes/notion/notionFieldSummary";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
-import {
-  type NotionCreatePageInput,
-  type NotionFieldMapping,
-  type NotionFieldSource,
-  type NotionForm,
-  type NotionProperty,
-  type NotionPropertyValue,
-  notionFieldSources,
+import type {
+  NotionCreatePageInput,
+  NotionFieldMapping,
+  NotionFieldSetting,
+  NotionForm,
+  NotionProperty,
+  NotionPropertyValue,
 } from "@/schemas/notion";
+
+const TITLE_KEY = "fixed:title";
+const URL_KEY = "fixed:url";
+const COVER_KEY = "fixed:cover";
+const FIRST_CONTROL = "button, input, textarea";
+
+const fieldKey = (propertyId: string) => `field:${propertyId}`;
+
+type FocusTarget =
+  | { kind: "add" }
+  | { kind: "menu"; propertyId: string }
+  | { key: string; kind: "panel" };
 
 type NotionFormMappingsProps = {
   coverSource?: NotionForm["coverSource"];
   disabled: boolean;
   errors?: NotionPropertyErrors;
+  fieldRows: NotionProperty[];
+  fieldSettings: NotionFieldSetting[];
   fieldSources: NotionFieldMapping[];
   input: NotionCreatePageInput;
+  needsUrlColumn: boolean;
   onChange: (input: NotionCreatePageInput) => void;
   onCoverChange: (source: NotionForm["coverSource"]) => void;
-  onSourceChange: (
-    property: NotionProperty,
-    source: NotionFieldSource | undefined
-  ) => void;
+  onCreateOption: NonNullable<AdditionalFieldProps["onCreateOption"]>;
+  onFieldAdd: (property: NotionProperty) => void;
+  onFieldFlagChange: (propertyId: string, flag: FieldFlag, on: boolean) => void;
+  onFieldRemove: (property: NotionProperty) => void;
+  onFieldReplace: (from: NotionProperty, to: NotionProperty) => void;
+  onFieldsReorder: (orderedIds: string[]) => void;
+  onSourceChange: SourceChange;
   properties: NotionProperty[];
+  submitAttempt: number;
+  unassigned: NotionProperty[];
   urlColumn: React.ReactNode;
   urlPropertyId?: string;
 };
 
-function FieldSourceSelect({
-  disabled,
-  onChange,
-  property,
-  source,
-}: {
-  disabled: boolean;
-  onChange: NotionFormMappingsProps["onSourceChange"];
-  property: NotionProperty;
-  source: NotionFieldSource;
-}): React.JSX.Element {
-  const options = notionFieldSources(property.type);
-  const choose = useCallback(
-    (value: string | null) => {
-      const selected = options.find((option) => option === value);
-      if (selected) {
-        onChange(property, selected);
-      }
-    },
-    [onChange, options, property]
-  );
-  return (
-    <Select
-      ariaLabel={t("settings.notion.fieldSource", { name: property.name })}
-      disabled={disabled}
-      onValueChange={choose}
-      options={options.map((value) => ({
-        label: t(`notionPane.source.${value}`),
-        value,
-      }))}
-      value={source}
-      variant="pattern"
-    />
-  );
+function focusTargetElement(root: HTMLElement, target: FocusTarget): void {
+  const byAttribute = (selector: string, attribute: string, value: string) =>
+    [...root.querySelectorAll<HTMLElement>(selector)].find(
+      (element) => element.getAttribute(attribute) === value
+    );
+  switch (target.kind) {
+    case "add":
+      root.querySelector<HTMLElement>("[data-field-add]")?.focus();
+      return;
+    case "menu":
+      byAttribute(
+        "[data-field-menu]",
+        "data-field-menu",
+        target.propertyId
+      )?.focus();
+      return;
+    case "panel":
+      byAttribute("[data-field-panel]", "data-field-panel", target.key)
+        ?.querySelector<HTMLElement>(FIRST_CONTROL)
+        ?.focus();
+      return;
+    default:
+      return;
+  }
 }
 
-function OptionalMapping({
+function errorRowKeys(
+  errors: NotionPropertyErrors | undefined,
+  fieldRows: readonly NotionProperty[]
+): string[] {
+  if (!errors) {
+    return [];
+  }
+  return [
+    ...(errors.title ? [TITLE_KEY] : []),
+    ...(errors.url ? [URL_KEY] : []),
+    ...fieldRows
+      .filter(({ id }) => errors.properties.has(id))
+      .map(({ id }) => fieldKey(id)),
+  ];
+}
+
+function SortableFieldRow({
   disabled,
   entry,
   error,
+  expanded,
   onChange,
+  onCreateOption,
+  onEdit,
+  onFieldFlagChange,
+  onFieldRemove,
+  onFieldReplace,
   onSourceChange,
+  onToggle,
+  panelId,
   property,
+  setting,
   source,
+  unassigned,
 }: {
   disabled: boolean;
   entry?: NotionPropertyValue;
   error?: string;
+  expanded: boolean;
   onChange: (value: NotionPropertyValue) => void;
-  onSourceChange: NotionFormMappingsProps["onSourceChange"];
+  onCreateOption: NotionFormMappingsProps["onCreateOption"];
+  onEdit: (property: NotionProperty) => void;
+  onFieldFlagChange: NotionFormMappingsProps["onFieldFlagChange"];
+  onFieldRemove: (property: NotionProperty) => void;
+  onFieldReplace: NotionFormMappingsProps["onFieldReplace"];
+  onSourceChange: SourceChange;
+  onToggle: (key: string) => void;
+  panelId: string;
   property: NotionProperty;
-  source: NotionFieldSource;
+  setting: NotionFieldSetting | undefined;
+  source: NotionFieldMapping["source"];
+  unassigned: NotionProperty[];
 }): React.JSX.Element {
-  const remove = useCallback(
-    () => onSourceChange(property, undefined),
-    [onSourceChange, property]
-  );
-  const removeLabel = t("settings.notion.removeDefault", {
-    name: property.name,
-  });
-  const titleFallback =
-    property.type === "rich_text" && source === "page-title";
+  const key = fieldKey(property.id);
+  const toggle = useCallback(() => onToggle(key), [key, onToggle]);
   return (
-    <li className="notion-mapping-row">
-      <Field
-        label={property.name}
-        labelAccessory={
-          <Button
-            aria-label={removeLabel}
-            className="notion-mapping-remove"
-            disabled={disabled}
-            onClick={remove}
-            title={removeLabel}
-            type="button"
-          >
-            <Icon aria-hidden="true" name="close" size={14} />
-          </Button>
-        }
-      >
-        {null}
-      </Field>
-      <Stack spacing="small">
-        <FieldSourceSelect
+    <NotionFieldRow
+      expanded={expanded}
+      hidden={Boolean(setting?.hidden)}
+      icon={notionPropertyIcon(property.type)}
+      menu={
+        <NotionFieldMenu
           disabled={disabled}
-          onChange={onSourceChange}
+          onEdit={onEdit}
+          onFlagChange={onFieldFlagChange}
+          onRemove={onFieldRemove}
+          onReplace={onFieldReplace}
           property={property}
-          source={source}
+          setting={setting}
+          unassigned={unassigned}
         />
-        {source === "fixed" || titleFallback ? (
-          <AdditionalNotionField
-            disabled={disabled}
-            entry={entry}
-            error={error}
-            label={
-              titleFallback
-                ? t("settings.notion.textTitleFallback", {
-                    name: property.name,
-                  })
-                : undefined
-            }
-            onChange={onChange}
-            property={property}
-            unselectedLabel={t("settings.notion.noInitialValue")}
-          />
-        ) : null}
-      </Stack>
-    </li>
-  );
-}
-
-function TitleMapping({
-  disabled,
-  error,
-  id,
-  onChange,
-  onSourceChange,
-  property,
-  source,
-  value,
-}: {
-  disabled: boolean;
-  error?: string;
-  id: string;
-  onChange: (value: string) => void;
-  onSourceChange: NotionFormMappingsProps["onSourceChange"];
-  property: NotionProperty;
-  source: NotionFieldSource;
-  value: string;
-}): React.JSX.Element {
-  return (
-    <li className="notion-mapping-row">
-      <Field label={`${property.name} *`}>{null}</Field>
-      <Stack spacing="small">
-        <FieldSourceSelect
-          disabled={disabled}
-          onChange={onSourceChange}
-          property={property}
-          source={source}
-        />
-        {source === "page-title" || source === "fixed" ? (
-          <NotionTextField
-            disabled={disabled}
-            error={error}
-            id={id}
-            label={t(
-              source === "fixed"
-                ? "notionPane.title"
-                : "settings.notion.titleFallback"
-            )}
-            onChange={onChange}
-            value={value}
-          />
-        ) : null}
-      </Stack>
-    </li>
+      }
+      name={property.name}
+      onToggle={toggle}
+      panelId={panelId}
+      panelKey={key}
+      required={Boolean(setting?.required)}
+      summary={summarizeFieldSource(source, property, entry)}
+    >
+      <FieldPanel
+        disabled={disabled}
+        entry={entry}
+        error={error}
+        onChange={onChange}
+        onCreateOption={onCreateOption}
+        onSourceChange={onSourceChange}
+        property={property}
+        source={source}
+      />
+    </NotionFieldRow>
   );
 }
 
@@ -201,35 +193,119 @@ export function NotionFormMappings({
   coverSource,
   disabled,
   errors,
+  fieldRows,
+  fieldSettings,
   fieldSources,
   input,
+  needsUrlColumn,
   onChange,
   onCoverChange,
+  onCreateOption,
+  onFieldAdd,
+  onFieldFlagChange,
+  onFieldRemove,
+  onFieldReplace,
+  onFieldsReorder,
   onSourceChange,
   properties,
+  submitAttempt,
+  unassigned,
   urlColumn,
   urlPropertyId,
 }: NotionFormMappingsProps): React.JSX.Element {
   const id = useId();
-  const [showProperties, setShowProperties] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [seenAttempt, setSeenAttempt] = useState(submitAttempt);
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const title = properties.find(({ type }) => type === "title");
   const sources = new Map(
     fieldSources.map(({ propertyId, source }) => [propertyId, source])
   );
-  const titleSource = title
-    ? (sources.get(title.id) ?? "page-title")
-    : "page-title";
-  const optional = properties.filter(
-    (property) => property.type !== "title" && property.id !== urlPropertyId
-  );
   const entries = new Map(
     input.values.map((entry) => [entry.propertyId, entry])
   );
-  const active = optional.filter(
-    (property) => sources.has(property.id) || entries.has(property.id)
+  const settings = new Map(
+    fieldSettings.map((setting) => [setting.propertyId, setting])
   );
-  const remaining = optional.filter((property) => !active.includes(property));
+  const titleSource = title
+    ? (sources.get(title.id) ?? "page-title")
+    : "page-title";
+  const urlColumnName = properties.find(
+    ({ id: propertyId }) => propertyId === urlPropertyId
+  )?.name;
 
+  const attempted = submitAttempt !== seenAttempt;
+  const forced = [
+    ...(attempted ? errorRowKeys(errors, fieldRows) : []),
+    ...(needsUrlColumn ? [URL_KEY] : []),
+  ];
+  if (attempted) {
+    setSeenAttempt(submitAttempt);
+  }
+  if (forced.some((key) => !open.has(key))) {
+    setOpen(new Set([...open, ...forced]));
+  }
+
+  useEffect(() => {
+    if (focusTarget && rootRef.current) {
+      focusTargetElement(rootRef.current, focusTarget);
+      setFocusTarget(null);
+    }
+  }, [focusTarget]);
+
+  const toggle = useCallback(
+    (key: string) =>
+      setOpen((current) => {
+        const next = new Set(current);
+        if (!next.delete(key)) {
+          next.add(key);
+        }
+        return next;
+      }),
+    []
+  );
+  const reveal = useCallback((key: string) => {
+    setOpen((current) => new Set([...current, key]));
+    setFocusTarget({ key, kind: "panel" });
+  }, []);
+  const editField = useCallback(
+    (property: NotionProperty) => reveal(fieldKey(property.id)),
+    [reveal]
+  );
+  const addField = useCallback(
+    (property: NotionProperty) => {
+      onFieldAdd(property);
+      reveal(fieldKey(property.id));
+    },
+    [onFieldAdd, reveal]
+  );
+  const replaceField = useCallback(
+    (from: NotionProperty, to: NotionProperty) => {
+      onFieldReplace(from, to);
+      setOpen((current) => new Set([...current, fieldKey(to.id)]));
+      setFocusTarget({ kind: "menu", propertyId: to.id });
+    },
+    [onFieldReplace]
+  );
+  const removeField = useCallback(
+    (property: NotionProperty) => {
+      const index = fieldRows.findIndex(
+        ({ id: rowId }) => rowId === property.id
+      );
+      const neighbor = fieldRows[index + 1] ?? fieldRows[index - 1];
+      onFieldRemove(property);
+      setFocusTarget(
+        neighbor ? { kind: "menu", propertyId: neighbor.id } : { kind: "add" }
+      );
+    },
+    [fieldRows, onFieldRemove]
+  );
+  const reorder = useCallback(
+    (reordered: NotionProperty[]) =>
+      onFieldsReorder(reordered.map(({ id: rowId }) => rowId)),
+    [onFieldsReorder]
+  );
   const changeValue = useCallback(
     (entry: NotionPropertyValue) =>
       onChange({
@@ -251,22 +327,91 @@ export function NotionFormMappings({
     (url: string) => onChange({ ...input, url }),
     [input, onChange]
   );
-  const changeCover = useCallback(
-    (source: string | null) =>
-      onCoverChange(source === "main-image" ? source : undefined),
-    [onCoverChange]
-  );
-  const toggleProperties = useCallback(
-    () => setShowProperties((open) => !open),
-    []
-  );
-  const addProperty = useCallback(
-    (property: NotionProperty) => {
-      onSourceChange(property, "none");
-      setShowProperties(false);
+  const toggleTitle = useCallback(() => toggle(TITLE_KEY), [toggle]);
+  const toggleUrl = useCallback(() => toggle(URL_KEY), [toggle]);
+  const toggleCover = useCallback(() => toggle(COVER_KEY), [toggle]);
+  const panelId = (key: string) => `${id}-${key}`;
+  const leadingItems = [
+    ...(title
+      ? [
+          {
+            content: (
+              <NotionFieldRow
+                expanded={open.has(TITLE_KEY)}
+                icon={notionPropertyIcon("title")}
+                name={title.name}
+                onToggle={toggleTitle}
+                panelId={panelId(TITLE_KEY)}
+                panelKey={TITLE_KEY}
+                required
+                summary={summarizeTitle(titleSource, input.title)}
+              >
+                <TitlePanel
+                  disabled={disabled}
+                  error={errors?.title}
+                  id={`${id}-title`}
+                  onChange={changeTitle}
+                  onSourceChange={onSourceChange}
+                  property={title}
+                  source={titleSource}
+                  value={input.title}
+                />
+              </NotionFieldRow>
+            ),
+            id: TITLE_KEY,
+          },
+        ]
+      : []),
+    {
+      content: (
+        <NotionFieldRow
+          expanded={open.has(URL_KEY)}
+          icon="link"
+          name={t("notionPane.url")}
+          onToggle={toggleUrl}
+          panelId={panelId(URL_KEY)}
+          panelKey={URL_KEY}
+          required
+          summary={summarizeUrl({
+            columnName: urlColumnName,
+            needsColumn: needsUrlColumn,
+          })}
+          toggleDisabled={needsUrlColumn}
+        >
+          <UrlPanel
+            disabled={disabled}
+            error={errors?.url}
+            id={`${id}-fallback-url`}
+            onChange={changeUrl}
+            urlColumn={urlColumn}
+            value={input.url}
+          />
+        </NotionFieldRow>
+      ),
+      id: URL_KEY,
     },
-    [onSourceChange]
-  );
+    {
+      content: (
+        <NotionFieldRow
+          expanded={open.has(COVER_KEY)}
+          icon="image"
+          name={t("notionPane.cover")}
+          onToggle={toggleCover}
+          panelId={panelId(COVER_KEY)}
+          panelKey={COVER_KEY}
+          required={false}
+          summary={summarizeCover(coverSource)}
+        >
+          <CoverPanel
+            coverSource={coverSource}
+            disabled={disabled}
+            onChange={onCoverChange}
+          />
+        </NotionFieldRow>
+      ),
+      id: COVER_KEY,
+    },
+  ];
 
   return (
     <Fieldset
@@ -274,122 +419,43 @@ export function NotionFormMappings({
       legendVariant="editor"
       spacing="stack"
     >
-      <ul className="notion-mapping-list">
-        {title ? (
-          <TitleMapping
+      <div className="notion-row-list" ref={rootRef}>
+        <SortableList
+          disabled={disabled}
+          items={fieldRows}
+          leadingItems={leadingItems}
+          onReorder={reorder}
+        >
+          {(property) => (
+            <SortableFieldRow
+              disabled={disabled}
+              entry={entries.get(property.id)}
+              error={errors?.properties.get(property.id)}
+              expanded={open.has(fieldKey(property.id))}
+              onChange={changeValue}
+              onCreateOption={onCreateOption}
+              onEdit={editField}
+              onFieldFlagChange={onFieldFlagChange}
+              onFieldRemove={removeField}
+              onFieldReplace={replaceField}
+              onSourceChange={onSourceChange}
+              onToggle={toggle}
+              panelId={panelId(fieldKey(property.id))}
+              property={property}
+              setting={settings.get(property.id)}
+              source={sources.get(property.id) ?? "fixed"}
+              unassigned={unassigned}
+            />
+          )}
+        </SortableList>
+        {unassigned.length > 0 ? (
+          <NotionAddFieldMenu
             disabled={disabled}
-            error={errors?.title}
-            id={`${id}-title`}
-            onChange={changeTitle}
-            onSourceChange={onSourceChange}
-            property={title}
-            source={titleSource}
-            value={input.title}
+            onAdd={addField}
+            unassigned={unassigned}
           />
         ) : null}
-        <li className="notion-mapping-row">
-          <Field label={`${t("notionPane.url")} *`}>
-            <Hint>{t("notionPane.source.url")}</Hint>
-          </Field>
-          <Stack spacing="small">
-            {urlColumn ?? <Hint>{t("notionPane.titleLink")}</Hint>}
-            <NotionTextField
-              disabled={disabled}
-              error={errors?.url}
-              id={`${id}-fallback-url`}
-              label={t("settings.notion.urlFallback")}
-              onChange={changeUrl}
-              type="url"
-              value={input.url}
-            />
-          </Stack>
-        </li>
-        <li className="notion-mapping-row">
-          <Field label={t("notionPane.cover")}>{null}</Field>
-          <Select
-            ariaLabel={t("settings.notion.fieldSource", {
-              name: t("notionPane.cover"),
-            })}
-            disabled={disabled}
-            onValueChange={changeCover}
-            options={[
-              { label: t("notionPane.source.none"), value: "none" },
-              { label: t("notionPane.source.main-image"), value: "main-image" },
-            ]}
-            value={coverSource ?? "none"}
-            variant="pattern"
-          />
-        </li>
-        {active.map((property) => (
-          <OptionalMapping
-            disabled={disabled}
-            entry={entries.get(property.id)}
-            error={errors?.properties.get(property.id)}
-            key={property.id}
-            onChange={changeValue}
-            onSourceChange={onSourceChange}
-            property={property}
-            source={sources.get(property.id) ?? "fixed"}
-          />
-        ))}
-      </ul>
-      {remaining.length > 0 ? (
-        <Stack spacing="small">
-          <Button
-            aria-controls={showProperties ? `${id}-fields` : undefined}
-            aria-expanded={showProperties}
-            className="notion-more-fields"
-            disabled={disabled}
-            onClick={toggleProperties}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            <Icon
-              aria-hidden="true"
-              name={showProperties ? "chevron-down" : "chevron-right"}
-              size={14}
-            />
-            {t("settings.notion.addField")}
-          </Button>
-          {showProperties ? (
-            <ButtonRow id={`${id}-fields`}>
-              {remaining.map((property) => (
-                <NotionAddPropertyButton
-                  disabled={disabled}
-                  key={property.id}
-                  onAdd={addProperty}
-                  property={property}
-                />
-              ))}
-            </ButtonRow>
-          ) : null}
-        </Stack>
-      ) : null}
+      </div>
     </Fieldset>
-  );
-}
-
-function NotionAddPropertyButton({
-  disabled,
-  onAdd,
-  property,
-}: {
-  disabled: boolean;
-  onAdd: (property: NotionProperty) => void;
-  property: NotionProperty;
-}): React.JSX.Element {
-  const add = useCallback(() => onAdd(property), [onAdd, property]);
-  return (
-    <Button
-      className="notion-field-choice"
-      disabled={disabled}
-      onClick={add}
-      size="small"
-      type="button"
-      variant="ghost"
-    >
-      {property.name}
-    </Button>
   );
 }

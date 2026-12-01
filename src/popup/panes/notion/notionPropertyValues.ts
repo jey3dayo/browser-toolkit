@@ -27,6 +27,43 @@ export const EMPTY_NOTION_INPUT: NotionCreatePageInput = {
   values: [],
 };
 
+export function withCreatedOption(
+  input: NotionCreatePageInput,
+  property: NotionProperty,
+  optionId: string
+): NotionCreatePageInput {
+  const rest = input.values.filter(
+    ({ propertyId }) => propertyId !== property.id
+  );
+  if (property.type === "select") {
+    return {
+      ...input,
+      values: [
+        ...rest,
+        { propertyId: property.id, type: "select", value: optionId },
+      ],
+    };
+  }
+  if (property.type === "multi_select") {
+    const current = input.values.find(
+      ({ propertyId }) => propertyId === property.id
+    );
+    const chosen = Array.isArray(current?.value) ? current.value : [];
+    return {
+      ...input,
+      values: [
+        ...rest,
+        {
+          propertyId: property.id,
+          type: "multi_select",
+          value: chosen.includes(optionId) ? chosen : [...chosen, optionId],
+        },
+      ],
+    };
+  }
+  return input;
+}
+
 export function sameNotionInput(
   left: NotionCreatePageInput,
   right: NotionCreatePageInput

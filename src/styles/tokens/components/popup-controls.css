@@ -291,6 +291,17 @@
   color: var(--text-sub);
 }
 
+.mbu-choice-select-create {
+  gap: var(--spacing-xs);
+  justify-content: flex-start;
+  color: var(--color-primary);
+}
+
+.mbu-choice-select-create-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .mbu-choice-select-popup .mbu-select-list {
   max-height: min(280px, calc(var(--available-height) - 12px));
 }

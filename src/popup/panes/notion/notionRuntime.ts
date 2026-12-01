@@ -9,6 +9,7 @@ import type {
 } from "@/popup/runtime";
 import {
   NOTION_PROTOCOL_VERSION,
+  NotionCreateOptionSuccessSchema,
   NotionCreatePageSuccessSchema,
   NotionErrorSchema,
   NotionFormsSchema,
@@ -26,6 +27,7 @@ const successSchemas: {
     BaseIssue<unknown>
   >;
 } = {
+  notionCreateOption: NotionCreateOptionSuccessSchema,
   notionCreatePage: NotionCreatePageSuccessSchema,
   notionGetDatabaseSchema: NotionGetDatabaseSchemaSuccessSchema,
   notionListDatabases: NotionListDatabasesSuccessSchema,

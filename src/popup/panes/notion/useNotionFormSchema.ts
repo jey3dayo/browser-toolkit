@@ -84,6 +84,32 @@ export function useNotionFormSchema(
     setSchemaAttempt((value) => value + 1);
   }, []);
 
+  const replaceProperties = useCallback(
+    (destination: NotionDatabaseDestination, properties: NotionProperty[]) => {
+      setLoadedSchema((current) =>
+        current?.lookup.status === "ready" &&
+        sameDestination(current.selection, destination)
+          ? {
+              ...current,
+              lookup: {
+                status: "ready",
+                value: { ...current.lookup.value, properties },
+              },
+            }
+          : current
+      );
+      setLastSchema((current) =>
+        current && sameDestination(current, destination)
+          ? { ...current, properties }
+          : current
+      );
+      setKnownProperties((previous) =>
+        mergeKnownProperties(previous, properties)
+      );
+    },
+    []
+  );
+
   const clearSchema = useCallback(() => {
     setKnownProperties(new Map());
     setLastSchema(null);
@@ -95,6 +121,7 @@ export function useNotionFormSchema(
     knownProperties,
     lastSchema,
     refreshSchema,
+    replaceProperties,
     schema,
   };
 }

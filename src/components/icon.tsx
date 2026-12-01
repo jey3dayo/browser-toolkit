@@ -11,6 +11,7 @@ import {
   CircleSlash,
   Clock,
   Copy,
+  Ellipsis,
   Eye,
   EyeOff,
   FileText,
@@ -25,9 +26,12 @@ import {
   Moon,
   Pencil,
   Pin,
+  Plus,
   QrCode,
+  Replace,
   Search,
   Settings,
+  SquareCheck,
   Sun,
   Table,
   Text,
@@ -50,6 +54,7 @@ export type IconName =
   | "clock"
   | "close"
   | "copy"
+  | "ellipsis"
   | "eye"
   | "eye-off"
   | "file-text"
@@ -63,9 +68,12 @@ export type IconName =
   | "moon"
   | "pin"
   | "pencil"
+  | "plus"
   | "qr-code"
+  | "replace"
   | "search"
   | "settings"
+  | "square-check"
   | "sun"
   | "table"
   | "text"
@@ -86,6 +94,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   clock: Clock,
   close: X,
   copy: Copy,
+  ellipsis: Ellipsis,
   eye: Eye,
   "eye-off": EyeOff,
   "file-text": FileText,
@@ -99,9 +108,12 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   moon: Moon,
   pencil: Pencil,
   pin: Pin,
+  plus: Plus,
   "qr-code": QrCode,
+  replace: Replace,
   search: Search,
   settings: Settings,
+  "square-check": SquareCheck,
   sun: Sun,
   table: Table,
   text: Text,

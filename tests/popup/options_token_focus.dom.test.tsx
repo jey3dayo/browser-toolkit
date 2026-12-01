@@ -176,6 +176,12 @@ describe("options surface token focus", () => {
       candidate?.click();
       await flush(dom.window);
     });
+    await act(async () => {
+      pane
+        ?.querySelector<HTMLButtonElement>('[aria-label="「Title」の値の編集"]')
+        ?.click();
+      await flush(dom.window);
+    });
     const title = [
       ...(pane?.querySelectorAll<HTMLLabelElement>("label") ?? []),
     ].find(

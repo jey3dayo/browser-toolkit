@@ -35,6 +35,7 @@ type NotionPropertyFieldsProps = {
   onChange: (input: NotionCreatePageInput) => void;
   errors?: NotionPropertyErrors;
   disabled?: boolean;
+  onCreateOption?: AdditionalFieldProps["onCreateOption"];
   required?: boolean;
 };
 
@@ -57,6 +58,7 @@ export function NotionPropertyFields({
   onChange,
   errors,
   disabled,
+  onCreateOption,
   required = false,
 }: NotionPropertyFieldsProps): React.JSX.Element {
   const id = useId();
@@ -121,6 +123,7 @@ export function NotionPropertyFields({
         input={input}
         messages={messages}
         onChange={onChange}
+        onCreateOption={onCreateOption}
         properties={properties}
         reviewIds={reviewIds}
         urlPropertyId={urlPropertyId}
@@ -137,6 +140,7 @@ function NotionAdditionalFields({
   input,
   messages,
   onChange,
+  onCreateOption,
   properties,
   reviewIds,
   urlPropertyId,
@@ -238,6 +242,7 @@ function NotionAdditionalFields({
           key={property.id}
           message={messages.get(property.id)}
           onChange={changeAdditional}
+          onCreateOption={onCreateOption}
           onRemove={removeAdditional}
           property={property}
           required={settings.get(property.id)?.required}
@@ -272,6 +277,7 @@ function NotionAdditionalFields({
                   error={errors?.properties.get(property.id)}
                   property={property}
                   onChange={changeAdditional}
+                  onCreateOption={onCreateOption}
                   onRemove={removeAdditional}
                 />
               ))
