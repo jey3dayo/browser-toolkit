@@ -34,6 +34,12 @@
   border: var(--button-border-ghost);
 }
 
+.btn-outline {
+  color: var(--button-text-ghost);
+  background: transparent;
+  border: var(--button-border-outline);
+}
+
 .btn-delete {
   color: light-dark(CanvasText, var(--primitive-color-neutral-950));
   background: var(--color-danger);

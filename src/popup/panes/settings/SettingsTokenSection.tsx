@@ -113,7 +113,7 @@ export function SettingsTokenSection({
             data-testid="token-test"
             onClick={handleTestToken}
             type="button"
-            variant="ghost"
+            variant="outline"
           >
             {t("settings.testToken")}
           </Button>

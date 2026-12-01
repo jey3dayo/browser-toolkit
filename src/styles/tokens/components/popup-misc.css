@@ -427,14 +427,14 @@ input[type="checkbox"] {
 
 /* Buttons size to their label. Stretching 保存 across half the card made the
    primary action read as a banner rather than a control. */
-.settings-pane-card .settings-token-primary-actions {
+.settings-token-primary-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
 
-.settings-pane-card .settings-token-danger-actions {
+.settings-token-danger-actions {
   display: flex;
   margin-left: auto;
 }

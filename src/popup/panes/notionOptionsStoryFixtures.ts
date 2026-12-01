@@ -209,6 +209,23 @@ export function createNotionFirstFormRuntime(
   return { ...base, sendMessageToBackground };
 }
 
+export function createNotionTokenUnsetRuntime(): PopupRuntime {
+  const base = createStoryPopupRuntime({ local: { notionForms: [] } });
+  function sendMessageToBackground<TRequest, TResponse>(
+    message: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    message: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, message);
+    if (parsed.success && parsed.output.action === "notionReadForms") {
+      return Promise.resolve(Result.succeed(Result.succeed([])));
+    }
+    return base.sendMessageToBackground(message);
+  }
+  return { ...base, sendMessageToBackground };
+}
+
 export const articleForms: NotionForm[] = [
   {
     ...form,
