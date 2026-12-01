@@ -211,15 +211,28 @@ function pageReferenceUrl(value: unknown, pageUrl: string) {
   );
 }
 
-function isTargetWebPage(node: StructuredNode, target: string): boolean {
+function matchesTabUrl(
+  value: string | undefined,
+  tabUrl: string,
+  documentHref: string
+): boolean {
+  const url = absoluteUrl(value, documentHref);
+  return url === tabUrl || url === documentHref;
+}
+
+function isTargetWebPage(
+  node: StructuredNode,
+  tabUrl: string,
+  documentHref: string
+): boolean {
   if (!hasType(node, WEB_PAGE_TYPE)) {
     return false;
   }
   if (node.url) {
-    return documentUrl(node.url, target) === target;
+    return matchesTabUrl(node.url, tabUrl, documentHref);
   }
-  const id = absoluteUrl(node["@id"], target);
-  return id === target || id === `${target}#webpage`;
+  const id = absoluteUrl(node["@id"], documentHref);
+  return id === documentHref || id === `${documentHref}#webpage`;
 }
 
 function structuredArticle(scripts: unknown[], pageUrl: string) {
@@ -227,10 +240,11 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
   if (!target) {
     return;
   }
+  const tabUrl = new URL(pageUrl).href;
   const nodes = structuredNodes(scripts, target);
   const primary = new Set(
     nodes
-      .filter((node) => isTargetWebPage(node, target))
+      .filter((node) => isTargetWebPage(node, tabUrl, target))
       .flatMap((node) => list(node.mainEntity))
       .map((entity) => articleForEntity(entity, nodes, target))
       .filter(
@@ -241,12 +255,10 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
   if (primary.size === 1) {
     return primary.values().next().value;
   }
-  const tabUrl = new URL(pageUrl).href;
   const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
-  const exact = articles.filter((node) => {
-    const url = absoluteUrl(node.url, target);
-    return url === tabUrl || url === target;
-  });
+  const exact = articles.filter((node) =>
+    matchesTabUrl(node.url, tabUrl, target)
+  );
   if (exact.length === 1) {
     return exact[0];
   }

@@ -114,6 +114,30 @@ it.each([
   }
 );
 
+it.each(["", "#heading"])(
+  "ignores mainEntity from a WebPage at a different fragment (tab fragment %s)",
+  (tabFragment) => {
+    const url = `${ARTICLE_URL}${tabFragment}`;
+    const snapshot = capture(
+      `
+      <script type="application/ld+json">{"@graph":[
+        {"@type":"WebPage","url":"#related","mainEntity":{"@id":"#related-article"}},
+        {"@type":"Article","@id":"#related-article","author":{"name":"Related author"},
+         "datePublished":"2026-11-29","image":"/related.jpg"},
+        {"@type":"NewsArticle","url":"/section/article","author":{"name":"Article author"},
+         "datePublished":"2026-12-01","image":"/article.jpg"}
+      ]}</script>
+      `,
+      url
+    );
+    expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
+      author: "Article author",
+      coverUrl: "https://news.example.com/article.jpg",
+      publicationDate: "2026-12-01",
+    });
+  }
+);
+
 it("falls back to a matching article URL when a typed mainEntity reference is unresolved", () => {
   const snapshot = capture(`
     <script type="application/ld+json">{"@graph":[
