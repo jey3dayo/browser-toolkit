@@ -19,6 +19,7 @@ import {
   type NotionProperty,
   NotionTitleSchema,
   NotionWebUrlSchema,
+  notionFormContent,
 } from "@/schemas/notion";
 
 export type NotionTabInput = {
@@ -37,6 +38,7 @@ export type NotionClipDraft = {
   review: Map<string, { kind: "column" | "choice"; name?: string }>;
   missing: Map<string, "absent" | "unavailable" | "unset">;
   coverMissing?: "absent" | "unavailable";
+  images?: NotionArticleMetadata["images"];
 };
 
 function readClipTab(
@@ -171,6 +173,7 @@ function reviewRows(
 export function notionImageSources(form: NotionForm): NotionImageSource[] {
   const used = new Set<NotionFieldSource | undefined>([
     form.coverSource,
+    notionFormContent(form).imageSource,
     ...(form.fieldSources ?? []).map(({ source }) => source),
   ]);
   return NOTION_IMAGE_SOURCES.filter((source) => used.has(source));
@@ -279,6 +282,7 @@ export function createNotionClipDraft(
   return {
     coverMissing: form.coverSource && !coverUrl ? metadataStatus : undefined,
     form,
+    images: metadata?.images,
     input: {
       ...(coverUrl && { coverUrl }),
       title: readTitle(form, schema, tab, metadata ?? {}, input.title),

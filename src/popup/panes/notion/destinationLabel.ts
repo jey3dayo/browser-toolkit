@@ -1,5 +1,13 @@
 import { t } from "@/i18n";
-import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
+import {
+  clipActionLabel,
+  formContentSummary,
+} from "@/popup/panes/notion/notionFormContentSettings";
+import {
+  type NotionDatabaseOption,
+  type NotionForm,
+  notionFormContent,
+} from "@/schemas/notion";
 import { notionDestinationDetails } from "@/utils/notion_destination";
 
 export function displayDestinationLabel(label?: string): string {
@@ -22,7 +30,7 @@ export function formMappingSummary(form: NotionForm): string {
       type !== "title" && propertyId !== form.urlPropertyId
   ).length;
   return [
-    t("notionPane.bookmark"),
+    clipActionLabel(form.clipAction),
     t(
       form.urlPropertyId
         ? "notionPane.urlColumn"
@@ -30,6 +38,9 @@ export function formMappingSummary(form: NotionForm): string {
     ),
     t("notionPane.fixedValues", { count: fixedCount }),
     form.coverSource && t("notionPane.cover"),
+    ...(form.clipAction === "webpage-content"
+      ? formContentSummary(notionFormContent(form))
+      : []),
     form.detectExistingPages && t("notionPane.detectionEnabled"),
   ]
     .filter(Boolean)

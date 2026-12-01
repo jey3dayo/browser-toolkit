@@ -25,6 +25,7 @@ import {
   discardedAssignments,
   readFormEditorInput,
 } from "@/popup/panes/notion/notionFormAssignments";
+import { storedFormContent } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   EMPTY_NOTION_INPUT,
   readNotionPropertyInput,
@@ -41,6 +42,7 @@ import {
 } from "@/popup/panes/notion/useNotionFormSchema";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
+  NotionClipAction,
   NotionCreatePageInput,
   NotionDatabaseDestination,
   NotionDatabaseOption,
@@ -49,10 +51,14 @@ import type {
   NotionFieldSetting,
   NotionFieldSource,
   NotionForm,
+  NotionFormContent,
   NotionFormInput,
   NotionProperty,
 } from "@/schemas/notion";
-import { NOTION_FORM_SCHEMA_VERSION } from "@/schemas/notion";
+import {
+  NOTION_FORM_SCHEMA_VERSION,
+  notionFormContent,
+} from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
 export type NotionFormEditorProps = {
@@ -134,7 +140,12 @@ export function useNotionFormEditor({
   const saving = useRef<boolean>(false);
   const [pending, setPending] = useState(false);
   const [formId] = useState(() => form?.id ?? crypto.randomUUID());
-  const clipAction = form?.clipAction ?? "bookmark";
+  const [clipAction, setClipAction] = useState<NotionClipAction>(
+    form?.clipAction ?? "bookmark"
+  );
+  const [content, setContent] = useState<NotionFormContent>(() =>
+    notionFormContent(form ?? {})
+  );
   const [detectExistingPages, setDetectExistingPages] = useState(
     form?.detectExistingPages ?? false
   );
@@ -386,6 +397,9 @@ export function useNotionFormEditor({
   const dirty =
     !sameDestination(selection, form ?? null) ||
     detectExistingPages !== (form?.detectExistingPages ?? false) ||
+    clipAction !== (form?.clipAction ?? "bookmark") ||
+    JSON.stringify(storedFormContent(content)) !==
+      JSON.stringify(storedFormContent(notionFormContent(form ?? {}))) ||
     selectedUrlId !== initialUrlId ||
     coverSource !== form?.coverSource ||
     JSON.stringify(fieldSources) !== JSON.stringify(form?.fieldSources ?? []) ||
@@ -525,8 +539,10 @@ export function useNotionFormEditor({
       ({ propertyId }) =>
         propertyId !== urlPropertyId && assignedIds.has(propertyId)
     );
+    const savedContent = storedFormContent(content);
     const formInput: NotionFormInput = {
       clipAction,
+      ...(savedContent && { content: savedContent }),
       ...(coverSource && { coverSource }),
       ...(keptFieldSettings.length > 0 && {
         fieldSettings: keptFieldSettings,
@@ -561,6 +577,7 @@ export function useNotionFormEditor({
     onSaved(result.value, formInput.id);
   }, [
     clipAction,
+    content,
     coverSource,
     currentFieldSources,
     detectExistingPages,
@@ -585,6 +602,7 @@ export function useNotionFormEditor({
     changeInput,
     changeUrlColumn,
     clipAction,
+    content,
     coverSource,
     createOption,
     currentDestination,
@@ -611,6 +629,8 @@ export function useNotionFormEditor({
     saveError,
     schema,
     selection,
+    setClipAction,
+    setContent,
     setCoverSource,
     setDetectExistingPages,
     submit,

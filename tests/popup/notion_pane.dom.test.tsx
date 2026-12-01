@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotionArticleMetadata } from "@/popup/notion_article";
+import type { NotionArticleContent } from "@/popup/notion_article_blocks";
 import type { HomeFocusRequest, PaneSurface } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
@@ -201,6 +202,7 @@ function testRuntime({
   getRecent,
   getTab,
   readArticle,
+  readContent,
   watchTab,
   respond = (request) =>
     request.action === "notionGetDatabaseSchema"
@@ -214,6 +216,7 @@ function testRuntime({
   getRecent?: PopupRuntime["getRecentWebTab"];
   getTab?: PopupRuntime["getTab"];
   readArticle?: PopupRuntime["readNotionArticle"];
+  readContent?: PopupRuntime["readNotionArticleContent"];
   watchTab?: PopupRuntime["watchNotionTab"];
   resolveDestinations?: (
     pairs: Extract<
@@ -275,6 +278,9 @@ function testRuntime({
     isExtensionPage: true,
     openUrl: vi.fn<(url: string) => void>(),
     readNotionArticle: vi.fn(readArticle ?? base.readNotionArticle),
+    readNotionArticleContent: vi.fn(
+      readContent ?? base.readNotionArticleContent
+    ),
     sendMessageToBackground: send,
     watchNotionTab: watchTab ?? base.watchNotionTab,
   } satisfies PopupRuntime;
@@ -436,14 +442,18 @@ function pageCreates(requests: ReturnType<typeof testRuntime>["requests"]) {
 const noop = () => undefined;
 const acceptDestinationChange = (proceed: () => void) => proceed();
 
-async function renderFormEditor(runtime: PopupRuntime, form: NotionForm) {
+async function renderFormEditor(
+  runtime: PopupRuntime,
+  form: NotionForm,
+  onDirtyChange: (dirty: boolean) => void = noop
+) {
   await act(async () => {
     root.render(
       <NotionFormEditor
         confirmDestinationChange={acceptDestinationChange}
         form={form}
         onCancel={noop}
-        onDirtyChange={noop}
+        onDirtyChange={onDirtyChange}
         onReload={noop}
         onSaved={noop}
         runtime={runtime}
@@ -3903,6 +3913,731 @@ describe("Notion option creation", () => {
         await completeCreation(pending);
         await expectSavedWithoutStaleCategory(requests);
       });
+    });
+  });
+});
+
+describe("Notion Save Webpage clip", () => {
+  const WEBPAGE_FORM: NotionForm = {
+    ...FORM,
+    clipAction: "webpage-content",
+    content: { imageSource: "main-image", pageContent: true },
+  };
+  const IMAGE = "https://images.example.com/main.jpg";
+  const paragraph = (text: string) =>
+    ({
+      paragraph: { rich_text: [{ text: { content: text }, type: "text" }] },
+      type: "paragraph",
+    }) as const;
+  const BODY: NotionArticleContent = {
+    blocks: [paragraph("一段落目"), paragraph("二段落目")],
+    truncated: false,
+  };
+  const imageBlock = {
+    image: { external: { url: IMAGE }, type: "external" },
+    type: "image",
+  };
+
+  function clipRuntime(
+    form: NotionForm,
+    readContent: PopupRuntime["readNotionArticleContent"] = async () =>
+      Result.succeed(BODY),
+    respond: (request: NotionRequest) => unknown = () => Result.succeed(PAGE)
+  ) {
+    return testRuntime({
+      forms: [form],
+      readArticle: async () =>
+        Result.succeed({ images: { "main-image": IMAGE } }),
+      readContent,
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema())
+          : respond(request),
+    });
+  }
+
+  async function chooseClipAction(name: string) {
+    await act(async () => {
+      await selectBaseUiOption(dom.window, getButton("Clip Action"), name);
+    });
+  }
+
+  const clipAction = () => getButton("Clip Action").textContent;
+  const bodyText = () => dom.window.document.body.textContent ?? "";
+  const savedBlocks = (requests: ReturnType<typeof testRuntime>["requests"]) =>
+    pageCreates(requests).map((request) => request.blocks);
+
+  it("never reads the page body for a Bookmark clip and sends no blocks", async () => {
+    const { requests, runtime } = clipRuntime(FORM);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(clipAction()).toContain("Bookmark");
+    expect(bodyText()).toContain("Bookmark では本文を保存しません。");
+    await click("保存");
+    expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("switches a Bookmark form to Save Webpage for this clip only", async () => {
+    const { requests, runtime } = clipRuntime(FORM);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await chooseClipAction("Save Webpage");
+    expect(runtime.readNotionArticleContent).toHaveBeenCalledExactlyOnceWith({
+      id: INITIAL_TAB.id,
+      url: INITIAL_TAB.url,
+    });
+    expect(bodyText()).toContain("ページに 2 件のブロックを保存します。");
+    expect(bodyText()).not.toContain("Bookmark では本文を保存しません。");
+    await chooseClipAction("Bookmark");
+    await chooseClipAction("Save Webpage");
+    expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([BODY.blocks]);
+    expect(
+      requests.mock.calls.some(
+        ([request]) => request.action === "notionMutateForm"
+      )
+    ).toBe(false);
+    expect(await runtime.storageLocalGet(["notionForms"])).toEqual(
+      Result.succeed({ notionForms: [FORM] })
+    );
+    await click("クリップ画面に戻る");
+    expect(clipAction()).toContain("Bookmark");
+  });
+
+  it("sends the Bookmark choice made on a Save Webpage form without blocks", async () => {
+    const { requests, runtime } = clipRuntime(WEBPAGE_FORM);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(clipAction()).toContain("Save Webpage");
+    await chooseClipAction("Bookmark");
+    await click("保存");
+    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("sends the content image before the body and notes a truncated body", async () => {
+    const { requests, runtime } = clipRuntime(WEBPAGE_FORM, async () =>
+      Result.succeed({ ...BODY, truncated: true })
+    );
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain("本文が長いため、途中までを保存します。");
+    expect(bodyText()).toContain("ページに 4 件のブロックを保存します。");
+    await click("保存");
+    const [blocks] = savedBlocks(requests);
+    expect(blocks).toEqual([
+      imageBlock,
+      ...BODY.blocks,
+      {
+        paragraph: {
+          rich_text: [
+            {
+              annotations: { italic: true },
+              text: { content: "（本文が長いため、ここまでを保存しました）" },
+              type: "text",
+            },
+          ],
+        },
+        type: "paragraph",
+      },
+    ]);
+    expect(bodyText()).toContain("本文が長いため、途中までを保存しました。");
+  });
+
+  it("keeps the body off a form that disabled page content and sends only its image", async () => {
+    const { requests, runtime } = clipRuntime({
+      ...WEBPAGE_FORM,
+      content: { imageSource: "main-image", pageContent: false },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain(
+      "このフォームでは記事の本文を読み取りません。"
+    );
+    await click("保存");
+    expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
+    expect(savedBlocks(requests)).toEqual([[imageBlock]]);
+  });
+
+  it("sends no blocks when page content is off and no image can be placed", async () => {
+    const { requests, runtime } = clipRuntime({
+      ...WEBPAGE_FORM,
+      content: { pageContent: false },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain("Bookmark と同じ内容で保存します。");
+    await click("保存");
+    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("omits an unavailable content image with a notice and still saves the body", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [WEBPAGE_FORM],
+      readArticle: async () => Result.succeed({}),
+      readContent: async () => Result.succeed(BODY),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain("画像を省きます");
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([BODY.blocks]);
+  });
+
+  it("blocks saving while the body is loading", async () => {
+    const pending = deferred<Result.Result<NotionArticleContent, "empty">>();
+    const { requests, runtime } = clipRuntime(
+      WEBPAGE_FORM,
+      () => pending.promise
+    );
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain("本文を読み込んでいます");
+    expect(getButton("保存").getAttribute("aria-disabled")).toBe("true");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await act(async () => {
+      pending.complete(Result.succeed(BODY));
+      await flush(dom.window);
+    });
+    expect(getButton("保存").getAttribute("aria-disabled")).toBe("false");
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([[imageBlock, ...BODY.blocks]]);
+  });
+
+  it("shows why the body is missing, writes nothing until Bookmark is chosen, then saves without blocks", async () => {
+    const { requests, runtime } = clipRuntime(WEBPAGE_FORM, async () =>
+      Result.fail("empty")
+    );
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(
+      dom.window.document.querySelector('[role="alert"]')?.textContent
+    ).toContain("このページから本文を取り出せませんでした。");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await click("今回は Bookmark に切り替える");
+    expect(pageCreates(requests)).toHaveLength(0);
+    expect(clipAction()).toContain("Bookmark");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("retries an unreadable body and saves once it is read", async () => {
+    const read = vi
+      .fn<PopupRuntime["readNotionArticleContent"]>()
+      .mockResolvedValueOnce(Result.fail("unavailable"))
+      .mockResolvedValue(Result.succeed(BODY));
+    const { requests, runtime } = clipRuntime(WEBPAGE_FORM, read);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain("本文を読み取れませんでした。");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await click("再試行");
+    expect(bodyText()).not.toContain("本文を読み取れませんでした。");
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([[imageBlock, ...BODY.blocks]]);
+  });
+
+  it("asks to reselect the target when the page changed, then reads the new clip", async () => {
+    const read = vi
+      .fn<PopupRuntime["readNotionArticleContent"]>()
+      .mockResolvedValueOnce(Result.fail("tab-changed"))
+      .mockResolvedValue(Result.succeed(BODY));
+    const { requests, runtime } = clipRuntime(WEBPAGE_FORM, read);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(bodyText()).toContain("対象タブのページが変わりました");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await click("対象を選び直す");
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([[imageBlock, ...BODY.blocks]]);
+  });
+
+  it("treats a clip without a readable tab as unavailable for body reading", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [WEBPAGE_FORM],
+      getActive: async () => Result.succeed({ url: "chrome://extensions" }),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
+    expect(bodyText()).toContain("本文を読み取れませんでした。");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+  });
+
+  it("discards a body that arrives after the clip moved on", async () => {
+    const stale = deferred<Result.Result<NotionArticleContent, "empty">>();
+    const read = vi
+      .fn<PopupRuntime["readNotionArticleContent"]>()
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(
+        Result.succeed({ blocks: [paragraph("新しい本文")], truncated: false })
+      );
+    const { requests, runtime } = clipRuntime(WEBPAGE_FORM, read);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await click("保存先を切り替え");
+    await click(CHOOSE_ARTICLES);
+    await act(async () => {
+      stale.complete(Result.succeed(BODY));
+      await flush(dom.window);
+    });
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([
+      [imageBlock, paragraph("新しい本文")],
+    ]);
+  });
+
+  it("keeps the chosen action and the read body after a failed save", async () => {
+    const respond = vi
+      .fn<(request: NotionRequest) => unknown>()
+      .mockReturnValueOnce(Result.fail({ kind: "forbidden", status: 403 }))
+      .mockReturnValue(Result.succeed(PAGE));
+    const { requests, runtime } = clipRuntime(FORM, undefined, respond);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await chooseClipAction("Save Webpage");
+    await click("保存");
+    expect(dom.window.document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(clipAction()).toContain("Save Webpage");
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([BODY.blocks, BODY.blocks]);
+    expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the chosen action and the read body when the form is reloaded after a revision change", async () => {
+    const { requests, runtime } = clipRuntime(FORM);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await chooseClipAction("Save Webpage");
+    const latest = { ...FORM, revision: 2 };
+    await act(async () => {
+      await runtime.storageLocalSet({ notionForms: [latest] });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: [latest] } }, "local");
+      }
+      await flush(dom.window);
+    });
+    expect(getButton("保存").getAttribute("aria-disabled")).toBe("true");
+    await click("フォームを再読み込み");
+    expect(clipAction()).toContain("Save Webpage");
+    await click("保存");
+    expect(savedBlocks(requests)).toEqual([BODY.blocks]);
+    expect(pageCreates(requests)[0]).toMatchObject({ revision: 2 });
+    expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not make the clip dirty or change anything while saving", async () => {
+    const pending = deferred<unknown>();
+    const onDirtyChange = vi.fn();
+    const { runtime } = clipRuntime(FORM, undefined, () => pending.promise);
+    await act(async () => {
+      root.render(
+        <NotionPane
+          navigate={navigate}
+          notify={notify}
+          onDirtyChange={onDirtyChange}
+          runtime={runtime}
+          surface="popup"
+        />
+      );
+      await flush(dom.window);
+    });
+    await click(CHOOSE_ARTICLES);
+    await chooseClipAction("Save Webpage");
+    expect(onDirtyChange).not.toHaveBeenLastCalledWith(true);
+    await click("保存");
+    expect(getButton("Clip Action").disabled).toBe(true);
+    await act(async () => {
+      pending.complete(Result.succeed(PAGE));
+      await flush(dom.window);
+    });
+  });
+
+  describe("saved page", () => {
+    const savedWith = (content: unknown) =>
+      clipRuntime(WEBPAGE_FORM, undefined, () =>
+        Result.succeed({ ...PAGE, content })
+      );
+
+    it("says the body is partial and that nothing is resent after a definite failure", async () => {
+      const { requests, runtime } = savedWith({
+        error: { kind: "rate-limited" },
+        saved: 100,
+        total: 250,
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("保存");
+      expect(heading()).toBe("ページを作成しました（本文は途中まで）");
+      const alert = dom.window.document.querySelector('[role="alert"]');
+      expect(alert?.textContent).toBe(
+        "Notion のページは作成済みですが、本文は 250 件中 100 件までしか保存できていません。残りは自動では再送しません。"
+      );
+      expect(bodyText()).not.toContain("Notion に保存しました");
+      expect(getButton("Notion で開く")).toBeDefined();
+      expect(
+        [...dom.window.document.querySelectorAll("button")].some((button) =>
+          button.textContent?.includes("再送")
+        )
+      ).toBe(false);
+      expect(pageCreates(requests)).toHaveLength(1);
+    });
+
+    it("says whether the rest was saved cannot be confirmed after an unknown outcome", async () => {
+      const { runtime } = savedWith({
+        error: { kind: "unknown-outcome" },
+        saved: 100,
+        total: 250,
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("保存");
+      expect(heading()).toBe("ページを作成しました（本文の保存結果は不明）");
+      expect(
+        dom.window.document.querySelector('[role="alert"]')?.textContent
+      ).toContain("本文の続きが保存できたか確認できません");
+    });
+
+    it("notes that a fully saved body was cut short", async () => {
+      const { runtime } = clipRuntime(
+        WEBPAGE_FORM,
+        async () => Result.succeed({ ...BODY, truncated: true }),
+        () => Result.succeed({ ...PAGE, content: { saved: 4, total: 4 } })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("保存");
+      expect(heading()).toBe("Notion に保存しました");
+      expect(bodyText()).toContain("本文が長いため、途中までを保存しました。");
+      expect(dom.window.document.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+});
+
+describe("Notion form clip action and content settings", () => {
+  const SAVED_CONTENT: NotionForm = {
+    ...FORM,
+    clipAction: "webpage-content",
+    content: { imageSource: "site-icon", pageContent: false },
+  };
+  const BOOKMARK_ONLY = "Bookmark では本文を保存しません";
+
+  function controlByLabel(label: string): HTMLElement {
+    const control = [...dom.window.document.querySelectorAll("label")].find(
+      (item) => item.textContent?.trim() === label
+    )?.control;
+    if (!(control instanceof dom.window.HTMLElement)) {
+      throw new Error(`Control not found: ${label}`);
+    }
+    return control;
+  }
+
+  async function choose(label: string, option: string) {
+    await act(async () => {
+      controlByLabel(label).click();
+      await flush(dom.window);
+      const item = [
+        ...dom.window.document.querySelectorAll<HTMLElement>(
+          ".mbu-select-popup .mbu-select-item"
+        ),
+      ].findLast((candidate) => candidate.textContent?.includes(option));
+      if (!item) {
+        throw new Error(`Select option not found: ${option}`);
+      }
+      item.dispatchEvent(
+        new dom.window.MouseEvent("mousemove", { bubbles: true })
+      );
+      await flush(dom.window);
+      item.click();
+      await flush(dom.window);
+    });
+  }
+
+  async function toggleBody() {
+    await act(async () => {
+      bodySwitch().click();
+      await flush(dom.window);
+    });
+  }
+
+  const bodySwitch = () => {
+    const control = controlByLabel("本文を保存")
+      .closest("label")
+      ?.querySelector<HTMLElement>('[role="switch"]');
+    if (!control) {
+      throw new Error("Switch not found");
+    }
+    return control;
+  };
+  const isDisabled = (control: HTMLElement) =>
+    control.hasAttribute("disabled") ||
+    control.getAttribute("aria-disabled") === "true";
+  const imageSelect = () => controlByLabel("本文の先頭に置く画像");
+  const bodyText = () => dom.window.document.body.textContent ?? "";
+  const statuses = () =>
+    [...dom.window.document.querySelectorAll('[role="status"]')]
+      .map((status) => status.textContent)
+      .join("\n");
+
+  function savedForms(requests: ReturnType<typeof testRuntime>["requests"]) {
+    return requests.mock.calls.flatMap(([request]) =>
+      request.action === "notionMutateForm" &&
+      request.mutation.operation !== "delete"
+        ? [request.mutation.form]
+        : []
+    );
+  }
+
+  async function openNewForm() {
+    const { requests, runtime } = testRuntime({
+      forms: [],
+      respond: async (request) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return searchResult([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_A,
+                label: "記事一覧",
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema());
+          case "notionMutateForm": {
+            if (request.mutation.operation !== "create") {
+              return Result.fail({ kind: "invalid-request" });
+            }
+            const saved = { ...request.mutation.form, revision: 1 };
+            await runtime.storageLocalSet({ notionForms: [saved] });
+            return Result.succeed([saved]);
+          }
+          default:
+            return Result.succeed(PAGE);
+        }
+      },
+    });
+    await renderOptions(runtime);
+    await click("最初のフォームを作成");
+    await click("既存 DB を接続");
+    await act(async () => {
+      dom.window.document
+        .querySelector<HTMLElement>('[role="option"]')
+        ?.click();
+      await flush(dom.window);
+    });
+    return requests;
+  }
+
+  async function renderSaved(form: NotionForm, onDirtyChange?: () => void) {
+    const { requests, runtime } = editorRuntime(form, []);
+    await renderFormEditor(runtime, form, onDirtyChange);
+    return requests;
+  }
+
+  it("starts a new form on Bookmark with the content settings paused, and saves it without content", async () => {
+    const requests = await openNewForm();
+    expect(controlByLabel("保存方法").textContent).toContain("Bookmark");
+    expect(bodySwitch().getAttribute("aria-checked")).toBe("true");
+    expect(isDisabled(bodySwitch())).toBe(true);
+    expect(isDisabled(imageSelect())).toBe(true);
+    expect(bodyText()).toContain(BOOKMARK_ONLY);
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form).toMatchObject({ clipAction: "bookmark" });
+    expect(form).not.toHaveProperty("content");
+  });
+
+  it("saves Save Webpage with the chosen image as content", async () => {
+    const requests = await openNewForm();
+    await choose("保存方法", "Save Webpage");
+    expect(isDisabled(bodySwitch())).toBe(false);
+    expect(bodyText()).not.toContain(BOOKMARK_ONLY);
+    await choose("本文の先頭に置く画像", "メイン画像");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      clipAction: "webpage-content",
+      content: { imageSource: "main-image", pageContent: true },
+    });
+  });
+
+  it("omits content when Save Webpage keeps the default settings", async () => {
+    const requests = await openNewForm();
+    await choose("保存方法", "Save Webpage");
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form).toMatchObject({ clipAction: "webpage-content" });
+    expect(form).not.toHaveProperty("content");
+  });
+
+  it("saves a form without the body and says it matches Bookmark when no image is placed either", async () => {
+    const requests = await openNewForm();
+    await choose("保存方法", "Save Webpage");
+    await toggleBody();
+    expect(statuses()).toContain("Bookmark と同じ結果になります");
+    await choose("本文の先頭に置く画像", "サイトアイコン");
+    expect(bodyText()).not.toContain("Bookmark と同じ結果になります");
+    await choose("本文の先頭に置く画像", "なし");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      clipAction: "webpage-content",
+      content: { pageContent: false },
+    });
+  });
+
+  it("shows saved content settings and keeps them when Bookmark is chosen", async () => {
+    const requests = await renderSaved(SAVED_CONTENT);
+    expect(controlByLabel("保存方法").textContent).toContain("Save Webpage");
+    expect(bodySwitch().getAttribute("aria-checked")).toBe("false");
+    expect(imageSelect().textContent).toContain("サイトアイコン");
+    await choose("保存方法", "Bookmark");
+    expect(isDisabled(bodySwitch())).toBe(true);
+    expect(bodySwitch().getAttribute("aria-checked")).toBe("false");
+    expect(imageSelect().textContent).toContain("サイトアイコン");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      clipAction: "bookmark",
+      content: { imageSource: "site-icon", pageContent: false },
+    });
+  });
+
+  it("keeps the saved clip action and content when only another field changes", async () => {
+    const requests = await renderSaved(SAVED_CONTENT);
+    await openRow("Title");
+    await edit("取得できない場合のタイトル", "別のタイトル");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      clipAction: "webpage-content",
+      content: { imageSource: "site-icon", pageContent: false },
+    });
+  });
+
+  it("keeps the clip action and content when the destination changes", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [SAVED_CONTENT],
+      respond: (request) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return searchResult([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_B,
+                label: "別の保存先",
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema(request.dataSourceId));
+          default:
+            return Result.succeed([SAVED_CONTENT]);
+        }
+      },
+    });
+    await renderFormEditor(runtime, SAVED_CONTENT);
+    await click("保存先を変更");
+    await act(async () => {
+      dom.window.document
+        .querySelector<HTMLElement>('[role="option"]')
+        ?.click();
+      await flush(dom.window);
+    });
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      clipAction: "webpage-content",
+      content: { imageSource: "site-icon", pageContent: false },
+      dataSourceId: SOURCE_B,
+    });
+  });
+
+  it("is not dirty for an untouched Bookmark form and saves it without content", async () => {
+    const dirty = vi.fn<(value: boolean) => void>();
+    const requests = await renderSaved(FORM, dirty);
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    await choose("保存方法", "Save Webpage");
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    await choose("保存方法", "Bookmark");
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form).toMatchObject({ clipAction: "bookmark" });
+    expect(form).not.toHaveProperty("content");
+  });
+
+  it("treats the default content like a missing one when judging changes", async () => {
+    const dirty = vi.fn<(value: boolean) => void>();
+    await renderSaved(
+      {
+        ...FORM,
+        clipAction: "webpage-content",
+        content: { pageContent: true },
+      },
+      dirty
+    );
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    await choose("本文の先頭に置く画像", "メイン画像");
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    await choose("本文の先頭に置く画像", "なし");
+    expect(dirty).toHaveBeenLastCalledWith(false);
+  });
+
+  describe("form summaries", () => {
+    const SECOND = { ...FORM, id: FORM_B };
+    const chooseButtons = () =>
+      [...dom.window.document.querySelectorAll("button")].filter((button) =>
+        button.getAttribute("aria-label")?.endsWith("を選択")
+      );
+
+    async function expectBothSelectable(forms: NotionForm[]) {
+      const { runtime } = testRuntime({ forms });
+      await render(runtime);
+      const buttons = chooseButtons();
+      expect(buttons).toHaveLength(2);
+      expect(buttons.map((button) => button.disabled)).toEqual([false, false]);
+      return buttons.map((button) => button.getAttribute("aria-label") ?? "");
+    }
+
+    it("names the clip action and tells forms that differ only by it apart", async () => {
+      const labels = await expectBothSelectable([
+        FORM,
+        { ...SECOND, clipAction: "webpage-content" },
+      ]);
+      expect(labels[0]).toContain("Bookmark");
+      expect(labels[1]).toContain("Save Webpage");
+    });
+
+    it("tells Save Webpage forms that differ only by content apart", async () => {
+      const labels = await expectBothSelectable([
+        { ...FORM, clipAction: "webpage-content" },
+        {
+          ...SECOND,
+          clipAction: "webpage-content",
+          content: { imageSource: "main-image", pageContent: false },
+        },
+      ]);
+      expect(labels[0]).not.toContain("先頭画像");
+      expect(labels[1]).toContain("本文を保存しない");
+      expect(labels[1]).toContain("先頭画像: メイン画像");
+    });
+
+    it("treats Bookmark forms that differ only by paused content as the same result", async () => {
+      const labels = await expectBothSelectable([
+        FORM,
+        {
+          ...SECOND,
+          content: { imageSource: "main-image", pageContent: false },
+        },
+      ]);
+      for (const label of labels) {
+        expect(label).not.toContain("本文を保存しない");
+        expect(label).not.toContain("先頭画像");
+        expect(label).toContain("同じ設定のフォームと保存結果は同じです");
+      }
     });
   });
 });

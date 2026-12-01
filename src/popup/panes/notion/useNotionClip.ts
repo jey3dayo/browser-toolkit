@@ -35,6 +35,7 @@ import {
   withCreatedOption,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -192,11 +193,17 @@ async function loadClipDraft(
 async function resolveClipSave(
   result: Result.Result<NotionCreatedPage, NotionError>,
   view: EditingClip,
+  truncated: boolean,
   recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
   recoveryError?: NotionError
 ): Promise<ClipView> {
   if (Result.isSuccess(result)) {
-    return { form: view.draft.form, page: result.value, screen: "saved" };
+    return {
+      form: view.draft.form,
+      page: result.value,
+      screen: "saved",
+      truncated,
+    };
   }
   const { error } = result;
   const draft = await recoverSchema(error);
@@ -222,6 +229,11 @@ export function useNotionClip(
   const [resolvesAll, setResolvesAll] = useState(!direct);
   const serial = useRef(0);
   const busy = useRef<boolean>(false);
+  const {
+    plan: contentPlan,
+    reset: resetContent,
+    view: contentState,
+  } = useNotionClipContent(runtime, view, serial, busy);
   const form = selectedForm(view);
   const forms = local.status === "ready" ? local.forms : null;
   const candidate =
@@ -289,6 +301,7 @@ export function useNotionClip(
       }
       serial.current += 1;
       const request = serial.current;
+      resetContent(selected);
       setView({ form: selected, screen: "loading" });
       const isCurrent = () => request === serial.current;
       const result = await loadClipDraft(
@@ -330,6 +343,11 @@ export function useNotionClip(
       loadSelection(latest ?? form);
     }
   }, [form, latest, loadSelection]);
+
+  const contentView = useMemo(
+    () => ({ ...contentState, reselect: restart }),
+    [contentState, restart]
+  );
 
   const retrySelection = useCallback(() => {
     if (view.screen === "load-error") {
@@ -480,10 +498,16 @@ export function useNotionClip(
       ? view.error
       : undefined;
   const submit = useCallback(async () => {
-    if (busy.current || view.screen !== "editing" || !saveConnection) {
+    if (
+      busy.current ||
+      view.screen !== "editing" ||
+      !saveConnection ||
+      contentPlan.blocked
+    ) {
       return;
     }
     const { draft } = view;
+    const { blocks } = contentPlan;
     const fields = clipFieldErrors(draft);
     if (fields) {
       setView({ ...view, fields });
@@ -513,6 +537,7 @@ export function useNotionClip(
       }
       const result = await sendNotionRequest(runtime, {
         ...draft.input,
+        ...(blocks.length > 0 && { blocks }),
         action: "notionCreatePage",
         connectionId: saveConnection.connectionId,
         formId: draft.form.id,
@@ -527,6 +552,7 @@ export function useNotionClip(
       const next = await resolveClipSave(
         result,
         view,
+        contentPlan.truncated,
         (error) =>
           restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
         recoveryError
@@ -539,6 +565,7 @@ export function useNotionClip(
     }
   }, [
     connectionRevision,
+    contentPlan,
     guardToken,
     recoveryError,
     reload,
@@ -563,6 +590,7 @@ export function useNotionClip(
     changeInput,
     comparisonFailed,
     comparisons,
+    content: contentView,
     createOption,
     deciding:
       deciding &&

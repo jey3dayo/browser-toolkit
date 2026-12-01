@@ -122,8 +122,8 @@ export const MappingsLight: Story = {
     );
     await userEvent.click(saveMethod);
     await expect(
-      await page.findByRole("option", { name: "Save Webpage（準備中）" })
-    ).toHaveAttribute("aria-disabled", "true");
+      await page.findByRole("option", { name: "Save Webpage" })
+    ).not.toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(canvas.getByRole("combobox", { name: "Status" }));
@@ -135,6 +135,88 @@ export const MappingsLight: Story = {
     await userEvent.keyboard("{Escape}");
   },
 };
+export const ContentPausedOnBookmark: Story = {
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    const content = canvas.getByRole("group", { name: "本文" });
+    await expect(
+      within(content).getByRole("switch", { name: "本文を保存" })
+    ).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
+    ).toBeDisabled();
+    await expect(content).toHaveTextContent(
+      "Save Webpage を選ぶと、この設定で保存します。"
+    );
+  },
+};
+
+export const SaveWebpageContent: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "最初のフォームを作成" })
+    );
+    const destination = canvas.getByRole("button", { name: "既存 DB を接続" });
+    await waitFor(() => expect(destination).toBeEnabled());
+    await userEvent.click(destination);
+    await userEvent.click(
+      await canvas.findByRole("option", { name: "記事一覧" })
+    );
+    await userEvent.click(
+      await canvas.findByRole("combobox", { name: "保存方法" })
+    );
+    await userEvent.click(
+      await page.findByRole("option", { name: "Save Webpage" })
+    );
+
+    const content = canvas.getByRole("group", { name: "本文" });
+    const body = within(content).getByRole("switch", { name: "本文を保存" });
+    await expect(body).toBeChecked();
+    await userEvent.click(
+      within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
+    );
+    await userEvent.click(
+      await page.findByRole("option", { name: "サイトアイコン" })
+    );
+    await userEvent.click(body);
+    await expect(body).not.toBeChecked();
+    await expect(
+      canvas.queryByText(
+        "本文を保存せず、先頭の画像も置かないため、Bookmark と同じ結果になります。"
+      )
+    ).toBeNull();
+
+    const editor = canvas.getByRole("form", { name: "新規フォーム" });
+    await userEvent.click(
+      within(editor).getByRole("button", { name: "フォームを保存" })
+    );
+    await canvas.findByRole("button", { name: "このフォームでクリップ" });
+    await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
+    await userEvent.click(
+      await canvas.findByRole("button", { name: EDIT_ARTICLES })
+    );
+    const saved = await canvas.findByRole("group", { name: "本文" });
+    await expect(
+      canvas.getByRole("combobox", { name: "保存方法" })
+    ).toHaveTextContent("Save Webpage");
+    await expect(
+      within(saved).getByRole("switch", { name: "本文を保存" })
+    ).not.toBeChecked();
+    await expect(
+      within(saved).getByRole("combobox", { name: "本文の先頭に置く画像" })
+    ).toHaveTextContent("サイトアイコン");
+  },
+};
+
 export const MappingsAuto: Story = {
   globals: { theme: "auto" },
   play: async ({ canvasElement }) => {
