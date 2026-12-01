@@ -160,6 +160,158 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function captureDiscoveryLogs(debugMode: boolean) {
+  const stored: Record<string, unknown> = { debugMode };
+  vi.stubGlobal("__MBU_IS_VITEST__", false);
+  vi.stubGlobal("chrome", {
+    storage: {
+      local: {
+        get: (keys: string[], callback?: (result: object) => void) => {
+          const values = Object.fromEntries(
+            keys.map((key) => [key, stored[key]])
+          );
+          callback?.(values);
+          return Promise.resolve(values);
+        },
+        set: (values: object, callback: () => void) => {
+          Object.assign(stored, values);
+          callback();
+        },
+      },
+    },
+  });
+  const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+  return { consoleLog, stored };
+}
+
+describe("Notion destination discovery diagnostics", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("records a malformed later search page and candidate exclusions without changing the partial result", async () => {
+    const { stored, consoleLog } = captureDiscoveryLogs(true);
+    network
+      .mockResolvedValueOnce(
+        search(
+          [
+            source(),
+            source({ id: SECOND_SOURCE }),
+            source({ id: THIRD_SOURCE }),
+          ],
+          true,
+          "next"
+        )
+      )
+      .mockResolvedValueOnce(search([{ id: TOKEN }]))
+      .mockResolvedValueOnce(
+        database({
+          data_sources: [
+            { id: SOURCE, name: "Articles" },
+            { id: SECOND_SOURCE, name: "Articles" },
+          ],
+          parent: { page_id: PAGE, type: "page_id" },
+          title: [{ plain_text: `Bookmarks ${TOKEN}` }],
+        })
+      )
+      .mockResolvedValueOnce(apiError(403, "restricted_resource"));
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.succeed({ incomplete: true, options: [] })
+    );
+    expect(stored.debugLogs).toEqual([
+      expect.objectContaining({
+        context: "notion-destinations",
+        data: {
+          counts: {
+            "display-name-collision": 2,
+            "parent-label-unresolved": 1,
+            "search-invalid-response": 1,
+            "source-missing-from-database": 1,
+          },
+          diagnostics: expect.arrayContaining([
+            { page: 2, reason: "search-invalid-response" },
+            {
+              databaseId: DATABASE,
+              databaseName: "Bookmarks [REDACTED]",
+              parentType: "page_id",
+              reason: "parent-label-unresolved",
+            },
+            expect.objectContaining({
+              databaseId: DATABASE,
+              dataSourceId: THIRD_SOURCE,
+              reason: "source-missing-from-database",
+            }),
+            ...[SOURCE, SECOND_SOURCE].map((dataSourceId) => ({
+              collisionCount: 1,
+              databaseId: DATABASE,
+              databaseName: "Bookmarks [REDACTED]",
+              dataSourceId,
+              reason: "display-name-collision",
+            })),
+          ]),
+          optionCount: 0,
+          searchedSourceCount: 3,
+        },
+        message: "discovery summary",
+      }),
+    ]);
+    expect(JSON.stringify(stored.debugLogs)).not.toContain(TOKEN);
+    expect(JSON.stringify(consoleLog.mock.calls)).not.toContain(TOKEN);
+  });
+
+  it.each([
+    {
+      diagnostic: {
+        errorKind: "http",
+        reason: "database-request-failed",
+        status: 404,
+      },
+      response: () => apiError(404, "object_not_found", { message: TOKEN }),
+    },
+    {
+      diagnostic: { errorKind: "network", reason: "database-request-failed" },
+      response: () => Promise.reject(new Error(TOKEN)),
+    },
+    {
+      diagnostic: { reason: "database-invalid-response" },
+      response: () => database({ data_sources: TOKEN }),
+    },
+    {
+      diagnostic: { databaseName: "Bookmarks", reason: "database-in-trash" },
+      response: () => database({ in_trash: true }),
+    },
+  ])(
+    "records a dropped database as $diagnostic",
+    async ({ response, diagnostic }) => {
+      const { stored } = captureDiscoveryLogs(true);
+      network
+        .mockResolvedValueOnce(search([source()]))
+        .mockImplementationOnce(async () => response());
+      expect(await listNotionDatabases(TOKEN)).toEqual(
+        Result.succeed({ incomplete: true, options: [] })
+      );
+      expect(stored.debugLogs).toEqual([
+        expect.objectContaining({
+          data: expect.objectContaining({
+            counts: { [diagnostic.reason]: 1 },
+            diagnostics: [{ databaseId: DATABASE, ...diagnostic }],
+          }),
+        }),
+      ]);
+    }
+  );
+
+  it("does not emit discovery diagnostics when debug mode is disabled", async () => {
+    const { consoleLog, stored } = captureDiscoveryLogs(false);
+    network.mockResolvedValueOnce(Response.json({}));
+    expect(await listNotionDatabases(TOKEN)).toEqual(
+      Result.fail({ kind: "invalid-response" })
+    );
+    expect(stored.debugLogs).toBeUndefined();
+    expect(consoleLog).not.toHaveBeenCalled();
+  });
+});
+
 describe("Notion API", () => {
   it("tests the current token at the fixed bot endpoint with the pinned API version", async () => {
     network.mockResolvedValueOnce(
