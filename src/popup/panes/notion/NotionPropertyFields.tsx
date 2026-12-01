@@ -17,13 +17,19 @@ import type {
   NotionProperty,
   NotionPropertyValue,
 } from "@/schemas/notion";
+import {
+  missingRequiredPropertyIds,
+  orderNotionProperties,
+} from "@/utils/notion_field_settings";
 
 type NotionPropertyFieldsProps = {
   assignedIds: ReadonlySet<string>;
   cover?: NotionForm["coverSource"];
   coverMissing?: "absent" | "unavailable";
+  fieldSettings?: NotionForm["fieldSettings"];
   messages: ReadonlyMap<string, string>;
   properties: NotionProperty[];
+  reviewIds: ReadonlySet<string>;
   urlPropertyId?: string;
   input: NotionCreatePageInput;
   onChange: (input: NotionCreatePageInput) => void;
@@ -32,50 +38,20 @@ type NotionPropertyFieldsProps = {
   required?: boolean;
 };
 
-const PRIMARY_PROPERTY_LIMIT = 3;
-
-function hasInitialValue(entry: NotionPropertyValue | undefined): boolean {
-  if (!entry) {
-    return false;
-  }
-  if (typeof entry.value === "string") {
-    return entry.value.trim() !== "";
-  }
-  if (Array.isArray(entry.value)) {
-    return entry.value.length > 0;
-  }
-  return true;
-}
-
-function primaryPropertyIds(
-  additional: NotionProperty[],
-  input: NotionCreatePageInput
-): Set<string> {
-  return new Set(
-    additional
-      .filter(
-        (property, index) =>
-          index < PRIMARY_PROPERTY_LIMIT ||
-          hasInitialValue(
-            input.values.find(({ propertyId }) => propertyId === property.id)
-          )
-      )
-      .map((property) => property.id)
-  );
-}
-
 type AdditionalSection = {
   expanded: boolean;
   key: string;
-  primaryIds: Set<string>;
+  revealedIds: ReadonlySet<string>;
 };
 
 export function NotionPropertyFields({
   assignedIds,
   cover,
   coverMissing,
+  fieldSettings,
   messages,
   properties,
+  reviewIds,
   urlPropertyId,
   input,
   onChange,
@@ -141,10 +117,12 @@ export function NotionPropertyFields({
         assignedIds={assignedIds}
         disabled={disabled}
         errors={errors}
+        fieldSettings={fieldSettings}
         input={input}
         messages={messages}
         onChange={onChange}
         properties={properties}
+        reviewIds={reviewIds}
         urlPropertyId={urlPropertyId}
       />
     </Stack>
@@ -155,42 +133,74 @@ function NotionAdditionalFields({
   assignedIds,
   disabled,
   errors,
+  fieldSettings,
   input,
   messages,
   onChange,
   properties,
+  reviewIds,
   urlPropertyId,
 }: Omit<
   NotionPropertyFieldsProps,
   "cover" | "coverMissing" | "required"
 >): React.JSX.Element {
-  const additional = properties.filter(
-    (property) => property.type !== "title" && property.id !== urlPropertyId
+  const additional = orderNotionProperties(
+    properties.filter(
+      (property) => property.type !== "title" && property.id !== urlPropertyId
+    ),
+    fieldSettings
   );
+  const settings = new Map(
+    fieldSettings?.map((setting) => [setting.propertyId, setting])
+  );
+  const emptyRequiredIds = new Set(
+    missingRequiredPropertyIds(properties, input.values, fieldSettings)
+  );
+  const mustShowIds = additional
+    .filter(
+      ({ id: propertyId }) =>
+        settings.get(propertyId)?.hidden &&
+        (errors?.properties.has(propertyId) ||
+          reviewIds.has(propertyId) ||
+          emptyRequiredIds.has(propertyId))
+    )
+    .map(({ id: propertyId }) => propertyId);
   const sectionKey = additional.map((property) => property.id).join("|");
   const [section, setSection] = useState<AdditionalSection>(() => ({
     expanded: false,
     key: sectionKey,
-    primaryIds: primaryPropertyIds(additional, input),
+    revealedIds: new Set(mustShowIds),
   }));
   if (section.key !== sectionKey) {
     setSection({
       expanded: false,
       key: sectionKey,
-      primaryIds: primaryPropertyIds(additional, input),
+      revealedIds: new Set(mustShowIds),
+    });
+  } else if (
+    mustShowIds.some((propertyId) => !section.revealedIds.has(propertyId))
+  ) {
+    setSection({
+      ...section,
+      revealedIds: new Set([...section.revealedIds, ...mustShowIds]),
     });
   }
-  const isPrimary = ({ id: propertyId }: NotionProperty) =>
-    section.primaryIds.has(propertyId) ||
-    messages.has(propertyId) ||
-    assignedIds.has(propertyId);
-  const primary = additional.filter(isPrimary);
-  const hidden = additional.filter((property) => !isPrimary(property));
-  const hiddenHasError = hidden.some((property) =>
+  const shown = additional.filter(
+    ({ id: propertyId }) =>
+      (assignedIds.has(propertyId) &&
+        (!settings.get(propertyId)?.hidden ||
+          section.revealedIds.has(propertyId))) ||
+      (!assignedIds.has(propertyId) && messages.has(propertyId))
+  );
+  const collapsed = additional.filter(
+    ({ id: propertyId }) =>
+      !(assignedIds.has(propertyId) || messages.has(propertyId))
+  );
+  const collapsedHasError = collapsed.some((property) =>
     errors?.properties.has(property.id)
   );
-  const showHidden = section.expanded || hiddenHasError;
-  const toggleHidden = useCallback(
+  const showCollapsed = section.expanded || collapsedHasError;
+  const toggleCollapsed = useCallback(
     () =>
       setSection((current) => ({ ...current, expanded: !current.expanded })),
     []
@@ -218,7 +228,7 @@ function NotionAdditionalFields({
   );
   return (
     <>
-      {primary.map((property) => (
+      {shown.map((property) => (
         <NotionPreviewField
           disabled={disabled}
           entry={input.values.find(
@@ -230,27 +240,29 @@ function NotionAdditionalFields({
           onChange={changeAdditional}
           onRemove={removeAdditional}
           property={property}
+          required={settings.get(property.id)?.required}
         />
       ))}
-      {hidden.length > 0 ? (
+      {collapsed.length > 0 ? (
         <>
           <Button
-            aria-expanded={showHidden}
+            aria-expanded={showCollapsed}
             className="notion-more-fields"
-            onClick={toggleHidden}
+            onClick={toggleCollapsed}
             type="button"
           >
             <Icon
               aria-hidden="true"
-              name={showHidden ? "chevron-down" : "chevron-right"}
+              name={showCollapsed ? "chevron-down" : "chevron-right"}
               size={14}
             />
-            {t(showHidden ? "notionPane.lessFields" : "notionPane.moreFields", {
-              count: hidden.length,
-            })}
+            {t(
+              showCollapsed ? "notionPane.lessFields" : "notionPane.moreFields",
+              { count: collapsed.length }
+            )}
           </Button>
-          {showHidden
-            ? hidden.map((property) => (
+          {showCollapsed
+            ? collapsed.map((property) => (
                 <NotionPreviewField
                   key={property.id}
                   disabled={disabled}

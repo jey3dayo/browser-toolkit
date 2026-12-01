@@ -147,16 +147,20 @@ export function NotionEditor({
         <NotionPropertyFields
           assignedIds={
             new Set(
-              draft.form.fieldSources?.map(({ propertyId }) => propertyId)
+              [...(draft.form.fieldSources ?? []), ...draft.form.defaults].map(
+                ({ propertyId }) => propertyId
+              )
             )
           }
           cover={draft.form.coverSource}
           coverMissing={draft.coverMissing}
           messages={notionPreviewMessages(draft)}
           properties={draft.schema.properties}
+          reviewIds={new Set(draft.review.keys())}
           urlPropertyId={draft.form.urlPropertyId}
           disabled={Boolean(busy)}
           errors={active.fields}
+          fieldSettings={draft.form.fieldSettings}
           input={draft.input}
           onChange={changeInput}
           required

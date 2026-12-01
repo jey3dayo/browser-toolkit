@@ -786,6 +786,93 @@ describe("Notion form editor", () => {
     });
   });
 
+  describe("field settings round trip", () => {
+    const columns: NotionDatabaseSchema["properties"] = [
+      { id: "column-A", name: "項目A", type: "url" },
+      { id: "column-B", name: "項目B", type: "url" },
+    ];
+    const settingsForm: NotionForm = {
+      ...FORM,
+      defaults: [
+        ...FORM.defaults,
+        {
+          propertyId: "column-B",
+          type: "url",
+          value: "https://example.test/b",
+        },
+      ],
+      fieldSettings: [
+        { hidden: true, propertyId: "column-B", required: true },
+        { propertyId: "column-A" },
+      ],
+      fieldSources: [{ propertyId: "column-A", source: "none", type: "url" }],
+    };
+    const savedForm = (requests: ReturnType<typeof testRuntime>["requests"]) =>
+      requests.mock.calls
+        .map(([request]) => request)
+        .flatMap((request) =>
+          request.action === "notionMutateForm" &&
+          request.mutation.operation === "update"
+            ? [request.mutation.form]
+            : []
+        )[0];
+
+    it("saves an untouched form with its settings and their order unchanged", async () => {
+      const { requests, runtime } = editorRuntime(settingsForm, columns);
+      await renderFormEditor(runtime, settingsForm);
+      await click("フォームを保存");
+      expect(savedForm(requests)?.fieldSettings).toEqual(
+        settingsForm.fieldSettings
+      );
+    });
+
+    it("keeps a column's settings when its source is changed", async () => {
+      const { requests, runtime } = editorRuntime(settingsForm, columns);
+      await renderFormEditor(runtime, settingsForm);
+      await act(async () => {
+        await selectBaseUiOption(
+          dom.window,
+          getButton("「項目A」の値の取得元"),
+          "ページ URL"
+        );
+      });
+      await click("フォームを保存");
+      const saved = savedForm(requests);
+      expect(saved?.fieldSources).toEqual([
+        { propertyId: "column-A", source: "url", type: "url" },
+      ]);
+      expect(saved?.fieldSettings).toEqual(settingsForm.fieldSettings);
+    });
+
+    it("drops only settings whose column assignment is gone", async () => {
+      const withGone: NotionForm = {
+        ...settingsForm,
+        fieldSettings: [
+          ...(settingsForm.fieldSettings ?? []),
+          { propertyId: "column-gone", required: true },
+        ],
+        fieldSources: [
+          ...(settingsForm.fieldSources ?? []),
+          { propertyId: "column-gone", source: "none", type: "url" },
+        ],
+      };
+      const { requests, runtime } = editorRuntime(withGone, columns);
+      await renderFormEditor(runtime, withGone);
+      await click("フォームを保存");
+      expect(savedForm(requests)?.fieldSettings).toEqual(
+        settingsForm.fieldSettings
+      );
+    });
+
+    it("does not add a settings key to a form that had none", async () => {
+      const { requests, runtime } = editorRuntime(FORM, columns);
+      await renderFormEditor(runtime, FORM);
+      await click("フォームを保存");
+      expect(savedForm(requests)).toBeDefined();
+      expect(savedForm(requests)).not.toHaveProperty("fieldSettings");
+    });
+  });
+
   it.each([
     { columns: [], mapping: undefined, name: "no URL columns" },
     {
@@ -1505,7 +1592,7 @@ describe("Notion clip pane", () => {
     expect(dom.window.document.activeElement).toBe(getButton(CHOOSE_ARTICLES));
   });
 
-  it("collapses additional properties beyond the first three behind a toggle", async () => {
+  it("shows every assigned property in full and collapses only unassigned ones behind a toggle", async () => {
     const extra: NotionDatabaseSchema["properties"] = [1, 2, 3, 4, 5].map(
       (index) => ({
         id: `field-${index}`,
@@ -1514,6 +1601,20 @@ describe("Notion clip pane", () => {
       })
     );
     const { runtime } = testRuntime({
+      forms: [
+        {
+          ...FORM,
+          defaults: [
+            ...FORM.defaults,
+            { propertyId: "field-2", type: "rich_text", value: "固定" },
+          ],
+          fieldSources: [
+            { propertyId: "field-1", source: "author", type: "rich_text" },
+            { propertyId: "field-3", source: "none", type: "rich_text" },
+            { propertyId: "field-4", source: "none", type: "rich_text" },
+          ],
+        },
+      ],
       respond: () => Result.succeed(schema(SOURCE_A, extra)),
     });
     await render(runtime);
@@ -1522,15 +1623,178 @@ describe("Notion clip pane", () => {
       [...dom.window.document.querySelectorAll("label")].map((label) =>
         label.textContent?.trim()
       );
-    expect(fieldLabels()).toContain("フィールド1");
-    expect(fieldLabels()).toContain("フィールド3");
-    expect(fieldLabels()).not.toContain("フィールド4");
-    expect(fieldLabels()).not.toContain("フィールド5");
-    await click("さらに2件のフィールド");
-    expect(fieldLabels()).toContain("フィールド4");
+    expect(fieldLabels()).toEqual([
+      "タイトル",
+      "元ページの URL",
+      "フィールド1",
+      "フィールド2",
+      "フィールド3",
+      "フィールド4",
+    ]);
+    await click("さらに1件のフィールド");
     expect(fieldLabels()).toContain("フィールド5");
     await click("フィールドを閉じる");
-    expect(fieldLabels()).not.toContain("フィールド4");
+    expect(fieldLabels()).not.toContain("フィールド5");
+  });
+
+  describe("field settings", () => {
+    const urlColumns: NotionDatabaseSchema["properties"] = [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+    ].map((name) => ({
+      id: `column-${name}`,
+      name: `項目${name}`,
+      type: "url",
+    }));
+    const assignedWithoutValue = (name: string) =>
+      ({ propertyId: `column-${name}`, source: "none", type: "url" }) as const;
+    const extraLabels = () =>
+      [...dom.window.document.querySelectorAll("label")]
+        .map((label) => label.textContent?.trim())
+        .slice(2);
+    const runtimeFor = (form: NotionForm) =>
+      testRuntime({
+        forms: [form],
+        respond: (request) =>
+          request.action === "notionGetDatabaseSchema"
+            ? Result.succeed(schema(request.dataSourceId, urlColumns))
+            : Result.succeed(PAGE),
+      });
+
+    it("lists assigned columns in the configured order, then the rest in schema order", async () => {
+      const { runtime } = runtimeFor({
+        ...FORM,
+        fieldSettings: [{ propertyId: "column-D" }, { propertyId: "column-B" }],
+        fieldSources: ["A", "B", "C", "D"].map(assignedWithoutValue),
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(extraLabels()).toEqual(["項目D", "項目B", "項目A", "項目C"]);
+      expect(getButton("さらに1件のフィールド")).toBeDefined();
+    });
+
+    it("keeps the schema order when the form has no settings", async () => {
+      const { runtime } = runtimeFor({
+        ...FORM,
+        fieldSources: ["D", "B", "A"].map(assignedWithoutValue),
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(extraLabels()).toEqual(["項目A", "項目B", "項目D"]);
+    });
+
+    it("blocks saving until a required column has a value, then saves it", async () => {
+      const { requests, runtime } = runtimeFor({
+        ...FORM,
+        fieldSettings: [{ propertyId: "column-A", required: true }],
+        fieldSources: [assignedWithoutValue("A")],
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(getInput("項目A *").required).toBe(true);
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(0);
+      expect(dom.window.document.body.textContent).toContain(
+        "必須のフィールドです。値を入力してください。"
+      );
+      await edit("項目A *", "https://example.test/a");
+      expect(dom.window.document.body.textContent).not.toContain(
+        "必須のフィールドです。"
+      );
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(1);
+      expect(pageCreates(requests)[0]?.values).toContainEqual({
+        propertyId: "column-A",
+        type: "url",
+        value: "https://example.test/a",
+      });
+    });
+
+    it("does not render hidden columns but still sends their fixed and page-derived values", async () => {
+      const { requests, runtime } = runtimeFor({
+        ...FORM,
+        defaults: [
+          ...FORM.defaults,
+          {
+            propertyId: "column-A",
+            type: "url",
+            value: "https://example.test/fixed",
+          },
+        ],
+        fieldSettings: [
+          { hidden: true, propertyId: "column-A" },
+          { hidden: true, propertyId: "column-B" },
+        ],
+        fieldSources: [
+          { propertyId: "column-A", source: "fixed", type: "url" },
+          { propertyId: "column-B", source: "url", type: "url" },
+        ],
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(extraLabels()).toEqual([]);
+      expect(getButton("さらに3件のフィールド")).toBeDefined();
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(1);
+      expect(pageCreates(requests)[0]?.values).toEqual(
+        expect.arrayContaining([
+          {
+            propertyId: "column-A",
+            type: "url",
+            value: "https://example.test/fixed",
+          },
+          { propertyId: "column-B", type: "url", value: INITIAL_TAB.url },
+        ])
+      );
+    });
+
+    it("reveals a hidden column once it has an error and keeps it after the error is fixed", async () => {
+      const { requests, runtime } = runtimeFor({
+        ...FORM,
+        defaults: [
+          ...FORM.defaults,
+          { propertyId: "column-A", type: "url", value: "not a url" },
+        ],
+        fieldSettings: [{ hidden: true, propertyId: "column-A" }],
+        fieldSources: [
+          { propertyId: "column-A", source: "fixed", type: "url" },
+        ],
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(extraLabels()).toEqual([]);
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(0);
+      expect(extraLabels()).toEqual(["項目A"]);
+      await edit("項目A", "https://example.test/a");
+      expect(dom.window.document.body.textContent).not.toContain(
+        "HTTP(S) の URL を2,000文字以内で入力してください。"
+      );
+      expect(extraLabels()).toEqual(["項目A"]);
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(1);
+    });
+
+    it("shows a required hidden column while it is empty and keeps showing it once filled", async () => {
+      const { requests, runtime } = runtimeFor({
+        ...FORM,
+        fieldSettings: [
+          { hidden: true, propertyId: "column-A", required: true },
+          { hidden: true, propertyId: "column-B" },
+        ],
+        fieldSources: [assignedWithoutValue("A"), assignedWithoutValue("B")],
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(extraLabels()).toEqual(["項目A *"]);
+      await edit("項目A *", "https://example.test/a");
+      expect(extraLabels()).toEqual(["項目A *"]);
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(1);
+    });
   });
 
   it("discards late schema and tab results after returning and selecting a new form", async () => {
@@ -2106,6 +2370,7 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     await edit("タイトル", "自分の入力");
+    await click("さらに1件のフィールド");
     await edit("関連 URL", "https://example.test/related");
     const latest = {
       ...FORM,

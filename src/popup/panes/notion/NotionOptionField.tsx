@@ -15,6 +15,7 @@ type OptionFieldProps = {
   error?: string;
   icon?: IconName;
   id: string;
+  required?: boolean;
   unselectedLabel: string;
 } & (
   | {
@@ -65,7 +66,7 @@ function removeLabel(name: string): string {
 }
 
 export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
-  const { disabled, error, icon, id, property } = props;
+  const { disabled, error, icon, id, property, required } = props;
   const errorId = error ? id.concat("-error") : undefined;
   const { options } = property;
   const groups = useMemo(
@@ -87,7 +88,12 @@ export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
   return (
     <Field
       htmlFor={id}
-      label={<NotionFieldLabel icon={icon} name={property.name} />}
+      label={
+        <NotionFieldLabel
+          icon={icon}
+          name={required ? `${property.name} *` : property.name}
+        />
+      }
     >
       {props.multiple ? (
         <ChoiceSelect

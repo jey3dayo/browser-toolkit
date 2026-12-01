@@ -841,6 +841,70 @@ describe("Notion runtime listener", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  describe("field settings", () => {
+    const assigned: NotionFormInput = {
+      ...FORM_INPUT,
+      defaults: [
+        { propertyId: "title", type: "title", value: "既定" },
+        { propertyId: "notes", type: "rich_text", value: "固定" },
+      ],
+      fieldSettings: [
+        { propertyId: "later", required: true },
+        { hidden: true, propertyId: "notes", required: true },
+      ],
+      fieldSources: [
+        { propertyId: "later", source: "page-description", type: "rich_text" },
+      ],
+      urlPropertyId: "source",
+    };
+
+    it("keeps settings and their order through create, update and read", async () => {
+      expect(await send(createForm(assigned), OPTIONS)).toEqual(
+        Result.succeed([{ ...assigned, revision: 1 }])
+      );
+      const reordered = {
+        ...assigned,
+        fieldSettings: assigned.fieldSettings?.toReversed(),
+        revision: 1,
+      };
+      expect(await send(updateForm(reordered), OPTIONS)).toEqual(
+        Result.succeed([{ ...reordered, revision: 2 }])
+      );
+      expect(await send(READ_FORMS, OPTIONS)).toEqual(
+        Result.succeed([{ ...reordered, revision: 2 }])
+      );
+    });
+
+    it.each([
+      {
+        name: "a duplicated column",
+        settings: [{ propertyId: "notes" }, { propertyId: "notes" }],
+      },
+      { name: "the original URL column", settings: [{ propertyId: "source" }] },
+      { name: "an unassigned column", settings: [{ propertyId: "other" }] },
+      { name: "the title column", settings: [{ propertyId: "title" }] },
+    ])("rejects settings for $name", async ({ settings }) => {
+      const form = { ...assigned, fieldSettings: settings };
+      expect(await send(createForm(form), OPTIONS, false)).toEqual(
+        failure("invalid-request")
+      );
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    });
+
+    it("does not add settings to legacy or settings-free forms on read", async () => {
+      persisted.notionForms = [
+        legacyReadLaterForm,
+        { ...STORED_FORM, id: SECOND_FORM },
+      ];
+      const result = await send(READ_FORMS);
+      expect(result).toMatchObject({ type: "Success" });
+      expect(JSON.stringify(result)).not.toContain("fieldSettings");
+      expect(JSON.stringify(persisted.notionForms)).not.toContain(
+        "fieldSettings"
+      );
+    });
+  });
+
   it("rejects duplicate creation and an update competing for the same revision", async () => {
     persisted.notionForms = [STORED_FORM];
     expect(await send(createForm(FORM_INPUT))).toEqual(failure("conflict"));

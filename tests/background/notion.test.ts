@@ -1222,6 +1222,84 @@ describe("Notion API", () => {
     ]);
   });
 
+  describe("required fields", () => {
+    const requiredForm: NotionForm = {
+      ...FORM_DATA,
+      defaults: [{ propertyId: "notes", type: "rich_text", value: "固定" }],
+      fieldSettings: [
+        { propertyId: "tags", required: true },
+        { propertyId: "notes", required: true },
+        { propertyId: "check", required: true },
+      ],
+    };
+
+    it.each([
+      { name: "has no entry", propertyId: "tags", values: [] },
+      {
+        name: "is an empty list",
+        propertyId: "tags",
+        values: [{ propertyId: "tags", type: "multi_select", value: [] }],
+      },
+      {
+        name: "is only whitespace",
+        propertyId: "notes",
+        values: [
+          { propertyId: "tags", type: "multi_select", value: [OPTION.id] },
+          { propertyId: "notes", type: "rich_text", value: " \n\t" },
+        ],
+      },
+    ] satisfies {
+      name: string;
+      propertyId: string;
+      values: NotionCreatePageInput["values"];
+    }[])(
+      "fails with validation and no POST when a required value $name",
+      async ({ propertyId, values }) => {
+        network.mockResolvedValueOnce(Response.json(source()));
+        expect(
+          await createNotionPage(TOKEN, requiredForm, { ...INPUT, values })
+        ).toEqual({
+          error: { kind: "validation", propertyId },
+          type: "Failure",
+        });
+        expect(requests()).toEqual([
+          [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        ]);
+      }
+    );
+
+    it("writes the page when every required value is present and treats a required checkbox as satisfied", async () => {
+      network
+        .mockResolvedValueOnce(Response.json(source()))
+        .mockResolvedValueOnce(page());
+      const values: NotionCreatePageInput["values"] = [
+        { propertyId: "tags", type: "multi_select", value: [OPTION.id] },
+        { propertyId: "notes", type: "rich_text", value: "本文" },
+      ];
+      expect(
+        await createNotionPage(TOKEN, requiredForm, { ...INPUT, values })
+      ).toEqual({ type: "Success", value: { pageId: PAGE, url: PAGE_URL } });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        [`${ORIGIN}/v1/pages`, "POST"],
+      ]);
+    });
+
+    it("saves without a value for a required column that no longer exists in the schema", async () => {
+      const { Tags: _removed, ...remaining } = properties;
+      network
+        .mockResolvedValueOnce(Response.json(source({ properties: remaining })))
+        .mockResolvedValueOnce(page());
+      const values: NotionCreatePageInput["values"] = [
+        { propertyId: "notes", type: "rich_text", value: "本文" },
+      ];
+      expect(
+        await createNotionPage(TOKEN, requiredForm, { ...INPUT, values })
+      ).toEqual({ type: "Success", value: { pageId: PAGE, url: PAGE_URL } });
+      expect(requests()).toContainEqual([`${ORIGIN}/v1/pages`, "POST"]);
+    });
+  });
+
   it("rejects a form whose selected original URL column was removed", async () => {
     network.mockResolvedValueOnce(
       Response.json(source({ properties: { Title: properties.Title } }))

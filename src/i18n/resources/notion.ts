@@ -94,6 +94,7 @@ export const notionPane = {
   openSettings: "設定を開く",
   originMapping: "元 URL → {{name}}",
   reloadForm: "フォームを再読み込み",
+  requiredField: "必須のフィールドです。値を入力してください。",
   reselectTab: "対象を選び直す",
   retry: "再試行",
   reviewProperties:

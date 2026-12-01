@@ -18,6 +18,7 @@ import {
   NotionTitleSchema,
   NotionWebUrlSchema,
 } from "@/schemas/notion";
+import { missingRequiredPropertyIds } from "@/utils/notion_field_settings";
 import { getNotionDatabaseSchema } from "./notion_destinations";
 import {
   type ApiResponse,
@@ -162,6 +163,14 @@ function buildPageBody(
       }
       writes.set(propertyId, write);
     }
+  }
+  const [missingRequiredId] = missingRequiredPropertyIds(
+    properties,
+    input.values,
+    form.fieldSettings
+  );
+  if (missingRequiredId) {
+    return Result.fail({ kind: "validation", propertyId: missingRequiredId });
   }
   const body = JSON.stringify({
     ...(input.coverUrl && {
