@@ -20,6 +20,7 @@ import {
   legacyWithdrawnTitleForm,
 } from "../fixtures/notionLegacyForms";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
+import { paragraph, text } from "../helpers/notionBlocks";
 
 const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const EXTENSION_ROOT = `chrome-extension://${EXTENSION_ID}`;
@@ -970,6 +971,181 @@ describe("Notion runtime listener", () => {
     expect(successful).toEqual(Result.succeed([STORED_FORM]));
     expect(persisted.notionForms).toEqual([STORED_FORM]);
   });
+});
+
+describe("Notion page content", () => {
+  const CHILDREN_URL = `https://api.notion.com/v1/blocks/${PAGE}/children`;
+  const blocks = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      paragraph(text(`block ${index}`))
+    );
+
+  async function prepareCreate() {
+    persisted.notionApiToken = TOKEN;
+    persisted.notionForms = [STORED_FORM];
+    const connectionId = await resolveConnectionId();
+    network.mockClear();
+    return { ...CREATE_PAGE, connectionId };
+  }
+
+  function createdPage() {
+    network
+      .mockResolvedValueOnce(notionTitleSource())
+      .mockResolvedValueOnce(
+        Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+      );
+  }
+
+  function appended() {
+    return Response.json({ object: "list", results: [] });
+  }
+
+  function requestLines() {
+    return network.mock.calls.map(
+      ([url, init]) => `${init?.method ?? "GET"} ${url}`
+    );
+  }
+
+  it.each([undefined, []])(
+    "sends no append request and adds no content result when blocks is %j",
+    async (value) => {
+      const request = await prepareCreate();
+      createdPage();
+
+      const result = await send({ ...request, blocks: value });
+
+      expect(result).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      expect(result).not.toHaveProperty("value.content");
+      expect(requestLines()).toEqual([
+        `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
+        "POST https://api.notion.com/v1/pages",
+      ]);
+    }
+  );
+
+  it("creates the page without children and then appends 250 blocks to it as 100, 100 and 50", async () => {
+    const request = await prepareCreate();
+    createdPage();
+    network.mockImplementation(() => Promise.resolve(appended()));
+    const content = blocks(250);
+
+    expect(await send({ ...request, blocks: content })).toEqual(
+      Result.succeed({
+        content: { saved: 250, total: 250 },
+        pageId: PAGE,
+        url: PAGE_URL,
+      })
+    );
+
+    expect(requestLines()).toEqual([
+      `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
+      "POST https://api.notion.com/v1/pages",
+      ...Array.from({ length: 3 }, () => `PATCH ${CHILDREN_URL}`),
+    ]);
+    expect(
+      JSON.parse(String(network.mock.calls[1]?.[1]?.body))
+    ).not.toHaveProperty("children");
+    const sizes = network.mock.calls
+      .slice(2)
+      .map(([, init]) => JSON.parse(String(init?.body)).children.length);
+    expect(sizes).toEqual([100, 100, 50]);
+  });
+
+  it("keeps the created page as a success and stops when an append is refused", async () => {
+    const request = await prepareCreate();
+    createdPage();
+    network.mockResolvedValueOnce(appended()).mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "restricted_resource",
+          message: "x",
+          object: "error",
+          status: 403,
+        },
+        { status: 403 }
+      )
+    );
+
+    const result = await send({ ...request, blocks: blocks(250) });
+
+    expect(result).toMatchObject({
+      type: "Success",
+      value: {
+        content: {
+          error: { kind: "forbidden", status: 403 },
+          saved: 100,
+          total: 250,
+        },
+        pageId: PAGE,
+        url: PAGE_URL,
+      },
+    });
+    expect(requestLines()).toHaveLength(4);
+    expect(persisted.notionLastFormId).toBe(FORM);
+  });
+
+  it("does not append content when the page was not created", async () => {
+    const request = await prepareCreate();
+    network.mockResolvedValueOnce(notionTitleSource()).mockResolvedValueOnce(
+      Response.json(
+        {
+          code: "validation_error",
+          message: "x",
+          object: "error",
+          status: 400,
+        },
+        { status: 400 }
+      )
+    );
+
+    expect(await send({ ...request, blocks: blocks(3) })).toMatchObject({
+      error: { kind: "validation" },
+      type: "Failure",
+    });
+    expect(requestLines()).toEqual([
+      `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
+      "POST https://api.notion.com/v1/pages",
+    ]);
+    expect(persisted.notionLastFormId).toBeUndefined();
+  });
+
+  const nested = (depth: number): unknown => ({
+    bulleted_list_item: {
+      ...(depth > 0 && { children: [nested(depth - 1)] }),
+      rich_text: [text("item")],
+    },
+    type: "bulleted_list_item",
+  });
+
+  it.each([
+    {
+      invalid: [
+        {
+          image: {
+            external: { url: "http://cdn.example.com/a.png" },
+            type: "external",
+          },
+          type: "image",
+        },
+      ],
+      name: "an http image URL",
+    },
+    { invalid: [nested(3)], name: "three levels of nested children" },
+    {
+      invalid: [{ ...paragraph(text("x")), unexpected: true }],
+      name: "an unknown key",
+    },
+  ])(
+    "rejects $name at the entrance without sending anything to Notion",
+    async ({ invalid }) => {
+      const request = await prepareCreate();
+
+      expect(await send({ ...request, blocks: invalid }, POPUP, false)).toEqual(
+        failure("invalid-request")
+      );
+      expect(network).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe("Notion popup runtime transport", () => {

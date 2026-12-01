@@ -24,6 +24,7 @@ import {
   displayDestinationLabel,
   formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
+import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
 import {
   NotionEditor,
   type NotionSaveTarget,
@@ -37,6 +38,7 @@ import {
 import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
+import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import {
   type EditingClip,
@@ -75,6 +77,7 @@ type NotionPaneProps = PopupPaneBaseProps & {
 type NotionClipEditorProps = {
   active: EditingClip;
   changed: boolean;
+  content: NotionClipContentView;
   hasForm: boolean;
   headingId: string;
   isActive: boolean;
@@ -205,6 +208,7 @@ function shouldRetryDestination(
 function NotionClipEditor({
   active,
   changed,
+  content,
   destinationFailure,
   destinationState,
   hasForm,
@@ -226,7 +230,8 @@ function NotionClipEditor({
     changed ||
     localUnavailable ||
     destinationState !== "resolved" ||
-    !canUseNotionUrlColumn(draft);
+    !canUseNotionUrlColumn(draft) ||
+    content.plan.blocked;
   const error = editorIssue(
     active,
     changed,
@@ -260,6 +265,7 @@ function NotionClipEditor({
       active={active}
       blocked={blocked}
       changed={changed}
+      content={content}
       destinationState={destinationState}
       error={error}
       headingId={headingId}
@@ -484,13 +490,14 @@ export function NotionPane({
         headingRef={headingRef}
         openPage={openPage}
         page={view.page}
+        truncated={view.truncated}
       />
     );
   }
 
   return (
     <PaneCard>
-      <RowBetween>
+      <RowBetween className="notion-clip-heading">
         <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
           {destinationName}
         </PaneTitle>
@@ -504,6 +511,7 @@ export function NotionPane({
           >
             {t(onBack ? "notionPane.back" : "notionPane.switchDestination")}
           </Button>
+          <NotionClipActionControl content={clip.content} view={view} />
         </ButtonRow>
       </RowBetween>
       {details ? <Hint>{details}</Hint> : null}
@@ -548,6 +556,7 @@ export function NotionPane({
         <NotionClipEditor
           active={view}
           changed={clip.stale}
+          content={clip.content}
           destinationFailure={destinations.error}
           destinationState={destinationState}
           hasForm={Boolean(clip.latest)}

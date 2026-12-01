@@ -40,7 +40,7 @@ popup の導線を次のとおり確定した。本書のほかの節や [11月2
 | L5 | 右クリックの「Notion に保存」はクリップ画面を開く。確認なしの即保存はしない。 |
 | L6 | 「検索系」は、検索エンジンとまとめて検索を指す。 |
 | J4 | 重複検出は初期オフとし、URL の完全一致で判定する。一致したときの主操作は「既存ページを開く」で、既存ページは更新しない。X-1 で実装する。 |
-| J7 | その回だけ Clip Action を切り替える操作は C 系の PR で扱う。N-2 ではクリップ画面の見出し行に置き場所だけを残す。 |
+| J7 | その回だけ Clip Action を切り替える操作は C 系の PR で扱う。N-2 ではクリップ画面の見出し行に置き場所だけを残し、C-2 で実装した。 |
 | B-1 | 「最後に使ったフォーム」の記録方法。下の「最後に使ったフォームの記録（B-1）」に示す。 |
 
 ### 最後に使ったフォームの記録（B-1）
@@ -174,6 +174,27 @@ Notion API で書き込める型のうち、number・email・phone_number の 3 
 
 [ブロックの形式](https://developers.notion.com/reference/block) · [リクエスト上限](https://developers.notion.com/reference/request-limits)
 
+### Save Webpage と Content の設定（C-2）
+
+Clip Action に Save Webpage を加え、ページ本文を Notion のページ本体へ保存できるようにする。フォームには本文の設定（Content）を持たせる。本文の読み取りと変換は C-1 の関数を使い、書き込みは作成したページへの子ブロックの追加で行う。
+
+| 観点 | 内容 |
+| --- | --- |
+| Clip Action | Bookmark と Save Webpage（内部値は `webpage-content`）の 2 つ。新規フォームの既定は Bookmark。Bookmark はプロパティと設定した表紙だけを保存し、本文は送らない。 |
+| フォームの設定 | `clipAction` の値域を広げ、任意の `content`（`imageSource`、`pageContent`）を持たせる。`content` のないフォームは「本文を保存する・画像なし」として扱う。Bookmark のあいだも `content` は保持する。任意キーの追加と値域の拡大だけなので、スキーマ版と通信形式の版は上げず、マイグレーションも追加しない。 |
+| フォーム編集画面 | 「保存方法」で Bookmark か Save Webpage を選ぶ。「本文」欄に、スイッチ「本文を保存」とセレクト「本文の先頭に置く画像」（なし、メイン画像、著者アバター、サイトアイコン。表紙と同じ一覧）を置く。Bookmark のあいだは 2 つとも操作できず、設定値は保持される。Add block は C-3 で扱う。 |
+| その回だけの切り替え（J7） | クリップ画面の見出し行の「Clip Action」で、その回だけ Bookmark と Save Webpage を切り替えられる。フォームの設定へは書き戻さず、クリップ画面を開き直すとフォームの値に戻る。切り替えだけでは未保存の入力として扱わない。 |
+| 本文を読む時機 | その回の Clip Action が Save Webpage で、フォームの「本文を保存」がオンのときだけ読む。読むのは、フォームの既定が Save Webpage のクリップ画面を開いたときと、その回に Save Webpage へ切り替えたとき。Bookmark の回は読まない。読んだ本文は popup の中に留め、Notion へ送るのは「保存」を押したときだけ。 |
+| 「本文を保存」がオフのとき | 本文は読まず、先頭の画像だけを入れる。画像もなければ、Bookmark と同じ内容で保存することをクリップ画面に表示する。 |
+| 本文が取れないとき | 本文なし、読み取り不可、ページが変わった、のいずれかなら保存を止める。理由と「今回は Bookmark に切り替える」を示す。読み取り不可には「再試行」を、ページが変わった場合には「対象を選び直す」を出す。Bookmark に切り替えたあとは、利用者が保存を押す。本文なしで黙って保存することはしない。Save Webpage を選んだ利用者が、本文の欠落に気づけないため。 |
+| 先頭の画像 | フォームで選んだ画像ソースの URL が取れ、表紙と同じ規則（公開ホストの HTTPS、2,000 文字以内）を通れば、本文の先頭に image ブロックとして入れる。取れなければ画像を省いて続行し、クリップ画面に表示する。表紙の設定とは独立している。 |
+| 途中で切れた本文 | C-1 の上限を超えて途中で切れた本文は、保存前にクリップ画面で示す。Notion のページ末尾に、斜体の注記段落「（本文が長いため、ここまでを保存しました）」を足す。完了画面でも途中までの保存であることを示す。 |
+| 書き込み | background がページを作成し（プロパティと表紙。従来と同じ要求）、そのあと作成したページへ `PATCH /v1/blocks/{ページID}/children` で子ブロックを追加する。1 回の要求の上限（最上位 100 件、入れ子を含めて 1,000 ブロック、500KB）に合わせて順序どおりに分け、1 件ずつ順に送る。単独で上限を超えるブロックがあれば、そこまでを書いて打ち切り、検証エラーとして返す。 |
+| 途中で失敗したとき | 作成済みのページは残る。完了画面に「全体の件数のうち、保存できた件数」を示す。件数は最上位のブロックで数える。書けたか分からない失敗（通信断、5xx）は「保存できたか確認できない」と示す。自動では再送せず、ページも作り直さない。本文の追加で起きたエラーは、Notion のエラーメッセージ本文を保持しない。本文の断片が混ざりうるため。 |
+| 通信の形 | `notionCreatePage` の要求に任意の `blocks` を、応答に任意の `content: { saved, total, error? }` を足す。background は実行時にフォームの `clipAction` を見ず、`blocks` の有無だけで本文の追加を決める。`blocks` は background の入口で `src/schemas/notion_blocks.ts` の schema により検証する。 |
+| 権限 | `manifest.json` は変えない。本文の読み取りは C-1 と同じで、popup から対象タブへ関数を注入する。Notion 側では、従来どおり連携に「コンテンツを挿入」の権限が要る。 |
+| C-2 で扱わないもの | Add block（C-3）、重複検出（X-1）、保存できなかった残りの本文の再送、429 での自動再試行。 |
+
 ### 実装 PR の計画（導線の再設計）
 
 導線の再設計は全12件の PR に分け、N-1 → N-2 → N-3 → UI-1 → F-1 → F-2 → F-3 → F-4 → C-1 → C-2 → C-3 → X-1 の順に進める。この節を書いた時点で内容が決まっているものは次のとおり。F 系の内容は、各 PR の着手時にこの表へ追記する。
@@ -189,7 +210,8 @@ Notion API で書き込める型のうち、number・email・phone_number の 3 
 | F-3 | number・email・phone_number の 3 種を、列定義の読み取りから入力、検証、書き込みまで扱う。 |
 | F-4 | 画像ソース（メイン画像・著者アバター・サイトアイコン）を表紙と files 列に割り当てる。files 列を、列定義の読み取りから入力、検証、書き込みまで扱う。 |
 | C-1 | 本文の抽出と Notion のブロック列への変換。保存への配線はしない。 |
-| C-2〜C-3 | 本文を保存する導線（Save Webpage と Content の設定）、その回だけ Clip Action を切り替える操作など（J7）。 |
+| C-2 | 本文を保存する導線。Save Webpage、Content の設定、その回だけ Clip Action を切り替える操作（J7）を扱う。 |
+| C-3 | Content の Add block。 |
 | X-1 | 重複検出（J4）。 |
 
 ## 保存する設定と一覧の表示
@@ -230,8 +252,8 @@ Notion API で書き込める型のうち、number・email・phone_number の 3 
 | Publication Date | 記事の datePublished、次に article:published_time。解釈できる日付を現行 date 型の日付精度に合わせ、公開元が示した年月日を保つ。 | date、または表示用の title／rich_text |
 | URL | 対象タブの HTTP(S) URL。元 URL はプレビューで修正できる。 | 元 URL の指定列（url）／タイトルリンク、追加の url／rich_text／title のテキスト |
 | Main Image | og:image、次に記事の構造化データの image。元ページ基準で相対 URL を解決し、公開 HTTPS 画像の外部参照を使う。 | Fields の Cover（ページ表紙）、files 列、Content の Content image |
-| Author Avatar | 記事の構造化データの author が持つ image。解決と検証は Main Image と同じ。詳細は「画像ソースと files 列（F-4）」。 | Fields の Cover、files 列 |
-| Site Icon | head 内の `link rel="icon"`、次に `apple-touch-icon`。解決と検証は Main Image と同じ。 | Fields の Cover、files 列 |
+| Author Avatar | 記事の構造化データの author が持つ image。解決と検証は Main Image と同じ。詳細は「画像ソースと files 列（F-4）」。 | Fields の Cover、files 列、Content の Content image |
+| Site Icon | head 内の `link rel="icon"`、次に `apple-touch-icon`。解決と検証は Main Image と同じ。 | Fields の Cover、files 列、Content の Content image |
 | 固定値 | Options で入力・選択した値。候補を選ぶ列には最新スキーマの既存候補だけを提示する。 | title、rich_text、url、date、select、multi_select、status、checkbox、number、email、phone_number、files。型別に検証 |
 | 初期値なし | 任意列はクリップ時に手入力でき、未指定ならプロパティを送らない。 | 上記の任意列。タイトル・元 URL は記事保存時に必須 |
 | Ask AI（要判断） | 対象タブから許可したテキストと利用者の指示を設定済みプロバイダーへ送り、結果をプレビューする案。送信範囲・同意・費用を決めるまでは実行候補に出さない。 | 初期案は title、rich_text のみ。候補 ID、人物、日付を生成させない |
@@ -248,10 +270,10 @@ Bookmark はプロパティと設定した表紙を保存する。Save Webpage �
 | --- | --- | --- |
 | Fields の Cover ← 画像ソース | ページの最上部の表紙（page.cover）。同名の DB 列には書かない。 | 表紙を省くと表示する。本文や記事のタイトルは保存できる。 |
 | files 列 ← 画像ソース | 割り当てた files 列。外部ファイル 1 件として書く。表紙の選択とは独立する。 | その列を省くと表示する。ほかの値は保存できる。 |
-| Content image ← Main Image | 本文先頭の image ブロック。表紙の選択とは独立し、両方を指定すれば同じ画像が両方に出る。 | 画像ブロックを省き、残る本文を表示する。 |
-| Page content | 対象記事の本文から作る段落などの子ブロック。フォームには「本文を使う」という設定を記録する。 | 抽出不能なら理由と「今回は Bookmark で保存」を示す。利用者が選ぶまで書き込まない。 |
+| Content image ← 画像ソース | 本文先頭の image ブロック。画像ソースはメイン画像、著者アバター、サイトアイコンから選ぶ。表紙の選択とは独立し、両方を指定すれば同じ画像が両方に出る。 | 画像ブロックを省き、残る本文を表示する。 |
+| Page content | 対象記事の本文から作る見出し・段落・リストなどの子ブロック。フォームの「本文を保存」でオンとオフを選べ、既定はオン。 | 抽出不能なら保存を止め、理由と「今回は Bookmark に切り替える」を示す。切り替えたあと、利用者が保存を押すまで書き込まない。 |
 
-[Issue #295](https://github.com/jey3dayo/browser-toolkit/issues/295) が Save Webpage（内部値の案は `webpage-content`）の本文抽出、blocks への変換、Bookmark への切替を担当する。表紙、Ask AI、重複検出は独立した作業。#295 では対象タブと権限、本文の要素、API の件数・サイズ上限、分割送信を実装前に検証する。作成済みのページに本文の一部しか入らなかった場合は、そのページを開く操作と未保存部分を示す。結果が不明な追記を自動再送したり、ページを作り直したりしない。[ページ作成](https://developers.notion.com/reference/post-page.md) · [画像の外部参照](https://developers.notion.com/reference/file-object) · [リクエスト上限](https://developers.notion.com/reference/request-limits)
+[Issue #295](https://github.com/jey3dayo/browser-toolkit/issues/295) が Save Webpage（内部値の案は `webpage-content`）の本文抽出、blocks への変換、Bookmark への切替を担当する。表紙、Ask AI、重複検出は独立した作業。#295 では対象タブと権限、本文の要素、API の件数・サイズ上限、分割送信を実装前に検証する。作成済みのページに本文の一部しか入らなかった場合は、そのページを開く操作と保存できた件数を示す。結果が不明な追記を自動再送したり、ページを作り直したりしない。[ページ作成](https://developers.notion.com/reference/post-page.md) · [画像の外部参照](https://developers.notion.com/reference/file-object) · [リクエスト上限](https://developers.notion.com/reference/request-limits)
 
 ## Detect existing pages
 
@@ -277,8 +299,8 @@ Bookmark はプロパティと設定した表紙を保存する。Save Webpage �
 | 複製テンプレートの提供 | 配布用テンプレートを Notion で手動複製／拡張が DB を生成 | 手動複製。配布元・管理者・公開可否と URL を決める。配布可能になるまでは既存 DB 接続を使え、複製ボタンから行き止まりを作らない。 |
 | 同じ保存先の複数フォーム・順番 | 複数可で配列順／新規は1ソース1件／DB 名順 | 複数可・既存順・末尾追加。DB 名の下に保存方法と割当の要約を出す。設定まで同じものは同じ保存結果であることを示し、編集前に設定を確認できる。移行時に統合しない。 |
 | 重複検出の初期値と一致時 | オフ／対応列があればオン。既存を開く／新規も許す／既存を更新 | 確定判断 J4 で確定した。初期オフ・URL の完全一致とし、主操作は「既存ページを開く」。既存ページは更新しない。旧データと既存ページを保護できる。 |
-| 新規フォームの保存方法と本文 | Bookmark／Save Webpage を既定。固定ブロック／自由な追加と並べ替え | 新規も Bookmark を既定にする。Save Webpage では Page content を必須、先頭の Content image を任意とする。Bookmark へ切り替えた間は本文設定を休止し送信しない。 |
-| 画像と本文の取得範囲 | 公開画像の外部参照／アップロード。本文は段落のみ／見出し・リスト等も変換 | 最初は公開 HTTPS のメイン画像だけを参照し、本文は段落・見出し・リスト・リンクを優先する。本文内画像や添付ファイルは #295 の検証後に判断する。 |
+| 新規フォームの保存方法と本文 | Bookmark／Save Webpage を既定。固定ブロック／自由な追加と並べ替え | 新規も Bookmark を既定にする。Save Webpage では Page content のオン・オフを選べ（既定はオン）、先頭の Content image を任意とする。Bookmark へ切り替えた間は本文設定を休止し送信しない。自由な追加と並べ替えは C-3 で扱う。 |
+| 画像と本文の取得範囲 | 公開画像の外部参照／アップロード。本文は段落のみ／見出し・リスト等も変換 | 最初は公開 HTTPS の外部参照だけを使う。先頭の画像は画像ソース 3 種から選べる。本文は C-1 で変換する要素（段落・見出し・リスト・引用・コード・画像など）を保存する。添付ファイルのアップロードはしない。 |
 | Ask AI と詳細な抽出 | 初版から導入／基本のメタデータを先行 | 基本の値ソースを先行。Ask AI は送信内容を確認して実行する案を別途審査する。Resource Title、Data on Webpage、Paragraph は再現できる取得規則と必要性を確認してから追加する。 |
 
 ## 実装 PR の分割案

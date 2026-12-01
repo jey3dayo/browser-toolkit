@@ -12,9 +12,13 @@ import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRunti
 import {
   type NotionDatabaseSchema,
   type NotionForm,
+  type NotionRequest,
   NotionRequestSchema,
 } from "@/schemas/notion";
+import type { NotionBlock } from "@/schemas/notion_blocks";
 
+const CHOOSE_ANY = /を選択$/u;
+const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 
 const schema: NotionDatabaseSchema = {
@@ -151,22 +155,35 @@ type Scenario =
   | "optionForbidden"
   | "unknown";
 
-function createPageResult(scenario: Scenario) {
+function createPageResult(scenario: Scenario, createdPage: unknown) {
   switch (scenario) {
     case "forbidden":
       return Result.fail({ kind: "forbidden", status: 403 });
     case "unknown":
       return Result.fail({ kind: "unknown-outcome" });
     default:
-      return Result.succeed(savedPage);
+      return Result.succeed(createdPage ?? savedPage);
   }
 }
+
+type StoryExtras = {
+  createdPage?: unknown;
+  destinationLabel?: string;
+  onRequest?: (request: NotionRequest) => void;
+  readContent?: PopupRuntime["readNotionArticleContent"];
+};
 
 function createNotionStoryRuntime(
   scenario: Scenario,
   schemaOverride: NotionDatabaseSchema = schema,
-  storyForm: NotionForm = form
+  storyForm: NotionForm = form,
+  extras: StoryExtras = {}
 ): PopupRuntime {
+  const {
+    createdPage,
+    destinationLabel = "記事データベース",
+    onRequest = () => undefined,
+  } = extras;
   const base = createStoryPopupRuntime({
     activeTab: {
       id: 17,
@@ -189,6 +206,7 @@ function createNotionStoryRuntime(
     if (!request.success) {
       return base.sendMessageToBackground(message);
     }
+    onRequest(request.output);
     if (request.output.action === "notionReadForms") {
       return Promise.resolve(
         Result.succeed(Result.succeed(scenario === "empty" ? [] : [storyForm]))
@@ -202,7 +220,7 @@ function createNotionStoryRuntime(
               connectionId: "a".repeat(64),
               databaseId: schema.databaseId,
               dataSourceId: schema.dataSourceId,
-              label: "記事データベース",
+              label: destinationLabel,
             },
           ])
         )
@@ -243,9 +261,17 @@ function createNotionStoryRuntime(
     if (scenario === "pending") {
       return new Promise(() => undefined);
     }
-    return Promise.resolve(Result.succeed(createPageResult(scenario)));
+    return Promise.resolve(
+      Result.succeed(createPageResult(scenario, createdPage))
+    );
   }
-  return { ...base, openUrl: fn(), sendMessageToBackground };
+  return {
+    ...base,
+    openUrl: fn(),
+    readNotionArticleContent:
+      extras.readContent ?? base.readNotionArticleContent,
+    sendMessageToBackground,
+  };
 }
 
 const meta = {
@@ -292,6 +318,10 @@ export const Saved: Story = {
     await userEvent.tab();
     await expect(
       canvas.getByRole("button", { name: "保存先を切り替え" })
+    ).toHaveFocus();
+    await userEvent.tab();
+    await expect(
+      canvas.getByRole("combobox", { name: "Clip Action" })
     ).toHaveFocus();
     await userEvent.tab();
     const title = canvas.getByRole("textbox", { name: "タイトル" });
@@ -804,5 +834,223 @@ export const UnknownOutcome: Story = {
     await expect(
       await canvas.findByText("保存先 記事データベース")
     ).toBeVisible();
+  },
+};
+
+const webpageForm: NotionForm = {
+  ...form,
+  clipAction: "webpage-content",
+  content: { imageSource: "main-image", pageContent: true },
+};
+
+const storyParagraph = (text: string): NotionBlock => ({
+  paragraph: { rich_text: [{ text: { content: text }, type: "text" }] },
+  type: "paragraph",
+});
+
+const storyBody = {
+  blocks: [storyParagraph("一段落目"), storyParagraph("二段落目")],
+  truncated: false,
+};
+
+const storyImageBlock: NotionBlock = {
+  image: { external: { url: storyImages["main-image"] }, type: "external" },
+  type: "image",
+};
+
+function webpageRuntime(
+  storyForm: NotionForm,
+  extras: StoryExtras
+): PopupRuntime {
+  return {
+    ...createNotionStoryRuntime("success", schema, storyForm, extras),
+    readNotionArticle: async () => Result.succeed({ images: storyImages }),
+  };
+}
+
+type RequestLog = ReturnType<typeof fn<(request: NotionRequest) => void>>;
+
+const readyRequests: RequestLog = fn();
+const emptyRequests: RequestLog = fn();
+const switchRequests: RequestLog = fn();
+const switchRead = fn<PopupRuntime["readNotionArticleContent"]>(async () =>
+  Result.succeed(storyBody)
+);
+
+function createdPages(requests: RequestLog) {
+  return requests.mock.calls.flatMap(([request]) =>
+    request.action === "notionCreatePage" ? [request] : []
+  );
+}
+
+export const SaveWebpageReady: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: webpageRuntime(webpageForm, {
+      onRequest: readyRequests,
+      readContent: async () =>
+        Result.succeed({ ...storyBody, truncated: true }),
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(
+      canvas.getByRole("combobox", { name: "Clip Action" })
+    ).toHaveTextContent("Save Webpage");
+    await expect(
+      await canvas.findByText("ページに 4 件のブロックを保存します。")
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("本文が長いため、途中までを保存します。")
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByText("本文が長いため、途中までを保存しました。")
+    ).toBeVisible();
+    const [created] = createdPages(readyRequests);
+    await expect(created.blocks?.[0]).toEqual(storyImageBlock);
+    await expect(created.blocks?.slice(1, 3)).toEqual(storyBody.blocks);
+    await expect(created.blocks).toHaveLength(4);
+  },
+};
+
+export const SaveWebpageEmpty: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: webpageRuntime(webpageForm, {
+      onRequest: emptyRequests,
+      readContent: async () => Result.fail("empty"),
+    }),
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const requests = emptyRequests;
+    await selectForm(canvas);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "このページから本文を取り出せませんでした。"
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(createdPages(requests)).toHaveLength(0);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "今回は Bookmark に切り替える" })
+    );
+    await expect(createdPages(requests)).toHaveLength(0);
+    await expect(
+      canvas.getByRole("combobox", { name: "Clip Action" })
+    ).toHaveTextContent("Bookmark");
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toBeVisible();
+    await expect(createdPages(requests)).toHaveLength(1);
+    await expect(createdPages(requests)[0]).not.toHaveProperty("blocks");
+  },
+};
+
+export const ClipActionSwitch: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: webpageRuntime(form, {
+      onRequest: switchRequests,
+      readContent: switchRead,
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const requests = switchRequests;
+    await selectForm(canvas);
+    const action = canvas.getByRole("combobox", { name: "Clip Action" });
+    await expect(action).toHaveTextContent("Bookmark");
+    await expect(switchRead).not.toHaveBeenCalled();
+    await userEvent.click(action);
+    await userEvent.click(
+      await page.findByRole("option", { name: "Save Webpage" })
+    );
+    await expect(
+      await canvas.findByText("ページに 2 件のブロックを保存します。")
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toBeVisible();
+    const [created] = createdPages(requests);
+    await expect(created.blocks).toEqual(storyBody.blocks);
+    await expect(
+      requests.mock.calls.some(
+        ([request]) => request.action === "notionMutateForm"
+      )
+    ).toBe(false);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "クリップ画面に戻る" })
+    );
+    await expect(
+      await canvas.findByRole("combobox", { name: "Clip Action" })
+    ).toHaveTextContent("Bookmark");
+  },
+};
+
+export const ClipActionLongDestination: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", schema, form, {
+      destinationLabel:
+        "とても長い名前のデータベース 2026年度 個人ナレッジ 読書メモ 記事クリップ 保管庫",
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: CHOOSE_ANY })
+    );
+    const action = await canvas.findByRole("combobox", { name: "Clip Action" });
+    const root = canvasElement.getBoundingClientRect();
+    const rect = action.getBoundingClientRect();
+    await expect(rect.left).toBeGreaterThanOrEqual(root.left);
+    await expect(rect.right).toBeLessThanOrEqual(root.right);
+    await expect(
+      canvasElement.ownerDocument.documentElement.scrollWidth
+    ).toBeLessThanOrEqual(
+      canvasElement.ownerDocument.documentElement.clientWidth
+    );
+  },
+};
+
+export const SaveWebpagePartiallySaved: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: webpageRuntime(webpageForm, {
+      createdPage: {
+        ...savedPage,
+        content: { error: { kind: "rate-limited" }, saved: 100, total: 250 },
+      },
+      readContent: async () => Result.succeed(storyBody),
+    }),
+  },
+  globals: { theme: "dark" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await userEvent.click(await canvas.findByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByRole("heading", {
+        name: "ページを作成しました（本文は途中まで）",
+      })
+    ).toBeVisible();
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "本文は 250 件中 100 件までしか保存できていません。"
+    );
+    await expect(
+      canvas.queryByRole("button", { name: RESEND })
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Notion で開く" })
+    );
+    await expect(args.runtime.openUrl).toHaveBeenCalledWith(savedPage.url);
   },
 };

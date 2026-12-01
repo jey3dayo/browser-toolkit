@@ -41,7 +41,12 @@ export type ClipView =
       error: NotionError;
     }
   | EditingClip
-  | { screen: "saved"; form: NotionForm; page: NotionCreatedPage };
+  | {
+      screen: "saved";
+      form: NotionForm;
+      page: NotionCreatedPage;
+      truncated: boolean;
+    };
 
 export function couldBeSchemaChange(error: NotionError): boolean {
   return (

@@ -18,7 +18,7 @@ import {
   NOTION_TEXT_LIMIT,
   NotionExternalFileUrlSchema,
   NotionWebUrlSchema,
-} from "@/schemas/notion";
+} from "@/schemas/notion-shared";
 
 export const NOTION_BLOCK_ARRAY_LIMIT = 100;
 export const NOTION_BLOCK_NESTING_LIMIT = 2;

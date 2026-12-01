@@ -1,3 +1,4 @@
+export { appendNotionContent } from "./notion_content";
 export {
   getNotionDatabaseSchema,
   listNotionDatabases,

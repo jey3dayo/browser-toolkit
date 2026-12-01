@@ -28,13 +28,15 @@ import {
   union,
   variant,
 } from "valibot";
+import { NotionBlocksSchema } from "./notion_blocks";
 import {
   ERROR_CODE,
   IdSchema,
-  isWebUrl,
   NamedPropertySchema,
   NotionDatabaseUrlSchema,
   NotionPageUrlSchema,
+  NotionTextSchema,
+  NotionWebUrlSchema,
   OptionSchema,
   StatusGroupsSchema,
   UuidSchema,
@@ -52,9 +54,14 @@ export {
   NotionApiSearchSchema,
   NotionApiSourceSchema,
 } from "./notion-api";
-export { NotionDatabaseUrlSchema } from "./notion-shared";
+export {
+  NOTION_TEXT_LIMIT,
+  NotionDatabaseUrlSchema,
+  NotionExternalFileUrlSchema,
+  NotionTextSchema,
+  NotionWebUrlSchema,
+} from "./notion-shared";
 
-export const NOTION_TEXT_LIMIT = 2000;
 const NOTION_MULTI_SELECT_LIMIT = 100;
 const NOTION_OPTION_NAME_LIMIT = 100;
 const NOTION_CONNECTION_ID = /^[a-f0-9]{64}$/u;
@@ -65,7 +72,6 @@ export const NotionDatabaseDestinationSchema = object({
   dataSourceId: UuidSchema,
 });
 
-export const NotionTextSchema = pipe(string(), maxLength(NOTION_TEXT_LIMIT));
 export const NotionTitleSchema = pipe(
   NotionTextSchema,
   check(
@@ -97,63 +103,6 @@ export const NotionOptionNameSchema = pipe(
   nonEmpty(),
   maxLength(NOTION_OPTION_NAME_LIMIT),
   check((name) => !name.includes(","))
-);
-
-export const NotionWebUrlSchema = pipe(NotionTextSchema, check(isWebUrl));
-
-const TRAILING_DOT = /\.$/u;
-const LOCAL_EXTERNAL_HOST =
-  /(?:^|\.)(?:localhost|local|internal|invalid|test|example|onion|home\.arpa)$/iu;
-const IPV4_HOST = /^(?:\d+\.){3}\d+$/u;
-
-// IANA special-purpose ranges and multicast are unsuitable as external file URLs.
-const NON_PUBLIC_IPV4_PREFIXES = [
-  "0.0.0.0/8",
-  "10.0.0.0/8",
-  "100.64.0.0/10",
-  "127.0.0.0/8",
-  "169.254.0.0/16",
-  "172.16.0.0/12",
-  "192.0.0.0/24",
-  "192.0.2.0/24",
-  "192.88.99.0/24",
-  "192.168.0.0/16",
-  "198.18.0.0/15",
-  "198.51.100.0/24",
-  "203.0.113.0/24",
-  "224.0.0.0/3",
-].map((cidr) => {
-  const [address, bits] = cidr.split("/");
-  const start = ipv4Number(address);
-  const end = start + 2 ** (32 - Number(bits));
-  return { end, start };
-});
-
-function ipv4Number(host: string): number {
-  return host
-    .split(".")
-    .reduce((value, octet) => value * 256 + Number(octet), 0);
-}
-
-function isPublicExternalHost(host: string): boolean {
-  if (IPV4_HOST.test(host)) {
-    const address = ipv4Number(host);
-    return !NON_PUBLIC_IPV4_PREFIXES.some(
-      ({ end, start }) => address >= start && address < end
-    );
-  }
-  return host.includes(".") && !LOCAL_EXTERNAL_HOST.test(host);
-}
-
-export const NotionExternalFileUrlSchema = pipe(
-  NotionTextSchema,
-  check((value) => {
-    if (!isWebUrl(value, true)) {
-      return false;
-    }
-    const host = new URL(value).hostname.replace(TRAILING_DOT, "");
-    return isPublicExternalHost(host);
-  })
 );
 
 export const NotionDateSchema = pipe(
@@ -242,6 +191,22 @@ export const NOTION_IMAGE_SOURCES = [
 const NotionImageSourceSchema = picklist(NOTION_IMAGE_SOURCES);
 export type NotionImageSource = InferOutput<typeof NotionImageSourceSchema>;
 
+export const NOTION_CLIP_ACTIONS = ["bookmark", "webpage-content"] as const;
+const NotionClipActionSchema = picklist(NOTION_CLIP_ACTIONS);
+export type NotionClipAction = InferOutput<typeof NotionClipActionSchema>;
+
+const NotionFormContentSchema = strictObject({
+  imageSource: optional(NotionImageSourceSchema),
+  pageContent: boolean(),
+});
+export type NotionFormContent = InferOutput<typeof NotionFormContentSchema>;
+
+export function notionFormContent(form: {
+  content?: NotionFormContent;
+}): NotionFormContent {
+  return form.content ?? { pageContent: true };
+}
+
 const NotionFieldSourceSchema = picklist([
   "page-title",
   "page-description",
@@ -316,6 +281,8 @@ const BookmarkFields = {
 export const NOTION_FORM_SCHEMA_VERSION = 1;
 const FormFields = {
   ...BookmarkFields,
+  clipAction: NotionClipActionSchema,
+  content: optional(NotionFormContentSchema),
   coverSource: optional(NotionImageSourceSchema),
   detectExistingPages: boolean(),
   fieldSettings: optional(array(NotionFieldSettingSchema)),
@@ -458,6 +425,7 @@ const NotionCreatePageRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...NotionCreatePageInputSchema.entries,
   action: literal("notionCreatePage"),
+  blocks: optional(NotionBlocksSchema),
   connectionId: NotionConnectionIdSchema,
   formId: UuidSchema,
   revision: RevisionSchema,
@@ -539,11 +507,6 @@ export const NotionCreateOptionSuccessSchema = object({
   optionId: IdSchema,
   properties: array(NotionPropertySchema),
 });
-export const NotionCreatePageSuccessSchema = object({
-  pageId: UuidSchema,
-  url: NotionPageUrlSchema,
-});
-
 export const NotionErrorSchema = object({
   code: optional(pipe(string(), regex(ERROR_CODE))),
   kind: picklist([
@@ -570,6 +533,20 @@ export const NotionErrorSchema = object({
   propertyId: optional(IdSchema),
   retryAt: optional(pipe(string(), isoTimestamp())),
   status: optional(pipe(number(), integer(), minValue(100), maxValue(599))),
+});
+
+const NotionContentCountSchema = pipe(number(), integer(), minValue(0));
+const NotionContentResultSchema = object({
+  error: optional(NotionErrorSchema),
+  saved: NotionContentCountSchema,
+  total: NotionContentCountSchema,
+});
+export type NotionContentResult = InferOutput<typeof NotionContentResultSchema>;
+
+export const NotionCreatePageSuccessSchema = object({
+  content: optional(NotionContentResultSchema),
+  pageId: UuidSchema,
+  url: NotionPageUrlSchema,
 });
 
 export type NotionForm = InferOutput<typeof NotionFormSchema>;

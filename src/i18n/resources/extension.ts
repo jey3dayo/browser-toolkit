@@ -231,7 +231,6 @@ export const settings = {
   notion: {
     addField: "フィールドを追加",
     articles: "Articles",
-    bookmark: "Bookmark",
     cancel: "キャンセル",
     changeDestination: "保存先を変更",
     checkingCreatedDestination: "保存先を確認中",
@@ -246,7 +245,12 @@ export const settings = {
     connecting: "接続を確認中",
     connectionSettings: "連携トークンの設定",
     content: "本文",
-    contentPaused: "Bookmark では本文を保存しません。",
+    contentImage: "本文の先頭に置く画像",
+    contentImageNone: "なし",
+    contentPaused:
+      "Bookmark では本文を保存しません。Save Webpage を選ぶと、この設定で保存します。",
+    contentSameAsBookmark:
+      "本文を保存せず、先頭の画像も置かないため、Bookmark と同じ結果になります。",
     deleteConfirm: "「{{name}}」を削除しますか？",
     deleteForm: "「{{name}}」を削除",
     destination: "現在の保存先",
@@ -285,6 +289,7 @@ export const settings = {
     noDestinations:
       "選べる保存先がありません。Notion で共有設定と保存先の名前を確認してください。",
     noInitialValue: "初期値なし",
+    pageContent: "本文を保存",
     pageTitle: "ページタイトル",
     pageUrl: "ページ URL",
     refresh: "再取得",
@@ -302,7 +307,6 @@ export const settings = {
     saveFirst: "変更したトークンを先に保存してください。",
     saveForm: "フォームを保存",
     saveFormFailed: "フォームを保存できませんでした。もう一度お試しください。",
-    saveWebpagePending: "Save Webpage（準備中）",
     searchDestination: "保存先を検索",
     summary: {
       coverNone: "なし",

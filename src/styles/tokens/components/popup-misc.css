@@ -708,6 +708,22 @@ input[type="checkbox"] {
   outline-offset: var(--focus-ring-offset);
 }
 
+.notion-clip-heading {
+  flex-wrap: wrap;
+}
+
+.notion-clip-heading .pane-title {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notion-clip-heading .notion-clip-action {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 9em;
+}
+
 .notion-editor-footer {
   position: sticky;
   bottom: 0;

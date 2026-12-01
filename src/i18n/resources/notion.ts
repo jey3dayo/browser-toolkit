@@ -2,7 +2,6 @@ export const notionPane = {
   ambiguousForm: "保存先を区別できません。再取得してから削除してください。",
   back: "一覧に戻る",
   bodyOmitted: "Bookmark では本文を保存しません。",
-  bookmark: "Bookmark",
   checkboxOff: "オフ",
   checkboxOn: "オン",
   choices: {
@@ -23,7 +22,34 @@ export const notionPane = {
   },
   chooseDestination: "保存先を選択",
   chooseForm: "「{{name}}」を選択",
+  clipAction: {
+    bookmark: "Bookmark",
+    label: "Clip Action",
+    webpageContent: "Save Webpage",
+  },
   clipAgain: "クリップ画面に戻る",
+  content: {
+    bodyOff: "このフォームでは記事の本文を読み取りません。",
+    empty: "このページから本文を取り出せませんでした。",
+    imageOmitted: "本文の先頭に置く画像が見つからないため、画像を省きます。",
+    loading: "本文を読み込んでいます",
+    nothingToSave:
+      "保存する画像や本文がないため、Bookmark と同じ内容で保存します。",
+    ready: "ページに {{count}} 件のブロックを保存します。",
+    result: {
+      failed:
+        "Notion のページは作成済みですが、本文は {{total}} 件中 {{saved}} 件までしか保存できていません。残りは自動では再送しません。",
+      failedTitle: "ページを作成しました（本文は途中まで）",
+      truncated: "本文が長いため、途中までを保存しました。",
+      unknown:
+        "Notion のページは作成済みです。本文の続きが保存できたか確認できません（{{total}} 件中 {{saved}} 件は保存済み）。自動では再送しないので、Notion で確認してください。",
+      unknownTitle: "ページを作成しました（本文の保存結果は不明）",
+    },
+    switchToBookmark: "今回は Bookmark に切り替える",
+    truncated: "本文が長いため、途中までを保存します。",
+    truncatedNote: "（本文が長いため、ここまでを保存しました）",
+    unavailable: "本文を読み取れませんでした。",
+  },
   cover: "表紙",
   coverFallback: "公開 HTTPS の画像 URL が見つからないため、表紙を省きます。",
   coverOmitted: "空欄のまま保存すると表紙を省きます。",
@@ -129,6 +155,10 @@ export const notionPane = {
     url: "ページ URL",
   },
   sourceMapping: "{{name}} ← {{source}}",
+  summary: {
+    contentImage: "先頭画像: {{source}}",
+    noBody: "本文を保存しない",
+  },
   switchDestination: "保存先を切り替え",
   tab: {
     fallback: "同じウィンドウの直近の Web タブから入力",

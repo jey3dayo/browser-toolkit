@@ -1,15 +1,19 @@
 import { safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  MigratingNotionFormsSchema,
   NOTION_CONTACT_TEXT_LIMIT,
   NOTION_FORM_SCHEMA_VERSION,
   NotionApiSourceSchema,
   NotionContactTextSchema,
+  NotionCreatePageSuccessSchema,
   NotionExternalFileUrlSchema,
   NotionFormsSchema,
   NotionNumberSchema,
   notionFieldSources,
+  notionFormContent,
 } from "@/schemas/notion";
+import { legacyReadLaterForm } from "../fixtures/notionLegacyForms";
 
 describe("NotionNumberSchema", () => {
   it.each([
@@ -191,5 +195,108 @@ describe("NotionExternalFileUrlSchema", () => {
     `https://cdn.example.com/${"a".repeat(2000)}`,
   ])("rejects %s", (url) => {
     expect(safeParse(NotionExternalFileUrlSchema, url).success).toBe(false);
+  });
+});
+
+describe("Clip Action and content in forms", () => {
+  const form = {
+    clipAction: "bookmark",
+    databaseId: "00000000-0000-4000-8000-000000000001",
+    dataSourceId: "00000000-0000-4000-8000-000000000002",
+    defaults: [],
+    detectExistingPages: false,
+    id: "00000000-0000-4000-8000-000000000003",
+    revision: 1,
+    schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+  };
+  const parse = (overrides: Record<string, unknown>) =>
+    safeParse(NotionFormsSchema, [{ ...form, ...overrides }]);
+
+  it("accepts an existing Bookmark form without content", () => {
+    expect(parse({}).success).toBe(true);
+  });
+
+  it("accepts a webpage-content form with content", () => {
+    expect(
+      parse({
+        clipAction: "webpage-content",
+        content: { imageSource: "main-image", pageContent: true },
+      }).success
+    ).toBe(true);
+  });
+
+  it("keeps content on a Bookmark form so the setting can rest there", () => {
+    const result = parse({ content: { pageContent: false } });
+    expect(result.success && result.output[0]?.content).toEqual({
+      pageContent: false,
+    });
+  });
+
+  it.each([
+    { clipAction: "other" },
+    { content: { extra: 1, pageContent: true } },
+    { content: { imageSource: "og-image", pageContent: true } },
+    { content: { imageSource: "main-image" } },
+  ])("rejects %j", (overrides) => {
+    expect(parse(overrides).success).toBe(false);
+  });
+
+  it("defaults to page content without an image when the form has no content", () => {
+    expect(notionFormContent({})).toEqual({ pageContent: true });
+    expect(
+      notionFormContent({
+        content: { imageSource: "site-icon", pageContent: false },
+      })
+    ).toEqual({ imageSource: "site-icon", pageContent: false });
+  });
+
+  it("migrates a legacy form to Bookmark without adding content", () => {
+    const result = safeParse(MigratingNotionFormsSchema, [legacyReadLaterForm]);
+    expect(result.success && result.output).toEqual([
+      {
+        clipAction: "bookmark",
+        databaseId: legacyReadLaterForm.databaseId,
+        dataSourceId: legacyReadLaterForm.dataSourceId,
+        defaults: [],
+        detectExistingPages: false,
+        id: legacyReadLaterForm.id,
+        revision: 1,
+        schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+      },
+    ]);
+    expect(result.success && result.output[0]).not.toHaveProperty("content");
+  });
+});
+
+describe("NotionCreatePageSuccessSchema content result", () => {
+  const page = {
+    pageId: "00000000-0000-4000-8000-000000000005",
+    url: "https://www.notion.so/page",
+  };
+  const accepts = (content: unknown) =>
+    safeParse(NotionCreatePageSuccessSchema, { ...page, content }).success;
+
+  it("accepts a page without a content result", () => {
+    expect(safeParse(NotionCreatePageSuccessSchema, page).success).toBe(true);
+  });
+
+  it("accepts a complete and a partial content result", () => {
+    expect(accepts({ saved: 250, total: 250 })).toBe(true);
+    expect(
+      accepts({
+        error: { kind: "forbidden", status: 403 },
+        saved: 100,
+        total: 250,
+      })
+    ).toBe(true);
+  });
+
+  it.each([
+    { saved: -1, total: 2 },
+    { saved: 1.5, total: 2 },
+    { saved: 1 },
+    { error: { kind: "unknown" }, saved: 1, total: 2 },
+  ])("rejects %j", (content) => {
+    expect(accepts(content)).toBe(false);
   });
 });

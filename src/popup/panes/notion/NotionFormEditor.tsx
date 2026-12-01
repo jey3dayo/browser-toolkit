@@ -1,7 +1,6 @@
-import { useId } from "react";
+import { useCallback, useId, useMemo } from "react";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
-import { Fieldset } from "@/components/shared/Fieldset";
 import { Form } from "@/components/shared/Form";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
@@ -11,15 +10,20 @@ import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { NotionDestinationPicker } from "@/popup/panes/notion/NotionDestinationPicker";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import { NotionFormContentFields } from "@/popup/panes/notion/NotionFormContentFields";
 import { NotionFormMappings } from "@/popup/panes/notion/NotionFormMappings";
 import type { readFormEditorInput } from "@/popup/panes/notion/notionFormAssignments";
-
+import { clipActionLabel } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   type NotionFormEditorProps,
   useNotionFormEditor,
 } from "@/popup/panes/notion/useNotionFormEditor";
 import type { SchemaLookup } from "@/popup/panes/notion/useNotionFormSchema";
-import type { NotionError, NotionFormInput } from "@/schemas/notion";
+import {
+  NOTION_CLIP_ACTIONS,
+  type NotionClipAction,
+  type NotionError,
+} from "@/schemas/notion";
 
 export function NotionFormEditor(
   props: NotionFormEditorProps
@@ -33,6 +37,7 @@ export function NotionFormEditor(
     changeInput,
     changeUrlColumn,
     clipAction,
+    content,
     coverSource,
     createOption,
     currentFieldSources,
@@ -59,6 +64,8 @@ export function NotionFormEditor(
     saveError,
     schema,
     selection,
+    setClipAction,
+    setContent,
     setCoverSource,
     setDetectExistingPages,
     submit,
@@ -120,6 +127,7 @@ export function NotionFormEditor(
           detectExistingPages={detectExistingPages}
           disabled={pending || schema.status !== "ready"}
           hasUrlColumn={Boolean(urlPropertyId)}
+          onClipActionChange={setClipAction}
           onDetectChange={setDetectExistingPages}
         />
       ) : null}
@@ -165,9 +173,12 @@ export function NotionFormEditor(
         />
       ) : null}
       {selection ? (
-        <Fieldset legend={t("settings.notion.content")} legendVariant="editor">
-          <Hint>{t("settings.notion.contentPaused")}</Hint>
-        </Fieldset>
+        <NotionFormContentFields
+          clipAction={clipAction}
+          content={content}
+          disabled={pending || schema.status !== "ready"}
+          onChange={setContent}
+        />
       ) : null}
       {saveError && !reloadError ? (
         <NotionFormSaveNotice error={saveError} />
@@ -195,22 +206,39 @@ export function NotionFormEditor(
   );
 }
 
-const keepBookmark = () => undefined;
-
 function NotionFormSettings({
   clipAction,
   detectExistingPages,
   disabled,
   hasUrlColumn,
+  onClipActionChange,
   onDetectChange,
 }: {
-  clipAction: NotionFormInput["clipAction"];
+  clipAction: NotionClipAction;
   detectExistingPages: boolean;
   disabled: boolean;
   hasUrlColumn: boolean;
+  onClipActionChange: (action: NotionClipAction) => void;
   onDetectChange: (enabled: boolean) => void;
 }): React.JSX.Element {
   const id = useId();
+  const clipActionOptions = useMemo(
+    () =>
+      NOTION_CLIP_ACTIONS.map((value) => ({
+        label: clipActionLabel(value),
+        value,
+      })),
+    []
+  );
+  const changeClipAction = useCallback(
+    (value: string | null) => {
+      const next = NOTION_CLIP_ACTIONS.find((action) => action === value);
+      if (next) {
+        onClipActionChange(next);
+      }
+    },
+    [onClipActionChange]
+  );
   return (
     <>
       <Stack spacing="small">
@@ -236,15 +264,8 @@ function NotionFormSettings({
       >
         <Select
           disabled={disabled}
-          onValueChange={keepBookmark}
-          options={[
-            { label: t("settings.notion.bookmark"), value: "bookmark" },
-            {
-              disabled: true,
-              label: t("settings.notion.saveWebpagePending"),
-              value: "webpage-content",
-            },
-          ]}
+          onValueChange={changeClipAction}
+          options={clipActionOptions}
           triggerId={`${id}-clip-action`}
           value={clipAction}
           variant="pattern"

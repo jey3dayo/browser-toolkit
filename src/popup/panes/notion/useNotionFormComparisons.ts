@@ -13,6 +13,7 @@ import type {
   NotionProperty,
   NotionPropertyValue,
 } from "@/schemas/notion";
+import { notionFormContent } from "@/schemas/notion";
 import {
   normalizeNotionDestinationText,
   notionDestinationId,
@@ -36,8 +37,11 @@ function settingsKey(form: NotionForm): string {
   const values = form.defaults.map(({ propertyId, type, value }) =>
     JSON.stringify([propertyId, type, value])
   );
+  const content =
+    form.clipAction === "webpage-content" ? notionFormContent(form) : undefined;
   return JSON.stringify([
     form.clipAction,
+    content && [content.pageContent, content.imageSource ?? null],
     form.detectExistingPages,
     form.urlPropertyId,
     form.defaultUrl,

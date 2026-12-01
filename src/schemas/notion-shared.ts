@@ -1,6 +1,7 @@
 import {
   array,
   check,
+  maxLength,
   nonEmpty,
   object,
   pipe,
@@ -10,6 +11,8 @@ import {
 } from "valibot";
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
+
+export const NOTION_TEXT_LIMIT = 2000;
 
 export const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/u;
 
@@ -36,6 +39,65 @@ export function isWebUrl(value: string, secureOnly = false): boolean {
     return false;
   }
 }
+
+export const NotionTextSchema = pipe(string(), maxLength(NOTION_TEXT_LIMIT));
+
+export const NotionWebUrlSchema = pipe(NotionTextSchema, check(isWebUrl));
+
+const TRAILING_DOT = /\.$/u;
+const LOCAL_EXTERNAL_HOST =
+  /(?:^|\.)(?:localhost|local|internal|invalid|test|example|onion|home\.arpa)$/iu;
+const IPV4_HOST = /^(?:\d+\.){3}\d+$/u;
+
+// IANA special-purpose ranges and multicast are unsuitable as external file URLs.
+const NON_PUBLIC_IPV4_PREFIXES = [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.0.0.0/24",
+  "192.0.2.0/24",
+  "192.88.99.0/24",
+  "192.168.0.0/16",
+  "198.18.0.0/15",
+  "198.51.100.0/24",
+  "203.0.113.0/24",
+  "224.0.0.0/3",
+].map((cidr) => {
+  const [address, bits] = cidr.split("/");
+  const start = ipv4Number(address);
+  const end = start + 2 ** (32 - Number(bits));
+  return { end, start };
+});
+
+function ipv4Number(host: string): number {
+  return host
+    .split(".")
+    .reduce((value, octet) => value * 256 + Number(octet), 0);
+}
+
+function isPublicExternalHost(host: string): boolean {
+  if (IPV4_HOST.test(host)) {
+    const address = ipv4Number(host);
+    return !NON_PUBLIC_IPV4_PREFIXES.some(
+      ({ end, start }) => address >= start && address < end
+    );
+  }
+  return host.includes(".") && !LOCAL_EXTERNAL_HOST.test(host);
+}
+
+export const NotionExternalFileUrlSchema = pipe(
+  NotionTextSchema,
+  check((value) => {
+    if (!isWebUrl(value, true)) {
+      return false;
+    }
+    const host = new URL(value).hostname.replace(TRAILING_DOT, "");
+    return isPublicExternalHost(host);
+  })
+);
 
 export const NotionPageUrlSchema = pipe(
   string(),
