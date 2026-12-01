@@ -207,3 +207,42 @@ export function replaceFieldAssignment(
     ],
   };
 }
+
+function isEmptyValue(value: NotionPropertyValue["value"]): boolean {
+  return value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+export function fixedSourcesForEmptyRows(
+  rows: readonly Pick<NotionProperty, "id" | "type">[],
+  fieldSources: readonly NotionFieldMapping[],
+  values: readonly NotionPropertyValue[]
+): NotionFieldMapping[] {
+  const explicit = new Set(fieldSources.map(({ propertyId }) => propertyId));
+  return rows
+    .filter(({ id }) => {
+      if (explicit.has(id)) {
+        return false;
+      }
+      const entry = values.find(({ propertyId }) => propertyId === id);
+      return !entry || isEmptyValue(entry.value);
+    })
+    .map(({ id, type }) => ({
+      propertyId: id,
+      source: "fixed" as const,
+      type,
+    }));
+}
+
+export function acceptsCreatedOption(
+  rows: readonly { id: string }[],
+  fieldSources: readonly NotionFieldMapping[],
+  propertyId: string
+): boolean {
+  if (!rows.some(({ id }) => id === propertyId)) {
+    return false;
+  }
+  const explicit = fieldSources.find(
+    (entry) => entry.propertyId === propertyId
+  );
+  return !explicit || explicit.source === "fixed";
+}

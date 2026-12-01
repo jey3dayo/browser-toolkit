@@ -9,9 +9,11 @@ import {
 } from "react";
 import { t } from "@/i18n";
 import {
+  acceptsCreatedOption,
   addFieldAssignment,
   type FieldAssignment,
   type FieldFlag,
+  fixedSourcesForEmptyRows,
   materializeFieldSettings,
   removeFieldAssignment,
   replaceFieldAssignment,
@@ -232,10 +234,20 @@ export function useNotionFormEditor({
       urlPropertyId,
     ]
   );
-  const latest = useRef({ input, selection });
+  const latest = useRef({
+    fieldRows,
+    fieldSources: currentFieldSources,
+    input,
+    selection,
+  });
   useEffect(() => {
-    latest.current = { input, selection };
-  }, [input, selection]);
+    latest.current = {
+      fieldRows,
+      fieldSources: currentFieldSources,
+      input,
+      selection,
+    };
+  }, [currentFieldSources, fieldRows, input, selection]);
   const createOption = useCallback(
     async (
       property: NotionProperty,
@@ -257,13 +269,41 @@ export function useNotionFormEditor({
       if (sameDestination(latest.current.selection, selection)) {
         const { optionId, properties: updated } = result.value;
         replaceProperties(selection, updated);
-        setInputDraft(
-          withCreatedOption(latest.current.input, property, optionId)
-        );
+        if (
+          acceptsCreatedOption(
+            latest.current.fieldRows,
+            latest.current.fieldSources,
+            property.id
+          )
+        ) {
+          setInputDraft(
+            withCreatedOption(latest.current.input, property, optionId)
+          );
+        }
       }
       return Result.succeed();
     },
     [replaceProperties, runtime, selection]
+  );
+  const changeInput = useCallback(
+    (next: NotionCreatePageInput) => {
+      const pinned = fixedSourcesForEmptyRows(
+        fieldRows,
+        currentFieldSources,
+        next.values
+      );
+      if (pinned.length > 0) {
+        setFieldSources((current) => [
+          ...current.filter(
+            ({ propertyId }) =>
+              !pinned.some((entry) => entry.propertyId === propertyId)
+          ),
+          ...pinned,
+        ]);
+      }
+      setInputDraft(next);
+    },
+    [currentFieldSources, fieldRows]
   );
   const rowIds = useMemo(
     () => fieldRows.map(({ id: propertyId }) => propertyId),
@@ -542,6 +582,7 @@ export function useNotionFormEditor({
     changeDestination,
     changeFieldFlag,
     changeFieldSource,
+    changeInput,
     changeUrlColumn,
     clipAction,
     coverSource,
@@ -572,7 +613,6 @@ export function useNotionFormEditor({
     selection,
     setCoverSource,
     setDetectExistingPages,
-    setInputDraft,
     submit,
     submitAttempt,
     submitted,

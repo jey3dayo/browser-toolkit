@@ -3465,5 +3465,212 @@ describe("Notion option creation", () => {
       expect(labels).toContain("カテゴリ");
       expect(labels).not.toContain("カテゴリ *");
     });
+
+    describe("columns assigned only by a stored default", () => {
+      const legacyForm: NotionForm = {
+        ...FORM,
+        defaults: [
+          ...FORM.defaults,
+          { propertyId: "tags", type: "multi_select", value: ["keep"] },
+          { propertyId: "category", type: "select", value: "cat-a" },
+        ],
+        fieldSettings: [
+          { hidden: true, propertyId: "category" },
+          { propertyId: "tags", required: true },
+        ],
+      };
+
+      const lastMutation = (
+        requests: ReturnType<typeof testRuntime>["requests"]
+      ) => {
+        const mutation = requests.mock.calls
+          .map(([request]) => request)
+          .flatMap((request) =>
+            request.action === "notionMutateForm" ? [request.mutation] : []
+          )
+          .at(-1);
+        if (mutation?.operation !== "update") {
+          throw new Error("Form was not saved");
+        }
+        return mutation.form;
+      };
+
+      const rowNames = () =>
+        [...dom.window.document.querySelectorAll(".notion-row-name")].map(
+          (element) => element.textContent
+        );
+
+      const chooseSource = async (name: string, label: string) => {
+        await click(`「${name}」の値の取得元`);
+        const option = [
+          ...dom.window.document.querySelectorAll<HTMLElement>(
+            '[role="option"]'
+          ),
+        ].find((item) => item.textContent?.trim().startsWith(label));
+        if (!option) {
+          throw new Error(`Source option not found: ${label}`);
+        }
+        await act(async () => {
+          option.dispatchEvent(
+            new dom.window.MouseEvent("mousemove", { bubbles: true })
+          );
+          await flush(dom.window);
+          option.click();
+          await flush(dom.window);
+        });
+      };
+
+      const startCreation = async (runtime: PopupRuntime) => {
+        await renderFormEditor(runtime, legacyForm);
+        await openRow("カテゴリ");
+        await requestCreation("カテゴリ", "新カテゴリ");
+        await click("追加する");
+      };
+
+      const completeCreation = async (pending: {
+        complete: (value: unknown) => void;
+      }) => {
+        await act(async () => {
+          pending.complete(
+            Result.succeed({
+              optionId: NEW_OPTION_ID,
+              properties: withNewOption("category", "新カテゴリ"),
+            })
+          );
+          await flush(dom.window);
+        });
+      };
+
+      const expectSavedWithoutStaleCategory = async (
+        requests: ReturnType<typeof testRuntime>["requests"]
+      ) => {
+        await click("フォームを保存");
+        const saved = lastMutation(requests);
+        expect(
+          saved.defaults.map(({ propertyId }) => propertyId)
+        ).not.toContain("category");
+        for (const entry of saved.defaults) {
+          const source = saved.fieldSources?.find(
+            ({ propertyId }) => propertyId === entry.propertyId
+          );
+          expect(source === undefined || source.source === "fixed").toBe(true);
+        }
+      };
+
+      it("keeps the row and its settings when the last chip is removed", async () => {
+        const { requests, runtime } = optionRuntime(undefined, legacyForm);
+        await renderFormEditor(runtime, legacyForm);
+        await openRow("タグ");
+        await click("「残すタグ」を解除");
+        expect(getButton("「タグ」の値の編集")).toBeDefined();
+        expect(getInput("タグ").disabled).toBe(false);
+        await typeInto("タグ", "残");
+        await pressEnter("タグ");
+        expect(getButton("「残すタグ」を解除")).toBeDefined();
+        await click("「残すタグ」を解除");
+        await requestCreation("タグ", NEW_TAG);
+        await click("追加する");
+        expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
+        await click(`「${NEW_TAG}」を解除`);
+        expect(getButton("「タグ」の値の編集")).toBeDefined();
+        await click("フォームを保存");
+        const saved = lastMutation(requests);
+        expect(saved.fieldSources).toEqual([
+          { propertyId: "tags", source: "fixed", type: "multi_select" },
+        ]);
+        expect(
+          saved.defaults.map(({ propertyId }) => propertyId)
+        ).not.toContain("tags");
+        expect(saved.fieldSettings).toEqual([
+          { hidden: true, propertyId: "category" },
+          { propertyId: "tags", required: true },
+        ]);
+      });
+
+      it("does not add a source to a form whose values were not touched", async () => {
+        const { requests, runtime } = optionRuntime(undefined, legacyForm);
+        await renderFormEditor(runtime, legacyForm);
+        await openRow("Title");
+        await edit("取得できない場合のタイトル", "別のタイトル");
+        await click("フォームを保存");
+        expect(lastMutation(requests).fieldSources).toBeUndefined();
+      });
+
+      it("ignores a created option when the source was switched to none meanwhile", async () => {
+        const pending = deferred<unknown>();
+        const { requests, runtime } = optionRuntime(
+          () => pending.promise,
+          legacyForm
+        );
+        await startCreation(runtime);
+        await chooseSource("カテゴリ", "初期値なし");
+        await completeCreation(pending);
+        await expectSavedWithoutStaleCategory(requests);
+        expect(lastMutation(requests).fieldSources).toContainEqual({
+          propertyId: "category",
+          source: "none",
+          type: "select",
+        });
+      });
+
+      it("still offers the created option as a candidate after ignoring it", async () => {
+        const pending = deferred<unknown>();
+        const { requests, runtime } = optionRuntime(
+          () => pending.promise,
+          legacyForm
+        );
+        await startCreation(runtime);
+        await chooseSource("カテゴリ", "初期値なし");
+        await completeCreation(pending);
+        await chooseSource("カテゴリ", "固定値を設定");
+        await typeInto("カテゴリ", "新");
+        const candidates = [
+          ...dom.window.document.querySelectorAll('[role="option"]'),
+        ].map((option) => option.textContent?.trim());
+        expect(candidates).toContain("新カテゴリ");
+        await expectSavedWithoutStaleCategory(requests);
+      });
+
+      it("does not bring a removed row back when the created option arrives", async () => {
+        const pending = deferred<unknown>();
+        const { requests, runtime } = optionRuntime(
+          () => pending.promise,
+          legacyForm
+        );
+        await startCreation(runtime);
+        await chooseFieldFromMenu("「カテゴリ」の設定", "フィールドを外す");
+        await completeCreation(pending);
+        expect(rowNames()).not.toContain("カテゴリ");
+        await expectSavedWithoutStaleCategory(requests);
+      });
+
+      it("does not carry a created option to the column that replaced its row", async () => {
+        const pending = deferred<unknown>();
+        const { requests, runtime } = optionRuntime(
+          () => pending.promise,
+          legacyForm
+        );
+        await startCreation(runtime);
+        await click("「カテゴリ」の設定");
+        await chooseMenuItem("別のフィールドに差し替え");
+        await chooseMenuItem("状態");
+        await completeCreation(pending);
+        expect(rowNames()).not.toContain("カテゴリ");
+        await expectSavedWithoutStaleCategory(requests);
+      });
+
+      it("does not fill a column that was removed and added back meanwhile", async () => {
+        const pending = deferred<unknown>();
+        const { requests, runtime } = optionRuntime(
+          () => pending.promise,
+          legacyForm
+        );
+        await startCreation(runtime);
+        await chooseFieldFromMenu("「カテゴリ」の設定", "フィールドを外す");
+        await chooseFieldFromMenu("フィールドを追加", "カテゴリ");
+        await completeCreation(pending);
+        await expectSavedWithoutStaleCategory(requests);
+      });
+    });
   });
 });

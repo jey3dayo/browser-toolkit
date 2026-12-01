@@ -30,6 +30,7 @@ export function NotionFormEditor(
     changeDestination,
     changeFieldFlag,
     changeFieldSource,
+    changeInput,
     changeUrlColumn,
     clipAction,
     coverSource,
@@ -60,7 +61,6 @@ export function NotionFormEditor(
     selection,
     setCoverSource,
     setDetectExistingPages,
-    setInputDraft,
     submit,
     submitAttempt,
     submitted,
@@ -139,7 +139,7 @@ export function NotionFormEditor(
           input={input}
           key={selection?.dataSourceId}
           needsUrlColumn={needsUrlColumn}
-          onChange={setInputDraft}
+          onChange={changeInput}
           onCoverChange={setCoverSource}
           onCreateOption={createOption}
           onFieldAdd={addField}

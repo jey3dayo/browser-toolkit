@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  acceptsCreatedOption,
   addFieldAssignment,
   type FieldAssignment,
+  fixedSourcesForEmptyRows,
   materializeFieldSettings,
   removeFieldAssignment,
   replaceFieldAssignment,
@@ -407,5 +409,110 @@ describe("replaceFieldAssignment", () => {
       source: "none",
       type: "rich_text",
     });
+  });
+});
+
+describe("fixedSourcesForEmptyRows", () => {
+  it("pins a row that would lose its last value to an explicit fixed source", () => {
+    expect(
+      fixedSourcesForEmptyRows(
+        [tags],
+        [],
+        [{ propertyId: "tags", type: "multi_select", value: [] }]
+      )
+    ).toEqual([{ propertyId: "tags", source: "fixed", type: "multi_select" }]);
+  });
+
+  it("pins a row whose value entry is gone", () => {
+    expect(fixedSourcesForEmptyRows([tags], [], [])).toEqual([
+      { propertyId: "tags", source: "fixed", type: "multi_select" },
+    ]);
+  });
+
+  it("pins every type that can be left empty", () => {
+    expect(
+      fixedSourcesForEmptyRows(
+        [category, memo, day],
+        [],
+        [
+          { propertyId: "category", type: "select", value: "" },
+          { propertyId: "memo", type: "rich_text", value: "" },
+          { propertyId: "day", type: "date", value: "" },
+        ]
+      ).map(({ propertyId }) => propertyId)
+    ).toEqual(["category", "memo", "day"]);
+  });
+
+  it("leaves rows that still hold a value alone", () => {
+    expect(
+      fixedSourcesForEmptyRows(
+        [tags, category, flag],
+        [],
+        [
+          { propertyId: "tags", type: "multi_select", value: ["a"] },
+          { propertyId: "category", type: "select", value: "news" },
+          { propertyId: "flag", type: "checkbox", value: false },
+        ]
+      )
+    ).toEqual([]);
+  });
+
+  it("leaves rows that already have an explicit source alone", () => {
+    expect(
+      fixedSourcesForEmptyRows(
+        [tags, memo],
+        [
+          { propertyId: "tags", source: "none", type: "multi_select" },
+          { propertyId: "memo", source: "fixed", type: "rich_text" },
+        ],
+        []
+      )
+    ).toEqual([]);
+  });
+
+  it("only looks at the given rows", () => {
+    expect(
+      fixedSourcesForEmptyRows(
+        [tags],
+        [],
+        [
+          { propertyId: "title", type: "title", value: "" },
+          { propertyId: "src", type: "url", value: "" },
+          { propertyId: "tags", type: "multi_select", value: ["a"] },
+        ]
+      )
+    ).toEqual([]);
+  });
+});
+
+describe("acceptsCreatedOption", () => {
+  const rows = [{ id: "tags" }, { id: "category" }];
+
+  it("accepts a row whose source is the implicit fixed value", () => {
+    expect(acceptsCreatedOption(rows, [], "tags")).toBe(true);
+  });
+
+  it("accepts a row whose source is an explicit fixed value", () => {
+    expect(
+      acceptsCreatedOption(
+        rows,
+        [{ propertyId: "tags", source: "fixed", type: "multi_select" }],
+        "tags"
+      )
+    ).toBe(true);
+  });
+
+  it("rejects a row whose source was switched to none", () => {
+    expect(
+      acceptsCreatedOption(
+        rows,
+        [{ propertyId: "tags", source: "none", type: "multi_select" }],
+        "tags"
+      )
+    ).toBe(false);
+  });
+
+  it("rejects a column that is no longer a row", () => {
+    expect(acceptsCreatedOption([{ id: "category" }], [], "tags")).toBe(false);
   });
 });
