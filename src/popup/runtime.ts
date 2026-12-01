@@ -4,6 +4,7 @@ import type { NotionArticleMetadata } from "@/popup/notion_article";
 import type { PaneId, PaneNavigateOptions } from "@/popup/panes";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { createPopupTabs } from "@/popup/runtime_tabs";
+import type { NotionImageSource } from "@/schemas/notion";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 
 export type {
@@ -98,7 +99,7 @@ export type PopupRuntime = {
   };
   readNotionArticle: (tab: {
     id: number;
-    includeCover: boolean;
+    imageSources: readonly NotionImageSource[];
     url: string;
   }) => Result.ResultAsync<
     NotionArticleMetadata,

@@ -191,6 +191,7 @@ export function AdditionalNotionField({
         </CheckboxInline>
       );
     case "date":
+    case "files":
     case "url": {
       return (
         <NotionTextField
@@ -201,7 +202,7 @@ export function AdditionalNotionField({
           label={`${property.name}${requiredMark}`}
           onChange={changeText}
           required={marked}
-          type={property.type}
+          type={property.type === "date" ? "date" : "url"}
           value={text}
         />
       );

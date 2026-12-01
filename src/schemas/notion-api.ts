@@ -108,7 +108,8 @@ function simpleApiProperty<
     | "date"
     | "number"
     | "email"
-    | "phone_number",
+    | "phone_number"
+    | "files",
 >(type: T) {
   return pipe(
     object({
@@ -135,6 +136,7 @@ const ApiPropertySchema = union([
     simpleApiProperty("number"),
     simpleApiProperty("email"),
     simpleApiProperty("phone_number"),
+    simpleApiProperty("files"),
     pipe(
       object({
         ...NamedPropertySchema,

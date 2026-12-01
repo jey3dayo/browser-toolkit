@@ -7,6 +7,7 @@ const properties: NotionProperty[] = [
   { id: "count", name: "Count", type: "number" },
   { id: "mail", name: "Mail", type: "email" },
   { id: "tel", name: "Tel", type: "phone_number" },
+  { id: "files", name: "Files", type: "files" },
 ];
 
 function errorsFor(
@@ -87,5 +88,26 @@ describe("validateNotionPropertyInput for number, email and phone number", () =>
       [...settings]
     );
     expect(invalid.get("count")).toBe("半角の数値で入力してください。");
+  });
+});
+
+describe("validateNotionPropertyInput for files", () => {
+  it.each(["https://cdn.example.com/a.png", ""])("accepts %j", (value) => {
+    expect(
+      errorsFor([{ propertyId: "files", type: "files", value }]).size
+    ).toBe(0);
+  });
+
+  it.each([
+    "http://cdn.example.com/a.png",
+    "https://localhost/a.png",
+    "https://10.0.0.1/a.png",
+    "data:image/png;base64,AAAA",
+    "not a url",
+    `https://cdn.example.com/${"a".repeat(2000)}`,
+  ])("reports the format error for %j", (value) => {
+    expect(
+      errorsFor([{ propertyId: "files", type: "files", value }]).get("files")
+    ).toBe("公開 HTTPS の URL を2,000文字以内で入力してください。");
   });
 });

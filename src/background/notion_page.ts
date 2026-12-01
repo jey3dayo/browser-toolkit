@@ -4,13 +4,13 @@ import {
   NotionApiErrorSchema,
   NotionApiPageSchema,
   NotionContactTextSchema,
-  NotionCoverUrlSchema,
   type NotionCreatedPage,
   type NotionCreatePageInput,
   NotionCreatePageInputSchema,
   type NotionDatabaseSchema,
   NotionDateSchema,
   type NotionError,
+  NotionExternalFileUrlSchema,
   type NotionForm,
   NotionMultiSelectSchema,
   NotionNumberSchema,
@@ -35,6 +35,11 @@ function textElement(content: string, url?: string) {
   return { text: { content, ...(url && { link: { url } }) }, type: "text" };
 }
 type OptionId = { id: string };
+type ExternalFile = {
+  name: string;
+  type: "external";
+  external: { url: string };
+};
 type PropertyWrite =
   | { title: ReturnType<typeof textElement>[] }
   | { rich_text: ReturnType<typeof textElement>[] }
@@ -46,7 +51,8 @@ type PropertyWrite =
   | { date: { start: string } }
   | { number: number }
   | { email: string }
-  | { phone_number: string };
+  | { phone_number: string }
+  | { files: ExternalFile[] };
 
 function encodeFormattedText(
   type: "number" | "email" | "phone_number",
@@ -63,6 +69,40 @@ function encodeFormattedText(
   return type === "email"
     ? { email: parsed.output }
     : { phone_number: parsed.output };
+}
+
+const NOTION_FILE_NAME_LIMIT = 100;
+const DANGLING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/u;
+
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function externalFileName(url: URL): string {
+  const segment = url.pathname.split("/").filter(Boolean).at(-1);
+  const name = segment ? decodePathSegment(segment) : url.hostname;
+  return name
+    .slice(0, NOTION_FILE_NAME_LIMIT)
+    .replace(DANGLING_HIGH_SURROGATE, "");
+}
+
+function encodeExternalFile(value: string): PropertyWrite | undefined {
+  if (!is(NotionExternalFileUrlSchema, value)) {
+    return undefined;
+  }
+  return {
+    files: [
+      {
+        external: { url: value },
+        name: externalFileName(new URL(value)),
+        type: "external",
+      },
+    ],
+  };
 }
 
 function encodeProperty(
@@ -89,6 +129,8 @@ function encodeProperty(
     case "email":
     case "phone_number":
       return encodeFormattedText(type, value);
+    case "files":
+      return encodeExternalFile(value);
     case "select":
       return property.type === "select" &&
         property.options.some(({ id }) => id === value)
@@ -141,7 +183,7 @@ function validateClipDestination(
   }
   if (
     input.coverUrl &&
-    !(form.coverSource && is(NotionCoverUrlSchema, input.coverUrl))
+    !(form.coverSource && is(NotionExternalFileUrlSchema, input.coverUrl))
   ) {
     return { code: "invalid_cover", kind: "validation" };
   }

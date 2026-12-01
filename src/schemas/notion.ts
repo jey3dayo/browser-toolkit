@@ -102,11 +102,11 @@ export const NotionOptionNameSchema = pipe(
 export const NotionWebUrlSchema = pipe(NotionTextSchema, check(isWebUrl));
 
 const TRAILING_DOT = /\.$/u;
-const LOCAL_COVER_HOST =
+const LOCAL_EXTERNAL_HOST =
   /(?:^|\.)(?:localhost|local|internal|invalid|test|example|onion|home\.arpa)$/iu;
 const IPV4_HOST = /^(?:\d+\.){3}\d+$/u;
 
-// IANA special-purpose ranges and multicast are unsuitable as external covers.
+// IANA special-purpose ranges and multicast are unsuitable as external file URLs.
 const NON_PUBLIC_IPV4_PREFIXES = [
   "0.0.0.0/8",
   "10.0.0.0/8",
@@ -135,24 +135,24 @@ function ipv4Number(host: string): number {
     .reduce((value, octet) => value * 256 + Number(octet), 0);
 }
 
-function isPublicCoverHost(host: string): boolean {
+function isPublicExternalHost(host: string): boolean {
   if (IPV4_HOST.test(host)) {
     const address = ipv4Number(host);
     return !NON_PUBLIC_IPV4_PREFIXES.some(
       ({ end, start }) => address >= start && address < end
     );
   }
-  return host.includes(".") && !LOCAL_COVER_HOST.test(host);
+  return host.includes(".") && !LOCAL_EXTERNAL_HOST.test(host);
 }
 
-export const NotionCoverUrlSchema = pipe(
+export const NotionExternalFileUrlSchema = pipe(
   NotionTextSchema,
   check((value) => {
     if (!isWebUrl(value, true)) {
       return false;
     }
     const host = new URL(value).hostname.replace(TRAILING_DOT, "");
-    return isPublicCoverHost(host);
+    return isPublicExternalHost(host);
   })
 );
 
@@ -192,6 +192,7 @@ const NotionPropertySchema = variant("type", [
       "number",
       "email",
       "phone_number",
+      "files",
     ]),
   }),
   propertyWithOptions("select"),
@@ -217,6 +218,7 @@ const NotionPropertyValueSchema = variant("type", [
       "number",
       "email",
       "phone_number",
+      "files",
     ]),
     value: string(),
   }),
@@ -232,17 +234,24 @@ const NotionPropertyValueSchema = variant("type", [
   }),
 ]);
 
-const ArticleFieldSources = [
+export const NOTION_IMAGE_SOURCES = [
+  "main-image",
+  "author-avatar",
+  "site-icon",
+] as const;
+const NotionImageSourceSchema = picklist(NOTION_IMAGE_SOURCES);
+export type NotionImageSource = InferOutput<typeof NotionImageSourceSchema>;
+
+const NotionFieldSourceSchema = picklist([
   "page-title",
   "page-description",
   "author",
   "publication-date",
   "url",
+  ...NOTION_IMAGE_SOURCES,
   "fixed",
   "none",
-] as const;
-
-const NotionFieldSourceSchema = picklist(ArticleFieldSources);
+]);
 export type NotionFieldSource = InferOutput<typeof NotionFieldSourceSchema>;
 
 export function notionFieldSources(
@@ -259,11 +268,21 @@ export function notionFieldSources(
         "fixed",
       ];
     case "rich_text":
-      return ArticleFieldSources;
+      return [
+        "page-title",
+        "page-description",
+        "author",
+        "publication-date",
+        "url",
+        "fixed",
+        "none",
+      ];
     case "date":
       return ["publication-date", "fixed", "none"];
     case "url":
       return ["url", "fixed", "none"];
+    case "files":
+      return [...NOTION_IMAGE_SOURCES, "fixed", "none"];
     default:
       return ["fixed", "none"];
   }
@@ -297,7 +316,7 @@ const BookmarkFields = {
 export const NOTION_FORM_SCHEMA_VERSION = 1;
 const FormFields = {
   ...BookmarkFields,
-  coverSource: optional(literal("main-image")),
+  coverSource: optional(NotionImageSourceSchema),
   detectExistingPages: boolean(),
   fieldSettings: optional(array(NotionFieldSettingSchema)),
   fieldSources: optional(array(NotionFieldMappingSchema)),

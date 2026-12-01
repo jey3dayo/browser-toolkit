@@ -72,7 +72,7 @@ describe("createPopupRuntime", () => {
     it("selects a valid cover URL after an invalid OG image without fetching it", async () => {
       const tab = {
         id: 10,
-        includeCover: true,
+        imageSources: ["main-image"] as const,
         url: "https://news.example.com/article",
       };
       const coverUrl = "https://images.example.com/cover.jpg";
@@ -81,6 +81,7 @@ describe("createPopupRuntime", () => {
         {
           result: {
             descriptions: [],
+            icons: [],
             metaAuthors: [],
             ogImages: ["https://203.0.113.1/not-public.jpg"],
             publishedTimes: [],
@@ -95,12 +96,45 @@ describe("createPopupRuntime", () => {
       const runtime = createPopupRuntime();
 
       await expect(runtime.readNotionArticle(tab)).resolves.toEqual(
-        Result.succeed({ coverUrl })
+        Result.succeed({ images: { "main-image": coverUrl } })
       );
       expect(executeScript).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ args: [tab.url], target: { tabId: tab.id } })
       );
       expect(fetchCover).not.toHaveBeenCalled();
+    });
+
+    it("returns only the requested image sources", async () => {
+      const tab = {
+        id: 10,
+        imageSources: ["site-icon"] as const,
+        url: "https://news.example.com/article",
+      };
+      chromeStub.scripting.executeScript.mockResolvedValueOnce([
+        {
+          result: {
+            descriptions: [],
+            icons: ["https://news.example.com/favicon.png"],
+            metaAuthors: [],
+            ogImages: ["https://images.example.com/cover.jpg"],
+            publishedTimes: [],
+            structured: [
+              {
+                "@type": "Article",
+                author: { image: "https://images.example.com/avatar.jpg" },
+                url: tab.url,
+              },
+            ],
+          },
+        },
+      ]);
+      const runtime = createPopupRuntime();
+
+      await expect(runtime.readNotionArticle(tab)).resolves.toEqual(
+        Result.succeed({
+          images: { "site-icon": "https://news.example.com/favicon.png" },
+        })
+      );
     });
 
     it("delegates storage reads to the matching Chrome storage area", async () => {

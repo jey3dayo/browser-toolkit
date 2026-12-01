@@ -1,5 +1,9 @@
 import { type InferOutput, is, safeParse } from "valibot";
-import { NotionCoverUrlSchema, NotionDateSchema } from "@/schemas/notion";
+import {
+  NotionDateSchema,
+  NotionExternalFileUrlSchema,
+  type NotionImageSource,
+} from "@/schemas/notion";
 import {
   NotionArticleSnapshotSchema,
   NotionStructuredArticleNodeSchema,
@@ -10,8 +14,8 @@ import {
 
 export type NotionArticleMetadata = {
   author?: string;
-  coverUrl?: string;
   description?: string;
+  images?: Partial<Record<NotionImageSource, string>>;
   publicationDate?: string;
 };
 
@@ -55,10 +59,21 @@ export function captureNotionArticle(expectedUrl: string) {
     }
   };
 
+  const iconLinks = (selector: string) =>
+    Array.from(document.head?.querySelectorAll<HTMLLinkElement>(selector) ?? [])
+      .filter((element) => element.getAttribute("href")?.trim())
+      .map((element) => element.href);
+
   return {
     descriptions: [
       ...metadata('meta[property="og:description"]'),
       ...metadata('meta[name="description" i]'),
+    ],
+    icons: [
+      ...iconLinks('link[rel~="icon" i]'),
+      ...iconLinks(
+        'link[rel="apple-touch-icon" i], link[rel="apple-touch-icon-precomposed" i]'
+      ),
     ],
     metaAuthors: metadata('meta[name="author" i]'),
     ogImages: metadata('meta[property="og:image"]'),
@@ -315,17 +330,67 @@ function imageUrls(image: unknown): string[] {
   });
 }
 
-function resolveCover(value: string, pageUrl: string): string | undefined {
+function resolveImageUrl(value: string, pageUrl: string): string | undefined {
   const text = value.trim();
   if (!text) {
     return undefined;
   }
   try {
     const url = new URL(text, pageUrl).href;
-    return is(NotionCoverUrlSchema, url) ? url : undefined;
+    return is(NotionExternalFileUrlSchema, url) ? url : undefined;
   } catch {
     return undefined;
   }
+}
+
+function firstImageUrl(
+  candidates: string[],
+  pageUrl: string
+): string | undefined {
+  return candidates.map((url) => resolveImageUrl(url, pageUrl)).find(Boolean);
+}
+
+function authorImageCandidates(
+  author: unknown,
+  nodes: StructuredNode[],
+  documentHref: string
+): string[] {
+  const parsed = safeParse(NotionStructuredArticleNodeSchema, author);
+  const inline = parsed.success ? parsed.output : undefined;
+  const reference = absoluteUrl(
+    typeof author === "string" ? author : inline?.["@id"],
+    documentHref
+  );
+  const referenced = reference
+    ? nodes
+        .filter((node) => absoluteUrl(node["@id"], documentHref) === reference)
+        .flatMap((node) => imageUrls(node.image))
+    : [];
+  return [...imageUrls(inline?.image), ...referenced];
+}
+
+function authorAvatarUrl(
+  article: StructuredNode | undefined,
+  scripts: unknown[],
+  pageUrl: string
+): string | undefined {
+  const tabUrl = absoluteUrl(pageUrl, pageUrl);
+  if (!(article && tabUrl)) {
+    return undefined;
+  }
+  const address = new URL(tabUrl);
+  address.hash = "";
+  const nodes = structuredNodes(scripts, address.href);
+  for (const author of list(article.author)) {
+    const url = firstImageUrl(
+      authorImageCandidates(author, nodes, address.href),
+      pageUrl
+    );
+    if (url) {
+      return url;
+    }
+  }
+  return undefined;
 }
 
 export function readNotionArticleMetadata(
@@ -336,15 +401,29 @@ export function readNotionArticleMetadata(
   if (!parsed.success) {
     return;
   }
-  const { descriptions, metaAuthors, ogImages, publishedTimes, structured } =
-    parsed.output;
+  const {
+    descriptions,
+    icons,
+    metaAuthors,
+    ogImages,
+    publishedTimes,
+    structured,
+  } = parsed.output;
   const article = structuredArticle(structured, pageUrl);
+  const mainImage = firstImageUrl(
+    [...ogImages, ...imageUrls(article?.image)],
+    pageUrl
+  );
+  const authorAvatar = authorAvatarUrl(article, structured, pageUrl);
+  const siteIcon = firstImageUrl(icons, pageUrl);
   return {
     author: articleAuthor(article?.author) ?? metaAuthors[0],
-    coverUrl: [...ogImages, ...imageUrls(article?.image)]
-      .map((url) => resolveCover(url, pageUrl))
-      .find(Boolean),
     description: descriptions[0],
+    images: {
+      ...(mainImage && { "main-image": mainImage }),
+      ...(authorAvatar && { "author-avatar": authorAvatar }),
+      ...(siteIcon && { "site-icon": siteIcon }),
+    },
     publicationDate:
       publicationDate(article?.datePublished) ??
       publishedTimes.map(publicationDate).find(Boolean),

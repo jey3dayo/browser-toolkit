@@ -9,6 +9,7 @@ import {
   NotionTextField,
 } from "@/popup/panes/notion/NotionPropertyInputs";
 import {
+  NOTION_IMAGE_SOURCES,
   type NotionFieldSource,
   type NotionForm,
   type NotionProperty,
@@ -192,8 +193,8 @@ export function CoverPanel({
   onChange: (source: NotionForm["coverSource"]) => void;
 }): React.JSX.Element {
   const choose = useCallback(
-    (source: string | null) =>
-      onChange(source === "main-image" ? source : undefined),
+    (value: string | null) =>
+      onChange(NOTION_IMAGE_SOURCES.find((source) => source === value)),
     [onChange]
   );
   return (
@@ -205,7 +206,10 @@ export function CoverPanel({
       onValueChange={choose}
       options={[
         { label: t("notionPane.source.none"), value: "none" },
-        { label: t("notionPane.source.main-image"), value: "main-image" },
+        ...NOTION_IMAGE_SOURCES.map((source) => ({
+          label: t(`notionPane.source.${source}`),
+          value: source,
+        })),
       ]}
       value={coverSource ?? "none"}
       variant="pattern"

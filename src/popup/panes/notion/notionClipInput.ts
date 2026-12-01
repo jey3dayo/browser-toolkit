@@ -9,11 +9,13 @@ import {
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { NotionResponse, PopupRuntime } from "@/popup/runtime";
 import {
+  NOTION_IMAGE_SOURCES,
   NOTION_TEXT_LIMIT,
   type NotionCreatePageInput,
   type NotionDatabaseSchema,
   type NotionFieldSource,
   type NotionForm,
+  type NotionImageSource,
   type NotionProperty,
   NotionTitleSchema,
   NotionWebUrlSchema,
@@ -114,6 +116,10 @@ function sourcedValue(
       return metadata.publicationDate;
     case "url":
       return tab.url;
+    case "main-image":
+    case "author-avatar":
+    case "site-icon":
+      return metadata.images?.[source];
     default:
       return undefined;
   }
@@ -162,9 +168,17 @@ function reviewRows(
   );
 }
 
+export function notionImageSources(form: NotionForm): NotionImageSource[] {
+  const used = new Set<NotionFieldSource | undefined>([
+    form.coverSource,
+    ...(form.fieldSources ?? []).map(({ source }) => source),
+  ]);
+  return NOTION_IMAGE_SOURCES.filter((source) => used.has(source));
+}
+
 export function needsNotionArticleMetadata(form: NotionForm): boolean {
   return Boolean(
-    form.coverSource ||
+    notionImageSources(form).length > 0 ||
       form.fieldSources?.some(
         ({ source }) =>
           source === "page-description" ||
@@ -222,7 +236,13 @@ function readSourcedProperties(
       continue;
     }
     const raw = sourcedValue(source, tab, metadata ?? {});
-    if (raw && (type === "date" || type === "url" || type === "rich_text")) {
+    if (
+      raw &&
+      (type === "date" ||
+        type === "url" ||
+        type === "files" ||
+        type === "rich_text")
+    ) {
       const value = type === "rich_text" ? fitText(raw) : raw;
       values.set(propertyId, { propertyId, type, value });
     } else if (!values.has(propertyId)) {
@@ -253,7 +273,9 @@ export function createNotionClipDraft(
     input.values
   );
   const metadataStatus = metadata === undefined ? "unavailable" : "absent";
-  const coverUrl = form.coverSource ? metadata?.coverUrl : undefined;
+  const coverUrl = form.coverSource
+    ? metadata?.images?.[form.coverSource]
+    : undefined;
   return {
     coverMissing: form.coverSource && !coverUrl ? metadataStatus : undefined,
     form,

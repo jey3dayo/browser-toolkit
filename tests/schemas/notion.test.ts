@@ -2,9 +2,13 @@ import { safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   NOTION_CONTACT_TEXT_LIMIT,
+  NOTION_FORM_SCHEMA_VERSION,
   NotionApiSourceSchema,
   NotionContactTextSchema,
+  NotionExternalFileUrlSchema,
+  NotionFormsSchema,
   NotionNumberSchema,
+  notionFieldSources,
 } from "@/schemas/notion";
 
 describe("NotionNumberSchema", () => {
@@ -72,7 +76,7 @@ describe("NotionApiSourceSchema", () => {
   const SOURCE = "00000000-0000-4000-8000-000000000002";
   const DATABASE = "00000000-0000-4000-8000-000000000001";
 
-  it("reads number, email and phone_number columns as plain typed properties and drops unsupported ones", () => {
+  it("reads number, email, phone_number and files columns as plain typed properties and drops unsupported ones", () => {
     const result = safeParse(NotionApiSourceSchema, {
       id: SOURCE,
       in_trash: false,
@@ -86,6 +90,7 @@ describe("NotionApiSourceSchema", () => {
           type: "number",
         },
         Email: { email: {}, id: "e", name: "Email", type: "email" },
+        Files: { files: {}, id: "f", name: "Files", type: "files" },
         People: { id: "p", name: "People", people: {}, type: "people" },
         Phone: {
           id: "t",
@@ -98,7 +103,93 @@ describe("NotionApiSourceSchema", () => {
     expect(result.success && result.output.properties).toEqual([
       { id: "n", name: "Count", type: "number" },
       { id: "e", name: "Email", type: "email" },
+      { id: "f", name: "Files", type: "files" },
       { id: "t", name: "Phone", type: "phone_number" },
     ]);
+  });
+});
+
+describe("image sources in forms", () => {
+  const form = {
+    clipAction: "bookmark",
+    databaseId: "00000000-0000-4000-8000-000000000001",
+    dataSourceId: "00000000-0000-4000-8000-000000000002",
+    defaults: [],
+    detectExistingPages: false,
+    id: "00000000-0000-4000-8000-000000000003",
+    revision: 1,
+    schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+  };
+  const accepts = (overrides: Record<string, unknown>) =>
+    safeParse(NotionFormsSchema, [{ ...form, ...overrides }]).success;
+
+  it.each(["main-image", "author-avatar", "site-icon", "fixed", "none"])(
+    "accepts %s for a files column",
+    (source) => {
+      expect(
+        accepts({ fieldSources: [{ propertyId: "f", source, type: "files" }] })
+      ).toBe(true);
+    }
+  );
+
+  it.each(["rich_text", "url", "date", "number"] as const)(
+    "rejects an image source for a %s column",
+    (type) => {
+      expect(
+        accepts({
+          fieldSources: [{ propertyId: "f", source: "site-icon", type }],
+        })
+      ).toBe(false);
+    }
+  );
+
+  it("offers image sources only for files columns", () => {
+    expect(notionFieldSources("files")).toEqual([
+      "main-image",
+      "author-avatar",
+      "site-icon",
+      "fixed",
+      "none",
+    ]);
+    expect(notionFieldSources("rich_text")).toEqual([
+      "page-title",
+      "page-description",
+      "author",
+      "publication-date",
+      "url",
+      "fixed",
+      "none",
+    ]);
+  });
+
+  it.each(["main-image", "author-avatar", "site-icon"])(
+    "accepts %s as the cover source",
+    (coverSource) => {
+      expect(accepts({ coverSource })).toBe(true);
+    }
+  );
+
+  it("rejects an unknown cover source and accepts a form without one", () => {
+    expect(accepts({ coverSource: "og-image" })).toBe(false);
+    expect(accepts({})).toBe(true);
+  });
+});
+
+describe("NotionExternalFileUrlSchema", () => {
+  it.each([
+    "https://cdn.example.com/a.png",
+    "https://cdn.example.com/a.png?size=2#x",
+  ])("accepts %s", (url) => {
+    expect(safeParse(NotionExternalFileUrlSchema, url).success).toBe(true);
+  });
+
+  it.each([
+    "http://cdn.example.com/a.png",
+    "https://localhost/a.png",
+    "https://10.0.0.1/a.png",
+    "data:image/png;base64,AAAA",
+    `https://cdn.example.com/${"a".repeat(2000)}`,
+  ])("rejects %s", (url) => {
+    expect(safeParse(NotionExternalFileUrlSchema, url).success).toBe(false);
   });
 });

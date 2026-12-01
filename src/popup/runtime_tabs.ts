@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import {
   captureNotionArticle,
+  type NotionArticleMetadata,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
 import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
@@ -236,10 +237,14 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       if (!article) {
         return Result.fail("unavailable");
       }
-      return Result.succeed({
-        ...article,
-        coverUrl: tab.includeCover ? article.coverUrl : undefined,
-      });
+      const images: NotionArticleMetadata["images"] = {};
+      for (const source of tab.imageSources) {
+        const url = article.images?.[source];
+        if (url) {
+          images[source] = url;
+        }
+      }
+      return Result.succeed({ ...article, images });
     } catch {
       return Result.fail("unavailable");
     }
