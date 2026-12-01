@@ -2309,7 +2309,7 @@ describe("Notion clip pane", () => {
       readArticle: async () =>
         Result.succeed({
           author: "山田、佐藤",
-          coverUrl,
+          images: { "main-image": coverUrl },
           publicationDate: "2026-11-30",
         }),
       respond: (request) =>
@@ -2345,7 +2345,7 @@ describe("Notion clip pane", () => {
     ]);
     expect(runtime.readNotionArticle).toHaveBeenCalledExactlyOnceWith({
       id: INITIAL_TAB.id,
-      includeCover: true,
+      imageSources: ["main-image"],
       url: INITIAL_TAB.url,
     });
     expect(await runtime.storageLocalGet(["notionForms"])).toEqual(
@@ -2464,7 +2464,9 @@ describe("Notion clip pane", () => {
         .fn<PopupRuntime["readNotionArticle"]>()
         .mockReturnValueOnce(reading.promise)
         .mockResolvedValueOnce(
-          Result.succeed({ coverUrl: "https://cdn.example.com/new.jpg" })
+          Result.succeed({
+            images: { "main-image": "https://cdn.example.com/new.jpg" },
+          })
         ),
       watchTab: () => ({ changed: () => changed, stop }),
     });
@@ -2473,7 +2475,9 @@ describe("Notion clip pane", () => {
     await act(async () => {
       changed = true;
       reading.complete(
-        Result.succeed({ coverUrl: "https://cdn.example.com/old.jpg" })
+        Result.succeed({
+          images: { "main-image": "https://cdn.example.com/old.jpg" },
+        })
       );
       await flush(dom.window);
     });
@@ -2748,6 +2752,123 @@ describe("Notion clip pane", () => {
         "電話番号を200文字以内で入力してください。"
       );
       expect(pageCreates(requests)).toHaveLength(0);
+    });
+  });
+
+  describe("image sources", () => {
+    const ICON = "https://cdn.example.com/favicon.ico";
+    const AVATAR = "https://cdn.example.com/avatar.jpg";
+    const columns: NotionDatabaseSchema["properties"] = [
+      { id: "icon", name: "アイコン", type: "files" },
+      { id: "avatar", name: "著者画像", type: "files" },
+    ];
+    const imageForm: NotionForm = {
+      ...FORM,
+      coverSource: "site-icon",
+      fieldSources: [
+        { propertyId: "icon", source: "site-icon", type: "files" },
+        { propertyId: "avatar", source: "author-avatar", type: "files" },
+      ],
+    };
+    const imageRuntime = (
+      readArticle: PopupRuntime["readNotionArticle"],
+      form = imageForm
+    ) =>
+      testRuntime({
+        forms: [form],
+        readArticle,
+        respond: (request) =>
+          request.action === "notionGetDatabaseSchema"
+            ? Result.succeed(schema(request.dataSourceId, columns))
+            : Result.succeed(PAGE),
+      });
+
+    it("requests only the used sources, fills the fields and saves the cover with the files", async () => {
+      const { requests, runtime } = imageRuntime(async () =>
+        Result.succeed({
+          images: { "author-avatar": AVATAR, "site-icon": ICON },
+        })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(runtime.readNotionArticle).toHaveBeenCalledExactlyOnceWith({
+        id: INITIAL_TAB.id,
+        imageSources: ["author-avatar", "site-icon"],
+        url: INITIAL_TAB.url,
+      });
+      expect(getInput("表紙").value).toBe(ICON);
+      expect(getInput("アイコン").value).toBe(ICON);
+      expect(getInput("著者画像").value).toBe(AVATAR);
+      await click("保存");
+      expect(pageCreates(requests)).toMatchObject([
+        {
+          coverUrl: ICON,
+          values: [
+            { propertyId: "icon", type: "files", value: ICON },
+            { propertyId: "avatar", type: "files", value: AVATAR },
+          ],
+        },
+      ]);
+    });
+
+    it("lets the user correct a fetched URL for this clip only", async () => {
+      const { requests, runtime } = imageRuntime(async () =>
+        Result.succeed({ images: { "site-icon": ICON } })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await edit("アイコン", "http://cdn.example.com/insecure.ico");
+      await click("保存");
+      expect(pageCreates(requests)).toHaveLength(0);
+      expect(dom.window.document.body.textContent).toContain(
+        "公開 HTTPS の URL を2,000文字以内で入力してください。"
+      );
+      await edit("アイコン", "https://cdn.example.com/other.ico");
+      await click("保存");
+      expect(pageCreates(requests)[0]?.values).toContainEqual({
+        propertyId: "icon",
+        type: "files",
+        value: "https://cdn.example.com/other.ico",
+      });
+      expect(await runtime.storageLocalGet(["notionForms"])).toEqual(
+        Result.succeed({ notionForms: [imageForm] })
+      );
+    });
+
+    it("saves without a cover or files when no image could be read", async () => {
+      const { requests, runtime } = imageRuntime(async () =>
+        Result.succeed({ images: {} })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(getInput("アイコン").value).toBe("");
+      expect(dom.window.document.body.textContent).toContain(
+        "ページに値が見つかりませんでした"
+      );
+      await click("保存");
+      const [saved] = pageCreates(requests);
+      expect(saved).toMatchObject({ values: [] });
+      expect(saved).not.toHaveProperty("coverUrl");
+    });
+
+    it("fills a files column from an image source without setting a cover", async () => {
+      const filesOnly = imageRuntime(
+        async () => Result.succeed({ images: { "main-image": ICON } }),
+        {
+          ...FORM,
+          fieldSources: [
+            { propertyId: "icon", source: "main-image", type: "files" },
+          ],
+        }
+      );
+      await render(filesOnly.runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("保存");
+      const [saved] = pageCreates(filesOnly.requests);
+      expect(saved).toMatchObject({
+        values: [{ propertyId: "icon", type: "files", value: ICON }],
+      });
+      expect(saved).not.toHaveProperty("coverUrl");
     });
   });
 

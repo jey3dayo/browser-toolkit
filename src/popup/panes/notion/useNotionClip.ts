@@ -6,6 +6,7 @@ import {
   createNotionClipDraft,
   type NotionClipDraft,
   needsNotionArticleMetadata,
+  notionImageSources,
   readNotionClipSchema,
   readNotionTab,
   updateNotionClipSchema,
@@ -168,7 +169,7 @@ async function loadClipDraft(
       tab.id !== undefined && tab.url && needsNotionArticleMetadata(form)
         ? await runtime.readNotionArticle({
             id: tab.id,
-            includeCover: Boolean(form.coverSource),
+            imageSources: notionImageSources(form),
             url: tab.url,
           })
         : undefined;

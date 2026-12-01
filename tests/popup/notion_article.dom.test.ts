@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   captureNotionArticle,
   readNotionArticleMetadata,
@@ -41,8 +41,8 @@ it("prioritizes article metadata, preserves author order and local publication d
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toEqual({
     author: "First、Second",
-    coverUrl: "https://news.example.com/cover.jpg",
     description: "OG description",
+    images: { "main-image": "https://news.example.com/cover.jpg" },
     publicationDate: "2026-11-30",
   });
 });
@@ -64,8 +64,8 @@ it("uses nonempty fallback metadata when a preferred value is missing or invalid
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toEqual({
     author: "Meta author",
-    coverUrl: "https://news.example.com/section/image.jpg",
     description: "Description",
+    images: { "main-image": "https://news.example.com/section/image.jpg" },
     publicationDate: "2026-12-01",
   });
 });
@@ -81,7 +81,7 @@ it("follows the target page’s mainEntity reference past related articles and p
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Right author",
-    coverUrl: "https://news.example.com/right.jpg",
+    images: { "main-image": "https://news.example.com/right.jpg" },
     publicationDate: "2026-12-01",
   });
 });
@@ -108,7 +108,7 @@ it.each([
     );
     expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
       author: "Article author",
-      coverUrl: "https://news.example.com/article.jpg",
+      images: { "main-image": "https://news.example.com/article.jpg" },
       publicationDate: "2026-12-01",
     });
   }
@@ -132,7 +132,7 @@ it.each(["", "#heading"])(
     );
     expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
       author: "Article author",
-      coverUrl: "https://news.example.com/article.jpg",
+      images: { "main-image": "https://news.example.com/article.jpg" },
       publicationDate: "2026-12-01",
     });
   }
@@ -148,7 +148,7 @@ it("falls back to a matching article URL when a typed mainEntity reference is un
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Article author",
-    coverUrl: "https://news.example.com/article.jpg",
+    images: { "main-image": "https://news.example.com/article.jpg" },
     publicationDate: "2026-12-01",
   });
 });
@@ -168,7 +168,7 @@ it.each(["/section/article", "#heading"])(
     );
     expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
       author: "Article author",
-      coverUrl: "https://news.example.com/article.jpg",
+      images: { "main-image": "https://news.example.com/article.jpg" },
       publicationDate: "2026-12-01",
     });
   }
@@ -191,7 +191,7 @@ it.each(["", "#heading"])(
     );
     expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
       author: "Page author",
-      coverUrl: undefined,
+      images: expect.not.objectContaining({ "main-image": expect.anything() }),
       publicationDate: "2026-12-01",
     });
   }
@@ -214,7 +214,7 @@ it.each([
     `);
     expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
       author: "Page author",
-      coverUrl: undefined,
+      images: expect.not.objectContaining({ "main-image": expect.anything() }),
       publicationDate: "2026-12-01",
     });
   }
@@ -247,7 +247,7 @@ it.each([
     );
     expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
       author: "Article author",
-      coverUrl: "https://news.example.com/article.jpg",
+      images: { "main-image": "https://news.example.com/article.jpg" },
       publicationDate: "2026-12-01",
     });
   }
@@ -265,7 +265,7 @@ it("does not accept a matching WebPage ID when its URL points to another fragmen
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Page author",
-    coverUrl: undefined,
+    images: expect.not.objectContaining({ "main-image": expect.anything() }),
     publicationDate: "2026-12-01",
   });
 });
@@ -292,7 +292,7 @@ it.each([
     );
     expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
       author: "Article author",
-      coverUrl: "https://news.example.com/article.jpg",
+      images: { "main-image": "https://news.example.com/article.jpg" },
       publicationDate: "2026-12-01",
     });
   }
@@ -314,7 +314,7 @@ it("uses the full tab URL when Article and WebPage are identified by ID", () => 
   );
   expect(readNotionArticleMetadata(snapshot, url)).toMatchObject({
     author: "Article author",
-    coverUrl: "https://news.example.com/article.jpg",
+    images: { "main-image": "https://news.example.com/article.jpg" },
     publicationDate: "2026-12-01",
   });
 });
@@ -333,7 +333,7 @@ it("resolves a typed mainEntity reference by its full ID across JSON-LD scripts"
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Article author",
-    coverUrl: "https://news.example.com/article.jpg",
+    images: { "main-image": "https://news.example.com/article.jpg" },
     publicationDate: "2026-12-01",
   });
 });
@@ -352,7 +352,7 @@ it("treats repeated article nodes with the same ID and content as one match", ()
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Article author",
-    coverUrl: "https://news.example.com/article.jpg",
+    images: { "main-image": "https://news.example.com/article.jpg" },
     publicationDate: "2026-12-01",
   });
 });
@@ -368,7 +368,7 @@ it("uses meta tags when none of the declared articles can be associated with the
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
     author: "Page author",
-    coverUrl: undefined,
+    images: expect.not.objectContaining({ "main-image": expect.anything() }),
     publicationDate: "2026-12-01",
   });
 });
@@ -377,4 +377,118 @@ it("does not access the document if the committed URL differs from the selected 
   vi.stubGlobal("location", new URL(ARTICLE_URL));
   vi.stubGlobal("document", undefined);
   expect(captureNotionArticle("https://news.example.com/old")).toBeNull();
+});
+
+function readImages(html: string) {
+  return readNotionArticleMetadata(capture(html), ARTICLE_URL)?.images;
+}
+
+function articleWithAuthor(author: unknown, extra = "") {
+  return `<script type="application/ld+json">{"@graph":[
+    {"@type":"Article","url":"/section/article","author":${JSON.stringify(author)}}
+    ${extra}
+  ]}</script>`;
+}
+
+describe("author avatar", () => {
+  it.each([
+    {
+      author: { image: "/avatars/inline.jpg", name: "Writer" },
+      expected: "https://news.example.com/avatars/inline.jpg",
+      format: "inline string",
+    },
+    {
+      author: { image: { contentUrl: "https://cdn.example.com/a.jpg" } },
+      expected: "https://cdn.example.com/a.jpg",
+      format: "ImageObject contentUrl",
+    },
+    {
+      author: { image: [{ url: "https://cdn.example.com/b.jpg" }] },
+      expected: "https://cdn.example.com/b.jpg",
+      format: "ImageObject array",
+    },
+  ])("reads the author image ($format)", ({ author, expected }) => {
+    expect(readImages(articleWithAuthor(author))).toEqual({
+      "author-avatar": expected,
+    });
+  });
+
+  it.each([
+    { format: "ID object", reference: { "@id": "#person" } },
+    { format: "string ID", reference: "#person" },
+  ])("follows a $format reference to a structured node", ({ reference }) => {
+    const person = `,{"@type":"Person","@id":"#person","image":{"url":"/people/one.jpg"}}`;
+    expect(readImages(articleWithAuthor(reference, person))).toEqual({
+      "author-avatar": "https://news.example.com/people/one.jpg",
+    });
+  });
+
+  it("uses the first author that has a usable public image", () => {
+    const authors = [
+      { name: "No image" },
+      { image: "http://cdn.example.com/insecure.jpg" },
+      { image: "https://cdn.example.com/second.jpg" },
+      { image: "https://cdn.example.com/third.jpg" },
+    ];
+    expect(readImages(articleWithAuthor(authors))).toEqual({
+      "author-avatar": "https://cdn.example.com/second.jpg",
+    });
+  });
+
+  it.each([
+    "https://localhost/a.jpg",
+    "https://10.0.0.1/a.jpg",
+    "data:image/png;base64,AAAA",
+  ])("does not use the non-public avatar URL %s", (image) => {
+    expect(readImages(articleWithAuthor({ image }))).toEqual({});
+  });
+
+  it("is omitted when the author has no image", () => {
+    expect(readImages(articleWithAuthor({ name: "Writer" }))).toEqual({});
+  });
+
+  it("is omitted when the article cannot be identified", () => {
+    expect(
+      readImages(`
+        <meta name="author" content="Page author">
+        <script type="application/ld+json">{
+          "@type":"Article","url":"/other","author":{"image":"/avatar.jpg"}
+        }</script>
+      `)
+    ).toEqual({});
+  });
+});
+
+describe("site icon", () => {
+  it("collects icon links before apple touch icons, in document order, as absolute URLs", () => {
+    const snapshot = capture(`
+      <link rel="apple-touch-icon" href="/apple.png">
+      <link rel="mask-icon" href="/mask.svg">
+      <link rel="shortcut icon" href="favicon.ico">
+      <link rel="apple-touch-icon-precomposed" href="/apple-pre.png">
+      <link rel="ICON" href="https://cdn.example.com/icon.png">
+      <link rel="icon" href="">
+      <link rel="icon" href="  ">
+    `);
+    expect(snapshot?.icons).toEqual([
+      "https://news.example.com/section/favicon.ico",
+      "https://cdn.example.com/icon.png",
+      "https://news.example.com/apple.png",
+      "https://news.example.com/apple-pre.png",
+    ]);
+  });
+
+  it("skips non-public icons and takes the next usable one", () => {
+    expect(
+      readImages(`
+        <link rel="icon" href="http://news.example.com/insecure.ico">
+        <link rel="icon" href="https://localhost/local.ico">
+        <link rel="icon" href="https://news.example.com/ok.ico">
+      `)
+    ).toEqual({ "site-icon": "https://news.example.com/ok.ico" });
+  });
+
+  it("is omitted when the page declares no icon", () => {
+    expect(readImages("<title>No icon</title>")).toEqual({});
+  });
 });

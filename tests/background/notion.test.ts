@@ -1184,6 +1184,144 @@ describe("Notion API", () => {
     });
   });
 
+  describe("files columns", () => {
+    const withFiles = () =>
+      Response.json(
+        source({
+          properties: {
+            ...properties,
+            Files: { files: {}, id: "files", name: "Files", type: "files" },
+          },
+        })
+      );
+
+    it.each([
+      {
+        name: "the last path segment",
+        url: "https://cdn.example.com/img/photo.png?size=2#top",
+        written: "photo.png",
+      },
+      {
+        name: "the decoded last path segment",
+        url: "https://cdn.example.com/img/%E7%94%BB%E5%83%8F.png",
+        written: "画像.png",
+      },
+      {
+        name: "the raw segment when it cannot be decoded",
+        url: "https://cdn.example.com/img/100%25%.png",
+        written: "100%25%.png",
+      },
+      {
+        name: "the last non-empty segment for a trailing slash",
+        url: "https://cdn.example.com/img/icons/",
+        written: "icons",
+      },
+      {
+        name: "the host name when the path has no segment",
+        url: "https://cdn.example.com/",
+        written: "cdn.example.com",
+      },
+    ])(
+      "writes an external file named after $name",
+      async ({ url, written }) => {
+        network
+          .mockResolvedValueOnce(withFiles())
+          .mockResolvedValueOnce(page());
+        const values: NotionCreatePageInput["values"] = [
+          { propertyId: "files", type: "files", value: url },
+        ];
+        await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values });
+        expect(requestBody(1)).toMatchObject({
+          properties: {
+            files: {
+              files: [{ external: { url }, name: written, type: "external" }],
+            },
+          },
+        });
+      }
+    );
+
+    it("limits the file name to 100 UTF-16 code units without leaving a lone surrogate", async () => {
+      network.mockResolvedValueOnce(withFiles()).mockResolvedValueOnce(page());
+      const segment = `${"a".repeat(99)}😀tail`;
+      const values: NotionCreatePageInput["values"] = [
+        {
+          propertyId: "files",
+          type: "files",
+          value: `https://cdn.example.com/${encodeURIComponent(segment)}`,
+        },
+      ];
+      await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values });
+      expect(requestBody(1)).toMatchObject({
+        properties: {
+          files: { files: [{ name: "a".repeat(99), type: "external" }] },
+        },
+      });
+    });
+
+    it.each([
+      "http://cdn.example.com/a.png",
+      "https://localhost/a.png",
+      "https://10.0.0.1/a.png",
+      "data:image/png;base64,AAAA",
+      "not a url",
+    ])("fails with validation and no POST for %s", async (value) => {
+      network.mockResolvedValueOnce(withFiles());
+      expect(
+        await createNotionPage(TOKEN, FORM_DATA, {
+          ...INPUT,
+          values: [{ propertyId: "files", type: "files", value }],
+        })
+      ).toEqual({
+        error: { kind: "validation", propertyId: "files" },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      ]);
+    });
+
+    it("does not write an empty files value", async () => {
+      network.mockResolvedValueOnce(withFiles()).mockResolvedValueOnce(page());
+      await createNotionPage(TOKEN, FORM_DATA, {
+        ...INPUT,
+        values: [{ propertyId: "files", type: "files", value: "" }],
+      });
+      expect(requestBody(1)).not.toMatchObject({
+        properties: { files: expect.anything() },
+      });
+    });
+
+    it("writes the cover and a files column together", async () => {
+      network.mockResolvedValueOnce(withFiles()).mockResolvedValueOnce(page());
+      const coverUrl = "https://cdn.example.com/cover.jpg";
+      const iconUrl = "https://cdn.example.com/favicon.ico";
+      await createNotionPage(
+        TOKEN,
+        { ...FORM_DATA, coverSource: "site-icon" },
+        {
+          ...INPUT,
+          coverUrl,
+          values: [{ propertyId: "files", type: "files", value: iconUrl }],
+        }
+      );
+      expect(requestBody(1)).toMatchObject({
+        cover: { external: { url: coverUrl }, type: "external" },
+        properties: {
+          files: {
+            files: [
+              {
+                external: { url: iconUrl },
+                name: "favicon.ico",
+                type: "external",
+              },
+            ],
+          },
+        },
+      });
+    });
+  });
+
   it("links the title to the source URL when the database has no URL property", async () => {
     network
       .mockResolvedValueOnce(

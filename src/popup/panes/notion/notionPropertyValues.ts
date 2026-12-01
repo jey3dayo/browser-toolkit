@@ -2,9 +2,9 @@ import { is } from "valibot";
 import { t } from "@/i18n";
 import {
   NotionContactTextSchema,
-  NotionCoverUrlSchema,
   type NotionCreatePageInput,
   NotionDateSchema,
+  NotionExternalFileUrlSchema,
   type NotionFieldSetting,
   NotionMultiSelectSchema,
   NotionNumberSchema,
@@ -207,6 +207,10 @@ function propertyError(
     case "email":
     case "phone_number":
       return formattedTextError(type, value);
+    case "files":
+      return is(NotionExternalFileUrlSchema, value)
+        ? undefined
+        : t("notionPane.format.files");
     case "rich_text":
       return is(NotionTextSchema, value)
         ? undefined
@@ -253,7 +257,7 @@ export function validateNotionPropertyInput(
   }
   return {
     cover:
-      input.coverUrl && !is(NotionCoverUrlSchema, input.coverUrl)
+      input.coverUrl && !is(NotionExternalFileUrlSchema, input.coverUrl)
         ? t("notionPane.format.cover")
         : undefined,
     properties: errors,

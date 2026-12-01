@@ -2,6 +2,7 @@ import { array, fallback, object, optional, string, unknown } from "valibot";
 
 export const NotionArticleSnapshotSchema = object({
   descriptions: array(string()),
+  icons: array(string()),
   metaAuthors: array(string()),
   ogImages: array(string()),
   publishedTimes: array(string()),

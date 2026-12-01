@@ -23,6 +23,7 @@ const CARRIED_VALUE_TYPES: readonly NotionProperty["type"][] = [
   "number",
   "email",
   "phone_number",
+  "files",
 ];
 
 function settingOf(

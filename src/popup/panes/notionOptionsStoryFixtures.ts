@@ -106,6 +106,21 @@ export const contactTypesForm: NotionForm = {
   ],
 };
 
+export const imageSourceProperties: NotionDatabaseSchema["properties"] = [
+  ...properties,
+  { id: "icon", name: "Icon", type: "files" },
+  { id: "avatar", name: "Avatar", type: "files" },
+];
+
+export const imageSourcesForm: NotionForm = {
+  ...form,
+  coverSource: "author-avatar",
+  fieldSources: [
+    { propertyId: "icon", source: "site-icon", type: "files" },
+    { propertyId: "avatar", source: "main-image", type: "files" },
+  ],
+};
+
 const CREATED_OPTION_ID = "created-option";
 
 const clipsDestination = {

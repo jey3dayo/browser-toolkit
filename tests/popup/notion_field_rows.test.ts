@@ -467,6 +467,72 @@ describe("replaceFieldAssignment", () => {
   });
 });
 
+describe("files columns", () => {
+  const files: NotionProperty = { id: "f1", name: "Files", type: "files" };
+  const otherFiles: NotionProperty = { id: "f2", name: "More", type: "files" };
+
+  it("adds a files column with no source", () => {
+    expect(addFieldAssignment(empty, [], files).fieldSources).toEqual([
+      { propertyId: "f1", source: "none", type: "files" },
+    ]);
+  });
+
+  it("carries a fixed URL between files columns", () => {
+    const url = "https://cdn.example.com/a.png";
+    const next = replaceFieldAssignment(
+      {
+        ...empty,
+        fieldSources: [{ propertyId: "f1", source: "fixed", type: "files" }],
+        values: [{ propertyId: "f1", type: "files", value: url }],
+      },
+      ["f1"],
+      files,
+      otherFiles
+    );
+    expect(next.fieldSources).toEqual([
+      { propertyId: "f2", source: "fixed", type: "files" },
+    ]);
+    expect(next.values).toEqual([
+      { propertyId: "f2", type: "files", value: url },
+    ]);
+  });
+
+  it("keeps an image source when replaced by another files column", () => {
+    const next = replaceFieldAssignment(
+      {
+        ...empty,
+        fieldSources: [
+          { propertyId: "f1", source: "site-icon", type: "files" },
+        ],
+      },
+      ["f1"],
+      files,
+      otherFiles
+    );
+    expect(next.fieldSources).toEqual([
+      { propertyId: "f2", source: "site-icon", type: "files" },
+    ]);
+    expect(next.values).toEqual([]);
+  });
+
+  it("drops an image source to none when replaced by a rich text column", () => {
+    const next = replaceFieldAssignment(
+      {
+        ...empty,
+        fieldSources: [
+          { propertyId: "f1", source: "author-avatar", type: "files" },
+        ],
+      },
+      ["f1"],
+      files,
+      memo
+    );
+    expect(next.fieldSources).toEqual([
+      { propertyId: "memo", source: "none", type: "rich_text" },
+    ]);
+  });
+});
+
 describe("fixedSourcesForEmptyRows", () => {
   it("pins a row that would lose its last value to an explicit fixed source", () => {
     expect(

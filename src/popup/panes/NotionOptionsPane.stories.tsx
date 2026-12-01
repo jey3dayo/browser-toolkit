@@ -18,6 +18,8 @@ import {
   databaseId,
   fieldRowsForm,
   fixedChoiceForm,
+  imageSourceProperties,
+  imageSourcesForm,
   nextSourceId,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
@@ -322,6 +324,58 @@ export const FieldPanelNumberEmailPhone: Story = {
     await expect(
       canvas.getByRole("textbox", { name: "Phone" })
     ).toHaveAttribute("type", "tel");
+  },
+};
+
+export const FieldPanelImageSources: Story = {
+  args: { runtime: storyRuntime(imageSourcesForm, imageSourceProperties) },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
+    );
+    await canvas.findByRole("button", { name: "「Icon」の値の編集" });
+    await expect(
+      rowOf(canvas, "Icon").getByText("サイトアイコン")
+    ).toBeVisible();
+    await expect(rowOf(canvas, "Avatar").getByText("メイン画像")).toBeVisible();
+    await expect(rowOf(canvas, "表紙").getByText("著者アバター")).toBeVisible();
+    await expect(hasRowIcon(canvas, "Icon", "paperclip")).toBe(true);
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「Icon」の値の編集" })
+    );
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "「Icon」の値の取得元" })
+    );
+    await expect(await page.findAllByRole("option")).toHaveLength(5);
+    await Promise.all(
+      [
+        "メイン画像",
+        "著者アバター",
+        "サイトアイコン",
+        "固定値を設定",
+        "初期値なし",
+      ].map((name) => expect(page.getByRole("option", { name })).toBeVisible())
+    );
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「表紙」の値の編集" })
+    );
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "「表紙」の値の取得元" })
+    );
+    await expect(await page.findAllByRole("option")).toHaveLength(4);
+    await expect(
+      page.getByRole("option", { name: "初期値なし" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("option", { name: "サイトアイコン" })
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
   },
 };
 

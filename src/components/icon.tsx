@@ -26,6 +26,7 @@ import {
   Menu,
   Monitor,
   Moon,
+  Paperclip,
   Pencil,
   Phone,
   Pin,
@@ -71,6 +72,7 @@ export type IconName =
   | "menu"
   | "monitor"
   | "moon"
+  | "paperclip"
   | "pin"
   | "pencil"
   | "phone"
@@ -114,6 +116,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   menu: Menu,
   monitor: Monitor,
   moon: Moon,
+  paperclip: Paperclip,
   pencil: Pencil,
   phone: Phone,
   pin: Pin,

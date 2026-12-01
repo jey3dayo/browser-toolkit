@@ -5,6 +5,7 @@ const PROPERTY_TYPE_ICONS: Record<NotionProperty["type"], IconName> = {
   checkbox: "square-check",
   date: "calendar",
   email: "at-sign",
+  files: "paperclip",
   multi_select: "list",
   number: "hash",
   phone_number: "phone",

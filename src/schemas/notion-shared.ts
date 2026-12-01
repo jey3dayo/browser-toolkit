@@ -75,4 +75,5 @@ export const WritablePropertyTypes = [
   "number",
   "email",
   "phone_number",
+  "files",
 ] as const;

@@ -117,6 +117,31 @@ const contactForm: NotionForm = {
   ],
 };
 
+const imageSchema: NotionDatabaseSchema = {
+  databaseId: schema.databaseId,
+  dataSourceId: schema.dataSourceId,
+  properties: [
+    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "icon", name: "アイコン", type: "files" },
+    { id: "avatar", name: "著者画像", type: "files" },
+  ],
+};
+
+const imageForm: NotionForm = {
+  ...form,
+  coverSource: "main-image",
+  fieldSources: [
+    { propertyId: "icon", source: "site-icon", type: "files" },
+    { propertyId: "avatar", source: "author-avatar", type: "files" },
+  ],
+};
+
+const storyImages = {
+  "author-avatar": "https://images.example.com/authors/writer.jpg",
+  "main-image": "https://images.example.com/cover.jpg",
+  "site-icon": "https://images.example.com/favicon.ico",
+};
+
 type Scenario =
   | "success"
   | "unconfigured"
@@ -458,6 +483,35 @@ export const NumberEmailPhoneFields: Story = {
     ).toBeVisible();
     await expect(count).toHaveAttribute("aria-invalid", "true");
     await expect(count).toHaveValue("1e3");
+  },
+};
+
+export const ImageSourceFields: Story = {
+  args: {
+    navigate: fn(),
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: {
+      ...createNotionStoryRuntime("success", imageSchema, imageForm),
+      readNotionArticle: async () => Result.succeed({ images: storyImages }),
+    },
+    surface: "popup" as const,
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await expect(canvas.getByRole("textbox", { name: "表紙" })).toHaveValue(
+      storyImages["main-image"]
+    );
+    const icon = canvas.getByRole("textbox", { name: "アイコン" });
+    await expect(icon).toHaveValue(storyImages["site-icon"]);
+    await expect(icon).toHaveAttribute("type", "url");
+    await expect(canvas.getByRole("textbox", { name: "著者画像" })).toHaveValue(
+      storyImages["author-avatar"]
+    );
+    await expect(
+      canvas.getByText("アイコン").querySelector("svg.lucide-paperclip")
+    ).toBeInTheDocument();
   },
 };
 
