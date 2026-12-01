@@ -35,6 +35,17 @@
   },
   "overrides": [
     {
+      // Keep the Notion background entry point stable for runtime callers and tests.
+      "includes": ["src/background/notion.ts"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/constants/models.ts"],
       "assist": {
         "actions": {
