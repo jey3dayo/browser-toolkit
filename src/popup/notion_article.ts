@@ -152,6 +152,16 @@ function documentUrl(value: string | undefined, pageUrl: string) {
   return url.href;
 }
 
+function hasArticleDetails(node: StructuredNode): boolean {
+  return Boolean(
+    node.url ||
+      node.mainEntityOfPage ||
+      node.author ||
+      node.datePublished ||
+      node.image
+  );
+}
+
 function articleForEntity(
   entity: unknown,
   nodes: StructuredNode[],
@@ -161,32 +171,30 @@ function articleForEntity(
   const inline = parsed.success ? parsed.output : undefined;
   const inlineArticle =
     inline && hasType(inline, ARTICLE_TYPE) ? inline : undefined;
+  const inlineDetails =
+    inlineArticle && hasArticleDetails(inlineArticle)
+      ? inlineArticle
+      : undefined;
   const id = absoluteUrl(
     typeof entity === "string" ? entity : inline?.["@id"],
     pageUrl
   );
   const url = absoluteUrl(inline?.url, pageUrl);
   if (!(id || url)) {
-    return inlineArticle;
+    return inlineDetails;
   }
   const matches = nodes.filter((node) => {
-    const hasDetails =
-      node.url ||
-      node.mainEntityOfPage ||
-      node.author ||
-      node.datePublished ||
-      node.image;
     const matchesReference = id
       ? absoluteUrl(node["@id"], pageUrl) === id
       : absoluteUrl(node.url, pageUrl) === url;
     return (
-      hasDetails &&
       matchesReference &&
+      hasArticleDetails(node) &&
       (hasType(node, ARTICLE_TYPE) ||
         (inlineArticle && node["@type"] === undefined))
     );
   });
-  return matches.length === 1 ? matches[0] : inlineArticle;
+  return matches.length === 1 ? matches[0] : inlineDetails;
 }
 
 function pageReferenceUrl(value: unknown, pageUrl: string) {
@@ -220,13 +228,6 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
     return;
   }
   const nodes = structuredNodes(scripts, target);
-  const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
-  const exact = articles.filter(
-    (node) => documentUrl(node.url, target) === target
-  );
-  if (exact.length === 1) {
-    return exact[0];
-  }
   const primary = new Set(
     nodes
       .filter((node) => isTargetWebPage(node, target))
@@ -239,6 +240,15 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
   );
   if (primary.size === 1) {
     return primary.values().next().value;
+  }
+  const tabUrl = new URL(pageUrl).href;
+  const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
+  const exact = articles.filter((node) => {
+    const url = absoluteUrl(node.url, target);
+    return url === tabUrl || url === target;
+  });
+  if (exact.length === 1) {
+    return exact[0];
   }
   const linked = articles.filter(
     (node) =>
