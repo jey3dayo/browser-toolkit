@@ -2,17 +2,21 @@ import { useCallback } from "react";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard } from "@/components/shared/Layout";
 import { TextOutput } from "@/components/shared/TextOutput";
-import { PaneTitle } from "@/components/shared/Typography";
+import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionCreatedPage } from "@/schemas/notion";
 
 export function NotionSavedPage({
   back,
+  backLabel,
+  destination,
   headingRef,
   openPage,
   page,
 }: {
   back: () => void;
+  backLabel: string;
+  destination: string;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   openPage: (page: NotionCreatedPage) => void;
   page: NotionCreatedPage;
@@ -23,13 +27,14 @@ export function NotionSavedPage({
       <PaneTitle ref={headingRef} tabIndex={-1}>
         {t("notionPane.saved")}
       </PaneTitle>
+      <Hint>{t("notionPane.savedDestination", { name: destination })}</Hint>
       <TextOutput>{page.url}</TextOutput>
       <ButtonRow>
         <Button onClick={open} type="button" variant="primary">
           {t("notionPane.openPage")}
         </Button>
         <Button onClick={back} type="button" variant="ghost">
-          {t("notionPane.back")}
+          {backLabel}
         </Button>
       </ButtonRow>
     </PaneCard>

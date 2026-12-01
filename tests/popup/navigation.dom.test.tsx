@@ -457,65 +457,112 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     });
   });
 
+  const NOTION_FORM: NotionForm = {
+    clipAction: "bookmark",
+    databaseId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
+    dataSourceId: "7a0f31ae-5cca-42d9-9ef5-0235c21b9508",
+    defaults: [{ propertyId: "title", type: "title", value: "記事名" }],
+    defaultUrl: "https://example.test/article",
+    detectExistingPages: false,
+    id: "b7c65d60-0c76-4482-b715-2a42e98070fe",
+    revision: 1,
+    schemaVersion: 1,
+  };
+
+  const stubNotionForm = (): ((result: unknown) => void)[] => {
+    const form = NOTION_FORM;
+    const completeSaves: ((result: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (_keys: string[], respond: (data: unknown) => void) =>
+        respond({ notionApiToken: "ntn_dummy", notionForms: [form] })
+    );
+    chromeStub.runtime.sendMessage.mockImplementation(
+      (message: unknown, respond: (data: unknown) => void) => {
+        const parsed = safeParse(NotionRequestSchema, message);
+        if (parsed.success && parsed.output.action === "notionReadForms") {
+          respond(Result.succeed([form]));
+        } else if (
+          parsed.success &&
+          parsed.output.action === "notionResolveDestinations"
+        ) {
+          respond(
+            Result.succeed([
+              {
+                connectionId: "a".repeat(64),
+                databaseId: form.databaseId,
+                dataSourceId: form.dataSourceId,
+                label: "記事一覧",
+              },
+            ])
+          );
+        } else if (
+          parsed.success &&
+          parsed.output.action === "notionGetDatabaseSchema"
+        ) {
+          respond(
+            Result.succeed({
+              databaseId: form.databaseId,
+              dataSourceId: form.dataSourceId,
+              properties: [{ id: "title", name: "Title", type: "title" }],
+            })
+          );
+        } else if (
+          parsed.success &&
+          parsed.output.action === "notionCreatePage"
+        ) {
+          completeSaves.push(respond);
+        } else {
+          respond({ ok: true });
+        }
+      }
+    );
+    return completeSaves;
+  };
+
+  it.each([
+    { focused: "search", hash: "#pane-home" },
+    { focused: "heading", hash: "#pane-home?focus=notion-clip" },
+  ])(
+    "opens the clip directly on $hash and focuses the $focused",
+    async ({ focused, hash }) => {
+      vi.unstubAllGlobals();
+      mountDom(`chrome-extension://test/popup.html${hash}`);
+      stubNotionForm();
+      const rootEl = dom.window.document.getElementById("root");
+      if (!rootEl) {
+        throw new Error("missing #root");
+      }
+      const root = createRoot(rootEl);
+      const focusedElements: (EventTarget | null)[] = [];
+      dom.window.document.addEventListener("focusin", ({ target }) =>
+        focusedElements.push(target)
+      );
+      try {
+        await act(async () => {
+          root.render(<PopupApp />);
+          await flush(dom.window);
+        });
+        const home = dom.window.document.querySelector(
+          '[data-pane="pane-home"]'
+        );
+        const clipHeading = home?.querySelector("h2");
+        expect(clipHeading?.textContent).toBe("記事一覧");
+        expect(focusedElements).toEqual([
+          focused === "heading"
+            ? clipHeading
+            : home?.querySelector('input[type="search"]'),
+        ]);
+        expect(dom.window.location.hash).toBe("#pane-home");
+      } finally {
+        act(() => root.unmount());
+      }
+    }
+  );
+
   it.each([{ finishesWhileAway: false }, { finishesWhileAway: true }])(
     "retains a Notion save across rail navigation (finishes while away: $finishesWhileAway)",
     async ({ finishesWhileAway }) => {
-      const form: NotionForm = {
-        clipAction: "bookmark",
-        databaseId: "295ea6a4-eaa8-4aac-836e-70f58b27a4a4",
-        dataSourceId: "7a0f31ae-5cca-42d9-9ef5-0235c21b9508",
-        defaults: [{ propertyId: "title", type: "title", value: "記事名" }],
-        defaultUrl: "https://example.test/article",
-        detectExistingPages: false,
-        id: "b7c65d60-0c76-4482-b715-2a42e98070fe",
-        revision: 1,
-        schemaVersion: 1,
-      };
-      const completeSaves: ((result: unknown) => void)[] = [];
-      chromeStub.storage.local.get.mockImplementation(
-        (_keys: string[], respond: (data: unknown) => void) =>
-          respond({ notionApiToken: "ntn_dummy", notionForms: [form] })
-      );
-      chromeStub.runtime.sendMessage.mockImplementation(
-        (message: unknown, respond: (data: unknown) => void) => {
-          const parsed = safeParse(NotionRequestSchema, message);
-          if (parsed.success && parsed.output.action === "notionReadForms") {
-            respond(Result.succeed([form]));
-          } else if (
-            parsed.success &&
-            parsed.output.action === "notionResolveDestinations"
-          ) {
-            respond(
-              Result.succeed([
-                {
-                  connectionId: "a".repeat(64),
-                  databaseId: form.databaseId,
-                  dataSourceId: form.dataSourceId,
-                  label: "記事一覧",
-                },
-              ])
-            );
-          } else if (
-            parsed.success &&
-            parsed.output.action === "notionGetDatabaseSchema"
-          ) {
-            respond(
-              Result.succeed({
-                databaseId: form.databaseId,
-                dataSourceId: form.dataSourceId,
-                properties: [{ id: "title", name: "Title", type: "title" }],
-              })
-            );
-          } else if (
-            parsed.success &&
-            parsed.output.action === "notionCreatePage"
-          ) {
-            completeSaves.push(respond);
-          } else {
-            respond({ ok: true });
-          }
-        }
-      );
+      const completeSaves = stubNotionForm();
       const rootEl = dom.window.document.getElementById("root");
       if (!rootEl) {
         throw new Error("missing #root");
@@ -564,11 +611,6 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           dom.window.document.querySelector('[data-pane="pane-home"]')
         ).toBeNull();
         await click(railTab("home"));
-        await click(
-          paneButton(
-            "「記事一覧 · Bookmark · タイトルに元 URL · 固定値 0 件」を選択"
-          )
-        );
         await click(paneButton("保存"));
         expect(completeSaves).toHaveLength(1);
         const tableTab = railTab("table");

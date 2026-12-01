@@ -23,7 +23,13 @@ const NOTION_FOCUS_TARGETS = [
 ] as const;
 export type NotionFocusTarget = (typeof NOTION_FOCUS_TARGETS)[number];
 export type NotionFocusRequest = { target: NotionFocusTarget };
-const PANE_FOCUS_TARGETS = ["token", ...NOTION_FOCUS_TARGETS] as const;
+const HOME_FOCUS_TARGETS = ["notion-clip"] as const;
+export type HomeFocusRequest = { target: (typeof HOME_FOCUS_TARGETS)[number] };
+const PANE_FOCUS_TARGETS = [
+  "token",
+  ...NOTION_FOCUS_TARGETS,
+  ...HOME_FOCUS_TARGETS,
+] as const;
 export type PaneFocusTarget = (typeof PANE_FOCUS_TARGETS)[number];
 
 export type PaneNavigateOptions = {

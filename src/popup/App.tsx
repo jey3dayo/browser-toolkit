@@ -25,6 +25,7 @@ import {
   canSurfaceRender,
   coercePaneId,
   getDefaultPane,
+  type HomeFocusRequest,
   type NotionFocusRequest,
   type PaneFocusTarget,
   type PaneId,
@@ -59,13 +60,24 @@ type CreateLinkInitialState = {
   format: LinkFormat;
 } | null;
 
-type FocusRequest = { target: "token" } | NotionFocusRequest;
+type FocusRequest = { target: "token" } | NotionFocusRequest | HomeFocusRequest;
 
 function requestFocus(target: PaneFocusTarget | null): FocusRequest | null {
   if (target === "token") {
     return { target };
   }
+  if (target === "notion-clip") {
+    return { target };
+  }
   return target ? { target } : null;
+}
+
+function notionFocusRequest(
+  request: FocusRequest | null
+): NotionFocusRequest | null {
+  return request?.target === "token" || request?.target === "notion-clip"
+    ? null
+    : request;
 }
 
 export type PopupAppProps = {
@@ -276,6 +288,9 @@ export function PopupApp({
             {surface === "popup" ? (
               <TabsPanel keepMounted={hasOpenedHome} value="pane-home">
                 <HomePane
+                  clipIntent={
+                    focusRequest?.target === "notion-clip" ? focusRequest : null
+                  }
                   isActive={isHomeActive}
                   navigate={navigate}
                   notify={notifications.notify}
@@ -293,9 +308,7 @@ export function PopupApp({
               <>
                 <TabsPanel value="pane-notion">
                   <NotionOptionsPane
-                    focusRequest={
-                      focusRequest?.target === "token" ? null : focusRequest
-                    }
+                    focusRequest={notionFocusRequest(focusRequest)}
                     navigationGuard={notionNavigationGuard}
                     navigate={navigate}
                     notify={notifications.notify}

@@ -4,6 +4,7 @@ import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionDatabaseDestination,
+  NotionError,
   NotionResolvedDestination,
 } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
@@ -18,6 +19,7 @@ export function useNotionDestinations(
     attempt: number;
     connection: typeof connection;
     destinations: typeof destinations;
+    error?: NotionError;
     options: ReadonlyMap<string, NotionResolvedDestination>;
     runtime: PopupRuntime;
   } | null>(null);
@@ -48,6 +50,7 @@ export function useNotionDestinations(
           attempt,
           connection,
           destinations,
+          error: Result.isFailure(result) ? result.error : undefined,
           options: new Map(
             options.map((option) => [notionDestinationId(option), option])
           ),
@@ -67,6 +70,7 @@ export function useNotionDestinations(
     loaded.attempt === attempt &&
     loaded.runtime === runtime;
   return {
+    error: current ? loaded.error : undefined,
     loading: Boolean(connection && destinations?.length && !current),
     options: current ? loaded.options : undefined,
     refresh,

@@ -28,6 +28,12 @@ import {
 } from "./notion_http";
 
 const MAX_NOTION_PARENT_BLOCKS = 10;
+const CONNECTION_FAILURE_KINDS = [
+  "unauthorized",
+  "rate-limited",
+  "overloaded",
+  "network",
+] as const satisfies readonly NotionError["kind"][];
 
 function isSourceParentType(type: string): boolean {
   return type === "database_id" || type === "data_source_id";
@@ -113,10 +119,13 @@ async function fetchContainingPageTitle(
   return fetchContainingPageTitle(token, parsed.output.parent, visited);
 }
 
+type ReportRequestFailure = (error: NotionError) => void;
+
 async function fetchNotionDatabase(
   token: string,
   databaseId: string,
-  record?: RecordDiscoveryDiagnostic
+  record?: RecordDiscoveryDiagnostic,
+  reportFailure?: ReportRequestFailure
 ) {
   const result = await requestNotion(token, `/v1/databases/${databaseId}`);
   if (Result.isFailure(result)) {
@@ -125,6 +134,7 @@ async function fetchNotionDatabase(
       errorKind: result.error.kind,
       reason: "database-request-failed",
     });
+    reportFailure?.(result.error);
     return;
   }
   if (!result.value.response.ok) {
@@ -134,6 +144,7 @@ async function fetchNotionDatabase(
       reason: "database-request-failed",
       status: result.value.response.status,
     });
+    reportFailure?.(classifyHttpError(result.value, token));
     return;
   }
   const parsed = safeParse(NotionApiDatabaseSchema, result.value.json);
@@ -170,9 +181,15 @@ function diagnosticParentType(type: string | undefined) {
 async function fetchNotionDatabaseInfo(
   token: string,
   databaseId: string,
-  record?: RecordDiscoveryDiagnostic
+  record?: RecordDiscoveryDiagnostic,
+  reportFailure?: ReportRequestFailure
 ): Promise<NotionDatabaseInfo | undefined> {
-  const database = await fetchNotionDatabase(token, databaseId, record);
+  const database = await fetchNotionDatabase(
+    token,
+    databaseId,
+    record,
+    reportFailure
+  );
   if (!database) {
     return undefined;
   }
@@ -261,7 +278,8 @@ function composeDestinationLabels(
 async function resolveNotionOptions(
   token: string,
   sources: readonly RawNotionSource[],
-  record?: RecordDiscoveryDiagnostic
+  record?: RecordDiscoveryDiagnostic,
+  reportFailure?: ReportRequestFailure
 ): Promise<NotionDatabaseSearch> {
   const databaseIds = [...new Set(sources.map(({ databaseId }) => databaseId))];
   const infos = new Map(
@@ -270,7 +288,12 @@ async function resolveNotionOptions(
         async (databaseId) =>
           [
             databaseId,
-            await fetchNotionDatabaseInfo(token, databaseId, record),
+            await fetchNotionDatabaseInfo(
+              token,
+              databaseId,
+              record,
+              reportFailure
+            ),
           ] as const
       )
     )
@@ -295,8 +318,19 @@ export async function resolveNotionDestinations(
       ])
     ).values(),
   ];
-  const { options } = await resolveNotionOptions(token, sources);
-  return Result.succeed(options);
+  const failures: NotionError[] = [];
+  const { options } = await resolveNotionOptions(
+    token,
+    sources,
+    undefined,
+    (error) => failures.push(error)
+  );
+  const connectionFailure = CONNECTION_FAILURE_KINDS.flatMap((kind) =>
+    failures.filter((failure) => failure.kind === kind)
+  ).at(0);
+  return connectionFailure
+    ? Result.fail(connectionFailure)
+    : Result.succeed(options);
 }
 
 async function finishNotionSearch(

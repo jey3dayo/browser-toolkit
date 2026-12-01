@@ -37,6 +37,7 @@ export type LocalStorageData = {
   zaiApiToken?: string;
   notionApiToken?: string;
   notionForms?: NotionForm[];
+  notionLastFormId?: string;
   // Sign in with ChatGPT。端末ごとの host ID と回転する refresh token を含むため sync に置かない
   chatgptCredentials?: ChatGptCredentials;
   chatgptClientId?: string;

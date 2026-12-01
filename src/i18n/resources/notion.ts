@@ -14,7 +14,9 @@ export const notionPane = {
     show: "{{name}} の選択肢を表示",
     ungrouped: "グループなし",
   },
+  chooseDestination: "保存先を選択",
   chooseForm: "「{{name}}」を選択",
+  clipAgain: "クリップ画面に戻る",
   cover: "表紙",
   coverFallback: "公開 HTTPS の画像 URL が見つからないため、表紙を省きます。",
   coverOmitted: "空欄のまま保存すると表紙を省きます。",
@@ -72,6 +74,8 @@ export const notionPane = {
     url: "HTTP(S) の URL を2,000文字以内で入力してください。",
   },
   keepEditing: "編集に戻る",
+  lastFormNotRecorded:
+    "選んだ保存先を記録できませんでした。次回は選び直してください。",
   lessFields: "フィールドを閉じる",
   loading: "読み込み中",
   loadingMappings: "割当を読み込み中",
@@ -96,6 +100,8 @@ export const notionPane = {
     "保存先の項目が変更されました。入力内容を見直してください。",
   sameFormResult: "同じ設定のフォームと保存結果は同じです",
   saved: "Notion に保存しました",
+  savedDestination: "保存先 {{name}}",
+  saveTo: "{{name}} に保存",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
   source: {
@@ -109,6 +115,7 @@ export const notionPane = {
     url: "ページ URL",
   },
   sourceMapping: "{{name}} ← {{source}}",
+  switchDestination: "保存先を切り替え",
   tab: {
     fallback: "同じウィンドウの直近の Web タブから入力",
     readFailed:
