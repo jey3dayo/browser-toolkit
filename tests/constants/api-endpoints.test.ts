@@ -76,7 +76,7 @@ describe("API Endpoints Whitelist", () => {
     });
   });
 
-  describe("manifest.json content_security_policy sync", () => {
+  describe("manifest.json network policy", () => {
     const manifestPath = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
       "../../manifest.json"
@@ -103,10 +103,8 @@ describe("API Endpoints Whitelist", () => {
       expect(manifest.host_permissions).toContain("https://api.notion.com/*");
     });
 
-    it("should allow every whitelisted origin in the manifest connect-src", () => {
-      for (const origin of ALLOWED_API_ORIGINS) {
-        expect(connectSrcTokens).toContain(origin);
-      }
+    it("allows cover requests to HTTPS hosts and keeps extension resources accessible", () => {
+      expect(new Set(connectSrcTokens)).toEqual(new Set(["'self'", "https:"]));
     });
   });
 });

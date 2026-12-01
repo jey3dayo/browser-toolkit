@@ -1,8 +1,8 @@
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  canLoadNotionCover,
   captureNotionArticle,
-  fetchNotionCover,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
 
@@ -108,15 +108,16 @@ it("uses the same article metadata when a heading fragment is present in the tab
   });
 });
 
-it("resolves a typed mainEntity reference by its full ID within its graph", () => {
+it("resolves a typed mainEntity reference by its full ID across JSON-LD scripts", () => {
   const snapshot = capture(`
     <script type="application/ld+json">{"@graph":[
-      {"@id":"#article","@type":"Article","author":{"name":"Other graph"}}
+      {"@id":"#related","@type":"Article","author":{"name":"Other fragment"}}
     ]}</script>
     <script type="application/ld+json">{"@graph":[
-      {"@id":"#related","@type":"Article","author":{"name":"Other fragment"}},
-      {"@id":"#webpage","@type":"WebPage","mainEntity":{"@type":"NewsArticle","@id":"#article"}},
-      {"@id":"#article","author":{"name":"Article author"},"datePublished":"2026-12-01","image":"/article.jpg"}
+      {"@id":"#webpage","@type":"WebPage","mainEntity":{"@type":"NewsArticle","@id":"#article"}}
+    ]}</script>
+    <script type="application/ld+json">{"@graph":[
+      {"@id":"${ARTICLE_URL}#article","author":{"name":"Article author"},"datePublished":"2026-12-01","image":"/article.jpg"}
     ]}</script>
   `);
   expect(readNotionArticleMetadata(snapshot, ARTICLE_URL)).toMatchObject({
@@ -142,53 +143,49 @@ it("uses meta tags when none of the declared articles can be associated with the
   });
 });
 
-it("only accepts an anonymous, direct image response in the selected tab", async () => {
-  const url = "https://images.example.com/available.jpg";
-  const imageHeaders = { "Content-Type": "image/png" };
-  const fetchImage = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(null, { status: 401 }))
-    .mockResolvedValueOnce(
-      new Response(null, { headers: { "Content-Type": "text/html" } })
-    )
-    .mockResolvedValueOnce(
-      Object.defineProperties(new Response(null, { headers: imageHeaders }), {
-        redirected: { value: true },
-        url: { value: url },
-      })
-    )
-    .mockResolvedValueOnce(
-      Object.defineProperty(
-        new Response(null, { headers: imageHeaders }),
-        "url",
-        { value: url }
-      )
-    );
-  vi.stubGlobal("fetch", fetchImage);
-  vi.stubGlobal("location", new URL(ARTICLE_URL));
-
-  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBeNull();
-  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBeNull();
-  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBeNull();
-  await expect(fetchNotionCover(url, ARTICLE_URL)).resolves.toBe(url);
-  for (const request of fetchImage.mock.calls) {
-    expect(request).toEqual([
-      url,
-      expect.objectContaining({
-        cache: "no-store",
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
+it("only accepts a successful, direct image response", async () => {
+  const url = "https://images.example.com/available.png";
+  const response = (status: number, contentType: string, redirected = false) =>
+    Object.defineProperties(
+      new Response(new Uint8Array([1]), {
+        headers: { "Content-Type": contentType },
+        status,
       }),
-    ]);
-  }
+      { redirected: { value: redirected }, url: { value: url } }
+    );
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response(401, "image/png"))
+      .mockResolvedValueOnce(response(200, "text/html"))
+      .mockResolvedValueOnce(response(200, "image/png", true))
+      .mockResolvedValueOnce(response(200, "image/png"))
+  );
 
-  fetchImage.mockClear();
-  await expect(
-    fetchNotionCover(url, `${ARTICLE_URL}#other`)
-  ).resolves.toBeNull();
-  expect(fetchImage).not.toHaveBeenCalled();
+  await expect(canLoadNotionCover(url)).resolves.toBe(false);
+  await expect(canLoadNotionCover(url)).resolves.toBe(false);
+  await expect(canLoadNotionCover(url)).resolves.toBe(false);
+  await expect(canLoadNotionCover(url)).resolves.toBe(true);
 });
+
+it.each([
+  { body: null, status: 204 },
+  { body: "", status: 200 },
+])(
+  "rejects an image response with an empty body (HTTP $status)",
+  async ({ status, body }) => {
+    const url = "https://images.example.com/empty.png";
+    const response = new Response(body, {
+      headers: { "Content-Type": "image/png" },
+      status,
+    });
+    Object.defineProperty(response, "url", { value: url });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(response));
+
+    await expect(canLoadNotionCover(url)).resolves.toBe(false);
+  }
+);
 
 it("does not access the document if the committed URL differs from the selected URL", () => {
   vi.stubGlobal("location", new URL(ARTICLE_URL));

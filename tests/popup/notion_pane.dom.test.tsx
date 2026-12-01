@@ -1734,8 +1734,10 @@ describe("Notion clip pane", () => {
     );
   });
 
-  it("offers manual entry without reading another tab when the Options target is unavailable", async () => {
-    const { runtime } = testRuntime({
+  it("saves a manually entered cover without reading another tab when the Options target is unavailable", async () => {
+    const coverUrl = "https://images.example.com/available.jpg";
+    const { requests, runtime } = testRuntime({
+      checkCover: async () => true,
       forms: [
         {
           ...FORM,
@@ -1750,6 +1752,13 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     expect(getInput("タイトル").value).toBe("");
     expect(getInput("元ページの URL").value).toBe("");
+    await edit("タイトル", "手入力の記事");
+    await edit("元ページの URL", "https://news.example.com/article");
+    await edit("表紙", coverUrl);
+    await click("保存");
+
+    expect(runtime.checkNotionCover).toHaveBeenCalledExactlyOnceWith(coverUrl);
+    expect(pageCreates(requests)).toMatchObject([{ coverUrl }]);
     expect(runtime.readNotionArticle).not.toHaveBeenCalled();
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
   });

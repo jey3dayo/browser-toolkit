@@ -86,8 +86,8 @@ function hasType(node: StructuredNode, pattern: RegExp): boolean {
   );
 }
 
-function structuredNodes(script: unknown): StructuredNode[] {
-  const pending = [...list(script)];
+function structuredNodes(scripts: unknown[]): StructuredNode[] {
+  const pending = scripts.flatMap(list);
   const nodes: StructuredNode[] = [];
   for (const raw of pending) {
     const parsed = safeParse(NotionStructuredArticleNodeSchema, raw);
@@ -190,8 +190,8 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
   if (!target) {
     return;
   }
-  const graphs = scripts.map(structuredNodes);
-  const articles = graphs.flat().filter((node) => hasType(node, ARTICLE_TYPE));
+  const nodes = structuredNodes(scripts);
+  const articles = nodes.filter((node) => hasType(node, ARTICLE_TYPE));
   const exact = articles.filter(
     (node) => documentUrl(node.url, target) === target
   );
@@ -199,16 +199,14 @@ function structuredArticle(scripts: unknown[], pageUrl: string) {
     return exact[0];
   }
   const primary = new Set(
-    graphs.flatMap((nodes) =>
-      nodes
-        .filter((node) => isTargetWebPage(node, target))
-        .flatMap((node) => list(node.mainEntity))
-        .map((entity) => articleForEntity(entity, nodes, target))
-        .filter(
-          (node) =>
-            node && (!node.url || documentUrl(node.url, target) === target)
-        )
-    )
+    nodes
+      .filter((node) => isTargetWebPage(node, target))
+      .flatMap((node) => list(node.mainEntity))
+      .map((entity) => articleForEntity(entity, nodes, target))
+      .filter(
+        (node) =>
+          node && (!node.url || documentUrl(node.url, target) === target)
+      )
   );
   if (primary.size === 1) {
     return primary.values().next().value;
@@ -306,27 +304,44 @@ export function readNotionArticleMetadata(snapshot: unknown, pageUrl: string) {
 
 const MAX_COVER_PROBES = 3;
 
-export async function fetchNotionCover(
-  url: string,
-  expectedPageUrl: string
-): Promise<string | null> {
-  if (location.href !== expectedPageUrl) {
-    return null;
+export async function canLoadNotionCover(url: string): Promise<boolean> {
+  if (!is(NotionCoverUrlSchema, url)) {
+    return false;
   }
 
-  const response = await fetch(url, {
-    cache: "no-store",
-    credentials: "omit",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(1500),
-  });
-  await response.body?.cancel();
-  return response.ok &&
-    !response.redirected &&
-    response.headers.get("Content-Type")?.toLowerCase().startsWith("image/")
-    ? response.url
-    : null;
+  const requested = new URL(url);
+  requested.hash = "";
+  try {
+    const response = await fetch(requested.href, {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(1500),
+    });
+    const reader = response.body?.getReader();
+    if (!reader) {
+      return false;
+    }
+    try {
+      return (
+        response.ok &&
+        !response.redirected &&
+        response.url === requested.href &&
+        Boolean(
+          response.headers
+            .get("Content-Type")
+            ?.toLowerCase()
+            .startsWith("image/")
+        ) &&
+        Boolean((await reader.read()).value?.byteLength)
+      );
+    } finally {
+      await reader.cancel();
+    }
+  } catch {
+    return false;
+  }
 }
 
 async function firstLoadableCover(
