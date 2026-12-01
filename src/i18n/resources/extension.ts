@@ -251,7 +251,8 @@ export const settings = {
     destinationNoMatch: "検索に一致する保存先がありません。",
     detectExistingPages: "既存ページを検出",
     detectionNeedsUrlColumn: "検出には URL 列の割当が必要です。",
-    detectionPending: "既存ページの照会は準備中です。",
+    detectionPending:
+      "オンにした設定は保存されます。既存ページの照会は準備中です。",
     duplicateTemplate: "テンプレートを複製",
     duplicateTemplateInstructions:
       "配布用テンプレートは準備中です。手元にテンプレートがある場合は、Notion で自分のワークスペースに複製し、複製した DB を連携に共有してください。その後「既存 DB を接続」を選びます。",

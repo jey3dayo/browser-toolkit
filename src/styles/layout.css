@@ -180,3 +180,9 @@
   padding: 0 var(--spacing-xl);
   margin: 0 auto;
 }
+
+.is-options .content-header {
+  padding-inline: 0;
+  margin-inline: calc(var(--spacing-xl) + var(--card-padding));
+  background: transparent;
+}
