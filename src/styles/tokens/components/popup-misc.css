@@ -562,8 +562,13 @@ input[type="checkbox"] {
   margin-top: var(--spacing-sm);
 }
 
+.notion-mapping-row .field-name {
+  overflow-wrap: anywhere;
+}
+
 .notion-mapping-remove {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -590,6 +595,20 @@ input[type="checkbox"] {
 .notion-mapping-remove:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.notion-current-destination {
+  flex-wrap: wrap;
+}
+
+.notion-current-destination .search-engine-content {
+  flex: 1 1 50%;
+}
+
+.notion-current-destination .search-engine-controls {
+  flex-shrink: 1;
+  min-width: 0;
+  margin-inline-start: auto;
 }
 
 .notion-tab-source {

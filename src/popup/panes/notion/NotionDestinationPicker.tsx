@@ -233,6 +233,7 @@ function CurrentNotionDestination({
   const label = displayDestinationLabel(current.label);
   return (
     <ListItemRow
+      className="notion-current-destination"
       leading={<Icon aria-hidden="true" name="table" size={16} />}
       meta={
         notionDestinationDetails(
