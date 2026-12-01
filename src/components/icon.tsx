@@ -6,6 +6,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CircleChevronDown,
+  CircleDot,
   CircleSlash,
   Clock,
   Copy,
@@ -13,8 +15,10 @@ import {
   EyeOff,
   FileText,
   House,
+  Image,
   Layers,
   Link,
+  List,
   type LucideProps,
   Menu,
   Monitor,
@@ -26,6 +30,8 @@ import {
   Settings,
   Sun,
   Table,
+  Text,
+  Type,
   X,
   Zap,
 } from "lucide-react";
@@ -38,6 +44,8 @@ export type IconName =
   | "check"
   | "chevron-down"
   | "chevron-right"
+  | "circle-chevron-down"
+  | "circle-dot"
   | "circle-slash"
   | "clock"
   | "close"
@@ -46,8 +54,10 @@ export type IconName =
   | "eye-off"
   | "file-text"
   | "home"
+  | "image"
   | "layers"
   | "link"
+  | "list"
   | "menu"
   | "monitor"
   | "moon"
@@ -58,6 +68,8 @@ export type IconName =
   | "settings"
   | "sun"
   | "table"
+  | "text"
+  | "type"
   | "zap";
 
 const icons: Record<IconName, React.ComponentType<LucideProps>> = {
@@ -68,6 +80,8 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   check: Check,
   "chevron-down": ChevronDown,
   "chevron-right": ChevronRight,
+  "circle-chevron-down": CircleChevronDown,
+  "circle-dot": CircleDot,
   "circle-slash": CircleSlash,
   clock: Clock,
   close: X,
@@ -76,8 +90,10 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   "eye-off": EyeOff,
   "file-text": FileText,
   home: House,
+  image: Image,
   layers: Layers,
   link: Link,
+  list: List,
   menu: Menu,
   monitor: Monitor,
   moon: Moon,
@@ -88,6 +104,8 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   settings: Settings,
   sun: Sun,
   table: Table,
+  text: Text,
+  type: Type,
   zap: Zap,
 };
 

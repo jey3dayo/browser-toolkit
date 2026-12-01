@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { IconName } from "@/components/icon";
 import {
   type ChoiceGroup,
   ChoiceSelect,
@@ -6,11 +7,13 @@ import {
 import { Field } from "@/components/shared/Field";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { NotionFieldLabel } from "@/popup/panes/notion/NotionFieldLabel";
 import type { NotionProperty } from "@/schemas/notion";
 
 type OptionFieldProps = {
   disabled?: boolean;
   error?: string;
+  icon?: IconName;
   id: string;
   unselectedLabel: string;
 } & (
@@ -62,7 +65,7 @@ function removeLabel(name: string): string {
 }
 
 export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
-  const { disabled, error, id, property } = props;
+  const { disabled, error, icon, id, property } = props;
   const errorId = error ? id.concat("-error") : undefined;
   const { options } = property;
   const groups = useMemo(
@@ -82,7 +85,10 @@ export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
     options,
   };
   return (
-    <Field htmlFor={id} label={property.name}>
+    <Field
+      htmlFor={id}
+      label={<NotionFieldLabel icon={icon} name={property.name} />}
+    >
       {props.multiple ? (
         <ChoiceSelect
           {...sharedProps}

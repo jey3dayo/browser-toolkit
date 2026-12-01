@@ -607,7 +607,8 @@ input[type="checkbox"] {
   margin-inline-start: auto;
 }
 
-.notion-tab-source {
+.notion-tab-source,
+.notion-saved-url {
   overflow-wrap: anywhere;
 }
 
@@ -676,15 +677,25 @@ input[type="checkbox"] {
   bottom: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-sm) var(--spacing-md);
   align-items: center;
   padding-block: var(--spacing-sm);
   background: var(--color-bg);
   border-top: 1px solid var(--line);
 }
 
+/* The scroller's bottom padding is outside the sticky constraint box, so
+   fields would show through that strip below the footer. */
+body:not(.is-options) .content-body .notion-editor-footer {
+  bottom: calc(-1 * var(--content-body-padding-bottom));
+}
+
 .notion-save-target {
-  flex: 1 0 100%;
+  display: flex;
+  flex: 1 1 12em;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-sm);
+  align-items: baseline;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -696,7 +707,6 @@ input[type="checkbox"] {
 
 .notion-editor-status {
   display: flex;
-  flex: 1;
   align-items: center;
   min-width: 0;
   min-height: 28px;
@@ -717,7 +727,9 @@ input[type="checkbox"] {
 
 .notion-editor-inputs input:focus,
 .notion-editor-inputs textarea:focus,
-.notion-editor-inputs .notion-select-trigger:focus {
+.notion-editor-inputs .notion-select-trigger:focus,
+.notion-editor-inputs
+  .mbu-choice-select-chips:has(.mbu-choice-select-chips-input:focus) {
   outline: none;
   border-color: color-mix(
     in oklab,
@@ -742,8 +754,17 @@ input[type="checkbox"] {
 
 .notion-editor-inputs input:disabled,
 .notion-editor-inputs textarea:disabled,
-.notion-editor-inputs .notion-select-trigger:disabled {
+.notion-editor-inputs .notion-select-trigger:disabled,
+.notion-editor-inputs
+  .mbu-choice-select-chips:has(.mbu-choice-select-chips-input:disabled) {
   opacity: 0.55;
+}
+
+.notion-editor-inputs .mbu-choice-select-chips-input:focus,
+.notion-editor-inputs .mbu-choice-select-chips-input:disabled {
+  outline: none;
+  box-shadow: none;
+  opacity: 1;
 }
 
 .notion-editor-inputs .checkbox-inline {
@@ -765,10 +786,42 @@ input[type="checkbox"] {
 
 .notion-save-button {
   flex: none;
+  margin-inline-start: auto;
+}
+
+.notion-field-label {
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  min-width: 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.notion-field-label svg {
+  flex: none;
 }
 
 .notion-more-fields {
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  align-items: center;
   justify-self: start;
+  padding: var(--spacing-xs) 0;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--text-sub);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: color var(--motion-duration) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-more-fields:hover {
+    color: var(--text);
+  }
 }
 
 .notion-field-choice {

@@ -193,5 +193,15 @@ export const ManyEnginesAndProperties: Story = {
         viewportHeight
       );
     });
+
+    const saveRect = save.getBoundingClientRect();
+    await expect(destination.getBoundingClientRect().bottom).toBeGreaterThan(
+      saveRect.top
+    );
+    const belowSave = canvasElement.ownerDocument.elementFromPoint(
+      saveRect.left,
+      viewportHeight - 1
+    );
+    await expect(belowSave?.closest(".notion-editor-footer")).toBeTruthy();
   },
 };

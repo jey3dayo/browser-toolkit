@@ -186,7 +186,9 @@ Shared React primitives in `src/components/shared/` are the default building blo
 
 Buttons use semantic variants: primary for the main action, outline for secondary actions that sit in the same action row as filled buttons, ghost for supporting actions inside list rows or beside headings, danger for destructive actions, overlay variants for Shadow DOM surfaces, and icon-only variants when a familiar symbol is enough. Disabled controls must visibly reduce emphasis and must not imply success.
 
-Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popovers, tooltips, and scroll areas should use the existing shared primitives before adding local markup. Form labels and helper text stay close to their control and use muted text.
+Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popovers, tooltips, and scroll areas should use the existing shared primitives before adding local markup. Form labels and helper text stay close to their control and use muted text. A multi-select combobox keeps its selected chips and the search input inside one bordered frame that shows focus.
+
+A heading that receives programmatic focus to announce a screen change (`tabindex="-1"`) is not a control and draws no focus ring.
 
 Radio, checkbox and switch options sit directly on their card surface. The control itself is the selected-state affordance, so do not wrap each option in its own bordered chip inside a card. Buttons size to their label; do not stretch an action across an equal-width grid, which makes the primary action read as a banner.
 

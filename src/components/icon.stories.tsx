@@ -19,6 +19,13 @@ const iconNames: IconName[] = [
   "close",
   "eye",
   "eye-off",
+  "type",
+  "text",
+  "calendar",
+  "circle-chevron-down",
+  "list",
+  "circle-dot",
+  "image",
 ];
 
 function IconGallery(): React.JSX.Element {
