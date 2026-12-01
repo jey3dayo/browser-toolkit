@@ -349,7 +349,8 @@ export function useNotionClip(
           ? validateNotionPropertyInput(
               input,
               current.draft.schema.properties,
-              true
+              true,
+              current.draft.form.fieldSettings
             )
           : undefined,
       };

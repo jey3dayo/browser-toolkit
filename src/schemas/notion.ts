@@ -233,6 +233,13 @@ const NotionFieldMappingSchema = pipe(
 );
 export type NotionFieldMapping = InferOutput<typeof NotionFieldMappingSchema>;
 
+const NotionFieldSettingSchema = strictObject({
+  hidden: optional(literal(true)),
+  propertyId: IdSchema,
+  required: optional(literal(true)),
+});
+export type NotionFieldSetting = InferOutput<typeof NotionFieldSettingSchema>;
+
 const BookmarkFields = {
   ...NotionDatabaseDestinationSchema.entries,
   clipAction: literal("bookmark"),
@@ -246,17 +253,39 @@ const FormFields = {
   ...BookmarkFields,
   coverSource: optional(literal("main-image")),
   detectExistingPages: boolean(),
+  fieldSettings: optional(array(NotionFieldSettingSchema)),
   fieldSources: optional(array(NotionFieldMappingSchema)),
   schemaVersion: literal(NOTION_FORM_SCHEMA_VERSION),
 };
+function hasValidFieldSettings(
+  fieldSettings: NotionFieldSetting[],
+  assignments: { propertyId: string; type: string }[],
+  urlPropertyId?: string
+): boolean {
+  const assigned = new Set(
+    assignments
+      .filter(({ type }) => type !== "title")
+      .map(({ propertyId }) => propertyId)
+  );
+  return (
+    new Set(fieldSettings.map(({ propertyId }) => propertyId)).size ===
+      fieldSettings.length &&
+    fieldSettings.every(
+      ({ propertyId }) =>
+        propertyId !== urlPropertyId && assigned.has(propertyId)
+    )
+  );
+}
 function hasValidAssignments({
   defaults,
   detectExistingPages,
+  fieldSettings = [],
   fieldSources = [],
   urlPropertyId,
 }: {
   defaults: NotionPropertyValue[];
   detectExistingPages: boolean;
+  fieldSettings?: NotionFieldSetting[];
   fieldSources?: NotionFieldMapping[];
   urlPropertyId?: string;
 }): boolean {
@@ -268,6 +297,11 @@ function hasValidAssignments({
   );
   return (
     mappings.size === fieldSources.length &&
+    hasValidFieldSettings(
+      fieldSettings,
+      [...fieldSources, ...defaults],
+      urlPropertyId
+    ) &&
     fieldSources.filter(({ type }) => type === "title").length < 2 &&
     !(urlPropertyId && mappings.has(urlPropertyId)) &&
     defaults.every(({ propertyId, type }) => {

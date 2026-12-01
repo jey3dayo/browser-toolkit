@@ -115,7 +115,8 @@ export function clipFieldErrors(
   const fields = validateNotionPropertyInput(
     draft.input,
     draft.schema.properties,
-    true
+    true,
+    draft.form.fieldSettings
   );
   return fields.title ||
     fields.url ||

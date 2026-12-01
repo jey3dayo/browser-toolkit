@@ -4,6 +4,7 @@ import {
   NotionCoverUrlSchema,
   type NotionCreatePageInput,
   NotionDateSchema,
+  type NotionFieldSetting,
   NotionMultiSelectSchema,
   type NotionProperty,
   type NotionPropertyValue,
@@ -11,6 +12,7 @@ import {
   NotionTitleSchema,
   NotionWebUrlSchema,
 } from "@/schemas/notion";
+import { missingRequiredPropertyIds } from "@/utils/notion_field_settings";
 
 export type NotionPropertyErrors = {
   cover?: string;
@@ -166,7 +168,8 @@ function propertyError(
 export function validateNotionPropertyInput(
   input: NotionCreatePageInput,
   properties: NotionProperty[],
-  required: boolean
+  required: boolean,
+  fieldSettings?: readonly NotionFieldSetting[]
 ): NotionPropertyErrors {
   const byId = new Map(properties.map((property) => [property.id, property]));
   const errors = new Map<string, string>();
@@ -174,6 +177,15 @@ export function validateNotionPropertyInput(
     const error = propertyError(byId.get(entry.propertyId), entry);
     if (error) {
       errors.set(entry.propertyId, error);
+    }
+  }
+  for (const propertyId of missingRequiredPropertyIds(
+    properties,
+    input.values,
+    fieldSettings
+  )) {
+    if (!errors.has(propertyId)) {
+      errors.set(propertyId, t("notionPane.requiredField"));
     }
   }
   return {

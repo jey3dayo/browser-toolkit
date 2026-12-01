@@ -78,6 +78,7 @@ export type AdditionalFieldProps = {
   onChange: (value: NotionPropertyValue) => void;
   disabled?: boolean;
   error?: string;
+  required?: boolean;
   showTypeIcon?: boolean;
 };
 
@@ -87,12 +88,15 @@ export function AdditionalNotionField({
   onChange,
   disabled,
   error,
+  required = false,
   unselectedLabel = t("notionPane.noSelection"),
   label = property.name,
   showTypeIcon = false,
 }: AdditionalFieldProps): React.JSX.Element | null {
   const id = useId();
   const { id: propertyId, type } = property;
+  const marked = required && type !== "checkbox";
+  const requiredMark = marked ? " *" : "";
   const value = entry?.value;
   const text = typeof value === "string" ? value : "";
   const errorId = error ? `${id}-error` : undefined;
@@ -156,8 +160,9 @@ export function AdditionalNotionField({
           error={error}
           icon={icon}
           id={id}
-          label={property.name}
+          label={`${property.name}${requiredMark}`}
           onChange={changeText}
+          required={marked}
           type={property.type}
           value={text}
         />
@@ -167,7 +172,9 @@ export function AdditionalNotionField({
       return (
         <Field
           htmlFor={id}
-          label={<NotionFieldLabel icon={icon} name={label} />}
+          label={
+            <NotionFieldLabel icon={icon} name={`${label}${requiredMark}`} />
+          }
         >
           <Textarea
             {...validation}
@@ -175,6 +182,7 @@ export function AdditionalNotionField({
             id={id}
             maxLength={NOTION_TEXT_LIMIT}
             onChange={changeRichText}
+            required={marked}
             rows={2}
             value={text}
             variant="pattern"
@@ -196,6 +204,7 @@ export function AdditionalNotionField({
           multiple
           onSelect={changeMultiple}
           property={property}
+          required={marked}
           selected={Array.isArray(value) ? value : []}
           unselectedLabel={unselectedLabel}
         />
@@ -210,6 +219,7 @@ export function AdditionalNotionField({
           id={id}
           onSelect={changeText}
           property={property}
+          required={marked}
           selected={text}
           unselectedLabel={unselectedLabel}
         />

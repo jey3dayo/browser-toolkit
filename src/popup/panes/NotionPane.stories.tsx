@@ -57,6 +57,44 @@ const manyFieldsSchema: NotionDatabaseSchema = {
   ],
 };
 
+const manyFieldsForm: NotionForm = {
+  ...form,
+  fieldSources: ["notes", "summary", "source"].map((propertyId) => ({
+    propertyId,
+    source: "none",
+    type: "rich_text",
+  })),
+};
+
+const fieldSettingsSchema: NotionDatabaseSchema = {
+  databaseId: schema.databaseId,
+  dataSourceId: schema.dataSourceId,
+  properties: [
+    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "notes", name: "メモ", type: "rich_text" },
+    { id: "summary", name: "要約", type: "rich_text" },
+    { id: "reference", name: "出典", type: "url" },
+    { id: "private", name: "社内メモ", type: "rich_text" },
+    { id: "quote", name: "引用", type: "rich_text" },
+  ],
+};
+
+const fieldSettingsForm: NotionForm = {
+  ...form,
+  defaults: [{ propertyId: "private", type: "rich_text", value: "社内向け" }],
+  fieldSettings: [
+    { propertyId: "reference", required: true },
+    { propertyId: "summary" },
+    { hidden: true, propertyId: "private" },
+  ],
+  fieldSources: [
+    { propertyId: "notes", source: "none", type: "rich_text" },
+    { propertyId: "summary", source: "none", type: "rich_text" },
+    { propertyId: "reference", source: "none", type: "url" },
+    { propertyId: "private", source: "fixed", type: "rich_text" },
+  ],
+};
+
 type Scenario =
   | "success"
   | "unconfigured"
@@ -78,7 +116,8 @@ function createPageResult(scenario: Scenario) {
 
 function createNotionStoryRuntime(
   scenario: Scenario,
-  schemaOverride: NotionDatabaseSchema = schema
+  schemaOverride: NotionDatabaseSchema = schema,
+  storyForm: NotionForm = form
 ): PopupRuntime {
   const base = createStoryPopupRuntime({
     activeTab: {
@@ -89,7 +128,7 @@ function createNotionStoryRuntime(
     local: {
       notionApiToken:
         scenario === "unconfigured" ? undefined : "ntn_story_dummy",
-      notionForms: scenario === "empty" ? [] : [form],
+      notionForms: scenario === "empty" ? [] : [storyForm],
     },
   });
   function sendMessageToBackground<TRequest, TResponse>(
@@ -104,7 +143,7 @@ function createNotionStoryRuntime(
     }
     if (request.output.action === "notionReadForms") {
       return Promise.resolve(
-        Result.succeed(Result.succeed(scenario === "empty" ? [] : [form]))
+        Result.succeed(Result.succeed(scenario === "empty" ? [] : [storyForm]))
       );
     }
     if (request.output.action === "notionResolveDestinations") {
@@ -303,7 +342,11 @@ export const ManyFields: Story = {
   args: {
     navigate: fn(),
     notify: { error: fn(), info: fn(), success: fn() },
-    runtime: createNotionStoryRuntime("success", manyFieldsSchema),
+    runtime: createNotionStoryRuntime(
+      "success",
+      manyFieldsSchema,
+      manyFieldsForm
+    ),
     surface: "popup" as const,
   },
   play: async ({ canvasElement }) => {
@@ -315,6 +358,7 @@ export const ManyFields: Story = {
     await expect(
       canvas.getByRole("button", { name: "さらに2件のフィールド" })
     ).not.toHaveClass("btn");
+    await expect(canvas.getByRole("textbox", { name: "出典" })).toBeVisible();
     await expect(
       canvas.queryByRole("textbox", { name: "感想" })
     ).not.toBeInTheDocument();
@@ -324,6 +368,51 @@ export const ManyFields: Story = {
     await expect(
       canvas.getByRole("textbox", { name: "感想" })
     ).toBeInTheDocument();
+  },
+};
+
+export const FieldSettings: Story = {
+  args: {
+    navigate: fn(),
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionStoryRuntime(
+      "success",
+      fieldSettingsSchema,
+      fieldSettingsForm
+    ),
+    surface: "popup" as const,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const labels = [...canvasElement.querySelectorAll("label")].map((label) =>
+      label.textContent?.trim()
+    );
+    await expect(labels).toEqual([
+      "タイトル",
+      "元ページの URL",
+      "出典 *",
+      "要約",
+      "メモ",
+    ]);
+    await expect(
+      canvas.queryByRole("textbox", { name: "社内メモ" })
+    ).not.toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "さらに1件のフィールド" })
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByText("必須のフィールドです。値を入力してください。")
+    ).toBeVisible();
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "出典 *" }),
+      "https://example.test/source"
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toBeVisible();
   },
 };
 
@@ -359,10 +448,19 @@ const choiceSchema: NotionDatabaseSchema = {
   ],
 };
 
+const choiceForm: NotionForm = {
+  ...form,
+  fieldSources: [
+    { propertyId: "tags", source: "none", type: "multi_select" },
+    { propertyId: "status", source: "none", type: "status" },
+    { propertyId: "pinned", source: "none", type: "checkbox" },
+  ],
+};
+
 export const SearchableTags: Story = {
   args: {
     ...storyArgs("success"),
-    runtime: createNotionStoryRuntime("success", choiceSchema),
+    runtime: createNotionStoryRuntime("success", choiceSchema, choiceForm),
   },
   globals: { theme: "dark" },
   play: async ({ canvasElement }) => {
@@ -418,7 +516,7 @@ export const SearchableTags: Story = {
 export const GroupedStatus: Story = {
   args: {
     ...storyArgs("success"),
-    runtime: createNotionStoryRuntime("success", choiceSchema),
+    runtime: createNotionStoryRuntime("success", choiceSchema, choiceForm),
   },
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {

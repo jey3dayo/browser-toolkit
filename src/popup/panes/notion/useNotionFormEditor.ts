@@ -32,6 +32,7 @@ import type {
   NotionDatabaseOption,
   NotionError,
   NotionFieldMapping,
+  NotionFieldSetting,
   NotionFieldSource,
   NotionForm,
   NotionFormInput,
@@ -126,6 +127,9 @@ export function useNotionFormEditor({
   const [coverSource, setCoverSource] = useState(form?.coverSource);
   const [fieldSources, setFieldSources] = useState<NotionFieldMapping[]>(
     () => form?.fieldSources ?? []
+  );
+  const [fieldSettings, setFieldSettings] = useState<NotionFieldSetting[]>(
+    () => form?.fieldSettings ?? []
   );
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState<NotionError | null>(null);
@@ -256,6 +260,7 @@ export function useNotionFormEditor({
         setInputDraft(EMPTY_NOTION_INPUT);
         setCoverSource(undefined);
         setFieldSources([]);
+        setFieldSettings([]);
         setSubmitted(false);
         setSaveError((error) => getReloadError(false, error));
       };
@@ -348,15 +353,28 @@ export function useNotionFormEditor({
     saving.current = true;
     setPending(true);
     setSaveError(null);
+    const defaults = toNotionFormDefaults(input, properties, urlPropertyId);
+    const assignedIds = new Set(
+      [...currentFieldSources, ...defaults]
+        .filter(({ type }) => type !== "title")
+        .map(({ propertyId }) => propertyId)
+    );
+    const keptFieldSettings = fieldSettings.filter(
+      ({ propertyId }) =>
+        propertyId !== urlPropertyId && assignedIds.has(propertyId)
+    );
     const formInput: NotionFormInput = {
       clipAction,
       ...(coverSource && { coverSource }),
+      ...(keptFieldSettings.length > 0 && {
+        fieldSettings: keptFieldSettings,
+      }),
       ...(currentFieldSources.length > 0 && {
         fieldSources: currentFieldSources,
       }),
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
-      defaults: toNotionFormDefaults(input, properties, urlPropertyId),
+      defaults,
       defaultUrl: !urlPropertyId && input.url ? input.url : undefined,
       detectExistingPages: Boolean(urlPropertyId && detectExistingPages),
       id: formId,
@@ -384,6 +402,7 @@ export function useNotionFormEditor({
     coverSource,
     currentFieldSources,
     detectExistingPages,
+    fieldSettings,
     form,
     formId,
     formUnavailable,
