@@ -852,6 +852,11 @@ describe("Notion API", () => {
   it.each([
     { coverSource: "main-image", url: "http://images.example.com/cover.jpg" },
     { coverSource: "main-image", url: "https://192.168.1.2/cover.jpg" },
+    { coverSource: "main-image", url: "https://0xc0000201/cover.jpg" },
+    { coverSource: "main-image", url: "https://198.51.100.1/cover.jpg" },
+    { coverSource: "main-image", url: "https://203.0.113.1/cover.jpg" },
+    { coverSource: "main-image", url: "https://240.0.0.1/cover.jpg" },
+    { coverSource: "main-image", url: "https://[2001:db8::1]/cover.jpg" },
     { coverSource: undefined, url: "https://images.example.com/cover.jpg" },
   ] as const)(
     "rejects a cover outside the form or public HTTPS contract ($url)",

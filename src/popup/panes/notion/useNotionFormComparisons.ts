@@ -97,12 +97,12 @@ function describeMappings(
     const property = propertyById.get(value.propertyId);
     const name = property?.name || unavailable;
     const label = valueLabel(value, property);
+    const source = form.fieldSources?.find(
+      ({ propertyId }) => propertyId === value.propertyId
+    )?.source;
     const fallback =
-      (value.type === "title" &&
-        !form.fieldSources?.some(
-          ({ propertyId, source }) =>
-            propertyId === value.propertyId && source === "fixed"
-        )) ||
+      source === "page-title" ||
+      (value.type === "title" && source !== "fixed") ||
       value.propertyId === form.urlPropertyId;
     return t(
       fallback ? "notionPane.fallbackMapping" : "notionPane.fixedMapping",

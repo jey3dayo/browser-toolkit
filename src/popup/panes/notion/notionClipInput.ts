@@ -201,10 +201,11 @@ function readSourcedProperties(
   form: NotionForm,
   tab: NotionTabInput,
   metadata: NotionArticleMetadata | undefined,
-  review: NotionClipDraft["review"]
+  review: NotionClipDraft["review"],
+  defaults: NotionCreatePageInput["values"]
 ) {
   const missing: NotionClipDraft["missing"] = new Map();
-  const values: NotionCreatePageInput["values"] = [];
+  const values = new Map(defaults.map((entry) => [entry.propertyId, entry]));
   for (const { propertyId, source, type } of form.fieldSources ?? []) {
     if (type === "title" || review.get(propertyId)?.kind === "column") {
       continue;
@@ -212,12 +213,12 @@ function readSourcedProperties(
     const raw = sourcedValue(source, tab, metadata ?? {});
     if (raw && (type === "date" || type === "url" || type === "rich_text")) {
       const value = type === "rich_text" ? fitText(raw) : raw;
-      values.push({ propertyId, type, value });
-    } else {
+      values.set(propertyId, { propertyId, type, value });
+    } else if (!values.has(propertyId)) {
       missing.set(propertyId, missingReason(source, tab, metadata));
     }
   }
-  return { missing, values };
+  return { missing, values: [...values.values()] };
 }
 
 export function createNotionClipDraft(
@@ -237,7 +238,8 @@ export function createNotionClipDraft(
     form,
     tab,
     metadata,
-    review
+    review,
+    input.values
   );
   const metadataStatus = metadata === undefined ? "unavailable" : "absent";
   const coverUrl = form.coverSource ? metadata?.coverUrl : undefined;
@@ -248,7 +250,7 @@ export function createNotionClipDraft(
       ...(coverUrl && { coverUrl }),
       title: readTitle(form, schema, tab, metadata ?? {}, input.title),
       url: tab.url ?? input.url,
-      values: [...input.values, ...values],
+      values,
     },
     missing,
     review,

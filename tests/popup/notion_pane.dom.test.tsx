@@ -194,6 +194,7 @@ function testRuntime({
       label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
     })),
   getRecent,
+  checkCover,
   readArticle,
   watchTab,
   respond = (request) =>
@@ -205,6 +206,7 @@ function testRuntime({
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
   getRecent?: PopupRuntime["getRecentWebTab"];
+  checkCover?: PopupRuntime["checkNotionCover"];
   readArticle?: PopupRuntime["readNotionArticle"];
   watchTab?: PopupRuntime["watchNotionTab"];
   resolveDestinations?: (
@@ -250,6 +252,7 @@ function testRuntime({
   }
   const runtime = {
     ...base,
+    checkNotionCover: vi.fn(checkCover ?? base.checkNotionCover),
     getActiveTab: vi.fn(getActive),
     getRecentWebTab: vi.fn(getRecent ?? getActive),
     isExtensionPage: true,
@@ -857,6 +860,48 @@ describe("Notion form editor", () => {
               { propertyId: "date", source: "publication-date", type: "date" },
             ],
             urlPropertyId: "article-url",
+          }),
+        }),
+      })
+    );
+  });
+
+  it("saves a fixed fallback for a rich-text column mapped to Page Title", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      fieldSources: [
+        { propertyId: "headline", source: "page-title", type: "rich_text" },
+      ],
+    };
+    const { requests, runtime } = editorRuntime(form, [
+      { id: "headline", name: "見出し", type: "rich_text" },
+    ]);
+    await renderFormEditor(runtime, form);
+    const label = [...dom.window.document.querySelectorAll("label")].find(
+      (item) => item.textContent === "「見出し」のタイトル取得失敗時の固定値"
+    );
+    const control = label?.control;
+    if (!(control instanceof dom.window.HTMLTextAreaElement)) {
+      throw new Error("Page Title fallback field missing");
+    }
+    await act(async () => {
+      inputValue(dom.window, control, "予備の見出し");
+      await flush(dom.window);
+    });
+    await click("フォームを保存");
+    expect(requests.mock.calls.map(([request]) => request)).toContainEqual(
+      expect.objectContaining({
+        action: "notionMutateForm",
+        mutation: expect.objectContaining({
+          form: expect.objectContaining({
+            defaults: expect.arrayContaining([
+              {
+                propertyId: "headline",
+                type: "rich_text",
+                value: "予備の見出し",
+              },
+            ]),
+            fieldSources: form.fieldSources,
           }),
         }),
       })
@@ -1520,11 +1565,71 @@ describe("Notion clip pane", () => {
     ]);
     expect(runtime.readNotionArticle).toHaveBeenCalledExactlyOnceWith({
       id: INITIAL_TAB.id,
+      includeCover: true,
       url: INITIAL_TAB.url,
     });
     expect(await runtime.storageLocalGet(["notionForms"])).toEqual(
       Result.succeed({ notionForms: [form] })
     );
+  });
+
+  it.each([
+    { expected: INITIAL_TAB.title, tabTitle: INITIAL_TAB.title },
+    { expected: "予備の見出し", tabTitle: undefined },
+  ])(
+    "sends one Page Title value to rich text when tab title is $tabTitle",
+    async ({ tabTitle, expected }) => {
+      const form: NotionForm = {
+        ...FORM,
+        defaults: [
+          ...FORM.defaults,
+          { propertyId: "headline", type: "rich_text", value: "予備の見出し" },
+        ],
+        fieldSources: [
+          { propertyId: "headline", source: "page-title", type: "rich_text" },
+        ],
+      };
+      const { requests, runtime } = testRuntime({
+        forms: [form],
+        getActive: async () =>
+          Result.succeed({ ...INITIAL_TAB, title: tabTitle }),
+        respond: (request) =>
+          request.action === "notionGetDatabaseSchema"
+            ? Result.succeed(
+                schema(SOURCE_A, [
+                  { id: "headline", name: "見出し", type: "rich_text" },
+                ])
+              )
+            : Result.succeed(PAGE),
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("保存");
+      expect(pageCreates(requests)).toMatchObject([
+        {
+          values: [
+            { propertyId: "headline", type: "rich_text", value: expected },
+          ],
+        },
+      ]);
+    }
+  );
+
+  it("prompts before saving without a manually entered cover that failed the anonymous check", async () => {
+    const { requests, runtime } = testRuntime({
+      checkCover: async () => false,
+      forms: [{ ...FORM, coverSource: "main-image" }],
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("表紙", "https://images.example.com/requires-auth.jpg");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(0);
+    expect(getInput("表紙").value).toBe("");
+    expect(dom.window.document.body.textContent).toContain("表紙を省きます");
+    await click("保存");
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageCreates(requests)[0]?.coverUrl).toBeUndefined();
   });
 
   it("prompts for a missing required value and can omit absent metadata and cover", async () => {

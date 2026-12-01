@@ -289,6 +289,7 @@ export const settings = {
     saveWebpagePending: "Save Webpage（準備中）",
     searchDestination: "保存先を検索",
     testConnection: "接続テスト",
+    textTitleFallback: "「{{name}}」のタイトル取得失敗時の固定値",
     titleFallback: "取得できない場合のタイトル",
     titleLinkDestination: "タイトルのリンク",
     token: "連携トークン",

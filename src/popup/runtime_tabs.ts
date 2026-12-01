@@ -1,6 +1,8 @@
 import { Result } from "@praha/byethrow";
 import {
+  canLoadNotionCover,
   captureNotionArticle,
+  findNotionCover,
   readNotionArticleMetadata,
 } from "@/popup/notion_article";
 import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
@@ -67,6 +69,7 @@ export type PopupTabsRuntime = Pick<
   | "getRecentWebTab"
   | "watchNotionTab"
   | "readNotionArticle"
+  | "checkNotionCover"
   | "getSearchResultTabId"
   | "matchesFocusOverridePatterns"
   | "diagnoseFocusOverride"
@@ -221,9 +224,15 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       if (snapshot === null) {
         return Result.fail("tab-changed");
       }
-      return snapshot
-        ? Result.succeed(readNotionArticleMetadata(snapshot, tab.url))
-        : Result.fail("unavailable");
+      const article = readNotionArticleMetadata(snapshot, tab.url);
+      if (!article) {
+        return Result.fail("unavailable");
+      }
+      const { coverCandidates, ...metadata } = article;
+      const coverUrl = tab.includeCover
+        ? await findNotionCover(coverCandidates)
+        : undefined;
+      return Result.succeed({ ...metadata, coverUrl });
     } catch {
       return Result.fail("unavailable");
     }
@@ -413,6 +422,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
   };
 
   return {
+    checkNotionCover: canLoadNotionCover,
     diagnoseFocusOverride,
     getActiveTab,
     getActiveTabId,

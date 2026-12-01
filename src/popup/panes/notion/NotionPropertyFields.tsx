@@ -87,6 +87,7 @@ type AdditionalFieldProps = {
   property: NotionProperty;
   entry: NotionPropertyValue | undefined;
   unselectedLabel?: string;
+  label?: string;
   onChange: (value: NotionPropertyValue) => void;
   disabled?: boolean;
   error?: string;
@@ -99,6 +100,7 @@ export function AdditionalNotionField({
   disabled,
   error,
   unselectedLabel = t("notionPane.noSelection"),
+  label = property.name,
 }: AdditionalFieldProps): React.JSX.Element | null {
   const id = useId();
   const { id: propertyId, type } = property;
@@ -171,7 +173,7 @@ export function AdditionalNotionField({
     }
     case "rich_text":
       return (
-        <Field htmlFor={id} label={property.name}>
+        <Field htmlFor={id} label={label}>
           <Textarea
             {...validation}
             disabled={disabled}

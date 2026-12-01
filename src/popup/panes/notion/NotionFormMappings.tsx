@@ -95,6 +95,8 @@ function OptionalMapping({
     () => onSourceChange(property, undefined),
     [onSourceChange, property]
   );
+  const titleFallback =
+    property.type === "rich_text" && source === "page-title";
   return (
     <li className="notion-mapping-row">
       <Stack spacing="small">
@@ -119,11 +121,18 @@ function OptionalMapping({
           property={property}
           source={source}
         />
-        {source === "fixed" ? (
+        {source === "fixed" || titleFallback ? (
           <AdditionalNotionField
             disabled={disabled}
             entry={entry}
             error={error}
+            label={
+              titleFallback
+                ? t("settings.notion.textTitleFallback", {
+                    name: property.name,
+                  })
+                : undefined
+            }
             onChange={onChange}
             property={property}
             unselectedLabel={t("settings.notion.noInitialValue")}

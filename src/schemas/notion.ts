@@ -87,10 +87,48 @@ const NotionPageUrlSchema = pipe(
 );
 
 const TRAILING_DOT = /\.$/u;
-const LOCAL_COVER_HOST = /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/iu;
+const LOCAL_COVER_HOST =
+  /(?:^|\.)(?:localhost|local|internal|invalid|test|example|onion|home\.arpa)$/iu;
 const IPV4_HOST = /^(?:\d+\.){3}\d+$/u;
-const NON_PUBLIC_IPV4 =
-  /^(?:0|10|127|22[4-9]|23[0-9]|24[0-9]|25[0-5])\.|^(?:100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|169\.254|172\.(?:1[6-9]|2[0-9]|3[01])|192\.168|198\.1[89])\./u;
+
+// IANA special-purpose ranges and multicast are unsuitable as external covers.
+const NON_PUBLIC_IPV4_PREFIXES = [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.0.0.0/24",
+  "192.0.2.0/24",
+  "192.88.99.0/24",
+  "192.168.0.0/16",
+  "198.18.0.0/15",
+  "198.51.100.0/24",
+  "203.0.113.0/24",
+  "224.0.0.0/3",
+].map((cidr) => {
+  const [address, bits] = cidr.split("/");
+  const start = ipv4Number(address);
+  const end = start + 2 ** (32 - Number(bits));
+  return { end, start };
+});
+
+function ipv4Number(host: string): number {
+  return host
+    .split(".")
+    .reduce((value, octet) => value * 256 + Number(octet), 0);
+}
+
+function isPublicCoverHost(host: string): boolean {
+  if (IPV4_HOST.test(host)) {
+    const address = ipv4Number(host);
+    return !NON_PUBLIC_IPV4_PREFIXES.some(
+      ({ end, start }) => address >= start && address < end
+    );
+  }
+  return host.includes(".") && !LOCAL_COVER_HOST.test(host);
+}
 
 export const NotionCoverUrlSchema = pipe(
   NotionTextSchema,
@@ -99,11 +137,7 @@ export const NotionCoverUrlSchema = pipe(
       return false;
     }
     const host = new URL(value).hostname.replace(TRAILING_DOT, "");
-    return (
-      host.includes(".") &&
-      !LOCAL_COVER_HOST.test(host) &&
-      !(IPV4_HOST.test(host) && NON_PUBLIC_IPV4.test(host))
-    );
+    return isPublicCoverHost(host);
   })
 );
 
@@ -286,7 +320,8 @@ function hasValidAssignments({
         !mapping ||
         (mapping.type === type &&
           (mapping.source === "fixed" ||
-            (type === "title" && mapping.source === "page-title")))
+            ((type === "title" || type === "rich_text") &&
+              mapping.source === "page-title")))
       );
     })
   );

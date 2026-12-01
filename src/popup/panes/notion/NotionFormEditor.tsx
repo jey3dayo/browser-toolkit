@@ -523,8 +523,10 @@ function useNotionFormEditor({
         ...current.filter((entry) => entry.propertyId !== propertyId),
         ...(source ? [{ propertyId, source, type }] : []),
       ]);
+      const keepText =
+        type === "rich_text" && (source === "fixed" || source === "page-title");
       const values = input.values.filter(
-        (entry) => entry.propertyId !== propertyId
+        (entry) => keepText || entry.propertyId !== propertyId
       );
       if (type === "checkbox" && source === "fixed") {
         values.push({ propertyId, type, value: false });

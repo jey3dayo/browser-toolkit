@@ -235,7 +235,11 @@ async function loadClipDraft(
     }
     const article =
       tab.id !== undefined && tab.url && needsNotionArticleMetadata(form)
-        ? await runtime.readNotionArticle({ id: tab.id, url: tab.url })
+        ? await runtime.readNotionArticle({
+            id: tab.id,
+            includeCover: Boolean(form.coverSource),
+            url: tab.url,
+          })
         : undefined;
     if (
       watch?.changed() ||
@@ -251,6 +255,64 @@ async function loadClipDraft(
   } finally {
     watch?.stop();
   }
+}
+
+async function resolveClipSave(
+  result: Result.Result<NotionCreatedPage, NotionError>,
+  view: EditingClip,
+  recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
+  recoveryError?: NotionError
+): Promise<ClipView> {
+  if (Result.isSuccess(result)) {
+    return { form: view.draft.form, page: result.value, screen: "saved" };
+  }
+  const { error } = result;
+  const draft = await recoverSchema(error);
+  return editingClipAfterFailure(
+    view,
+    draft,
+    preserveUnknownOutcome(error, recoveryError)
+  );
+}
+
+function clipFieldErrors(
+  draft: NotionClipDraft
+): NotionPropertyErrors | undefined {
+  const fields = validateNotionPropertyInput(
+    draft.input,
+    draft.schema.properties,
+    true
+  );
+  return fields.title ||
+    fields.url ||
+    fields.cover ||
+    fields.properties.size > 0
+    ? fields
+    : undefined;
+}
+
+async function omitUnavailableCover(
+  runtime: PopupRuntime,
+  view: EditingClip
+): Promise<EditingClip | undefined> {
+  const { draft } = view;
+  const { coverUrl } = draft.input;
+  if (
+    !coverUrl ||
+    coverUrl === view.initialInput.coverUrl ||
+    (await runtime.checkNotionCover(coverUrl))
+  ) {
+    return undefined;
+  }
+  return {
+    ...view,
+    draft: {
+      ...draft,
+      coverMissing: "unavailable",
+      input: { ...draft.input, coverUrl: undefined },
+    },
+    fields: undefined,
+  };
 }
 
 export function useNotionClip(
@@ -406,7 +468,10 @@ export function useNotionClip(
   }, [guardToken, reload, runtime, view]);
 
   const saveConnection =
-    !stale && destination && local.status === "ready"
+    !stale &&
+    destination &&
+    local.status === "ready" &&
+    (view.screen !== "editing" || canUseNotionUrlColumn(view.draft))
       ? { ...local, connectionId: destination.connectionId }
       : undefined;
   const recoveryError =
@@ -414,26 +479,12 @@ export function useNotionClip(
       ? view.error
       : undefined;
   const submit = useCallback(async () => {
-    if (
-      busy.current ||
-      view.screen !== "editing" ||
-      !saveConnection ||
-      !canUseNotionUrlColumn(view.draft)
-    ) {
+    if (busy.current || view.screen !== "editing" || !saveConnection) {
       return;
     }
     const { draft } = view;
-    const fields = validateNotionPropertyInput(
-      draft.input,
-      draft.schema.properties,
-      true
-    );
-    if (
-      fields.title ||
-      fields.url ||
-      fields.cover ||
-      fields.properties.size > 0
-    ) {
+    const fields = clipFieldErrors(draft);
+    if (fields) {
       setView({ ...view, fields });
       return;
     }
@@ -444,7 +495,10 @@ export function useNotionClip(
       busy: { kind: "save", startedAt: performance.now() },
     });
     try {
-      const token = await guardToken();
+      const [token, withoutCover] = await Promise.all([
+        guardToken(),
+        omitUnavailableCover(runtime, view),
+      ]);
       if (request !== serial.current) {
         return;
       }
@@ -457,6 +511,10 @@ export function useNotionClip(
       ) {
         setView(view);
         await reload();
+        return;
+      }
+      if (withoutCover) {
+        setView(withoutCover);
         return;
       }
       const result = await sendNotionRequest(runtime, {
@@ -472,28 +530,16 @@ export function useNotionClip(
       if (request !== serial.current) {
         return;
       }
-      if (Result.isSuccess(result)) {
-        setView({ form: draft.form, page: result.value, screen: "saved" });
-        return;
-      }
-      const { error } = result;
-      const current = await restoreSchemaAfterFailure(
-        runtime,
-        draft,
-        error,
-        guardToken,
-        reload
+      const next = await resolveClipSave(
+        result,
+        view,
+        (error) =>
+          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
+        recoveryError
       );
-      if (request !== serial.current) {
-        return;
+      if (request === serial.current) {
+        setView(next);
       }
-      setView(
-        editingClipAfterFailure(
-          view,
-          current,
-          preserveUnknownOutcome(error, recoveryError)
-        )
-      );
     } finally {
       busy.current = false;
     }
