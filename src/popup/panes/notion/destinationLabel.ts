@@ -8,7 +8,10 @@ import {
   type NotionForm,
   notionFormContent,
 } from "@/schemas/notion";
-import { notionDestinationDetails } from "@/utils/notion_destination";
+import {
+  notionDestinationDetails,
+  notionDestinationId,
+} from "@/utils/notion_destination";
 
 export function displayDestinationLabel(label?: string): string {
   return label?.trim() || t("notionPane.unknownDestination");
@@ -24,13 +27,14 @@ export function destinationDetails(option?: NotionDatabaseOption): string {
     : "";
 }
 
-export function formMappingSummary(form: NotionForm): string {
+function assignmentSummaryParts(
+  form: NotionForm
+): (string | false | undefined)[] {
   const fixedCount = form.defaults.filter(
     ({ propertyId, type }) =>
       type !== "title" && propertyId !== form.urlPropertyId
   ).length;
   return [
-    clipActionLabel(form.clipAction),
     t(
       form.urlPropertyId
         ? "notionPane.urlColumn"
@@ -42,6 +46,58 @@ export function formMappingSummary(form: NotionForm): string {
       ? formContentSummary(notionFormContent(form))
       : []),
     form.detectExistingPages && t("notionPane.detectionEnabled"),
+  ];
+}
+
+export function formMappingSummary(form: NotionForm): string {
+  return [clipActionLabel(form.clipAction), ...assignmentSummaryParts(form)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function formsSharingDestination(
+  forms: readonly NotionForm[] | null
+): ReadonlySet<string> {
+  const stored = forms ?? [];
+  const counts = new Map<string, number>();
+  for (const form of stored) {
+    const id = notionDestinationId(form);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return new Set(
+    stored
+      .filter((form) => (counts.get(notionDestinationId(form)) ?? 0) > 1)
+      .map(({ id }) => id)
+  );
+}
+
+export function assignedFieldCount(form: NotionForm): number {
+  return new Set(
+    [...form.defaults, ...(form.fieldSources ?? [])]
+      .filter(
+        ({ propertyId, type }) =>
+          type !== "title" && propertyId !== form.urlPropertyId
+      )
+      .map(({ propertyId }) => propertyId)
+  ).size;
+}
+
+export function sharedDestinationDetail(form: NotionForm): string {
+  return [
+    clipActionLabel(form.clipAction),
+    t("notionPane.fieldCount", { count: assignedFieldCount(form) }),
+  ].join(" · ");
+}
+
+export function formDestinationSummaryWithoutClipAction(
+  destination: NotionDatabaseOption | undefined,
+  form: NotionForm,
+  comparison?: string
+): string {
+  return [
+    destinationDetails(destination),
+    ...assignmentSummaryParts(form),
+    comparison,
   ]
     .filter(Boolean)
     .join(" · ");

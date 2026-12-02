@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard, Stack } from "@/components/shared/Layout";
 import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
@@ -9,9 +9,9 @@ import {
   destinationDetails,
   displayDestinationLabel,
   formDestinationLabel,
-  formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import { NotionFormSummary } from "@/popup/panes/notion/NotionFormSummary";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type {
   NotionDatabaseOption,
@@ -201,6 +201,7 @@ type NotionFormRowProps = {
   onEdit: (form: NotionForm) => void;
   onRequestDeletion: (form: NotionForm) => void;
   registerRow: (formId: string, button: HTMLElement | null) => void;
+  sharesDestination: boolean;
 };
 
 export function NotionFormRow({
@@ -214,7 +215,10 @@ export function NotionFormRow({
   onEdit,
   onRequestDeletion,
   registerRow,
+  sharesDestination,
 }: NotionFormRowProps): React.JSX.Element {
+  const detailId = useId();
+  const describedBy = sharesDestination ? detailId : undefined;
   const clip = useCallback(() => onClip(form), [form, onClip]);
   const edit = useCallback(() => onEdit(form), [form, onEdit]);
   const requestDeletion = useCallback(
@@ -232,6 +236,7 @@ export function NotionFormRow({
       actions={
         <>
           <Button
+            aria-describedby={describedBy}
             aria-label={t("settings.notion.clipNamedForm", { name: label })}
             disabled={locked || !destination || comparison?.blocked}
             onClick={clip}
@@ -242,6 +247,7 @@ export function NotionFormRow({
             {t("settings.notion.clipForm")}
           </Button>
           <Button
+            aria-describedby={describedBy}
             aria-label={t("settings.notion.editForm", { name: label })}
             disabled={locked}
             onClick={edit}
@@ -253,6 +259,7 @@ export function NotionFormRow({
             {t("common.edit")}
           </Button>
           <Button
+            aria-describedby={describedBy}
             aria-label={t("settings.notion.deleteForm", { name: label })}
             aria-expanded={activeDeletion}
             disabled={locked || comparison?.blocked}
@@ -274,7 +281,13 @@ export function NotionFormRow({
           )
         }
       />
-      <Hint>{formDestinationSummary(destination, form, comparison?.text)}</Hint>
+      <NotionFormSummary
+        comparison={comparison?.text}
+        destination={destination}
+        detailId={detailId}
+        form={form}
+        sharesDestination={sharesDestination}
+      />
     </ListItemRow>
   );
 }

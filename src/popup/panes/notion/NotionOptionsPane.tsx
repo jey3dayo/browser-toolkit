@@ -20,6 +20,7 @@ import { PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionFocusRequest, PaneNavigator } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
+import { formsSharingDestination } from "@/popup/panes/notion/destinationLabel";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import {
   CreatedNotionForm,
@@ -129,6 +130,7 @@ export function NotionOptionsPane({
   const [deletionError, setDeletionError] = useState<NotionError | null>(null);
   const [returnFocus, setReturnFocus] = useState<ReturnFocus | null>(null);
   const { forms, reload, setForms } = state;
+  const sharing = formsSharingDestination(forms);
   const hasToken = Boolean(state.savedToken);
   const destinations = useNotionDestinations(runtime, forms, state.savedToken);
   const { comparisons, failed } = useNotionFormComparisons(
@@ -446,6 +448,7 @@ export function NotionOptionsPane({
             onEdit={editForm}
             onRequestDeletion={setPendingDeletion}
             registerRow={registerRow}
+            sharesDestination={sharing.has(form.id)}
           />
         ))}
         {pendingDeletion ? (

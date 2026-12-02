@@ -157,9 +157,16 @@ type Scenario =
   | "lookupFailed"
   | "unknown";
 
+type StoryDestination = Pick<
+  NotionDatabaseSchema,
+  "databaseId" | "dataSourceId"
+> & { label: string };
+
 type StoryExtras = {
   createdPage?: unknown;
   destinationLabel?: string;
+  destinations?: StoryDestination[];
+  forms?: NotionForm[];
   existingPages?: NotionExistingPages;
   onRequest?: (request: NotionRequest) => void;
   readContent?: PopupRuntime["readNotionArticleContent"];
@@ -191,8 +198,18 @@ function createNotionStoryRuntime(
   storyForm: NotionForm = form,
   extras: StoryExtras = {}
 ): PopupRuntime {
-  const { destinationLabel = "記事データベース", onRequest = () => undefined } =
-    extras;
+  const {
+    destinationLabel = "記事データベース",
+    destinations = [
+      {
+        databaseId: schema.databaseId,
+        dataSourceId: schema.dataSourceId,
+        label: destinationLabel,
+      },
+    ],
+    forms = [storyForm],
+    onRequest = () => undefined,
+  } = extras;
   const base = createStoryPopupRuntime({
     activeTab: {
       id: 17,
@@ -202,7 +219,7 @@ function createNotionStoryRuntime(
     local: {
       notionApiToken:
         scenario === "unconfigured" ? undefined : "ntn_story_dummy",
-      notionForms: scenario === "empty" ? [] : [storyForm],
+      notionForms: scenario === "empty" ? [] : forms,
     },
   });
   function sendMessageToBackground<TRequest, TResponse>(
@@ -218,25 +235,31 @@ function createNotionStoryRuntime(
     onRequest(request.output);
     if (request.output.action === "notionReadForms") {
       return Promise.resolve(
-        Result.succeed(Result.succeed(scenario === "empty" ? [] : [storyForm]))
+        Result.succeed(Result.succeed(scenario === "empty" ? [] : forms))
       );
     }
     if (request.output.action === "notionResolveDestinations") {
       return Promise.resolve(
         Result.succeed(
-          Result.succeed([
-            {
+          Result.succeed(
+            destinations.map((destination) => ({
+              ...destination,
               connectionId: "a".repeat(64),
-              databaseId: schema.databaseId,
-              dataSourceId: schema.dataSourceId,
-              label: destinationLabel,
-            },
-          ])
+            }))
+          )
         )
       );
     }
     if (request.output.action === "notionGetDatabaseSchema") {
-      return Promise.resolve(Result.succeed(Result.succeed(schemaOverride)));
+      return Promise.resolve(
+        Result.succeed(
+          Result.succeed({
+            ...schemaOverride,
+            databaseId: request.output.databaseId,
+            dataSourceId: request.output.dataSourceId,
+          })
+        )
+      );
     }
     if (request.output.action === "notionCreateOption") {
       if (scenario === "optionForbidden") {
@@ -824,6 +847,87 @@ export const FormList: Story = {
     await expect(
       await canvas.findByRole("button", { name: CHOOSE_ARTICLES })
     ).toBeVisible();
+  },
+};
+
+const READING_DESTINATION = {
+  databaseId: "6f1e0a52-3c1d-4b5a-8d77-2f0f5f4c9a10",
+  dataSourceId: "9c3b7d21-5e8a-4f6b-a1c4-7d2e0b8f3a55",
+  label: "読書メモ",
+};
+
+const sharedBookmarkForm: NotionForm = {
+  ...form,
+  id: "2f6b1c3e-8a4d-4e0b-9c15-3a7d5e9f1b20",
+};
+
+const sharedWebpageForm: NotionForm = {
+  ...form,
+  clipAction: "webpage-content",
+  defaults: [
+    { propertyId: "summary", type: "rich_text", value: "要約" },
+    { propertyId: "source", type: "rich_text", value: "出典" },
+  ],
+  fieldSources: ["notes", "summary", "source", "impression", "quote"].map(
+    (propertyId) => ({
+      propertyId,
+      source: ["summary", "source"].includes(propertyId) ? "fixed" : "none",
+      type: "rich_text",
+    })
+  ),
+  id: "7d4a9e1b-2c6f-4b83-a5d0-1e8c3f7b9a64",
+};
+
+const readingForm: NotionForm = {
+  ...form,
+  databaseId: READING_DESTINATION.databaseId,
+  dataSourceId: READING_DESTINATION.dataSourceId,
+  id: "c1e5f8a3-6b2d-4a97-8e04-5d9b3c7a1f82",
+};
+
+const SHARED_BOOKMARK = /^「記事データベース · Bookmark · .*」を選択$/u;
+const SHARED_WEBPAGE = /^「記事データベース · Save Webpage · .*」を選択$/u;
+const CHOOSE_READING = /^「読書メモ · .*」を選択$/u;
+const FIELD_COUNT = /フィールド/u;
+
+export const SharedDestinationForms: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", manyFieldsSchema, form, {
+      destinations: [
+        {
+          databaseId: schema.databaseId,
+          dataSourceId: schema.dataSourceId,
+          label: "記事データベース",
+        },
+        READING_DESTINATION,
+      ],
+      forms: [sharedBookmarkForm, sharedWebpageForm, readingForm],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bookmark = await canvas.findByRole("button", {
+      name: SHARED_BOOKMARK,
+    });
+    const webpage = canvas.getByRole("button", { name: SHARED_WEBPAGE });
+    const reading = canvas.getByRole("button", { name: CHOOSE_READING });
+    await expect(canvas.getByText("Bookmark · フィールド 0 件")).toBeVisible();
+    await expect(
+      canvas.getByText("Save Webpage · フィールド 5 件")
+    ).toBeVisible();
+    await expect(bookmark).toHaveAccessibleDescription(
+      "Bookmark · フィールド 0 件"
+    );
+    await expect(webpage).toHaveAccessibleDescription(
+      "Save Webpage · フィールド 5 件"
+    );
+    await expect(reading).not.toHaveAttribute("aria-describedby");
+    const readingRow = reading.closest(".notion-form-row");
+    if (!(readingRow instanceof HTMLElement)) {
+      throw new Error("Reading form row is missing");
+    }
+    await expect(within(readingRow).queryByText(FIELD_COUNT)).toBeNull();
   },
 };
 
