@@ -60,7 +60,7 @@ export function SearchGroupsPane(
 
       <Stack>
         <Hint as="div">{t("searchGroups.description")}</Hint>
-        <Hint as="div">{t("searchGroups.example")}</Hint>
+        <Hint as="div">{t("searchGroups.usageHint")}</Hint>
 
         <PatternAddForm
           buttonTestId="add-search-group"

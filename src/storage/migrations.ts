@@ -146,8 +146,8 @@ function reworkDefaultShoppingGroup(
 
   const replacements = DEFAULT_SEARCH_ENGINE_GROUPS.filter(
     (group) =>
-      group.id === SEARCH_ENGINE_GROUP_IDS.DAILY_NEEDS ||
-      group.id === SEARCH_ENGINE_GROUP_IDS.DEEP_COMPARISON
+      group.id === SEARCH_ENGINE_GROUP_IDS.RETAIL_COMPARE ||
+      group.id === SEARCH_ENGINE_GROUP_IDS.RETAIL_AND_FLEA_COMPARE
   ).map((group) => ({ ...group, enabled: shoppingGroup.enabled }));
 
   return [
@@ -155,6 +155,44 @@ function reworkDefaultShoppingGroup(
     ...replacements,
     ...searchEngineGroups.slice(index + 1),
   ];
+}
+
+const LEGACY_DEFAULT_GROUP_RENAMES: ReadonlyMap<
+  string,
+  { from: string; to: string }
+> = new Map([
+  [
+    SEARCH_ENGINE_GROUP_IDS.RETAIL_COMPARE,
+    { from: "日用品系", to: "通販・価格比較" },
+  ],
+  [
+    SEARCH_ENGINE_GROUP_IDS.RETAIL_AND_FLEA_COMPARE,
+    { from: "徹底比較", to: "通販・フリマ比較" },
+  ],
+  [
+    SEARCH_ENGINE_GROUP_IDS.SNS_AND_VIDEO,
+    { from: "トレンド", to: "SNS・動画" },
+  ],
+]);
+
+function renameDefaultSearchEngineGroups(
+  searchEngineGroups: SearchEngineGroup[]
+): SearchEngineGroup[] {
+  const usedNames = new Set(searchEngineGroups.map((group) => group.name));
+  let changed = false;
+
+  const next = searchEngineGroups.map((group) => {
+    const rename = LEGACY_DEFAULT_GROUP_RENAMES.get(group.id);
+    if (!rename || group.name !== rename.from || usedNames.has(rename.to)) {
+      return group;
+    }
+    usedNames.delete(group.name);
+    usedNames.add(rename.to);
+    changed = true;
+    return { ...group, name: rename.to };
+  });
+
+  return changed ? next : searchEngineGroups;
 }
 
 const migrations: Migration[] = [
@@ -295,6 +333,28 @@ const migrations: Migration[] = [
       }
     },
     version: 4,
+  },
+  {
+    description: "Rename default search engine groups to clearer names",
+    migrate: async () => {
+      const data = (await storageSyncGet(["searchEngineGroups"])) as Record<
+        string,
+        unknown
+      >;
+
+      if (Array.isArray(data.searchEngineGroups)) {
+        const searchEngineGroups = normalizeSearchEngineGroups(
+          data.searchEngineGroups
+        );
+        const nextSearchEngineGroups =
+          renameDefaultSearchEngineGroups(searchEngineGroups);
+        if (nextSearchEngineGroups !== searchEngineGroups) {
+          await storageSyncSet({ searchEngineGroups: nextSearchEngineGroups });
+          console.log("[migration v5] Default search group names migrated");
+        }
+      }
+    },
+    version: 5,
   },
 ];
 

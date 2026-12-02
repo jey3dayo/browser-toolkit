@@ -67,7 +67,7 @@ export function SearchEngineAddForm(
         <Input
           data-testid="search-engine-url"
           onValueChange={props.onUrlInputChange}
-          placeholder="URLテンプレート（例: https://google.com/search?q={query}）"
+          placeholder={t("searchEngines.urlTemplatePlaceholder")}
           type="text"
           value={props.urlInput}
           variant="pattern"

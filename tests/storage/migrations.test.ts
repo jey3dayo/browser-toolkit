@@ -176,13 +176,13 @@ describe("Storage Migrations", () => {
     });
 
     it("should skip completed migrations", async () => {
-      await setSchemaVersion(5);
+      await setSchemaVersion(6);
       mockStorage.set("openaiModel", "gpt-4");
 
       await runMigrations();
 
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(5);
+      expect(version).toBe(6);
       expect(mockStorage.has("aiModel")).toBe(false);
     });
   });
@@ -195,7 +195,7 @@ describe("Storage Migrations", () => {
 
       expect(mockStorage.get("aiModel")).toBe("gpt-4");
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(4);
+      expect(version).toBe(5);
     });
 
     it("should migrate openaiCustomPrompt to aiCustomPrompt", async () => {
@@ -205,7 +205,7 @@ describe("Storage Migrations", () => {
 
       expect(mockStorage.get("aiCustomPrompt")).toBe("Custom prompt");
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(4);
+      expect(version).toBe(5);
     });
 
     it("should set aiProvider to openai when openaiApiToken exists", async () => {
@@ -215,7 +215,7 @@ describe("Storage Migrations", () => {
 
       expect(mockStorage.get("aiProvider")).toBe("openai");
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(4);
+      expect(version).toBe(5);
     });
 
     it("should not overwrite existing aiModel", async () => {
@@ -256,7 +256,7 @@ describe("Storage Migrations", () => {
       await expect(runMigrations()).resolves.not.toThrow();
 
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(4);
+      expect(version).toBe(5);
     });
   });
 
@@ -295,7 +295,7 @@ describe("Storage Migrations", () => {
         id: "group:shopping-e8c8a7d5",
         name: "お買い物",
       });
-      expect(mockStorage.get("schemaVersion")).toBe(4);
+      expect(mockStorage.get("schemaVersion")).toBe(5);
     });
 
     it("does not duplicate SoundHouse in existing settings", async () => {
@@ -377,7 +377,7 @@ describe("Storage Migrations", () => {
         name: "Yandex",
         urlTemplate: "https://yandex.com/search/?text={query}",
       });
-      expect(mockStorage.get("schemaVersion")).toBe(4);
+      expect(mockStorage.get("schemaVersion")).toBe(5);
     });
 
     it("does not duplicate Yandex in existing settings", async () => {
@@ -448,12 +448,12 @@ describe("Storage Migrations", () => {
         name: string;
       }>;
       expect(groups.map((group) => group.name)).toEqual([
-        "日用品系",
-        "徹底比較",
+        "通販・価格比較",
+        "通販・フリマ比較",
       ]);
       expect(groups[0].engineIds).not.toContain("builtin:mercari");
       expect(groups[1].engineIds).toContain("builtin:rakuma");
-      expect(mockStorage.get("schemaVersion")).toBe(4);
+      expect(mockStorage.get("schemaVersion")).toBe(5);
     });
 
     it("leaves a customized shopping group untouched", async () => {
@@ -495,6 +495,89 @@ describe("Storage Migrations", () => {
       }>;
       expect(groups).toHaveLength(10);
       expect(groups[0].id).toBe("group:shopping-e8c8a7d5");
+    });
+  });
+
+  describe("Migration v5: default search group renames", () => {
+    it("renames untouched legacy default groups to clearer names", async () => {
+      mockStorage.set("schemaVersion", 4);
+      mockStorage.set("searchEngineGroups", [
+        {
+          enabled: true,
+          engineIds: ["builtin:amazon-jp", "builtin:rakuten"],
+          id: "group:daily-needs-5e2b8f14",
+          name: "日用品系",
+        },
+        {
+          enabled: false,
+          engineIds: ["builtin:kakaku", "builtin:mercari"],
+          id: "group:deep-comparison-9a4c6d27",
+          name: "徹底比較",
+        },
+        {
+          enabled: true,
+          engineIds: ["builtin:x-twitter", "builtin:youtube"],
+          id: "group:trend-9f3b2d1a",
+          name: "トレンド",
+        },
+      ]);
+
+      await runMigrations();
+
+      const groups = mockStorage.get("searchEngineGroups") as Array<{
+        enabled: boolean;
+        engineIds: string[];
+        id: string;
+        name: string;
+      }>;
+      expect(groups.map((group) => group.name)).toEqual([
+        "通販・価格比較",
+        "通販・フリマ比較",
+        "SNS・動画",
+      ]);
+      expect(groups[1].enabled).toBe(false);
+      expect(groups[0].engineIds).toEqual([
+        "builtin:amazon-jp",
+        "builtin:rakuten",
+      ]);
+      expect(mockStorage.get("schemaVersion")).toBe(5);
+    });
+
+    it("preserves user-renamed groups and avoids duplicate group names", async () => {
+      mockStorage.set("schemaVersion", 4);
+      mockStorage.set("searchEngineGroups", [
+        {
+          enabled: true,
+          engineIds: ["builtin:amazon-jp"],
+          id: "group:daily-needs-5e2b8f14",
+          name: "マイ通販",
+        },
+        {
+          enabled: true,
+          engineIds: ["builtin:kakaku"],
+          id: "group:deep-comparison-9a4c6d27",
+          name: "徹底比較",
+        },
+        {
+          enabled: true,
+          engineIds: ["builtin:google"],
+          id: "group:custom-conflict",
+          name: "通販・フリマ比較",
+        },
+      ]);
+
+      await runMigrations();
+
+      const groups = mockStorage.get("searchEngineGroups") as Array<{
+        id: string;
+        name: string;
+      }>;
+      expect(groups.map((group) => group.name)).toEqual([
+        "マイ通販",
+        "徹底比較",
+        "通販・フリマ比較",
+      ]);
+      expect(mockStorage.get("schemaVersion")).toBe(5);
     });
   });
 });

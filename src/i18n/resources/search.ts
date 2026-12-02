@@ -50,7 +50,8 @@ export const searchBlocklist = {
 } as const;
 
 export const searchEngines = {
-  description: "選択したテキストを検索エンジンで検索できます。",
+  description:
+    "検索エンジンを登録すると、ホームや右クリックメニューから検索できます。",
   empty: "検索エンジンが登録されていません",
   enableAria: "{{name}}を有効化",
   encoding: "エンコーディング",
@@ -68,7 +69,7 @@ export const searchEngines = {
   info: {
     duplicate: "既に同じ名前の検索エンジンが存在します",
   },
-  namePlaceholder: "検索エンジン名（例: Google）",
+  namePlaceholder: "新しい検索エンジン名（例: Wikipedia）",
   success: {
     added: "追加しました",
     deleted: "削除しました",
@@ -78,34 +79,37 @@ export const searchEngines = {
   title: "検索エンジン",
   urlTemplateHint:
     "URLテンプレートには {{query}} を含めてください。必要に応じて {url} と {title} も使えます。",
+  urlTemplatePlaceholder:
+    "URLテンプレート（例: https://ja.wikipedia.org/w/index.php?search={query}）",
 } as const;
 
 export const searchGroups = {
-  cancelName: "取消",
-  collapseAria: "{{name}}を折りたたみ",
-  description: "複数の検索エンジンをまとめて実行できます。",
-  editAria: "{{name}}を編集",
+  cancelName: "キャンセル",
+  collapseAria: "{{name}}の検索エンジンを隠す",
+  description:
+    "複数の検索エンジンをグループにまとめ、ホームや右クリックメニューから一度に検索できます。",
+  editAria: "{{name}}の名前を変更",
   empty: "グループが登録されていません",
   enableAria: "{{name}}を有効化",
+  enginesLabel: "このグループに含める検索エンジン",
   errors: {
     addFailed: "追加に失敗しました",
     deleteFailed: "削除に失敗しました",
     enginesNotLoaded: "検索エンジンが読み込まれていません",
     max: "グループは最大{{count}}個までです",
-    minEngine: "少なくとも1つの検索エンジンが必要です",
+    minEngine: "グループには1つ以上の検索エンジンが必要です",
     nameRequired: "グループ名を入力してください",
     reorderFailed: "並び替えの保存に失敗しました",
     resetFailed: "リセットに失敗しました",
     saveFailed: "保存に失敗しました",
     updateFailed: "更新に失敗しました",
   },
-  example: "例: 「日用品系」グループでAmazon、楽天、価格.comなどを一括検索",
-  expandAria: "{{name}}を展開",
+  expandAria: "{{name}}の検索エンジンを表示",
   includeEngineAria: "{{group}}に{{engine}}を含める",
   info: {
     duplicate: "既に同じ名前のグループが存在します",
   },
-  namePlaceholder: "グループ名（例: 日用品系）",
+  namePlaceholder: "新しいグループ名（例: 調べ物）",
   saveName: "保存",
   success: {
     added: "追加しました",
@@ -114,6 +118,8 @@ export const searchGroups = {
     reset: "デフォルトに戻しました",
   },
   title: "まとめて検索",
+  usageHint:
+    "グループをクリックすると、含める検索エンジンを選べます。OFFにしたグループは表示されません。",
 } as const;
 
 export const homeSearch = {
@@ -121,5 +127,5 @@ export const homeSearch = {
   groupsLegend: "まとめて検索",
   label: "検索語",
   openFailed: "検索を開けませんでした",
-  placeholder: "検索語を入力（Enter で先頭のエンジンを開く）",
+  placeholder: "検索語を入力（Enter で先頭の検索エンジンを開く）",
 } as const;

@@ -154,34 +154,36 @@ describe("search engines", () => {
     );
   });
 
-  it("keeps flea-market services out of the daily-needs group", () => {
-    const dailyGroup = DEFAULT_SEARCH_ENGINE_GROUPS.find(
-      (group) => group.id === SEARCH_ENGINE_GROUP_IDS.DAILY_NEEDS
+  it("keeps flea-market services out of the retail-compare group", () => {
+    const retailGroup = DEFAULT_SEARCH_ENGINE_GROUPS.find(
+      (group) => group.id === SEARCH_ENGINE_GROUP_IDS.RETAIL_COMPARE
     );
 
-    expect(dailyGroup?.engineIds).toContain(BUILTIN_SEARCH_ENGINE_IDS.KAKAKU);
-    expect(dailyGroup?.engineIds).not.toContain(
+    expect(retailGroup?.engineIds).toContain(BUILTIN_SEARCH_ENGINE_IDS.KAKAKU);
+    expect(retailGroup?.engineIds).not.toContain(
       BUILTIN_SEARCH_ENGINE_IDS.MERCARI
     );
-    expect(dailyGroup?.engineIds).not.toContain(
+    expect(retailGroup?.engineIds).not.toContain(
       BUILTIN_SEARCH_ENGINE_IDS.YAHOO_AUCTIONS
     );
   });
 
-  it("includes flea-market services in the deep-comparison group", () => {
-    const deepGroup = DEFAULT_SEARCH_ENGINE_GROUPS.find(
-      (group) => group.id === SEARCH_ENGINE_GROUP_IDS.DEEP_COMPARISON
+  it("includes flea-market services in the retail-and-flea-compare group", () => {
+    const compareGroup = DEFAULT_SEARCH_ENGINE_GROUPS.find(
+      (group) => group.id === SEARCH_ENGINE_GROUP_IDS.RETAIL_AND_FLEA_COMPARE
     );
 
-    expect(deepGroup?.engineIds).toContain(BUILTIN_SEARCH_ENGINE_IDS.MERCARI);
-    expect(deepGroup?.engineIds).toContain(
+    expect(compareGroup?.engineIds).toContain(
+      BUILTIN_SEARCH_ENGINE_IDS.MERCARI
+    );
+    expect(compareGroup?.engineIds).toContain(
       BUILTIN_SEARCH_ENGINE_IDS.YAHOO_AUCTIONS
     );
-    expect(deepGroup?.engineIds).toContain(BUILTIN_SEARCH_ENGINE_IDS.RAKUMA);
-    expect(deepGroup?.engineIds).toContain(
+    expect(compareGroup?.engineIds).toContain(BUILTIN_SEARCH_ENGINE_IDS.RAKUMA);
+    expect(compareGroup?.engineIds).toContain(
       BUILTIN_SEARCH_ENGINE_IDS.PAYPAY_FLEAMARKET
     );
-    expect(deepGroup?.engineIds).toContain(
+    expect(compareGroup?.engineIds).toContain(
       BUILTIN_SEARCH_ENGINE_IDS.SOUNDHOUSE
     );
   });

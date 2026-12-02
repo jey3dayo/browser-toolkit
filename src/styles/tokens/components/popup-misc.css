@@ -866,6 +866,10 @@ input[type="checkbox"] {
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 
+.group-engines-header {
+  padding: 2px 0 4px;
+}
+
 .group-engine-item {
   display: flex;
   align-items: center;
