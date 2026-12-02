@@ -24,6 +24,7 @@ import {
   imageSourcesForm,
   nextSourceId,
   rateLimitedStoryRuntime,
+  resolvingDestinationsStoryRuntime,
   sharedDestinationForms,
   staleStoryRuntime,
   storyRuntime,
@@ -744,6 +745,23 @@ export const DestinationSearchDark: Story = {
     await expect(canvas.getByRole("textbox", { name: "Memo" })).toHaveValue(
       "Notes"
     );
+  },
+};
+
+export const DestinationSearchResolving: Story = {
+  args: { runtime: resolvingDestinationsStoryRuntime() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openMappings(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "保存先を変更" }));
+    await expect(
+      await canvas.findByRole("option", { name: readingRoom })
+    ).toBeVisible();
+    await expect(canvas.getByRole("option", { name: webClips })).toBeVisible();
+    await expect(
+      canvas.getByText("残りの保存先を確認しています…")
+    ).toBeVisible();
+    await expect(canvas.queryByText("読み込み中")).not.toBeInTheDocument();
   },
 };
 

@@ -239,6 +239,43 @@ export function storyRuntime(
   return { ...base, sendMessageToBackground };
 }
 
+export function resolvingDestinationsStoryRuntime(): PopupRuntime {
+  const base = storyRuntime();
+  function sendMessageToBackground<TRequest, TResponse>(
+    request: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    request: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, request);
+    if (!(parsed.success && parsed.output.action === "notionListDatabases")) {
+      return base.sendMessageToBackground(request);
+    }
+    if (parsed.output.settle) {
+      return new Promise(() => undefined);
+    }
+    return Promise.resolve(
+      Result.succeed(
+        Result.succeed({
+          incomplete: false,
+          options: [
+            clipsDestination,
+            {
+              databaseId,
+              dataSourceId: nextSourceId,
+              label: "Reading Room",
+              parentLabel: "Library",
+              sourceName: "Book Notes",
+            },
+          ],
+          resolving: true,
+        })
+      )
+    );
+  }
+  return { ...base, sendMessageToBackground };
+}
+
 type RateLimitedAction =
   | "notionGetDatabaseSchema"
   | "notionResolveDestinations";
