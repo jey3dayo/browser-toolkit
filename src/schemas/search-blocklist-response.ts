@@ -5,7 +5,11 @@ import { isSearchBlocklistRuleList } from "@/search-blocklist/rules";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
 import { isRecord } from "@/utils/guards";
 
-type MutationPayload = { rules: SearchBlocklistRule[]; revision: number };
+type MutationPayload = {
+  rules: SearchBlocklistRule[];
+  revision: number;
+  skippedCount: number;
+};
 
 const MutationPayloadSchema = custom<MutationPayload>(
   (value) =>
@@ -13,7 +17,10 @@ const MutationPayloadSchema = custom<MutationPayload>(
     isSearchBlocklistRuleList(value.rules) &&
     typeof value.revision === "number" &&
     Number.isSafeInteger(value.revision) &&
-    value.revision >= 0
+    value.revision >= 0 &&
+    typeof value.skippedCount === "number" &&
+    Number.isSafeInteger(value.skippedCount) &&
+    value.skippedCount >= 0
 );
 
 export function isSearchBlocklistMutationResponse(

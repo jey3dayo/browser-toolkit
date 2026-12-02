@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 describe("createBlocklistState scan generation", () => {
-  it("accepts a successful mutation without skippedCount", async () => {
+  it("rejects a successful mutation without skippedCount", async () => {
     stubMutationResponse(1, false);
     const state = createBlocklistState(
       "google",
@@ -94,7 +94,7 @@ describe("createBlocklistState scan generation", () => {
     );
     await state.ready;
     expect(Result.isSuccess(await state.addRule("blocked.example.com"))).toBe(
-      true
+      false
     );
   });
 

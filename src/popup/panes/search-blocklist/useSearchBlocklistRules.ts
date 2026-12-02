@@ -15,7 +15,6 @@ import {
   validateSearchBlocklistRules,
 } from "@/search-blocklist/rules";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
-import { isRecord } from "@/utils/guards";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type UseSearchBlocklistRulesResult = {
@@ -147,14 +146,6 @@ async function sendSearchBlocklistMutation(
   }
   if (Result.isFailure(response)) {
     return Result.fail(response.error);
-  }
-  if (
-    !isRecord(response.value) ||
-    typeof response.value.skippedCount !== "number" ||
-    !Number.isSafeInteger(response.value.skippedCount) ||
-    response.value.skippedCount < 0
-  ) {
-    return Result.fail(searchBlocklistMutationFailureMessage(request.op));
   }
   return Result.succeed(response.value);
 }
