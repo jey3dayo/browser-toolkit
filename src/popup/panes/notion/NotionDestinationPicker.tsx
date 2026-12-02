@@ -42,6 +42,7 @@ type DestinationLookup =
   | { status: "error"; error: NotionError }
   | {
       status: "ready";
+      hasMore?: boolean;
       incomplete: boolean;
       resolving: boolean;
       stale?: NotionStale;
@@ -262,8 +263,12 @@ function useDestinationSearch(
   savedToken: string | null
 ) {
   const [attempt, setAttempt] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const answeredAttempt = useRef(0);
+  const expand = useCallback(() => setExpanded(true), []);
   const [loaded, setLoaded] = useState<{
     attempt: number;
+    expanded: boolean;
     lookup: DestinationLookup;
     runtime: PopupRuntime;
     savedToken: string;
@@ -277,14 +282,16 @@ function useDestinationSearch(
     let active = true;
     const publish = (next: DestinationLookup) => {
       if (active) {
-        setLoaded({ attempt, lookup: next, runtime, savedToken });
+        answeredAttempt.current = attempt;
+        setLoaded({ attempt, expanded, lookup: next, runtime, savedToken });
       }
     };
     const load = async () => {
       const first = await sendNotionRequest(runtime, {
         action: "notionListDatabases",
         allowStale: true,
-        ...(attempt > 0 && { refresh: true }),
+        ...(!expanded && { preview: true }),
+        ...(attempt !== answeredAttempt.current && { refresh: true }),
       });
       if (Result.isFailure(first)) {
         publish({ error: first.error, status: "error" });
@@ -292,18 +299,20 @@ function useDestinationSearch(
       }
       const { incomplete, options, resolving, stale } = first.value;
       publish({
+        hasMore: first.value.hasMore,
         incomplete,
         resolving: resolving === true,
         stale,
         status: "ready",
         value: options,
       });
-      if (!resolving) {
+      if (!(active && resolving)) {
         return;
       }
       const settled = await sendNotionRequest(runtime, {
         action: "notionListDatabases",
         allowStale: true,
+        ...(!expanded && { preview: true }),
         settle: true,
       });
       publish(
@@ -316,6 +325,7 @@ function useDestinationSearch(
               value: options,
             }
           : {
+              hasMore: settled.value.hasMore,
               incomplete: settled.value.incomplete,
               resolving: false,
               stale: settled.value.stale,
@@ -328,7 +338,7 @@ function useDestinationSearch(
     return () => {
       active = false;
     };
-  }, [attempt, runtime, savedToken]);
+  }, [attempt, expanded, runtime, savedToken]);
 
   let lookup: DestinationLookup = { status: "loading" };
   if (!savedToken) {
@@ -338,9 +348,12 @@ function useDestinationSearch(
     loaded.runtime === runtime &&
     loaded.savedToken === savedToken
   ) {
-    ({ lookup } = loaded);
+    lookup =
+      expanded && !loaded.expanded && loaded.lookup.status === "ready"
+        ? { ...loaded.lookup, hasMore: false, resolving: true }
+        : loaded.lookup;
   }
-  return { attempt, lookup, refresh };
+  return { attempt, expand, lookup, refresh };
 }
 
 function NotionDestinationSearch({
@@ -364,6 +377,7 @@ function NotionDestinationSearch({
   const [query, setQuery] = useState("");
   const {
     attempt,
+    expand,
     lookup: destinations,
     refresh,
   } = useDestinationSearch(runtime, savedToken);
@@ -452,6 +466,16 @@ function NotionDestinationSearch({
         searching={serverSearch.searching}
       />
       <ButtonRow>
+        {destinations.status === "ready" && destinations.hasMore ? (
+          <Button
+            disabled={disabled}
+            onClick={expand}
+            type="button"
+            variant="outline"
+          >
+            {t("settings.notion.showAllDestinations")}
+          </Button>
+        ) : null}
         {destinations.status === "error" &&
         isNotionAuthError(destinations.error) ? (
           <Button onClick={onOpenTokenSettings} type="button" variant="primary">
@@ -502,7 +526,7 @@ function NotionDestinationSearchHints({
   const ready = lookup.status === "ready" ? lookup : null;
   return (
     <>
-      {hasCandidates ? (
+      {hasCandidates && !ready?.hasMore ? (
         <Hint>{t("settings.notion.destinationMissingHint")}</Hint>
       ) : null}
       {ready && (ready.incomplete || searchIncomplete) ? (
@@ -538,7 +562,7 @@ function NotionDestinationSearchFeedback({
     case "error":
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":
-      if (lookup.resolving || searching) {
+      if (lookup.resolving || searching || lookup.hasMore) {
         return null;
       }
       if ((lookup.incomplete || searchIncomplete) && !hasMatches) {

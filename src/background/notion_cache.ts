@@ -5,12 +5,14 @@ import {
 } from "@/background/storage";
 import type {
   NotionDatabaseDestination,
+  NotionDatabaseSchema,
   NotionError,
   NotionProperty,
 } from "@/schemas/notion";
 import {
   NOTION_CACHE_KEY,
   NOTION_CACHE_USABLE_MS,
+  NOTION_SCHEMA_TTL_MS,
   type NotionCache,
   safeParseNotionCache,
 } from "@/schemas/notion_cache";
@@ -54,10 +56,15 @@ function cacheForConnection(stored: unknown, connection: string): NotionCache {
   if (cache?.connection !== connection) {
     return { connection, destinations: {}, schemas: {} };
   }
-  const { candidates, destinations, schemas } = cache;
+  const { candidates, destinations, schemas, searchSchemas } = cache;
   return {
     ...(candidates && isUsable(candidates) && { candidates }),
+    ...(cache.preview && isUsable(cache.preview) && { preview: cache.preview }),
     connection,
+    ...(searchSchemas &&
+      isFetchedWithin(searchSchemas.fetchedAt, NOTION_SCHEMA_TTL_MS) && {
+        searchSchemas,
+      }),
     destinations: usableEntries(destinations),
     schemas: usableEntries(schemas),
   };
@@ -115,7 +122,7 @@ export function withoutCachedDestinations(
   cache: NotionCache,
   ids: ReadonlySet<string>
 ): NotionCache {
-  const { candidates, destinations, schemas } = cache;
+  const { candidates, destinations, schemas, searchSchemas } = cache;
   const keep = <T>(entries: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(entries).filter(([id]) => !ids.has(id)));
   return {
@@ -126,6 +133,13 @@ export function withoutCachedDestinations(
         options: candidates.options.filter(
           (option) => !ids.has(notionDestinationId(option))
         ),
+      },
+    }),
+    ...(ids.size > 0 && { preview: undefined }),
+    ...(searchSchemas && {
+      searchSchemas: {
+        ...searchSchemas,
+        properties: keep(searchSchemas.properties),
       },
     }),
     destinations: keep(destinations),
@@ -160,15 +174,39 @@ export function forgetNotionConnection(token: string): Promise<void> {
   }));
 }
 
+export function rememberSearchSchemas(
+  token: string,
+  schemas: NotionDatabaseSchema[],
+  fetchedAt: number
+): Promise<void> {
+  const properties = Object.fromEntries(
+    schemas.map((schema) => [notionDestinationId(schema), schema.properties])
+  );
+  return updateNotionCache(token, (cache) =>
+    cache.searchSchemas && cache.searchSchemas.fetchedAt > fetchedAt
+      ? cache
+      : { ...cache, searchSchemas: { fetchedAt, properties } }
+  );
+}
+
 export function rememberNotionSchema(
   token: string,
   destination: NotionDatabaseDestination,
   properties: NotionProperty[],
-  databaseUrl?: string
+  databaseUrl?: string,
+  searchFetchedAt?: number
 ): Promise<void> {
   const id = notionDestinationId(destination);
-  const fetchedAt = Date.now();
+  const fetchedAt = searchFetchedAt ?? Date.now();
   return updateNotionCache(token, (cache) => {
+    if (
+      searchFetchedAt !== undefined &&
+      (cache.searchSchemas?.fetchedAt !== searchFetchedAt ||
+        !cache.searchSchemas.properties[id] ||
+        (cache.schemas[id]?.fetchedAt ?? -1) >= searchFetchedAt)
+    ) {
+      return cache;
+    }
     const knownUrl = databaseUrl ?? cache.schemas[id]?.databaseUrl;
     return {
       ...cache,

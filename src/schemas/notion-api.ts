@@ -18,6 +18,7 @@ import {
   string,
   transform,
   union,
+  unknown,
   variant,
 } from "valibot";
 import {
@@ -64,6 +65,7 @@ export const NotionApiSearchSchema = object({
       in_trash: optional(boolean()),
       object: literal("data_source"),
       parent: optional(SourceParentSchema),
+      properties: optional(unknown()),
       title: optional(array(object({ plain_text: string() }))),
     })
   ),

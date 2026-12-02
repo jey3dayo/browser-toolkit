@@ -10,6 +10,7 @@ import {
   isFetchedWithin,
   readNotionCache,
   rememberNotionSchema,
+  rememberSearchSchemas,
   updateNotionCache,
   withoutCachedDestinations,
 } from "@/background/notion_cache";
@@ -65,6 +66,7 @@ export function notionConnectionId(
 
 type HeldDiscovery = {
   discovery: NotionDiscovery;
+  previewId?: string;
   outcome: Promise<NotionResult<NotionDatabaseSearch>>;
   query?: string;
   settled: boolean;
@@ -72,42 +74,59 @@ type HeldDiscovery = {
 };
 
 let heldDiscovery: HeldDiscovery | undefined;
+let heldPreview: HeldDiscovery | undefined;
 let heldSearch: HeldDiscovery | undefined;
 
 export function resetNotionDiscovery(): void {
   heldDiscovery = undefined;
   heldSearch = undefined;
+  heldPreview = undefined;
 }
 
 async function rememberDiscovery(
   token: string,
   live: NotionResult<NotionDatabaseSearch>,
-  persist: boolean
+  persist: boolean,
+  previewId?: string
 ): Promise<void> {
   if (Result.isFailure(live)) {
     return;
   }
-  const { failure, incomplete, options } = live.value;
+  const { failure, hasMore, incomplete, options } = live.value;
   if (failure?.kind === "unauthorized") {
     await forgetNotionConnection(token);
   }
   if (persist && !incomplete) {
     const fetchedAt = Date.now();
-    await updateNotionCache(token, (cache) => ({
-      ...cache,
-      candidates: { fetchedAt, options },
-    }));
+    await updateNotionCache(token, (cache) =>
+      hasMore
+        ? { ...cache, preview: { fetchedAt, hasMore, options, previewId } }
+        : { ...cache, candidates: { fetchedAt, options }, preview: undefined }
+    );
   }
 }
 
-function holdDiscovery(token: string, query?: string): HeldDiscovery {
-  const discovery = discoverNotionDatabases(token, query);
+function holdDiscovery(
+  token: string,
+  query?: string,
+  preview?: boolean,
+  resumed?: NotionDiscovery
+): HeldDiscovery {
+  const previewId = preview ? crypto.randomUUID() : undefined;
+  const discovery =
+    resumed ??
+    discoverNotionDatabases(token, query, {
+      preview,
+      rememberSchemas: (schemas, fetchedAt) =>
+        rememberSearchSchemas(token, schemas, fetchedAt),
+    });
   const held: HeldDiscovery = {
     discovery,
     outcome: discovery.settled.then(async (live) => {
-      await rememberDiscovery(token, live, query === undefined);
+      await rememberDiscovery(token, live, query === undefined, previewId);
       return live;
     }),
+    previewId,
     query,
     settled: false,
     token,
@@ -116,11 +135,6 @@ function holdDiscovery(token: string, query?: string): HeldDiscovery {
     held.settled = true;
   });
   return held;
-}
-
-function startDiscovery(token: string): HeldDiscovery {
-  heldDiscovery = holdDiscovery(token);
-  return heldDiscovery;
 }
 
 function startSearch(token: string, query: string): HeldDiscovery {
@@ -134,12 +148,6 @@ function isHeldFor(
   query?: string
 ): held is HeldDiscovery {
   return held?.token === token && held.query === query;
-}
-
-function joinOrStartDiscovery(token: string): HeldDiscovery {
-  return isHeldFor(heldDiscovery, token) && !heldDiscovery.settled
-    ? heldDiscovery
-    : startDiscovery(token);
 }
 
 function joinOrStartSearch(token: string, query: string): HeldDiscovery {
@@ -158,6 +166,7 @@ async function settledDatabaseList(
   if (allowStale && cached && failure && isUnreachable(failure)) {
     const fetchedAt = isoTime(cached.fetchedAt);
     return Result.succeed({
+      ...(cached.hasMore && { hasMore: true }),
       incomplete: false,
       options: cached.options.map((option) => ({ ...option, fetchedAt })),
       stale: { error: failure, fetchedAt },
@@ -166,8 +175,8 @@ async function settledDatabaseList(
   if (Result.isFailure(live)) {
     return live;
   }
-  const { incomplete, options } = live.value;
-  return Result.succeed({ incomplete, options });
+  const { hasMore, incomplete, options } = live.value;
+  return Result.succeed({ ...(hasMore && { hasMore }), incomplete, options });
 }
 
 async function answerHeldDiscovery(
@@ -204,28 +213,55 @@ function readNotionDatabaseSearch(
 
 export async function readNotionDatabaseList(
   token: string,
-  { allowStale, query, refresh, settle }: RequestFor<"notionListDatabases">
+  {
+    allowStale,
+    preview,
+    query,
+    refresh,
+    settle,
+  }: RequestFor<"notionListDatabases">
 ): Promise<NotionResult<NotionDatabaseList>> {
   if (query !== undefined) {
     return readNotionDatabaseSearch(token, query, settle);
   }
-  const { candidates } = await readNotionCache(token);
-  if (settle && isHeldFor(heldDiscovery, token)) {
-    return settledDatabaseList(heldDiscovery, candidates, allowStale);
-  }
-  if (
-    candidates &&
+  const { candidates, preview: partial } = await readNotionCache(token);
+  const cached = preview ? (partial ?? candidates) : candidates;
+  const fresh =
+    cached &&
     !refresh &&
-    isFetchedWithin(candidates.fetchedAt, NOTION_NAME_TTL_MS)
-  ) {
-    return Result.succeed({ incomplete: false, options: candidates.options });
+    (preview || !partial) &&
+    isFetchedWithin(cached.fetchedAt, NOTION_NAME_TTL_MS);
+  const held = preview ? heldPreview : heldDiscovery;
+  if (settle && isHeldFor(held, token)) {
+    return settledDatabaseList(held, cached, allowStale);
   }
-  return answerHeldDiscovery(
-    joinOrStartDiscovery(token),
-    settle,
-    candidates,
-    allowStale
-  );
+  if (fresh && cached) {
+    return Result.succeed({
+      ...(cached.hasMore && { hasMore: true }),
+      incomplete: false,
+      options: cached.options,
+    });
+  }
+  if (isHeldFor(held, token) && !held.settled) {
+    return answerHeldDiscovery(held, settle, cached, allowStale);
+  }
+  const canResume =
+    !(preview || refresh) &&
+    partial?.previewId &&
+    isFetchedWithin(partial.fetchedAt, NOTION_NAME_TTL_MS) &&
+    isHeldFor(heldPreview, token) &&
+    heldPreview.previewId === partial.previewId;
+  const resumed = canResume ? heldPreview?.discovery.expand?.() : undefined;
+  if (resumed) {
+    heldPreview = undefined;
+  }
+  const next = holdDiscovery(token, undefined, preview, resumed);
+  if (preview) {
+    heldPreview = next;
+  } else {
+    heldDiscovery = next;
+  }
+  return answerHeldDiscovery(next, settle, cached, allowStale);
 }
 
 async function recordLiveDestinations(
@@ -330,9 +366,25 @@ export async function readNotionDatabaseSchema(
   }: RequestFor<"notionGetDatabaseSchema">
 ): Promise<NotionResult<NotionDatabaseSchema>> {
   const destination = { databaseId, dataSourceId };
-  const known = (await readNotionCache(token)).schemas[
-    notionDestinationId(destination)
-  ];
+  const { schemas, searchSchemas } = await readNotionCache(token);
+  const id = notionDestinationId(destination);
+  const known = schemas[id];
+  const discovered = searchSchemas?.properties[id];
+  if (
+    !(refresh || includeDatabaseUrl) &&
+    searchSchemas &&
+    discovered &&
+    (!known || searchSchemas.fetchedAt > known.fetchedAt)
+  ) {
+    await rememberNotionSchema(
+      token,
+      destination,
+      discovered,
+      undefined,
+      searchSchemas.fetchedAt
+    );
+    return Result.succeed({ ...destination, properties: discovered });
+  }
   const cached =
     known && (known.databaseUrl || !includeDatabaseUrl) ? known : undefined;
   const cachedSchema = cached && {
