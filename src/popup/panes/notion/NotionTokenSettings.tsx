@@ -15,6 +15,11 @@ import { SettingsTokenActionRow } from "@/popup/panes/settings/SettingsPaneLayou
 
 type NotionSettings = ReturnType<typeof useNotionSettings>;
 
+const NOTION_CREATE_INTEGRATION_HELP_URL =
+  "https://www.notion.com/ja/help/create-integrations-with-the-notion-api";
+const NOTION_CONNECT_DATABASE_HELP_URL =
+  "https://www.notion.com/ja/help/add-and-manage-connections-with-the-api";
+
 export function NotionTokenSettings({
   state,
   tokenInputRef,
@@ -23,6 +28,7 @@ export function NotionTokenSettings({
   tokenInputRef?: React.RefObject<HTMLInputElement | null>;
 }): React.JSX.Element {
   const id = useId();
+  const hintId = `${id}-hint`;
   const [showToken, setShowToken] = useState(false);
   const visibilityLabel = t(
     showToken ? "settings.hideToken" : "settings.showToken"
@@ -44,6 +50,7 @@ export function NotionTokenSettings({
       <Field htmlFor={id} label={t("settings.notion.token")}>
         <InputWithIcon>
           <Input
+            aria-describedby={hintId}
             autoComplete="off"
             data-testid="notion-token"
             id={id}
@@ -71,6 +78,17 @@ export function NotionTokenSettings({
             />
           </Toggle>
         </InputWithIcon>
+        <Hint id={hintId}>{t("settings.notion.tokenHint")}</Hint>
+        <Hint>
+          {t("settings.notion.tokenHelp.label")}{" "}
+          <NotionHelpLink href={NOTION_CREATE_INTEGRATION_HELP_URL}>
+            {t("settings.notion.tokenHelp.createIntegration")}
+          </NotionHelpLink>
+          {"・"}
+          <NotionHelpLink href={NOTION_CONNECT_DATABASE_HELP_URL}>
+            {t("settings.notion.tokenHelp.connectDatabase")}
+          </NotionHelpLink>
+        </Hint>
       </Field>
       <SettingsTokenActionRow tone="primary">
         <Button
@@ -93,18 +111,22 @@ export function NotionTokenSettings({
         >
           {t("settings.notion.testConnection")}
         </Button>
-        <SettingsTokenActionRow tone="danger">
-          <Button
-            disabled={readOnly || state.savedToken === ""}
-            onClick={clear}
-            type="button"
-            variant="danger"
-          >
-            {t("common.delete")}
-          </Button>
-        </SettingsTokenActionRow>
+        {state.savedToken === "" ? null : (
+          <SettingsTokenActionRow tone="danger">
+            <Button
+              disabled={readOnly}
+              onClick={clear}
+              type="button"
+              variant="danger"
+            >
+              {t("common.delete")}
+            </Button>
+          </SettingsTokenActionRow>
+        )}
       </SettingsTokenActionRow>
-      {state.tokenDirty ? <Hint>{t("settings.notion.saveFirst")}</Hint> : null}
+      {state.tokenDirty && state.savedToken ? (
+        <Hint>{t("settings.notion.saveFirst")}</Hint>
+      ) : null}
       {state.local.status === "ready" && state.savedToken === null ? (
         <NotionErrorNotice error={{ kind: "storage" }} />
       ) : null}
@@ -123,6 +145,25 @@ export function NotionTokenSettings({
       ) : null}
       <NotionConnectionFeedback connection={state.connection} />
     </Form>
+  );
+}
+
+function NotionHelpLink({
+  children,
+  href,
+}: {
+  children: React.ReactNode;
+  href: string;
+}): React.JSX.Element {
+  return (
+    <a
+      className="notion-help-link"
+      href={href}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      {children}
+    </a>
   );
 }
 

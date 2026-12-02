@@ -26,6 +26,7 @@ import type {
   NotionError,
   NotionStale,
 } from "@/schemas/notion";
+import { isNotionAuthError } from "@/utils/notion_auth_error";
 import {
   notionDestinationDetails,
   notionDestinationId,
@@ -46,6 +47,7 @@ type DestinationPickerProps = {
   current: NotionDatabaseOption | null;
   disabled: boolean;
   onChoose: (destination: NotionDatabaseOption) => void;
+  onOpenTokenSettings: () => void;
   onRefreshCurrent: () => void;
   runtime: PopupRuntime;
   savedToken: string | null;
@@ -84,12 +86,13 @@ function matchesDestination(
   ).includes(searchableDestinationText(query));
 }
 
-type DestinationPickerView = "closed" | "template" | "search";
+type DestinationPickerView = "closed" | "search";
 
 export function NotionDestinationPicker({
   current,
   disabled,
   onChoose,
+  onOpenTokenSettings,
   onRefreshCurrent,
   runtime,
   savedToken,
@@ -112,9 +115,6 @@ export function NotionDestinationPicker({
     [current, onChoose]
   );
   const openSearch = useCallback(() => setView("search"), []);
-  const toggleTemplate = useCallback(() => {
-    setView((previous) => (previous === "template" ? "closed" : "template"));
-  }, []);
   const toggleSearch = useCallback(() => {
     if (view === "search") {
       close();
@@ -135,10 +135,7 @@ export function NotionDestinationPicker({
       <NotionCreationMethod
         connectRef={trigger}
         disabled={disabled || !savedToken}
-        id={`${id}-template`}
         onConnect={openSearch}
-        onToggleTemplate={toggleTemplate}
-        showTemplate={view === "template"}
       />
     );
   }
@@ -177,6 +174,7 @@ export function NotionDestinationPicker({
           id={id}
           onCancel={close}
           onChoose={choose}
+          onOpenTokenSettings={onOpenTokenSettings}
           onRefreshCurrent={onRefreshCurrent}
           runtime={runtime}
           savedToken={savedToken}
@@ -190,29 +188,17 @@ export function NotionDestinationPicker({
 function NotionCreationMethod({
   connectRef,
   disabled,
-  id,
   onConnect,
-  onToggleTemplate,
-  showTemplate,
 }: {
   connectRef: React.Ref<HTMLElement>;
   disabled: boolean;
-  id: string;
   onConnect: () => void;
-  onToggleTemplate: () => void;
-  showTemplate: boolean;
 }): React.JSX.Element {
   return (
     <Stack spacing="small">
       <PaneSubtitle>{t("settings.notion.articles")}</PaneSubtitle>
-      {showTemplate ? (
-        <Hint id={id} role="status">
-          {t("settings.notion.duplicateTemplateInstructions")}
-        </Hint>
-      ) : null}
       <ButtonRow>
         <Button
-          aria-describedby={showTemplate ? id : undefined}
           disabled={disabled}
           onClick={onConnect}
           ref={connectRef}
@@ -221,16 +207,8 @@ function NotionCreationMethod({
         >
           {t("settings.notion.connectExistingDatabase")}
         </Button>
-        <Button
-          aria-controls={showTemplate ? id : undefined}
-          aria-expanded={showTemplate}
-          onClick={onToggleTemplate}
-          type="button"
-          variant="outline"
-        >
-          {t("settings.notion.duplicateTemplate")}
-        </Button>
       </ButtonRow>
+      <Hint>{t("settings.notion.duplicateTemplateInstructions")}</Hint>
     </Stack>
   );
 }
@@ -333,6 +311,7 @@ function NotionDestinationSearch({
   id,
   onCancel,
   onChoose,
+  onOpenTokenSettings,
   onRefreshCurrent,
   runtime,
   savedToken,
@@ -409,6 +388,9 @@ function NotionDestinationSearch({
         }))}
         query={query}
       />
+      {candidates.length > 0 ? (
+        <Hint>{t("settings.notion.destinationMissingHint")}</Hint>
+      ) : null}
       {destinations.status === "ready" && destinations.incomplete ? (
         <Hint role="status">{t("settings.notion.destinationIncomplete")}</Hint>
       ) : null}
@@ -422,6 +404,12 @@ function NotionDestinationSearch({
         hasMatches={matches.length > 0}
       />
       <ButtonRow>
+        {destinations.status === "error" &&
+        isNotionAuthError(destinations.error) ? (
+          <Button onClick={onOpenTokenSettings} type="button" variant="primary">
+            {t("settings.notion.returnToConnectionSettings")}
+          </Button>
+        ) : null}
         {destinations.status === "error" &&
         !canRetryNotionError(destinations.error) ? null : (
           <Button

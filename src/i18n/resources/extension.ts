@@ -267,21 +267,25 @@ export const settings = {
       "保存先を変更すると、次の割当や固定値が消えます。{{fields}}",
     destinationIncomplete:
       "一部の保存先を取得できませんでした。再取得してください。",
+    destinationMissingHint:
+      "保存先が一覧に出ないときは、Notion でそのデータベースに連携を追加して「再取得」を押してください。",
     destinationNoMatch: "検索に一致する保存先がありません。",
     detectExistingPages: "既存ページを検出",
     detectionHint:
       "保存の前に、元ページの URL が同じページを保存先から探します。見つかったときは保存せず、既存ページを示します。",
     detectionNeedsUrlColumn: "検出には URL 列の割当が必要です。",
-    duplicateTemplate: "テンプレートを複製",
     duplicateTemplateInstructions:
       "配布用テンプレートは準備中です。手元にテンプレートがある場合は、Notion で自分のワークスペースに複製し、複製した DB を連携に共有してください。その後「既存 DB を接続」を選びます。",
     editForm: "「{{name}}」を編集",
     editorEdit: "フォームを編集",
-    emptyForms: "フォームはまだありません。",
+    emptyForms:
+      "フォームはまだありません。フォームは、保存先のデータベースと、各列に入れる値の組み合わせです。",
     fieldSource: "「{{name}}」の値の取得元",
     firstForm: "最初のフォームを作成",
     fixedValue: "固定値を設定",
     formCreated: "「{{name}}」を作成しました",
+    formCreatedHint:
+      "以後は、ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。",
     formCreatedWithoutName: "フォームを作成しました",
     forms: "フォーム",
     heading: "Notion",
@@ -297,7 +301,7 @@ export const settings = {
     },
     newForm: "新規フォーム",
     noDestinations:
-      "選べる保存先がありません。Notion で共有設定と保存先の名前を確認してください。",
+      "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。",
     noInitialValue: "初期値なし",
     pageContent: "本文を保存",
     pageContentRow: "ページ本文",
@@ -310,6 +314,7 @@ export const settings = {
     repairDestination: "保存先の確認が必要です",
     retryCreatedDestination:
       "保存先を確認できません。フォーム一覧で保存先を再取得してください。",
+    returnToConnectionSettings: "連携トークンの設定に戻る",
     returnToCreation: "作成方法に戻る",
     reviewDefaults: "保存先で変更された項目の初期値を見直してください。",
     reviewUrlProperty: "元ページの URL を入れる列を選び直してください。",
@@ -333,6 +338,13 @@ export const settings = {
     titleFallback: "取得できない場合のタイトル",
     titleLinkDestination: "タイトルのリンク",
     token: "連携トークン",
+    tokenHelp: {
+      connectDatabase: "データベースへの接続",
+      createIntegration: "内部連携の作成",
+      label: "Notion ヘルプ:",
+    },
+    tokenHint:
+      "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。保存先のデータベースには、Notion で右上の「•••」からその連携を追加します。",
     tokenWriteFailed: "連携トークンを変更できませんでした。",
     unavailableChoice: "{{field}}（{{option}}）",
     unavailableProperty: "利用できなくなった項目",

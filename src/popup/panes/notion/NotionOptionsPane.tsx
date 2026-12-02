@@ -327,6 +327,17 @@ export function NotionOptionsPane({
     });
   }, [reloadEditor, requestLeave]);
   const toggleToken = useCallback(() => setTokenOpen((open) => !open), []);
+  const openTokenSettings = useCallback(
+    () =>
+      requestLeave(() => {
+        setView(null);
+        setDirty(false);
+        setReturnFocus(null);
+        setTokenOpen(true);
+        setFocusTarget("notion-token");
+      }),
+    [requestLeave]
+  );
   if (editor) {
     return (
       <PaneCard onFocusCapture={trackFocus}>
@@ -338,6 +349,7 @@ export function NotionOptionsPane({
           knownDestination={destinationFor(editedForm)}
           onCancel={cancelEditing}
           onDirtyChange={setDirty}
+          onOpenTokenSettings={openTokenSettings}
           onReload={reloadWithConfirmation}
           onSaved={finishEditing}
           confirmDestinationChange={confirm}

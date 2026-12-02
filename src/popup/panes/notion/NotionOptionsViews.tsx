@@ -140,6 +140,7 @@ export function CreatedNotionForm({
           )}
         </Hint>
       )}
+      <Hint>{t("settings.notion.formCreatedHint")}</Hint>
       <ButtonRow>
         <Button
           disabled={!canClip}

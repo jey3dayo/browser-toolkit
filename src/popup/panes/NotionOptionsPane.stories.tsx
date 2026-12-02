@@ -5,6 +5,7 @@ import "@/styles/layout.css";
 import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
+import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { PopupContentBody } from "@/popup/components/PopupLayout";
@@ -43,6 +44,17 @@ const ACCESS_BLOCKED = /Notion API の利用を制限されています/u;
 const RETRY_IN_SECONDS = /約 \d+ 秒後にお試しください。/u;
 const RETRY_AT_TIME = /\d{1,2}:\d{2} 以降にお試しください。/u;
 const FETCHED_AT_TIME = /\d{1,2}:\d{2} に取得した情報を表示しています。/u;
+const EMPTY_FORMS =
+  "フォームはまだありません。フォームは、保存先のデータベースと、各列に入れる値の組み合わせです。";
+const TOKEN_HINT =
+  "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。保存先のデータベースには、Notion で右上の「•••」からその連携を追加します。";
+const TEMPLATE_HINT = /手元にテンプレートがある場合は/u;
+const NO_DESTINATIONS =
+  "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。";
+const MISSING_DESTINATION_HINT =
+  "保存先が一覧に出ないときは、Notion でそのデータベースに連携を追加して「再取得」を押してください。";
+const CREATED_HINT =
+  "以後は、ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。";
 const meta = {
   args: {
     focusRequest: null,
@@ -679,6 +691,7 @@ export const DestinationSearchDark: Story = {
     await userEvent.click(trigger);
     const search = canvas.getByRole("combobox", { name: "保存先を検索" });
     await expect(search).toHaveFocus();
+    await expect(canvas.getByText(MISSING_DESTINATION_HINT)).toBeVisible();
     await expect(
       canvas.queryAllByRole("option", { name: webClips })
     ).toHaveLength(1);
@@ -830,7 +843,7 @@ export const NotionForms: Story = {
     const forms = canvas.getByRole("region", { name: "フォーム" });
     await within(forms).findByText(CONFIRM_DELETE_ARTICLES);
     await userEvent.click(within(forms).getByRole("button", { name: "削除" }));
-    await within(forms).findByText("フォームはまだありません。");
+    await within(forms).findByText(EMPTY_FORMS);
     await expect(
       within(forms).getByRole("button", { name: "最初のフォームを作成" })
     ).toHaveFocus();
@@ -1007,13 +1020,55 @@ export const TokenUnset: Story = {
     const canvas = within(canvasElement);
     const save = await canvas.findByRole("button", { name: "保存" });
     const test = canvas.getByRole("button", { name: "接続テスト" });
-    const remove = canvas.getByRole("button", { name: "削除" });
-    await expect(canvas.getByLabelText("連携トークン")).toHaveValue("");
+    const token = canvas.getByLabelText("連携トークン");
+    await expect(token).toHaveValue("");
+    await expect(token).toHaveAccessibleDescription(TOKEN_HINT);
+    await expect(
+      canvas.getByRole("link", { name: "内部連携の作成" })
+    ).toHaveAttribute(
+      "href",
+      "https://www.notion.com/ja/help/create-integrations-with-the-notion-api"
+    );
+    await expect(
+      canvas.getByRole("link", { name: "データベースへの接続" })
+    ).toHaveAttribute(
+      "href",
+      "https://www.notion.com/ja/help/add-and-manage-connections-with-the-api"
+    );
     await expect(save).toBeDisabled();
     await expect(test).toBeDisabled();
-    await expect(remove).toBeDisabled();
+    await expect(canvas.queryByRole("button", { name: "削除" })).toBeNull();
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(test).toHaveClass("btn-outline");
+    const formsTop = canvas
+      .getByRole("region", { name: "フォーム" })
+      .getBoundingClientRect().top;
+    await userEvent.type(token, "ntn_story_dummy");
+    await expect(save).toBeEnabled();
+    await expect(
+      canvas.queryByText("変更したトークンを先に保存してください。")
+    ).toBeNull();
+    await expect(
+      canvas.getByRole("region", { name: "フォーム" }).getBoundingClientRect()
+        .top
+    ).toBe(formsTop);
+  },
+};
+
+export const TokenSaved: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(EMPTY_FORMS)).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "連携トークンの設定" })
+    );
+    const save = await canvas.findByRole("button", { name: "保存" });
+    const test = canvas.getByRole("button", { name: "接続テスト" });
+    const remove = canvas.getByRole("button", { name: "削除" });
+    await expect(remove).toBeEnabled();
     const row = save.parentElement;
     if (!row) {
       throw new Error("Token action row is missing");
@@ -1023,5 +1078,93 @@ export const TokenUnset: Story = {
     const removeBox = remove.getBoundingClientRect();
     await expect(removeBox.right).toBeCloseTo(rowRight, 0);
     await expect(removeBox.left - testRight).toBeGreaterThan(8);
+    await userEvent.type(canvas.getByLabelText("連携トークン"), "x");
+    await expect(
+      canvas.getByText("変更したトークンを先に保存してください。")
+    ).toBeVisible();
+  },
+};
+
+async function openCreationMethod(canvas: ReturnType<typeof within>) {
+  await userEvent.click(
+    await canvas.findByRole("button", { name: "最初のフォームを作成" })
+  );
+  const connect = canvas.getByRole("button", { name: "既存 DB を接続" });
+  await waitFor(() => expect(connect).toBeEnabled());
+  return connect;
+}
+
+export const CreationMethod: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCreationMethod(canvas);
+    await expect(
+      canvas.queryByRole("button", { name: "テンプレートを複製" })
+    ).toBeNull();
+    await expect(canvas.getByText(TEMPLATE_HINT)).toBeVisible();
+  },
+};
+
+export const NoDestinations: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime([], Result.succeed([])),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await openCreationMethod(canvas));
+    await expect(await canvas.findByText(NO_DESTINATIONS)).toBeVisible();
+    await expect(canvas.queryByText(MISSING_DESTINATION_HINT)).toBeNull();
+    await expect(canvas.getByRole("button", { name: "再取得" })).toBeEnabled();
+  },
+};
+
+export const DestinationSearchUnauthorized: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime(
+      [],
+      Result.fail({ kind: "unauthorized" })
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await openCreationMethod(canvas));
+    await canvas.findByText("Notion の連携トークンを確認してください。");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "連携トークンの設定に戻る" })
+    );
+    await waitFor(() =>
+      expect(canvas.getByLabelText("連携トークン")).toHaveFocus()
+    );
+    await expect(
+      canvas.queryByRole("heading", { name: "新規フォーム" })
+    ).toBeNull();
+  },
+};
+
+export const FormCreated: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await openCreationMethod(canvas));
+    await userEvent.click(
+      await canvas.findByRole("option", { name: "記事一覧" })
+    );
+    const save = await canvas.findByRole("button", { name: "フォームを保存" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    await expect(
+      await canvas.findByRole("heading", { name: "「記事一覧」を作成しました" })
+    ).toHaveFocus();
+    await expect(canvas.getByText(CREATED_HINT)).toBeVisible();
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("button", { name: "このフォームでクリップ" })
+      ).toBeEnabled()
+    );
   },
 };

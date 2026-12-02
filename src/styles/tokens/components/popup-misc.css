@@ -1041,7 +1041,8 @@ body:not(.is-options) .content-body .notion-editor-footer {
   color: var(--text);
 }
 
-.chatgpt-account-link {
+.chatgpt-account-link,
+.notion-help-link {
   color: var(--color-primary);
   text-decoration: underline;
 }
