@@ -14,6 +14,7 @@ import type { NotionRatePause } from "@/schemas/notion_session";
 import { debugLogSilently } from "@/utils/ignore_rejection";
 import { isNotionAccessBlocked } from "@/utils/notion_rate_limit";
 import {
+  type NotionRequestPriority,
   resetNotionRequestLanes,
   runInNotionLane,
 } from "./notion_request_lane";
@@ -52,6 +53,7 @@ type NotionCall = {
   body?: string;
   method: "GET" | "POST" | "PATCH";
   path: NotionPath;
+  priority: NotionRequestPriority;
   token: string;
   url: string;
 };
@@ -162,31 +164,35 @@ async function sendNotion(
   attempt = 1,
   limited?: LimitedAnswer
 ): Promise<NotionResult<ApiResponse>> {
-  const outcome = await runInNotionLane(call.token, async () => {
-    const result = await fetchNotion(call);
-    const pause = Result.isSuccess(result)
-      ? getRatePause(result.value, attempt)
-      : undefined;
-    if (pause) {
-      debugLogSilently(
-        "notion",
-        "rate limited",
-        {
-          attempt,
-          endpoint: `${call.method} ${call.path.replaceAll(UUID_IN_PATH, ":id")}`,
-          reason: pause.reason,
-          status: pause.status,
-          waitMs: pause.resumeAt - Date.now(),
-        },
-        "info"
-      );
-    }
-    return {
-      pause,
-      succeeded: Result.isSuccess(result) && result.value.response.ok,
-      value: result,
-    };
-  });
+  const outcome = await runInNotionLane(
+    call.token,
+    async () => {
+      const result = await fetchNotion(call);
+      const pause = Result.isSuccess(result)
+        ? getRatePause(result.value, attempt)
+        : undefined;
+      if (pause) {
+        debugLogSilently(
+          "notion",
+          "rate limited",
+          {
+            attempt,
+            endpoint: `${call.method} ${call.path.replaceAll(UUID_IN_PATH, ":id")}`,
+            reason: pause.reason,
+            status: pause.status,
+            waitMs: pause.resumeAt - Date.now(),
+          },
+          "info"
+        );
+      }
+      return {
+        pause,
+        succeeded: Result.isSuccess(result) && result.value.response.ok,
+        value: result,
+      };
+    },
+    () => call.priority
+  );
   if ("refused" in outcome) {
     return limited?.pause === outcome.refused
       ? Result.succeed(limited.answer)
@@ -216,14 +222,18 @@ function isReadCall({ method, path }: NotionCall): boolean {
   );
 }
 
-const readsInFlight = new Map<string, Promise<NotionResult<ApiResponse>>>();
+const readsInFlight = new Map<
+  string,
+  { call: NotionCall; pending: Promise<NotionResult<ApiResponse>> }
+>();
 
 export function resetNotionRequestState(): void {
   readsInFlight.clear();
   resetNotionRequestLanes();
 }
 
-export function requestNotion(
+function sendRequest(
+  priority: NotionRequestPriority,
   token: string,
   path: NotionPath,
   body?: string,
@@ -237,6 +247,7 @@ export function requestNotion(
     body,
     method: method ?? (body === undefined ? "GET" : "POST"),
     path,
+    priority,
     token,
     url,
   };
@@ -246,13 +257,34 @@ export function requestNotion(
   const key = JSON.stringify([token, call.method, path, body]);
   const shared = readsInFlight.get(key);
   if (shared) {
-    return shared;
+    if (priority === "foreground") {
+      shared.call.priority = priority;
+    }
+    return shared.pending;
   }
   const pending = sendNotion(call, READ_ATTEMPTS).finally(() => {
     readsInFlight.delete(key);
   });
-  readsInFlight.set(key, pending);
+  readsInFlight.set(key, { call, pending });
   return pending;
+}
+
+export function requestNotion(
+  token: string,
+  path: NotionPath,
+  body?: string,
+  method?: "PATCH"
+): Promise<NotionResult<ApiResponse>> {
+  return sendRequest("foreground", token, path, body, method);
+}
+
+export function requestNotionAs(
+  priority: NotionRequestPriority,
+  token: string,
+  path: NotionPath,
+  body?: string
+): Promise<NotionResult<ApiResponse>> {
+  return sendRequest(priority, token, path, body);
 }
 
 function redactMessage(

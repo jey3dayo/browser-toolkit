@@ -16,12 +16,21 @@ export type LaneTurn<T> = {
   value: T;
 };
 export type LaneOutcome<T> = { refused: NotionRatePause } | LaneTurn<T>;
+export type NotionRequestPriority = "foreground" | "background";
+
+type Waiting = {
+  priority: () => NotionRequestPriority;
+  refuse: (pause: NotionRatePause) => void;
+  send: () => Promise<void>;
+};
 
 type Lane = {
+  draining: boolean;
   lastSentAt: number;
   pause: NotionRatePause | null;
+  ready: Promise<void>;
   storageKey: Promise<string>;
-  tail: Promise<unknown>;
+  waiting: Waiting[];
   waitedMs: number;
 };
 
@@ -69,28 +78,32 @@ function openLane(token: string): Lane {
     (digest) => `${NOTION_RATE_PAUSE_KEY_PREFIX}${digest}`
   );
   const lane: Lane = {
+    draining: false,
     lastSentAt: Number.NEGATIVE_INFINITY,
     pause: null,
+    ready: Promise.resolve(),
     storageKey,
-    tail: Promise.resolve(),
     waitedMs: 0,
+    waiting: [],
   };
-  lane.tail = storageKey.then(readStoredPause).then((pause) => {
-    lane.pause = pause;
-  });
+  lane.ready = storageKey
+    .then(readStoredPause)
+    .then((pause) => {
+      lane.pause = pause;
+    })
+    .catch((error: unknown) => {
+      warnStorageFailure("rate pause was not restored", error);
+    });
   lanes.set(token, lane);
   return lane;
 }
 
-async function takeTurn<T>(
-  lane: Lane,
-  turn: () => Promise<LaneTurn<T>>
-): Promise<LaneOutcome<T>> {
+async function waitForTurn(lane: Lane): Promise<NotionRatePause | undefined> {
   const { pause } = lane;
   const pausedMs = pause ? pause.resumeAt - Date.now() : 0;
   if (pause && pausedMs > 0) {
     if (lane.waitedMs + pausedMs > AUTO_WAIT_LIMIT_MS) {
-      return { refused: pause };
+      return pause;
     }
     lane.waitedMs += pausedMs;
     await sleep(pausedMs);
@@ -99,6 +112,13 @@ async function takeTurn<T>(
   if (pacingMs > 0) {
     await sleep(pacingMs);
   }
+  return undefined;
+}
+
+async function sendTurn<T>(
+  lane: Lane,
+  turn: () => Promise<LaneTurn<T>>
+): Promise<LaneTurn<T>> {
   lane.lastSentAt = Date.now();
   const taken = await turn();
   if (taken.pause) {
@@ -111,13 +131,43 @@ async function takeTurn<T>(
   return taken;
 }
 
+function takeNext(lane: Lane): Waiting | undefined {
+  const foreground = lane.waiting.findIndex(
+    ({ priority }) => priority() === "foreground"
+  );
+  return lane.waiting.splice(foreground === -1 ? 0 : foreground, 1).at(0);
+}
+
+async function drain(lane: Lane): Promise<void> {
+  if (lane.waiting.length === 0) {
+    lane.draining = false;
+    return;
+  }
+  const refused = await waitForTurn(lane);
+  const next = takeNext(lane);
+  if (next && refused) {
+    next.refuse(refused);
+  } else if (next) {
+    await next.send();
+  }
+  return drain(lane);
+}
+
 export function runInNotionLane<T>(
   token: string,
-  turn: () => Promise<LaneTurn<T>>
+  turn: () => Promise<LaneTurn<T>>,
+  priority: () => NotionRequestPriority
 ): Promise<LaneOutcome<T>> {
   const lane = lanes.get(token) ?? openLane(token);
-  const run = () => takeTurn(lane, turn);
-  const outcome = lane.tail.then(run, run);
-  lane.tail = outcome;
-  return outcome;
+  return new Promise((resolve, reject) => {
+    lane.waiting.push({
+      priority,
+      refuse: (pause) => resolve({ refused: pause }),
+      send: () => sendTurn(lane, turn).then(resolve, reject),
+    });
+    if (!lane.draining) {
+      lane.draining = true;
+      lane.ready.then(() => drain(lane));
+    }
+  });
 }
