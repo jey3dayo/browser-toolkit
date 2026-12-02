@@ -53,8 +53,13 @@ function joinPlainText(
 
 type RawNotionSource = NotionDatabaseDestination & { ownTitle?: string };
 type NotionDatabaseSearch = {
+  failure?: NotionError;
   incomplete: boolean;
   options: NotionDatabaseOption[];
+};
+type NotionNamedDestinations = {
+  options: NotionDatabaseOption[];
+  unlabeledDatabases: ReadonlySet<string>;
 };
 
 type NotionDatabaseInfo = {
@@ -247,7 +252,7 @@ function composeDestinationLabels(
   infos: ReadonlyMap<string, NotionDatabaseInfo | undefined>,
   record?: RecordDiscoveryDiagnostic
 ): NotionDatabaseOption[] {
-  const composed = sources.flatMap((source) => {
+  return sources.flatMap((source) => {
     const info = infos.get(source.databaseId);
     if (!info) {
       return [];
@@ -275,15 +280,21 @@ function composeDestinationLabels(
       },
     ];
   });
+}
+
+export function omitAmbiguousDestinations<T extends NotionDatabaseOption>(
+  options: readonly T[],
+  record?: RecordDiscoveryDiagnostic
+): T[] {
   const visibleNameCounts = new Map<string, number>();
-  for (const option of composed) {
+  for (const option of options) {
     const visibleName = visibleDestinationName(option);
     visibleNameCounts.set(
       visibleName,
       (visibleNameCounts.get(visibleName) ?? 0) + 1
     );
   }
-  return composed.filter((option) => {
+  return options.filter((option) => {
     const count = visibleNameCounts.get(visibleDestinationName(option)) ?? 0;
     if (count > 1) {
       record?.({
@@ -297,11 +308,19 @@ function composeDestinationLabels(
   });
 }
 
+function firstConnectionFailure(
+  failures: readonly NotionError[]
+): NotionError | undefined {
+  return CONNECTION_FAILURE_KINDS.flatMap((kind) =>
+    failures.filter((failure) => failure.kind === kind)
+  ).at(0);
+}
+
 async function resolveNotionOptions(
   token: string,
   sources: readonly RawNotionSource[],
   report: DiscoveryReport = {}
-): Promise<NotionDatabaseSearch> {
+): Promise<NotionNamedDestinations & { incomplete: boolean }> {
   const databaseIds = [...new Set(sources.map(({ databaseId }) => databaseId))];
   const titles: ParentPageTitles = new Map();
   const infos = new Map(
@@ -320,13 +339,18 @@ async function resolveNotionOptions(
       (info) => info?.parentLabel === undefined
     ),
     options: composeDestinationLabels(sources, infos, report.record),
+    unlabeledDatabases: new Set(
+      [...infos]
+        .filter(([, info]) => info && info.parentLabel === undefined)
+        .map(([databaseId]) => databaseId)
+    ),
   };
 }
 
 export async function resolveNotionDestinations(
   token: string,
   destinations: NotionDatabaseDestination[]
-): Promise<NotionResult<NotionDatabaseSearch>> {
+): Promise<NotionResult<NotionNamedDestinations>> {
   const sources = [
     ...new Map(
       destinations.map((destination) => [
@@ -336,15 +360,15 @@ export async function resolveNotionDestinations(
     ).values(),
   ];
   const failures: NotionError[] = [];
-  const search = await resolveNotionOptions(token, sources, {
-    reportFailure: (error) => failures.push(error),
-  });
-  const connectionFailure = CONNECTION_FAILURE_KINDS.flatMap((kind) =>
-    failures.filter((failure) => failure.kind === kind)
-  ).at(0);
+  const { options, unlabeledDatabases } = await resolveNotionOptions(
+    token,
+    sources,
+    { reportFailure: (error) => failures.push(error) }
+  );
+  const connectionFailure = firstConnectionFailure(failures);
   return connectionFailure
     ? Result.fail(connectionFailure)
-    : Result.succeed(search);
+    : Result.succeed({ options, unlabeledDatabases });
 }
 
 async function finishNotionSearch(
@@ -356,12 +380,16 @@ async function finishNotionSearch(
   if (error && sources.size === 0) {
     return Result.fail(error);
   }
+  const failures = error ? [error] : [];
   const search = await resolveNotionOptions(token, [...sources.values()], {
     record,
+    reportFailure: (reported) => failures.push(reported),
   });
+  const failure = firstConnectionFailure(failures);
   return Result.succeed({
-    ...search,
+    ...(failure && { failure }),
     incomplete: search.incomplete || Boolean(error),
+    options: omitAmbiguousDestinations(search.options, record),
   });
 }
 

@@ -111,7 +111,8 @@ function useNotionEditorDestination(
   const { loading, options, refresh } = useNotionDestinations(
     runtime,
     pairs,
-    savedToken
+    savedToken,
+    true
   );
   const resolvedDestination =
     displayed ?? (selection && options?.get(notionDestinationId(selection)));

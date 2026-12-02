@@ -344,7 +344,7 @@ describe("Notion destination discovery diagnostics", () => {
       network
         .mockResolvedValueOnce(search([source()]))
         .mockImplementationOnce(async () => response());
-      expect(await listNotionDatabases(TOKEN)).toEqual(
+      expect(await listNotionDatabases(TOKEN)).toMatchObject(
         Result.succeed({ incomplete: true, options: [] })
       );
       await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());

@@ -243,6 +243,16 @@ type RateLimitedAction =
   | "notionGetDatabaseSchema"
   | "notionResolveDestinations";
 
+function rateLimit(waitSeconds: number, rateLimitReason: string): NotionError {
+  return {
+    code: "rate_limited",
+    kind: "rate-limited",
+    rateLimitReason,
+    retryAt: new Date(Date.now() + waitSeconds * 1000).toISOString(),
+    status: 429,
+  };
+}
+
 export function rateLimitedStoryRuntime(
   action: RateLimitedAction,
   waitSeconds: number,
@@ -259,14 +269,58 @@ export function rateLimitedStoryRuntime(
     if (!(parsed.success && parsed.output.action === action)) {
       return base.sendMessageToBackground(request);
     }
-    const error: NotionError = {
-      code: "rate_limited",
-      kind: "rate-limited",
-      rateLimitReason,
-      retryAt: new Date(Date.now() + waitSeconds * 1000).toISOString(),
-      status: 429,
-    };
-    return Promise.resolve(Result.succeed(Result.fail(error)));
+    return Promise.resolve(
+      Result.succeed(Result.fail(rateLimit(waitSeconds, rateLimitReason)))
+    );
+  }
+  return { ...base, sendMessageToBackground };
+}
+
+export function staleStoryRuntime(
+  minutesSinceFetch: number,
+  waitSeconds: number,
+  rateLimitReason: string
+): PopupRuntime {
+  const base = storyRuntime();
+  const fetchedAt = new Date(
+    Date.now() - minutesSinceFetch * 60 * 1000
+  ).toISOString();
+  function sendMessageToBackground<TRequest, TResponse>(
+    request: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    request: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, request);
+    if (!parsed.success) {
+      return base.sendMessageToBackground(request);
+    }
+    switch (parsed.output.action) {
+      case "notionResolveDestinations":
+        return Promise.resolve(
+          Result.succeed(
+            Result.succeed([
+              { ...clipsDestination, connectionId: "a".repeat(64), fetchedAt },
+            ])
+          )
+        );
+      case "notionGetDatabaseSchema":
+        return Promise.resolve(
+          Result.succeed(
+            Result.succeed({
+              databaseId,
+              dataSourceId,
+              properties,
+              stale: {
+                error: rateLimit(waitSeconds, rateLimitReason),
+                fetchedAt,
+              },
+            })
+          )
+        );
+      default:
+        return base.sendMessageToBackground(request);
+    }
   }
   return { ...base, sendMessageToBackground };
 }

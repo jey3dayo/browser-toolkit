@@ -1,0 +1,525 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
+import { registerRuntimeMessageHandlers } from "@/background/runtime";
+import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
+import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
+import { startNotionRequestClock } from "../helpers/notionRequests";
+
+const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const POPUP = {
+  id: EXTENSION_ID,
+  url: `chrome-extension://${EXTENSION_ID}/options.html#pane-notion`,
+};
+const ORIGIN = "https://api.notion.com";
+const TOKEN = "ntn_dummy_cache_token";
+const OTHER_TOKEN = "ntn_dummy_other_cache_token";
+const DATABASE = "00000000-0000-4000-8000-000000000001";
+const SOURCE = "00000000-0000-4000-8000-000000000002";
+const SECOND_DATABASE = "00000000-0000-4000-8000-000000000003";
+const SECOND_SOURCE = "00000000-0000-4000-8000-000000000004";
+const START = Date.parse("2026-12-02T00:00:00.000Z");
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+const DESTINATION = { databaseId: DATABASE, dataSourceId: SOURCE };
+const SECOND_DESTINATION = {
+  databaseId: SECOND_DATABASE,
+  dataSourceId: SECOND_SOURCE,
+};
+const NAMES = {
+  action: "notionResolveDestinations",
+  destinations: [DESTINATION],
+};
+const SCHEMA = { action: "notionGetDatabaseSchema", ...DESTINATION };
+const CANDIDATES = { action: "notionListDatabases" };
+const EDITING = { allowStale: true };
+const GET_DATABASE = `GET /v1/databases/${DATABASE}`;
+const GET_SECOND_DATABASE = `GET /v1/databases/${SECOND_DATABASE}`;
+const GET_SOURCE = `GET /v1/data_sources/${SOURCE}`;
+const PATCH_SOURCE = `PATCH /v1/data_sources/${SOURCE}`;
+const SEARCH = "POST /v1/search";
+
+type Answer = () => Response | Promise<Response>;
+
+const network = vi.fn<typeof fetch>();
+let chromeStub: ChromeStub;
+let listeners: Array<(...args: unknown[]) => unknown>;
+let persisted: Record<string, unknown>;
+let answers: Record<string, Answer>;
+
+function database(id = DATABASE, sourceId = SOURCE, title = "Bookmarks") {
+  return () =>
+    Response.json({
+      data_sources: [{ id: sourceId, name: "Articles" }],
+      id,
+      object: "database",
+      title: [{ plain_text: title }],
+    });
+}
+
+function source(tags: string[] = [], inTrash = false): Answer {
+  return () =>
+    Response.json({
+      id: SOURCE,
+      in_trash: inTrash,
+      object: "data_source",
+      parent: { database_id: DATABASE, type: "database_id" },
+      properties: {
+        Tags: {
+          id: "tags",
+          multi_select: {
+            options: tags.map((name) => ({ id: name, name })),
+          },
+          name: "Tags",
+          type: "multi_select",
+        },
+        Title: { id: "title", name: "Title", title: {}, type: "title" },
+      },
+    });
+}
+
+function search(): Response {
+  return Response.json({
+    has_more: false,
+    next_cursor: null,
+    object: "list",
+    results: [
+      {
+        id: SOURCE,
+        in_trash: false,
+        object: "data_source",
+        parent: { database_id: DATABASE, type: "database_id" },
+        title: [],
+      },
+    ],
+  });
+}
+
+function apiError(status: number, code: string, retryAfter?: string): Answer {
+  return () =>
+    Response.json(
+      { code, message: "refused", object: "error", status },
+      { headers: retryAfter ? { "Retry-After": retryAfter } : {}, status }
+    );
+}
+
+const limited = apiError(429, "rate_limited", "60");
+
+function reachable(): Record<string, Answer> {
+  return {
+    [GET_DATABASE]: database(),
+    [GET_SOURCE]: source(),
+    [SEARCH]: search,
+  };
+}
+
+function limitEverything(): void {
+  answers = Object.fromEntries(
+    [GET_DATABASE, GET_SECOND_DATABASE, GET_SOURCE, PATCH_SOURCE, SEARCH].map(
+      (request) => [request, limited]
+    )
+  );
+}
+
+function sent(): string[] {
+  return network.mock.calls.map(
+    ([url, init]) => `${init?.method} ${String(url).replace(ORIGIN, "")}`
+  );
+}
+
+function send(request: Record<string, unknown>): Promise<unknown> {
+  return new Promise((resolve) => {
+    listeners[0](
+      { version: NOTION_PROTOCOL_VERSION, ...request },
+      POPUP,
+      resolve
+    );
+  });
+}
+
+function changeToken(token: string | undefined): void {
+  if (token === undefined) {
+    Reflect.deleteProperty(persisted, "notionApiToken");
+  } else {
+    persisted.notionApiToken = token;
+  }
+  for (const [listener] of chromeStub.storage.onChanged.addListener.mock
+    .calls) {
+    listener({ notionApiToken: {} }, "local");
+  }
+}
+
+function isoTime(time: number): string {
+  return new Date(time).toISOString();
+}
+
+function failed(kind: string) {
+  return { error: { kind }, type: "Failure" };
+}
+
+async function expectLimitWithoutLastAnswers(): Promise<void> {
+  const limit = failed("rate-limited");
+  expect(await send({ ...NAMES, ...EDITING })).toMatchObject(limit);
+  expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(limit);
+  expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject(limit);
+}
+
+beforeEach(() => {
+  listeners = [];
+  persisted = { notionApiToken: TOKEN };
+  answers = reachable();
+  chromeStub = createChromeStub({ listeners });
+  Object.assign(chromeStub.runtime, {
+    getURL: (page: string) => `chrome-extension://${EXTENSION_ID}/${page}`,
+    id: EXTENSION_ID,
+  });
+  chromeStub.storage.local.get.mockImplementation(
+    (keys: string[], callback: (value: unknown) => void) => {
+      callback(
+        Object.fromEntries(
+          keys
+            .filter((key) => Object.hasOwn(persisted, key))
+            .map((key) => [key, structuredClone(persisted[key])])
+        )
+      );
+    }
+  );
+  chromeStub.storage.local.set.mockImplementation(
+    (items: Record<string, unknown>, callback: () => void) => {
+      Object.assign(persisted, structuredClone(items));
+      callback();
+    }
+  );
+  chromeStub.storage.local.remove.mockImplementation(
+    (key: string, callback: () => void) => {
+      Reflect.deleteProperty(persisted, key);
+      callback();
+    }
+  );
+  network.mockReset();
+  network.mockImplementation((url, init) => {
+    const answer =
+      answers[`${init?.method} ${String(url).replace(ORIGIN, "")}`];
+    return answer
+      ? Promise.resolve(answer())
+      : Promise.reject(new Error("Unexpected network request"));
+  });
+  vi.stubGlobal("fetch", network);
+  vi.stubGlobal("chrome", chromeStub);
+  startNotionRequestClock();
+  vi.setSystemTime(START);
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  registerRuntimeMessageHandlers();
+  discardNotionCacheOnConnectionChange();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Notion form editing during a rate limit", () => {
+  it("reopens a form from the last answers without sending anything while Retry-After: 60 lasts", async () => {
+    await send({ ...NAMES, ...EDITING });
+    const namesFetchedAt = isoTime(Date.now());
+    await send({ ...SCHEMA, ...EDITING });
+    const schemaFetchedAt = isoTime(Date.now());
+    vi.setSystemTime(START + 2 * HOUR);
+    limitEverything();
+    network.mockClear();
+
+    const limit = {
+      kind: "rate-limited",
+      retryAt: isoTime(START + 2 * HOUR + MINUTE),
+    };
+    expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: {
+        properties: [{ id: "tags" }, { id: "title" }],
+        stale: { error: limit, fetchedAt: schemaFetchedAt },
+      },
+    });
+    expect(sent()).toEqual([GET_SOURCE]);
+
+    network.mockClear();
+    vi.setSystemTime(START + 2 * HOUR + 30 * 1000);
+    expect(await send({ ...NAMES, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: [{ fetchedAt: namesFetchedAt, label: "Bookmarks" }],
+    });
+    expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: { stale: { error: limit, fetchedAt: schemaFetchedAt } },
+    });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("gives the limit, not the last answers, to a screen that is about to save a page", async () => {
+    await send(NAMES);
+    await send(SCHEMA);
+    vi.setSystemTime(START + 2 * HOUR);
+    limitEverything();
+
+    expect(await send(SCHEMA)).toMatchObject(failed("rate-limited"));
+    expect(await send(NAMES)).toMatchObject(failed("rate-limited"));
+  });
+
+  it("asks Notion again once the limit ends and stops marking the answer as old", async () => {
+    await send({ ...SCHEMA, ...EDITING });
+    vi.setSystemTime(START + HOUR);
+    limitEverything();
+    await send({ ...SCHEMA, ...EDITING });
+
+    vi.setSystemTime(START + HOUR + MINUTE);
+    answers = { [GET_SOURCE]: source(["New"]) };
+    const latest = await send({ ...SCHEMA, ...EDITING });
+    expect(latest).toMatchObject({
+      type: "Success",
+      value: { properties: [{ options: [{ name: "New" }] }, { id: "title" }] },
+    });
+    expect(latest).not.toHaveProperty("value.stale");
+  });
+
+  it("stops using the last answers 24 hours after they were fetched", async () => {
+    await send({ ...NAMES, ...EDITING });
+    await send({ ...SCHEMA, ...EDITING });
+    await send({ ...CANDIDATES, ...EDITING });
+    const fetchedAt = Date.now();
+    limitEverything();
+
+    vi.setSystemTime(fetchedAt + 24 * HOUR - MINUTE);
+    expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: { options: [{ label: "Bookmarks" }] },
+    });
+
+    vi.setSystemTime(fetchedAt + 24 * HOUR);
+    await expectLimitWithoutLastAnswers();
+  });
+});
+
+describe("Notion cache lifetimes", () => {
+  it("answers a schema lookup from the cache for five minutes unless a refresh is asked for", async () => {
+    const first = await send(SCHEMA);
+    vi.setSystemTime(START + 5 * MINUTE - 1);
+    expect(await send(SCHEMA)).toEqual(first);
+    expect(sent()).toEqual([GET_SOURCE]);
+
+    await send({ ...SCHEMA, refresh: true });
+    expect(sent()).toEqual([GET_SOURCE, GET_SOURCE]);
+
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    await send(SCHEMA);
+    expect(sent()).toEqual([GET_SOURCE, GET_SOURCE, GET_SOURCE]);
+  });
+
+  it("answers the candidate list from the cache for an hour unless a refresh is asked for", async () => {
+    const first = await send(CANDIDATES);
+    expect(first).toMatchObject({
+      type: "Success",
+      value: { incomplete: false, options: [{ label: "Bookmarks" }] },
+    });
+    vi.setSystemTime(START + HOUR - 1);
+    expect(await send(CANDIDATES)).toEqual(first);
+    expect(sent()).toEqual([SEARCH, GET_DATABASE]);
+
+    await send({ ...CANDIDATES, refresh: true });
+    vi.setSystemTime(Date.now() + HOUR);
+    await send(CANDIDATES);
+    expect(sent()).toEqual([
+      SEARCH,
+      GET_DATABASE,
+      SEARCH,
+      GET_DATABASE,
+      SEARCH,
+      GET_DATABASE,
+    ]);
+  });
+
+  it("keeps the last complete candidate list when a search is cut short by a limit", async () => {
+    await send(CANDIDATES);
+    const fetchedAt = isoTime(Date.now());
+    vi.setSystemTime(START + 2 * HOUR);
+    answers = { ...reachable(), [GET_DATABASE]: limited };
+
+    expect(await send(CANDIDATES)).toEqual({
+      type: "Success",
+      value: { incomplete: true, options: [] },
+    });
+    expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: {
+        incomplete: false,
+        options: [{ fetchedAt, label: "Bookmarks" }],
+        stale: { error: { kind: "rate-limited" }, fetchedAt },
+      },
+    });
+  });
+
+  it("asks Notion only for the destinations it has no fresh name for", async () => {
+    answers[GET_SECOND_DATABASE] = database(
+      SECOND_DATABASE,
+      SECOND_SOURCE,
+      "Reading"
+    );
+    await send(NAMES);
+
+    expect(
+      await send({ ...NAMES, destinations: [DESTINATION, SECOND_DESTINATION] })
+    ).toMatchObject({
+      type: "Success",
+      value: [{ label: "Bookmarks" }, { label: "Reading" }],
+    });
+    expect(sent()).toEqual([GET_DATABASE, GET_SECOND_DATABASE]);
+  });
+
+  it("omits destinations that share a name even when one name comes from the cache", async () => {
+    answers[GET_SECOND_DATABASE] = database(SECOND_DATABASE, SECOND_SOURCE);
+    await send(NAMES);
+
+    expect(
+      await send({ ...NAMES, destinations: [DESTINATION, SECOND_DESTINATION] })
+    ).toEqual({ type: "Success", value: [] });
+    expect(await send(NAMES)).toMatchObject({
+      type: "Success",
+      value: [{ label: "Bookmarks" }],
+    });
+  });
+
+  it("answers later schema lookups with the columns an option addition returned", async () => {
+    await send(SCHEMA);
+    answers[PATCH_SOURCE] = source(["New"]);
+    await send({
+      action: "notionCreateOption",
+      ...DESTINATION,
+      name: "New",
+      propertyId: "tags",
+    });
+    network.mockClear();
+
+    expect(await send(SCHEMA)).toMatchObject({
+      type: "Success",
+      value: { properties: [{ options: [{ name: "New" }] }, { id: "title" }] },
+    });
+    expect(network).not.toHaveBeenCalled();
+  });
+});
+
+describe("Notion cache invalidation", () => {
+  async function fillCache(): Promise<void> {
+    await send({ ...NAMES, ...EDITING });
+    await send({ ...SCHEMA, ...EDITING });
+    await send({ ...CANDIDATES, ...EDITING });
+  }
+
+  async function expectNothingCached(): Promise<void> {
+    limitEverything();
+    await expectLimitWithoutLastAnswers();
+  }
+
+  it.each([
+    { change: "replaced", token: OTHER_TOKEN },
+    { change: "removed", token: undefined },
+  ])("discards every answer when the token is $change", async ({ token }) => {
+    await fillCache();
+    changeToken(token);
+    changeToken(TOKEN);
+    vi.setSystemTime(START + 2 * HOUR);
+
+    await expectNothingCached();
+  });
+
+  it("does not answer another connection from the cache", async () => {
+    await fillCache();
+    persisted.notionApiToken = OTHER_TOKEN;
+    network.mockClear();
+
+    await send(NAMES);
+    await send(SCHEMA);
+    await send(CANDIDATES);
+    expect(sent()).toEqual([GET_DATABASE, GET_SOURCE, SEARCH, GET_DATABASE]);
+  });
+
+  it("does not write back an answer that arrives after the token changed", async () => {
+    let arrive: (response: Response) => void = () => undefined;
+    answers[GET_SOURCE] = () =>
+      new Promise<Response>((resolve) => {
+        arrive = resolve;
+      });
+    const pending = send({ ...SCHEMA, ...EDITING });
+    await vi.waitFor(() => expect(network).toHaveBeenCalled());
+    changeToken(OTHER_TOKEN);
+    await send({ ...NAMES, ...EDITING });
+    arrive(await source(["Old"])());
+    await pending;
+
+    network.mockClear();
+    await send(NAMES);
+    expect(network).not.toHaveBeenCalled();
+
+    changeToken(TOKEN);
+    await expectNothingCached();
+  });
+
+  it("discards every answer of the connection after a 401", async () => {
+    await fillCache();
+    vi.setSystemTime(START + 2 * HOUR);
+    answers[GET_SOURCE] = apiError(401, "unauthorized");
+
+    expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(
+      failed("unauthorized")
+    );
+    await expectNothingCached();
+  });
+
+  it("discards every answer of the connection when a 401 cuts a candidate search short", async () => {
+    await fillCache();
+    answers[GET_DATABASE] = apiError(401, "unauthorized");
+
+    expect(await send({ ...CANDIDATES, refresh: true })).toEqual({
+      type: "Success",
+      value: { incomplete: true, options: [] },
+    });
+    vi.setSystemTime(START + 2 * HOUR);
+    await expectNothingCached();
+  });
+
+  it.each([
+    { answer: apiError(404, "object_not_found"), kind: "not-found" },
+    { answer: apiError(403, "restricted_resource"), kind: "forbidden" },
+    { answer: source([], true), kind: "unavailable-destination" },
+  ])(
+    "drops a destination whose schema lookup ends in $kind and keeps nothing of it on screen",
+    async ({ answer, kind }) => {
+      await fillCache();
+      vi.setSystemTime(START + 2 * HOUR);
+      answers[GET_SOURCE] = answer;
+
+      expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(failed(kind));
+      limitEverything();
+      expect(await send({ ...NAMES, ...EDITING })).toMatchObject(
+        failed("rate-limited")
+      );
+      expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+        type: "Success",
+        value: { options: [] },
+      });
+    }
+  );
+
+  it("drops the schema of a destination that a name lookup no longer finds", async () => {
+    await fillCache();
+    answers[GET_DATABASE] = apiError(404, "object_not_found");
+
+    expect(await send({ ...NAMES, refresh: true })).toEqual({
+      type: "Success",
+      value: [],
+    });
+    vi.setSystemTime(START + 2 * HOUR);
+    limitEverything();
+    expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(
+      failed("rate-limited")
+    );
+  });
+});

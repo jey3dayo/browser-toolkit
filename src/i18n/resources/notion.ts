@@ -191,6 +191,8 @@ export const notionPane = {
     url: "ページ URL",
   },
   sourceMapping: "{{name}} ← {{source}}",
+  staleSince:
+    "Notion から最新の情報を取得できないため、{{time}} に取得した情報を表示しています。",
   summary: {
     blocks: "追加ブロック {{count}} 件",
     contentImage: "先頭画像: {{source}}",

@@ -12,6 +12,7 @@ import {
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormSummary } from "@/popup/panes/notion/NotionFormSummary";
+import { NotionStaleNotice } from "@/popup/panes/notion/NotionStaleNotice";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type {
   NotionDatabaseOption,
@@ -51,14 +52,23 @@ export function NotionFormsFeedback({
   ) : null;
 }
 
-export function NotionRateLimitNotice({
+export function NotionDestinationsNotice({
   error,
+  staleSince,
 }: {
   error?: NotionError;
-}): React.JSX.Element | null {
-  return error && isNotionRateLimit(error) ? (
-    <NotionErrorNotice error={error} />
-  ) : null;
+  staleSince?: string;
+}): React.JSX.Element {
+  return (
+    <>
+      {error && isNotionRateLimit(error) ? (
+        <NotionErrorNotice error={error} />
+      ) : null}
+      {staleSince ? (
+        <NotionStaleNotice stale={{ fetchedAt: staleSince }} />
+      ) : null}
+    </>
+  );
 }
 
 export function NotionOptionsLoading({

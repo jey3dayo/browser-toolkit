@@ -3,6 +3,7 @@ import type { DomainPatternConfig } from "@/domain-pattern-configs";
 import type { FocusOverrideStorageData } from "@/focus-override/patterns";
 import type { ChatGptCredentials } from "@/schemas/chatgpt";
 import type { NotionForm } from "@/schemas/notion";
+import type { NotionCache } from "@/schemas/notion_cache";
 import type { SearchEngineGroup } from "@/search_engine_groups";
 import type { SearchEngine } from "@/search_engine_types";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
@@ -36,6 +37,7 @@ export type LocalStorageData = {
   anthropicApiToken?: string;
   zaiApiToken?: string;
   notionApiToken?: string;
+  notionDestinationCache?: NotionCache;
   notionForms?: NotionForm[];
   notionLastFormId?: string;
   // Sign in with ChatGPT。端末ごとの host ID と回転する refresh token を含むため sync に置かない

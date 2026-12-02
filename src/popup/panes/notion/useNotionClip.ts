@@ -130,7 +130,7 @@ async function restoreSchemaAfterFailure(
   } else if (error.kind === "stale-form" || error.kind === "stale-connection") {
     await reload();
   } else if (couldBeSchemaChange(error)) {
-    const schema = await readNotionClipSchema(runtime, draft.form);
+    const schema = await readNotionClipSchema(runtime, draft.form, true);
     if (Result.isSuccess(schema)) {
       return updateNotionClipSchema(draft, draft.form, schema.value);
     }
@@ -469,7 +469,7 @@ export function useNotionClip(
         setView({ ...view, draft, error });
         return;
       }
-      const schema = await readNotionClipSchema(runtime, selected);
+      const schema = await readNotionClipSchema(runtime, selected, true);
       if (request !== serial.current) {
         return;
       }

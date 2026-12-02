@@ -12,8 +12,10 @@ import { NotionDestinationPicker } from "@/popup/panes/notion/NotionDestinationP
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormContentFields } from "@/popup/panes/notion/NotionFormContentFields";
 import { NotionFormMappings } from "@/popup/panes/notion/NotionFormMappings";
+import { NotionStaleNotice } from "@/popup/panes/notion/NotionStaleNotice";
 import type { readFormEditorInput } from "@/popup/panes/notion/notionFormAssignments";
 import { clipActionLabel } from "@/popup/panes/notion/notionFormContentSettings";
+import { earliestFetchTime } from "@/popup/panes/notion/useNotionDestinations";
 import {
   type NotionFormEditorProps,
   useNotionFormEditor,
@@ -22,7 +24,9 @@ import type { SchemaLookup } from "@/popup/panes/notion/useNotionFormSchema";
 import {
   NOTION_CLIP_ACTIONS,
   type NotionClipAction,
+  type NotionDatabaseOption,
   type NotionError,
+  type NotionStale,
 } from "@/schemas/notion";
 import { canRetryNotionError } from "@/utils/notion_rate_limit";
 
@@ -123,7 +127,11 @@ export function NotionFormEditor(
         </Stack>
       ) : null}
       {selection ? (
-        <NotionSchemaFeedback onRetry={refresh} schema={schema} />
+        <NotionSchemaFeedback
+          destination={currentDestination}
+          onRetry={refresh}
+          schema={schema}
+        />
       ) : null}
       {selection ? (
         <NotionFormSettings
@@ -299,13 +307,29 @@ function NotionFormSaveNotice({
   return <NotionErrorNotice error={error} />;
 }
 
+function staleInformation(
+  schema: SchemaLookup,
+  destination: NotionDatabaseOption | null
+): NotionStale | undefined {
+  const staleSchema =
+    schema.status === "ready" ? schema.value.stale : undefined;
+  const fetchedAt = earliestFetchTime([
+    staleSchema?.fetchedAt,
+    destination?.fetchedAt,
+  ]);
+  return fetchedAt ? { error: staleSchema?.error, fetchedAt } : undefined;
+}
+
 function NotionSchemaFeedback({
+  destination,
   onRetry,
   schema,
 }: {
+  destination: NotionDatabaseOption | null;
   onRetry: () => void;
   schema: SchemaLookup;
 }): React.JSX.Element {
+  const stale = staleInformation(schema, destination);
   return (
     <>
       {schema.status === "loading" ? (
@@ -323,6 +347,7 @@ function NotionSchemaFeedback({
           ) : null}
         </>
       ) : null}
+      {stale ? <NotionStaleNotice onRefresh={onRetry} stale={stale} /> : null}
     </>
   );
 }

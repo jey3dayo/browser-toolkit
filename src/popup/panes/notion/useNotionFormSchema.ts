@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
@@ -33,6 +33,7 @@ export function useNotionFormSchema(
     ReadonlyMap<string, NotionProperty>
   >(new Map());
   const [schemaAttempt, setSchemaAttempt] = useState(0);
+  const answeredAttempt = useRef(0);
   let schema: SchemaLookup = { status: "loading" };
   if (!savedToken) {
     schema = { error: { kind: "token-missing" }, status: "error" };
@@ -51,12 +52,15 @@ export function useNotionFormSchema(
     let active = true;
     sendNotionRequest(runtime, {
       action: "notionGetDatabaseSchema",
+      allowStale: true,
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
+      ...(answeredAttempt.current !== schemaAttempt && { refresh: true }),
     }).then((result) => {
       if (!active) {
         return;
       }
+      answeredAttempt.current = schemaAttempt;
       const setSchema = (lookup: SchemaLookup) =>
         setLoadedSchema({ lookup, runtime, savedToken, selection });
       if (Result.isFailure(result)) {
@@ -93,14 +97,18 @@ export function useNotionFormSchema(
               ...current,
               lookup: {
                 status: "ready",
-                value: { ...current.lookup.value, properties },
+                value: {
+                  ...current.lookup.value,
+                  properties,
+                  stale: undefined,
+                },
               },
             }
           : current
       );
       setLastSchema((current) =>
         current && sameDestination(current, destination)
-          ? { ...current, properties }
+          ? { ...current, properties, stale: undefined }
           : current
       );
       setKnownProperties((previous) =>

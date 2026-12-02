@@ -84,13 +84,15 @@ export async function readNotionTab(
 
 export async function readNotionClipSchema(
   runtime: PopupRuntime,
-  { databaseId, dataSourceId }: NotionForm
+  { databaseId, dataSourceId }: NotionForm,
+  refresh = false
 ): Promise<NotionResponse<"notionGetDatabaseSchema">> {
   const result = await sendNotionRequest(runtime, {
     action: "notionGetDatabaseSchema",
     databaseId,
     dataSourceId,
     includeDatabaseUrl: true,
+    ...(refresh && { refresh }),
   });
   if (
     Result.isSuccess(result) &&
