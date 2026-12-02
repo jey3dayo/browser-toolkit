@@ -20,7 +20,6 @@ pre-commit:
 
 pre-push:
   jobs:
-    # CI (.github/workflows/ci.yml) と同じ順序・粒度で分割し、失敗したゲートを特定できるようにする
     - name: lint:actions
       glob:
         - ".github/**"
@@ -33,14 +32,7 @@ pre-push:
         - "biome.jsonc"
         - "package.json"
         - "pnpm-lock.yaml"
-      run: mise run lint
-    - name: test
-      glob:
-        - "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
-        - "vitest.config.ts"
-        - "package.json"
-        - "pnpm-lock.yaml"
-      run: mise run test
+      run: mise run lint:biome
     - name: test:storybook
       glob:
         - "src/**/*.{ts,tsx,css}"
