@@ -270,6 +270,7 @@ export const settings = {
     destinationMissingHint:
       "保存先が一覧に出ないときは、Notion でそのデータベースに連携を追加して「再取得」を押してください。",
     destinationNoMatch: "検索に一致する保存先がありません。",
+    destinationResolving: "残りの保存先を確認しています…",
     detectExistingPages: "既存ページを検出",
     detectionHint:
       "保存の前に、元ページの URL が同じページを保存先から探します。見つかったときは保存せず、既存ページを示します。",

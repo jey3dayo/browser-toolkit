@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import {
+  discoverNotionDatabases,
   getNotionDatabaseSchema,
-  listNotionDatabases,
   resolveNotionDestinations,
 } from "@/background/notion";
 import {
@@ -14,6 +14,8 @@ import {
   withoutCachedDestinations,
 } from "@/background/notion_cache";
 import {
+  type NotionDatabaseSearch,
+  type NotionDiscovery,
   type NotionNamedDestinations,
   omitAmbiguousDestinations,
 } from "@/background/notion_destinations";
@@ -32,6 +34,7 @@ import {
   NOTION_NAME_TTL_MS,
   NOTION_SCHEMA_TTL_MS,
 } from "@/schemas/notion_cache";
+import { ignoreRejection } from "@/utils/ignore_rejection";
 import { notionDestinationId } from "@/utils/notion_destination";
 
 type RequestFor<TAction extends NotionRequest["action"]> = Extract<
@@ -60,35 +63,30 @@ export function notionConnectionId(
   return notionDigest(["notion-destination", token, databaseId, dataSourceId]);
 }
 
-export async function readNotionDatabaseList(
+type HeldDiscovery = {
+  discovery: NotionDiscovery;
+  outcome: Promise<NotionResult<NotionDatabaseSearch>>;
+  settled: boolean;
+  token: string;
+};
+
+let heldDiscovery: HeldDiscovery | undefined;
+
+export function resetNotionDiscovery(): void {
+  heldDiscovery = undefined;
+}
+
+async function rememberDiscovery(
   token: string,
-  { allowStale, refresh }: RequestFor<"notionListDatabases">
-): Promise<NotionResult<NotionDatabaseList>> {
-  const { candidates } = await readNotionCache(token);
-  if (
-    candidates &&
-    !refresh &&
-    isFetchedWithin(candidates.fetchedAt, NOTION_NAME_TTL_MS)
-  ) {
-    return Result.succeed({ incomplete: false, options: candidates.options });
-  }
-  const live = await listNotionDatabases(token);
-  const failure = Result.isFailure(live) ? live.error : live.value.failure;
-  if (allowStale && candidates && failure && isUnreachable(failure)) {
-    const fetchedAt = isoTime(candidates.fetchedAt);
-    return Result.succeed({
-      incomplete: false,
-      options: candidates.options.map((option) => ({ ...option, fetchedAt })),
-      stale: { error: failure, fetchedAt },
-    });
-  }
+  live: NotionResult<NotionDatabaseSearch>
+): Promise<void> {
   if (Result.isFailure(live)) {
-    return live;
+    return;
   }
+  const { failure, incomplete, options } = live.value;
   if (failure?.kind === "unauthorized") {
     await forgetNotionConnection(token);
   }
-  const { incomplete, options } = live.value;
   if (!incomplete) {
     const fetchedAt = Date.now();
     await updateNotionCache(token, (cache) => ({
@@ -96,7 +94,82 @@ export async function readNotionDatabaseList(
       candidates: { fetchedAt, options },
     }));
   }
+}
+
+function startDiscovery(token: string): HeldDiscovery {
+  const discovery = discoverNotionDatabases(token);
+  const held: HeldDiscovery = {
+    discovery,
+    outcome: discovery.settled.then(async (live) => {
+      await rememberDiscovery(token, live);
+      return live;
+    }),
+    settled: false,
+    token,
+  };
+  ignoreRejection(held.outcome, "Notion candidate list").then(() => {
+    held.settled = true;
+  });
+  heldDiscovery = held;
+  return held;
+}
+
+function joinOrStartDiscovery(token: string): HeldDiscovery {
+  return heldDiscovery?.token === token && !heldDiscovery.settled
+    ? heldDiscovery
+    : startDiscovery(token);
+}
+
+async function settledDatabaseList(
+  { outcome }: HeldDiscovery,
+  cached: Awaited<ReturnType<typeof readNotionCache>>["candidates"],
+  allowStale: boolean | undefined
+): Promise<NotionResult<NotionDatabaseList>> {
+  const live = await outcome;
+  const failure = Result.isFailure(live) ? live.error : live.value.failure;
+  if (allowStale && cached && failure && isUnreachable(failure)) {
+    const fetchedAt = isoTime(cached.fetchedAt);
+    return Result.succeed({
+      incomplete: false,
+      options: cached.options.map((option) => ({ ...option, fetchedAt })),
+      stale: { error: failure, fetchedAt },
+    });
+  }
+  if (Result.isFailure(live)) {
+    return live;
+  }
+  const { incomplete, options } = live.value;
   return Result.succeed({ incomplete, options });
+}
+
+export async function readNotionDatabaseList(
+  token: string,
+  { allowStale, refresh, settle }: RequestFor<"notionListDatabases">
+): Promise<NotionResult<NotionDatabaseList>> {
+  const { candidates } = await readNotionCache(token);
+  if (settle && heldDiscovery?.token === token) {
+    return settledDatabaseList(heldDiscovery, candidates, allowStale);
+  }
+  if (
+    candidates &&
+    !refresh &&
+    isFetchedWithin(candidates.fetchedAt, NOTION_NAME_TTL_MS)
+  ) {
+    return Result.succeed({ incomplete: false, options: candidates.options });
+  }
+  const held = joinOrStartDiscovery(token);
+  if (!settle) {
+    const first = await held.discovery.candidates;
+    if (
+      Result.isSuccess(first) &&
+      first.value.resolving &&
+      !first.value.failure
+    ) {
+      const { incomplete, options } = first.value;
+      return Result.succeed({ incomplete, options, resolving: true });
+    }
+  }
+  return settledDatabaseList(held, candidates, allowStale);
 }
 
 async function recordLiveDestinations(

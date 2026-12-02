@@ -1,5 +1,6 @@
 export { appendNotionContent } from "./notion_content";
 export {
+  discoverNotionDatabases,
   getNotionDatabaseSchema,
   listNotionDatabases,
   resolveNotionDestinations,

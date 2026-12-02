@@ -48,12 +48,18 @@ const SourceParentSchema = object({
   database_id: optional(UuidSchema),
   type: IdSchema,
 });
+const NotionApiParentSchema = object({
+  block_id: optional(UuidSchema),
+  page_id: optional(UuidSchema),
+  type: IdSchema,
+});
 export const NotionApiSearchSchema = object({
   has_more: boolean(),
   next_cursor: nullish(IdSchema),
   object: literal("list"),
   results: array(
     object({
+      database_parent: fallback(optional(NotionApiParentSchema), undefined),
       id: UuidSchema,
       in_trash: optional(boolean()),
       object: literal("data_source"),
@@ -63,11 +69,6 @@ export const NotionApiSearchSchema = object({
   ),
 });
 
-const NotionApiParentSchema = object({
-  block_id: optional(UuidSchema),
-  page_id: optional(UuidSchema),
-  type: IdSchema,
-});
 export const NotionApiBlockSchema = object({
   id: UuidSchema,
   in_trash: optional(boolean()),

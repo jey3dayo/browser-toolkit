@@ -1,5 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetNotionDiscovery } from "@/background/notion_cached_reads";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import {
   createNotionClipDraft,
@@ -99,6 +100,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", network);
   vi.stubGlobal("chrome", chromeStub);
   startNotionRequestClock();
+  resetNotionDiscovery();
   registerRuntimeMessageHandlers();
 });
 
@@ -305,15 +307,6 @@ describe("Notion runtime listener", () => {
           results: [source],
         })
       )
-      .mockResolvedValueOnce(
-        Response.json({
-          data_sources: [{ id: SOURCE, name: "" }],
-          id: DATABASE,
-          object: "database",
-          parent: { type: "workspace" },
-          title: [{ plain_text: "Saved articles" }],
-        })
-      )
       .mockResolvedValueOnce(Response.json(source));
 
     expect(await send({ action: "notionListDatabases" })).toEqual(
@@ -324,7 +317,6 @@ describe("Notion runtime listener", () => {
             databaseId: DATABASE,
             dataSourceId: SOURCE,
             label: "Saved articles",
-            sourceName: "Saved articles",
           },
         ],
       })
