@@ -26,12 +26,31 @@ export const Default: Story = {
     const canvas = within(canvasElement);
 
     const home = await canvas.findByRole("tabpanel", {
-      name: "Notion に保存",
+      name: "Notion保存",
     });
     expect(home).toBeVisible();
     expect(
       await within(home).findByRole("button", { name: "再試行" })
     ).toBeVisible();
+    expect(
+      canvas.getByRole("heading", { level: 1, name: "Notion に保存" })
+    ).toBeVisible();
+
+    const labels = Array.from(
+      canvasElement.querySelectorAll<HTMLElement>(".nav-label")
+    );
+    expect(labels.length).toBeGreaterThan(0);
+    await waitFor(() => {
+      for (const label of labels) {
+        const lineHeight = Number.parseFloat(
+          getComputedStyle(label).lineHeight
+        );
+        expect(lineHeight).toBeGreaterThan(0);
+        expect(label.getBoundingClientRect().height).toBeLessThan(
+          lineHeight * 1.5
+        );
+      }
+    });
   },
 };
 

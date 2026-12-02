@@ -228,7 +228,7 @@ export function PopupApp({
     (navigationItem) => navigationItem.id === tabValue
   );
   const currentPaneLabel = currentNavigationItem
-    ? t(currentNavigationItem.labelKey)
+    ? t(currentNavigationItem.headingKey ?? currentNavigationItem.labelKey)
     : APP_NAME;
 
   useEffect(() => {
