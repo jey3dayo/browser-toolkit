@@ -144,7 +144,7 @@ Both themes use neutral, low-saturation surfaces with a single indigo/blue accen
 
 Keep primary fills flat. The shared `primary` button uses `--color-primary-strong` for the fill and `--color-bg` for the label, with at least 4.5:1 contrast in both themes. Avoid accent gradients and colored glow shadows on buttons, icon wells, and nav items. Reserve gradients for the single-hue brandmark (`--color-primary` to `--color-primary-strong`) and the neutral status shimmer described under Components. Use a flat `--color-bg` for the popup body.
 
-Primary color is reserved for the main affirmative action, selected state, active state, and focused affordance. Danger color is reserved for destructive or failure states. Muted text is used for labels, descriptions, helper text, and secondary metadata.
+Primary color is reserved for the main affirmative action, selected state, active state, focused affordance, and the accent-tinted chip that marks a value taken from the page (see Components). Danger color is reserved for destructive or failure states. Muted text is used for labels, descriptions, helper text, and secondary metadata.
 
 ## Typography
 
@@ -191,6 +191,10 @@ Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popover
 A heading that receives programmatic focus to announce a screen change (`tabindex="-1"`) is not a control and draws no focus ring.
 
 Radio, checkbox and switch options sit directly on their card surface. The control itself is the selected-state affordance, so do not wrap each option in its own bordered chip inside a card. Buttons size to their label; do not stretch an action across an equal-width grid, which makes the primary action read as a banner.
+
+A choice that always has exactly one value selected uses a radio group, not a toggle group that can be cleared. When the choice has two or three options, prefer the radio group to a select so every option and its description stay visible. Status text and recovery actions that depend on the choice sit below the group, outside the option labels.
+
+A mapping row reads left to right as destination, then value: type icon and destination name in a fixed-width column, a decorative arrow, then the value. Screens that edit the same mapping keep the destination column at the same width. Show the value by kind, and never by color alone. A value taken from the page is an accent-tinted chip (`chip-soft`) with the source icon and name. A fixed value is a neutral chip (`--color-surface-2`) holding the value itself, without an icon. A fixed value that is still unset is a neutral chip with muted text. No value is muted text without a chip. In such a row the accent tint belongs to the page-value chip only, so state labels like required or hidden use a neutral badge. When the row opens for editing, the control replaces the chip in place, the other cells keep their positions, and the row keeps an expand control that closes it.
 
 Cards are for bounded tool surfaces and repeated items, not for wrapping entire page sections. Lists should keep row alignment, drag handles, expand controls, and badges stable across hover, focus, selected, disabled, empty, loading, error, and success states.
 
