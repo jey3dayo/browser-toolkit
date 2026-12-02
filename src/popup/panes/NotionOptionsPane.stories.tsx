@@ -24,6 +24,7 @@ import {
   nextSourceId,
   rateLimitedStoryRuntime,
   sharedDestinationForms,
+  staleStoryRuntime,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
 
@@ -41,6 +42,7 @@ const WORKSPACE_LIMIT = /ワークスペース全体の利用上限に達しま�
 const ACCESS_BLOCKED = /Notion API の利用を制限されています/u;
 const RETRY_IN_SECONDS = /約 \d+ 秒後にお試しください。/u;
 const RETRY_AT_TIME = /\d{1,2}:\d{2} 以降にお試しください。/u;
+const FETCHED_AT_TIME = /\d{1,2}:\d{2} に取得した情報を表示しています。/u;
 const meta = {
   args: {
     focusRequest: null,
@@ -932,6 +934,49 @@ export const EditorAccessBlocked: Story = {
     );
     await expect(canvas.queryByRole("button", { name: "再試行" })).toBeNull();
     await expect(canvas.queryByText(RETRY_IN_SECONDS)).toBeNull();
+  },
+};
+
+export const EditorStaleDuringRateLimit: Story = {
+  args: {
+    runtime: staleStoryRuntime(40, 42, "public_api_space_request_rate_limit"),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(FETCHED_AT_TIME)).toBeVisible();
+    await userEvent.click(
+      await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
+    );
+    const message = await canvas.findByText(WORKSPACE_LIMIT);
+    await expect(message.closest('[role="status"]')).toHaveTextContent(
+      RETRY_IN_SECONDS
+    );
+    await expect(canvas.getByText(FETCHED_AT_TIME)).toBeVisible();
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByText("Web Clips")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "再取得" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "フォームを保存" })
+    ).toBeEnabled();
+  },
+};
+
+export const EditorStaleDuringRateLimitDark: Story = {
+  ...EditorStaleDuringRateLimit,
+  globals: { theme: "dark" },
+};
+
+export const FormsStale: Story = {
+  args: {
+    runtime: staleStoryRuntime(40, 42, "public_api_space_request_rate_limit"),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(FETCHED_AT_TIME)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "再取得" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: EDIT_WEB_CLIPS })
+    ).toBeEnabled();
   },
 };
 

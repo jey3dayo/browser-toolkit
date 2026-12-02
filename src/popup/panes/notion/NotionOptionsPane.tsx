@@ -25,10 +25,10 @@ import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import {
   CreatedNotionForm,
   NotionDeleteConfirmation,
+  NotionDestinationsNotice,
   NotionFormRow,
   NotionFormsFeedback,
   NotionOptionsLoading,
-  NotionRateLimitNotice,
 } from "@/popup/panes/notion/NotionOptionsViews";
 import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
@@ -59,13 +59,13 @@ type NotionOptionsPaneProps = PopupPaneBaseProps & {
 
 function canRetryDestinations(
   hasToken: boolean,
-  { error, loading }: ReturnType<typeof useNotionDestinations>,
+  { error, loading, staleSince }: ReturnType<typeof useNotionDestinations>,
   failed: boolean | undefined
 ): boolean {
   return (
     hasToken &&
     !loading &&
-    Boolean(failed) &&
+    Boolean(failed || staleSince) &&
     !(error && !canRetryNotionError(error))
   );
 }
@@ -139,7 +139,12 @@ export function NotionOptionsPane({
   const { forms, reload, setForms } = state;
   const sharing = formsSharingDestination(forms);
   const hasToken = Boolean(state.savedToken);
-  const destinations = useNotionDestinations(runtime, forms, state.savedToken);
+  const destinations = useNotionDestinations(
+    runtime,
+    forms,
+    state.savedToken,
+    true
+  );
   const { comparisons, failed } = useNotionFormComparisons(
     runtime,
     forms,
@@ -430,7 +435,10 @@ export function NotionOptionsPane({
         {destinations.loading ? (
           <ProgressStatus label={t("notionPane.loading")} standalone />
         ) : null}
-        <NotionRateLimitNotice error={destinations.error} />
+        <NotionDestinationsNotice
+          error={destinations.error}
+          staleSince={destinations.staleSince}
+        />
         {needsDestinationRefresh ? (
           <ButtonRow>
             <Button

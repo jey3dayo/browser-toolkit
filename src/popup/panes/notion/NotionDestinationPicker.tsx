@@ -18,9 +18,14 @@ import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import { NotionStaleNotice } from "@/popup/panes/notion/NotionStaleNotice";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
-import type { NotionDatabaseOption, NotionError } from "@/schemas/notion";
+import type {
+  NotionDatabaseOption,
+  NotionError,
+  NotionStale,
+} from "@/schemas/notion";
 import {
   notionDestinationDetails,
   notionDestinationId,
@@ -30,7 +35,12 @@ import { canRetryNotionError } from "@/utils/notion_rate_limit";
 type DestinationLookup =
   | { status: "loading" }
   | { status: "error"; error: NotionError }
-  | { status: "ready"; incomplete: boolean; value: NotionDatabaseOption[] };
+  | {
+      status: "ready";
+      incomplete: boolean;
+      stale?: NotionStale;
+      value: NotionDatabaseOption[];
+    };
 
 type DestinationPickerProps = {
   current: NotionDatabaseOption | null;
@@ -170,6 +180,7 @@ export function NotionDestinationPicker({
           onRefreshCurrent={onRefreshCurrent}
           runtime={runtime}
           savedToken={savedToken}
+          showStaleReason={!current}
         />
       ) : null}
     </Stack>
@@ -281,20 +292,23 @@ function useDestinationSearch(
       return;
     }
     let active = true;
-    sendNotionRequest(runtime, { action: "notionListDatabases" }).then(
-      (result) => {
-        if (active) {
-          const lookup: DestinationLookup = Result.isFailure(result)
-            ? { error: result.error, status: "error" }
-            : {
-                incomplete: result.value.incomplete,
-                status: "ready",
-                value: result.value.options,
-              };
-          setLoaded({ attempt, lookup, runtime, savedToken });
-        }
+    sendNotionRequest(runtime, {
+      action: "notionListDatabases",
+      allowStale: true,
+      ...(attempt > 0 && { refresh: true }),
+    }).then((result) => {
+      if (active) {
+        const lookup: DestinationLookup = Result.isFailure(result)
+          ? { error: result.error, status: "error" }
+          : {
+              incomplete: result.value.incomplete,
+              stale: result.value.stale,
+              status: "ready",
+              value: result.value.options,
+            };
+        setLoaded({ attempt, lookup, runtime, savedToken });
       }
-    );
+    });
     return () => {
       active = false;
     };
@@ -322,10 +336,12 @@ function NotionDestinationSearch({
   onRefreshCurrent,
   runtime,
   savedToken,
+  showStaleReason,
 }: Omit<DestinationPickerProps, "current"> & {
   cancelLabel: string;
   id: string;
   onCancel: () => void;
+  showStaleReason: boolean;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
@@ -341,6 +357,8 @@ function NotionDestinationSearch({
     destinations.status === "ready"
       ? selectableDestinations(destinations.value)
       : [];
+  const stale =
+    destinations.status === "ready" ? destinations.stale : undefined;
   const matches = candidates.filter((destination) =>
     matchesDestination(destination, query)
   );
@@ -393,6 +411,11 @@ function NotionDestinationSearch({
       />
       {destinations.status === "ready" && destinations.incomplete ? (
         <Hint role="status">{t("settings.notion.destinationIncomplete")}</Hint>
+      ) : null}
+      {stale ? (
+        <NotionStaleNotice
+          stale={showStaleReason ? stale : { fetchedAt: stale.fetchedAt }}
+        />
       ) : null}
       <NotionDestinationSearchFeedback
         lookup={destinations}

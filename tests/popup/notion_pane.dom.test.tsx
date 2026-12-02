@@ -511,6 +511,7 @@ describe("Notion form editor", () => {
     ]);
     expect(requests).toHaveBeenCalledExactlyOnceWith({
       action: "notionGetDatabaseSchema",
+      allowStale: true,
       databaseId: DATABASE,
       dataSourceId: SOURCE_A,
       version: NOTION_PROTOCOL_VERSION,
@@ -518,10 +519,78 @@ describe("Notion form editor", () => {
     await click("保存先を変更");
     expect(requests).toHaveBeenCalledWith({
       action: "notionListDatabases",
+      allowStale: true,
       version: NOTION_PROTOCOL_VERSION,
     });
     await click("編集に戻る");
     expect(dom.window.document.activeElement).toBe(getButton("保存先を変更"));
+  });
+
+  describe("while Notion cannot be reached", () => {
+    const NOW = new Date(2026, 11, 2, 15, 30);
+    const pageText = () => dom.window.document.body.textContent ?? "";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("stays editable on the last answers, shows when they were fetched and asks Notion again on request", async () => {
+      let stale: NotionDatabaseSchema["stale"] = {
+        error: { kind: "rate-limited", status: 429 },
+        fetchedAt: new Date(2026, 11, 2, 14, 50).toISOString(),
+      };
+      const { requests, runtime } = testRuntime({
+        resolveDestinations: (pairs) =>
+          pairs.map((pair) => ({
+            ...pair,
+            label: "記事一覧",
+            ...(stale && { fetchedAt: stale.fetchedAt }),
+          })),
+        respond: () => Result.succeed({ ...schema(), ...(stale && { stale }) }),
+      });
+      await renderOptions(runtime);
+      expect(pageText()).toContain("14:50 に取得した情報を表示しています。");
+      await click(EDIT_ARTICLES);
+      expect(pageText()).toContain(
+        "Notion の利用上限に達しました。時間をおいてお試しください。"
+      );
+      expect(pageText()).toContain("14:50 に取得した情報を表示しています。");
+      expect(getButton("フォームを保存").disabled).toBe(false);
+
+      stale = undefined;
+      await click("再取得");
+      expect(requests).toHaveBeenLastCalledWith({
+        action: "notionGetDatabaseSchema",
+        allowStale: true,
+        databaseId: DATABASE,
+        dataSourceId: SOURCE_A,
+        refresh: true,
+        version: NOTION_PROTOCOL_VERSION,
+      });
+      expect(pageText()).not.toContain("に取得した情報を表示しています。");
+      expect(pageText()).not.toContain("Notion の利用上限に達しました。");
+    });
+
+    it("names the day when the last answers are from another day", async () => {
+      const { runtime } = testRuntime({
+        respond: () =>
+          Result.succeed({
+            ...schema(),
+            stale: {
+              error: { kind: "network" },
+              fetchedAt: new Date(2026, 11, 1, 16, 5).toISOString(),
+            },
+          }),
+      });
+      await renderFormEditor(runtime, FORM);
+      expect(pageText()).toContain(
+        "12/1 16:05 に取得した情報を表示しています。"
+      );
+    });
   });
 
   it("keeps detection and mappings on a save failure and asks to reload a conflicting revision", async () => {

@@ -10,7 +10,7 @@ import type {
   NotionConnection,
   NotionCreatedOption,
   NotionCreatePageResult,
-  NotionDatabaseOption,
+  NotionDatabaseList,
   NotionDatabaseSchema,
   NotionError,
   NotionForm,
@@ -71,7 +71,7 @@ export type NotionSuccessByAction = {
   notionCreateOption: NotionCreatedOption;
   notionCreatePage: NotionCreatePageResult;
   notionGetDatabaseSchema: NotionDatabaseSchema;
-  notionListDatabases: { incomplete: boolean; options: NotionDatabaseOption[] };
+  notionListDatabases: NotionDatabaseList;
   notionMutateForm: NotionForm[];
   notionReadForms: NotionForm[];
   notionResolveDestinations: NotionResolvedDestination[];

@@ -9,10 +9,20 @@ import type {
 } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
+export function earliestFetchTime(
+  times: readonly (string | undefined)[]
+): string | undefined {
+  return times
+    .filter((time) => time !== undefined)
+    .sort((first, second) => Date.parse(first) - Date.parse(second))
+    .at(0);
+}
+
 export function useNotionDestinations(
   runtime: PopupRuntime,
   destinations: readonly NotionDatabaseDestination[] | null,
-  connection: string | boolean | null
+  connection: string | boolean | null,
+  allowStale = false
 ) {
   const [attempt, setAttempt] = useState(0);
   const answeredAttempt = useRef(0);
@@ -40,6 +50,7 @@ export function useNotionDestinations(
     sendNotionRequest(runtime, {
       action: "notionResolveDestinations",
       destinations: [...pairs.values()],
+      ...(allowStale && { allowStale }),
       ...(answeredAttempt.current !== attempt && { refresh: true }),
     }).then((result) => {
       if (active) {
@@ -64,7 +75,7 @@ export function useNotionDestinations(
     return () => {
       active = false;
     };
-  }, [attempt, connection, destinations, runtime]);
+  }, [allowStale, attempt, connection, destinations, runtime]);
 
   const current =
     loaded &&
@@ -77,5 +88,10 @@ export function useNotionDestinations(
     loading: Boolean(connection && destinations?.length && !current),
     options: current ? loaded.options : undefined,
     refresh,
+    staleSince: current
+      ? earliestFetchTime(
+          [...loaded.options.values()].map(({ fetchedAt }) => fetchedAt)
+        )
+      : undefined,
   };
 }

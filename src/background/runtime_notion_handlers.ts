@@ -4,17 +4,19 @@ import {
   appendNotionContent,
   createNotionOption,
   createNotionPage,
-  getNotionDatabaseSchema,
-  listNotionDatabases,
-  resolveNotionDestinations,
   testNotionConnection,
 } from "@/background/notion";
 import {
-  cacheDestinations,
-  destinationCacheKey,
-  readCachedDestinations,
-} from "@/background/notion_destination_cache";
-import { notionDigest } from "@/background/notion_digest";
+  forgetLostNotionDestination,
+  forgetNotionConnection,
+  rememberNotionSchema,
+} from "@/background/notion_cache";
+import {
+  notionConnectionId,
+  readNotionDatabaseList,
+  readNotionDatabaseSchema,
+  readNotionDestinations,
+} from "@/background/notion_cached_reads";
 import type {
   NotionAction,
   NotionResponse,
@@ -23,7 +25,6 @@ import type {
 import { storageLocalGetTyped, storageLocalSet } from "@/background/storage";
 import {
   MigratingNotionFormsSchema,
-  type NotionDatabaseDestination,
   type NotionError,
   type NotionForm,
   NotionFormsSchema,
@@ -110,39 +111,32 @@ async function withToken<T>(
     return loaded;
   }
   const token = parseStoredToken(loaded.value.notionApiToken);
-  return Result.isSuccess(token) ? execute(token.value) : token;
+  if (Result.isFailure(token)) {
+    return token;
+  }
+  const result = await execute(token.value);
+  if (Result.isFailure(result) && result.error.kind === "unauthorized") {
+    await forgetNotionConnection(token.value);
+  }
+  return result;
 }
 
-function notionConnectionId(
+async function createOptionForDestination(
   token: string,
-  { databaseId, dataSourceId }: NotionDatabaseDestination
-): Promise<string> {
-  return notionDigest(["notion-destination", token, databaseId, dataSourceId]);
-}
-
-async function resolveDestinationsForConnection(
-  token: string,
-  { destinations, refresh }: RequestFor<"notionResolveDestinations">
-): Promise<NotionResponse<"notionResolveDestinations">> {
-  const cacheKey = await destinationCacheKey(token, destinations);
-  const cached = refresh ? undefined : await readCachedDestinations(cacheKey);
-  if (cached) {
-    return Result.succeed(cached);
-  }
-  const resolved = await resolveNotionDestinations(token, destinations);
-  if (Result.isFailure(resolved)) {
-    return resolved;
-  }
-  const options = await Promise.all(
-    resolved.value.options.map(async (option) => ({
-      ...option,
-      connectionId: await notionConnectionId(token, option),
-    }))
+  request: RequestFor<"notionCreateOption">
+): Promise<NotionResponse<"notionCreateOption">> {
+  const created = await createNotionOption(
+    token,
+    request,
+    request.propertyId,
+    request.name
   );
-  if (!resolved.value.incomplete) {
-    await cacheDestinations(cacheKey, options);
+  if (Result.isSuccess(created)) {
+    await rememberNotionSchema(token, request, created.value.properties);
+  } else {
+    await forgetLostNotionDestination(token, request, created.error);
   }
-  return Result.succeed(options);
+  return created;
 }
 
 async function createPageForForm(
@@ -166,7 +160,11 @@ async function createPageForForm(
       request,
       request.allowDuplicate
     );
-    if (Result.isFailure(created) || "existing" in created.value) {
+    if (Result.isFailure(created)) {
+      await forgetLostNotionDestination(token, form, created.error);
+      return created;
+    }
+    if ("existing" in created.value) {
       return created;
     }
     await rememberLastForm(form.id);
@@ -267,9 +265,7 @@ const notionRuntimeHandlers: {
     sendResponse: RuntimeSendResponse
   ) =>
     sendNotionResponse(
-      withToken((token) =>
-        createNotionOption(token, request, request.propertyId, request.name)
-      ),
+      withToken((token) => createOptionForDestination(token, request)),
       sendResponse,
       { kind: "network" }
     ),
@@ -285,19 +281,19 @@ const notionRuntimeHandlers: {
     sendResponse: RuntimeSendResponse
   ) =>
     sendNotionResponse(
-      withToken((token) =>
-        getNotionDatabaseSchema(token, request, request.includeDatabaseUrl)
-      ),
+      withToken((token) => readNotionDatabaseSchema(token, request)),
       sendResponse,
       { kind: "network" }
     ),
   notionListDatabases: (
-    _request: RequestFor<"notionListDatabases">,
+    request: RequestFor<"notionListDatabases">,
     sendResponse: RuntimeSendResponse
   ) =>
-    sendNotionResponse(withToken(listNotionDatabases), sendResponse, {
-      kind: "network",
-    }),
+    sendNotionResponse(
+      withToken((token) => readNotionDatabaseList(token, request)),
+      sendResponse,
+      { kind: "network" }
+    ),
   notionMutateForm: (
     request: RequestFor<"notionMutateForm">,
     sendResponse: RuntimeSendResponse
@@ -315,7 +311,7 @@ const notionRuntimeHandlers: {
     ),
   notionResolveDestinations: (request, sendResponse) =>
     sendNotionResponse(
-      withToken((token) => resolveDestinationsForConnection(token, request)),
+      withToken((token) => readNotionDestinations(token, request)),
       sendResponse,
       { kind: "network" }
     ),

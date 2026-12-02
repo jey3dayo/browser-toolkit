@@ -9,6 +9,7 @@ import {
   scheduleRefreshContextMenus,
 } from "@/background/context_menu_registry";
 import { syncFocusOverrideContentScript } from "@/background/focus_override_registration";
+import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
 import { registerNotionClipCommand } from "@/background/notion_clip_launch";
 import { initializeDiscoveryDebugMode } from "@/background/notion_destination_diagnostics";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
@@ -92,6 +93,7 @@ registerContextMenuHandlers();
 registerNotionClipCommand();
 registerRuntimeMessageHandlers();
 initializeDiscoveryDebugMode();
+discardNotionCacheOnConnectionChange();
 
 function logChatGptTabFailure(message: string, error: unknown): void {
   ignoreRejection(

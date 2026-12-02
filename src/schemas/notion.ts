@@ -132,7 +132,7 @@ function propertyWithOptions<T extends "select" | "multi_select">(type: T) {
   });
 }
 
-const NotionPropertySchema = variant("type", [
+export const NotionPropertySchema = variant("type", [
   object({
     ...NamedPropertySchema,
     type: picklist([
@@ -462,16 +462,23 @@ const VersionedRequestFields = {
   version: literal(NOTION_PROTOCOL_VERSION),
 };
 
+const CachedReadFields = {
+  allowStale: optional(literal(true)),
+  refresh: optional(literal(true)),
+};
+
 const NotionTestConnectionRequestSchema = strictObject({
   action: literal("notionTestConnection"),
   version: optional(literal(NOTION_PROTOCOL_VERSION)),
 });
 const NotionListDatabasesRequestSchema = strictObject({
   ...VersionedRequestFields,
+  ...CachedReadFields,
   action: literal("notionListDatabases"),
 });
 const NotionGetDatabaseSchemaRequestSchema = strictObject({
   ...VersionedRequestFields,
+  ...CachedReadFields,
   ...NotionDatabaseDestinationSchema.entries,
   action: literal("notionGetDatabaseSchema"),
   includeDatabaseUrl: optional(boolean()),
@@ -509,9 +516,9 @@ const NotionReadFormsRequestSchema = strictObject({
 });
 const NotionResolveDestinationsRequestSchema = strictObject({
   ...VersionedRequestFields,
+  ...CachedReadFields,
   action: literal("notionResolveDestinations"),
   destinations: array(NotionDatabaseDestinationSchema),
-  refresh: optional(literal(true)),
 });
 const NotionCreateOptionRequestSchema = strictObject({
   ...VersionedRequestFields,
@@ -531,40 +538,6 @@ export const NotionRequestSchema = variant("action", [
   NotionCreateOptionRequestSchema,
 ]);
 
-export const NotionTestConnectionSuccessSchema = object({
-  botId: UuidSchema,
-  name: optional(string()),
-});
-const NotionDatabaseOptionSchema = object({
-  ...NotionDatabaseDestinationSchema.entries,
-  label: string(),
-  parentLabel: optional(string()),
-  sourceName: optional(string()),
-  url: optional(NotionDatabaseUrlSchema),
-});
-const NotionResolvedDestinationSchema = object({
-  ...NotionDatabaseOptionSchema.entries,
-  connectionId: NotionConnectionIdSchema,
-});
-export type NotionResolvedDestination = InferOutput<
-  typeof NotionResolvedDestinationSchema
->;
-export const NotionResolvedDestinationsSchema = array(
-  NotionResolvedDestinationSchema
-);
-export const NotionListDatabasesSuccessSchema = object({
-  incomplete: boolean(),
-  options: array(NotionDatabaseOptionSchema),
-});
-export const NotionGetDatabaseSchemaSuccessSchema = object({
-  ...NotionDatabaseDestinationSchema.entries,
-  databaseUrl: fallback(optional(NotionDatabaseUrlSchema), undefined),
-  properties: array(NotionPropertySchema),
-});
-export const NotionCreateOptionSuccessSchema = object({
-  optionId: IdSchema,
-  properties: array(NotionPropertySchema),
-});
 export const NotionErrorSchema = object({
   code: optional(pipe(string(), regex(ERROR_CODE))),
   kind: picklist([
@@ -595,6 +568,50 @@ export const NotionErrorSchema = object({
   step: optional(literal("existing-pages")),
 });
 
+const NotionTimestampSchema = pipe(string(), isoTimestamp());
+const NotionStaleSchema = object({
+  error: optional(NotionErrorSchema),
+  fetchedAt: NotionTimestampSchema,
+});
+export type NotionStale = InferOutput<typeof NotionStaleSchema>;
+
+export const NotionTestConnectionSuccessSchema = object({
+  botId: UuidSchema,
+  name: optional(string()),
+});
+export const NotionDatabaseOptionSchema = object({
+  ...NotionDatabaseDestinationSchema.entries,
+  fetchedAt: optional(NotionTimestampSchema),
+  label: string(),
+  parentLabel: optional(string()),
+  sourceName: optional(string()),
+  url: optional(NotionDatabaseUrlSchema),
+});
+const NotionResolvedDestinationSchema = object({
+  ...NotionDatabaseOptionSchema.entries,
+  connectionId: NotionConnectionIdSchema,
+});
+export type NotionResolvedDestination = InferOutput<
+  typeof NotionResolvedDestinationSchema
+>;
+export const NotionResolvedDestinationsSchema = array(
+  NotionResolvedDestinationSchema
+);
+export const NotionListDatabasesSuccessSchema = object({
+  incomplete: boolean(),
+  options: array(NotionDatabaseOptionSchema),
+  stale: optional(NotionStaleSchema),
+});
+export const NotionGetDatabaseSchemaSuccessSchema = object({
+  ...NotionDatabaseDestinationSchema.entries,
+  databaseUrl: fallback(optional(NotionDatabaseUrlSchema), undefined),
+  properties: array(NotionPropertySchema),
+  stale: optional(NotionStaleSchema),
+});
+export const NotionCreateOptionSuccessSchema = object({
+  optionId: IdSchema,
+  properties: array(NotionPropertySchema),
+});
 const NotionContentCountSchema = pipe(number(), integer(), minValue(0));
 const NotionContentResultSchema = object({
   error: optional(NotionErrorSchema),
@@ -642,6 +659,9 @@ export type NotionDatabaseOption = InferOutput<
 >;
 export type NotionDatabaseSchema = InferOutput<
   typeof NotionGetDatabaseSchemaSuccessSchema
+>;
+export type NotionDatabaseList = InferOutput<
+  typeof NotionListDatabasesSuccessSchema
 >;
 export type NotionConnection = InferOutput<
   typeof NotionTestConnectionSuccessSchema

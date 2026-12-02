@@ -856,7 +856,7 @@ describe("Notion runtime listener", () => {
       action: "notionResolveDestinations",
       destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
     };
-    const CACHE_TTL_MS = 5 * 60 * 1000;
+    const NAME_TTL_MS = 60 * 60 * 1000;
 
     function answerDatabase(parent?: Record<string, unknown>) {
       network.mockImplementation((url) =>
@@ -886,7 +886,7 @@ describe("Notion runtime listener", () => {
       persisted.notionApiToken = TOKEN;
     });
 
-    it("answers a repeated resolution without a request until it is refreshed or five minutes pass", async () => {
+    it("answers a repeated resolution without a request until it is refreshed or an hour passes", async () => {
       answerDatabase();
 
       const first = await send(RESOLVE);
@@ -897,7 +897,7 @@ describe("Notion runtime listener", () => {
       expect(await send({ ...RESOLVE, refresh: true })).toEqual(first);
       expect(network).toHaveBeenCalledTimes(2);
 
-      vi.setSystemTime(Date.now() + CACHE_TTL_MS - 1);
+      vi.setSystemTime(Date.now() + NAME_TTL_MS - 1);
       await send(RESOLVE);
       expect(network).toHaveBeenCalledTimes(2);
 
