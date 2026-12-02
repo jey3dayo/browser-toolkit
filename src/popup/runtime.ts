@@ -94,8 +94,9 @@ export type PopupRuntime = {
     fallbackToWebTab?: boolean;
   }) => Result.ResultAsync<ActiveTabInfo | null, string>;
   getTab: (tabId: number) => Result.ResultAsync<ActiveTabInfo | null, string>;
-  watchNotionTab: (tabId: number) => {
+  watchNotionTab: (tab: { id: number; url: string }) => {
     changed: () => boolean;
+    reloads: () => number;
     stop: () => void;
   };
   readNotionArticle: (tab: {

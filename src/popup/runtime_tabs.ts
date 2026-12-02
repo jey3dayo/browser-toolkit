@@ -187,25 +187,30 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     });
   };
 
-  const watchNotionTab: PopupRuntime["watchNotionTab"] = (tabId) => {
+  const watchNotionTab: PopupRuntime["watchNotionTab"] = (tab) => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
-      return { changed: () => false, stop: () => undefined };
+      return { changed: () => false, reloads: () => 0, stop: () => undefined };
     }
-    let changed = false;
+    let gone = false;
+    let currentUrl = tab.url;
+    let reloads = 0;
     const onUpdated = (
       id: number,
       update: { url?: string; status?: string }
     ) => {
-      if (
-        id === tabId &&
-        (update.url !== undefined || update.status === "loading")
-      ) {
-        changed = true;
+      if (id !== tab.id) {
+        return;
+      }
+      if (update.url !== undefined) {
+        currentUrl = update.url;
+      }
+      if (update.status === "loading") {
+        reloads += 1;
       }
     };
     const onRemoved = (id: number) => {
-      if (id === tabId) {
-        changed = true;
+      if (id === tab.id) {
+        gone = true;
       }
     };
     chrome.tabs.onUpdated?.addListener(onUpdated);
@@ -213,7 +218,8 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     const onReplaced = (_added: number, removed: number) => onRemoved(removed);
     chrome.tabs.onReplaced?.addListener(onReplaced);
     return {
-      changed: () => changed,
+      changed: () => gone || currentUrl !== tab.url,
+      reloads: () => reloads,
       stop: () => {
         chrome.tabs.onUpdated?.removeListener(onUpdated);
         chrome.tabs.onRemoved?.removeListener(onRemoved);

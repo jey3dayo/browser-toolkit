@@ -65,7 +65,7 @@ export async function readNotionTab(
       return { hint: "readFailed" };
     }
     const { id, url, title, pendingUrl } = result.value ?? {};
-    if (pendingUrl) {
+    if (pendingUrl && pendingUrl !== url) {
       return { navigating: true };
     }
     if (!is(NotionWebUrlSchema, url)) {

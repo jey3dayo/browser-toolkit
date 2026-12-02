@@ -138,6 +138,27 @@ async function restoreSchemaAfterFailure(
   return draft;
 }
 
+type NotionTabWatch = ReturnType<PopupRuntime["watchNotionTab"]>;
+
+async function readNotionArticleSurvivingReload(
+  runtime: PopupRuntime,
+  watch: NotionTabWatch | undefined,
+  request: Parameters<PopupRuntime["readNotionArticle"]>[0]
+) {
+  const reloadsBefore = watch?.reloads() ?? 0;
+  const article = await runtime.readNotionArticle(request);
+  if (
+    watch &&
+    Result.isFailure(article) &&
+    article.error === "unavailable" &&
+    watch.reloads() > reloadsBefore &&
+    !watch.changed()
+  ) {
+    return runtime.readNotionArticle(request);
+  }
+  return article;
+}
+
 async function loadClipDraft(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -154,7 +175,9 @@ async function loadClipDraft(
     return Result.fail({ kind: "tab-changed" });
   }
   const watch =
-    tab.id === undefined ? undefined : runtime.watchNotionTab(tab.id);
+    tab.id !== undefined && tab.url
+      ? runtime.watchNotionTab({ id: tab.id, url: tab.url })
+      : undefined;
   try {
     const schema = await pendingSchema;
     if (!isCurrent()) {
@@ -168,7 +191,7 @@ async function loadClipDraft(
     }
     const article =
       tab.id !== undefined && tab.url && needsNotionArticleMetadata(form)
-        ? await runtime.readNotionArticle({
+        ? await readNotionArticleSurvivingReload(runtime, watch, {
             id: tab.id,
             imageSources: notionImageSources(form),
             url: tab.url,
