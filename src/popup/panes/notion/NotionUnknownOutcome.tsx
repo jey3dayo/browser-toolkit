@@ -15,6 +15,7 @@ export function NotionUnknownOutcome({
   blocked,
   destinationRecovery,
   destinationName,
+  resolvedUrl,
   isActive,
   onConfirmSaved,
   onRetry,
@@ -24,6 +25,7 @@ export function NotionUnknownOutcome({
   active: EditingClip;
   blocked: boolean;
   destinationName: string;
+  resolvedUrl?: string;
   destinationRecovery: React.ReactNode;
   isActive: boolean;
   onConfirmSaved: () => void;
@@ -32,9 +34,8 @@ export function NotionUnknownOutcome({
   surface: PaneSurface;
 }): React.JSX.Element {
   const { busy, draft, error } = active;
-  const databaseUrl = is(NotionDatabaseUrlSchema, draft.schema.databaseUrl)
-    ? draft.schema.databaseUrl
-    : undefined;
+  const url = resolvedUrl ?? draft.schema.databaseUrl;
+  const databaseUrl = is(NotionDatabaseUrlSchema, url) ? url : undefined;
   const context = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (isActive) {

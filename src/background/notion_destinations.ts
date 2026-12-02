@@ -33,6 +33,7 @@ import type { NotionRequestPriority } from "./notion_request_lane";
 const MAX_NOTION_PARENT_BLOCKS = 10;
 const FIRST_SEARCH_PAGE_SIZE = 20;
 const SEARCH_PAGE_SIZE = 100;
+const PREVIEW_DATABASE_LIMIT = 5;
 const CONNECTION_FAILURE_KINDS = [
   "unauthorized",
   "rate-limited",
@@ -62,11 +63,13 @@ type RawNotionSource = NotionDatabaseDestination & {
   ownTitle?: string;
 };
 export type NotionDatabaseSearch = {
+  hasMore?: true;
   failure?: NotionError;
   incomplete: boolean;
   options: NotionDatabaseOption[];
 };
 export type NotionDiscovery = {
+  expand?: () => NotionDiscovery;
   candidates: Promise<
     NotionResult<NotionDatabaseSearch & { resolving: boolean }>
   >;
@@ -593,22 +596,26 @@ async function addParentLabelsToCollisions(
 async function resolveSearchedOptions(
   token: string,
   sources: readonly RawNotionSource[],
-  report: DiscoveryReport
+  report: DiscoveryReport,
+  databases: Map<string, FetchedNotionDatabase | undefined>,
+  titles: ParentPageTitles
 ): Promise<{ incomplete: boolean; options: NotionDatabaseOption[] }> {
   const standalone = standaloneOptions(sources);
   const detailed = sources.filter(
     ({ dataSourceId }) => !standalone.has(dataSourceId)
   );
-  const databases = new Map(
-    await Promise.all(
-      [...new Set(detailed.map(({ databaseId }) => databaseId))].map(
-        async (databaseId) =>
-          [
-            databaseId,
-            await fetchNotionDatabaseDetail(token, databaseId, report),
-          ] as const
-      )
-    )
+  const missing = [
+    ...new Set(detailed.map(({ databaseId }) => databaseId)),
+  ].filter((databaseId) => !databases.has(databaseId));
+  await Promise.all(
+    missing.map(async (databaseId) => {
+      const database = await fetchNotionDatabaseDetail(
+        token,
+        databaseId,
+        report
+      );
+      databases.set(databaseId, database);
+    })
   );
   const detailedOptions = new Map(
     composeDestinationLabels(
@@ -635,7 +642,8 @@ async function resolveSearchedOptions(
         standalone.get(dataSourceId) ?? detailedOptions.get(dataSourceId) ?? []
     ),
     knownParents,
-    report
+    report,
+    titles
   );
   return {
     incomplete: unresolved || [...databases.values()].includes(undefined),
@@ -648,17 +656,25 @@ async function finishNotionSearch(
   priority: NotionRequestPriority,
   sources: Map<string, RawNotionSource>,
   record: RecordDiscoveryDiagnostic | undefined,
+  databases: Map<string, FetchedNotionDatabase | undefined>,
+  titles: ParentPageTitles,
   error?: NotionError
 ): Promise<NotionResult<NotionDatabaseSearch>> {
   if (error && sources.size === 0) {
     return Result.fail(error);
   }
   const failures = error ? [error] : [];
-  const search = await resolveSearchedOptions(token, [...sources.values()], {
-    priority,
-    record,
-    reportFailure: (reported) => failures.push(reported),
-  });
+  const search = await resolveSearchedOptions(
+    token,
+    [...sources.values()],
+    {
+      priority,
+      record,
+      reportFailure: (reported) => failures.push(reported),
+    },
+    databases,
+    titles
+  );
   const failure = firstConnectionFailure(failures);
   return Result.succeed({
     ...(failure && { failure }),
@@ -773,25 +789,6 @@ function readSearchPage(
   return { nextCursor: next_cursor };
 }
 
-async function readNextSearchPage(
-  token: string,
-  priority: NotionRequestPriority,
-  sources: Map<string, RawNotionSource>,
-  seenCursors: Set<string>,
-  record: RecordDiscoveryDiagnostic | undefined,
-  query: string | undefined,
-  cursor?: string
-): Promise<SearchPageOutcome> {
-  const page = seenCursors.size + 1;
-  return readSearchPage(
-    await searchNotionPage(token, priority, page, record, query, cursor),
-    sources,
-    seenCursors,
-    page,
-    record
-  );
-}
-
 async function collectRemainingSources(
   readPage: (cursor: string) => Promise<SearchPageOutcome>,
   { error, nextCursor }: SearchPageOutcome
@@ -824,47 +821,113 @@ function firstPageCandidates(
   });
 }
 
+function previewSources(sources: Map<string, RawNotionSource>) {
+  const candidates = firstPageCandidates(sources, {});
+  if (Result.isSuccess(candidates) && !candidates.value.resolving) {
+    return sources;
+  }
+  const databases = new Set(
+    [...sources.values()]
+      .map((source) => source.databaseId)
+      .slice(0, PREVIEW_DATABASE_LIMIT)
+  );
+  return new Map(
+    [...sources].filter(([, source]) => databases.has(source.databaseId))
+  );
+}
+
+type DiscoveryOptions = {
+  preview?: boolean;
+  rememberSchemas?: (
+    schemas: NotionDatabaseSchema[],
+    fetchedAt: number
+  ) => Promise<void>;
+};
+
 export function discoverNotionDatabases(
   token: string,
-  query?: string
+  query?: string,
+  { preview, rememberSchemas }: DiscoveryOptions = {}
 ): NotionDiscovery {
   const diagnostics = createDiscoveryDiagnostics();
   const record = diagnostics?.record;
   const sources = new Map<string, RawNotionSource>();
   const seenCursors = new Set<string>();
-  const readPage = (priority: NotionRequestPriority, cursor?: string) =>
-    readNextSearchPage(
+  const readPage = async (cursor?: string) => {
+    const page = seenCursors.size + 1;
+    const fetchedAt = Date.now();
+    const priority = cursor === undefined ? "foreground" : "background";
+    const searched = await searchNotionPage(
       token,
       priority,
-      sources,
-      seenCursors,
+      page,
       record,
       query,
       cursor
     );
-  const firstPage = readPage("foreground");
-  const candidates = firstPage.then((outcome) =>
-    firstPageCandidates(sources, outcome)
+    if (page === 1 && rememberSchemas && Result.isSuccess(searched)) {
+      const schemas = searched.value.results.flatMap((source) => {
+        if (!(source.parent?.database_id && source.properties)) {
+          return [];
+        }
+        const schema = readNotionSourceSchema(source, {
+          databaseId: source.parent.database_id,
+          dataSourceId: source.id,
+        });
+        return Result.isSuccess(schema) ? [schema.value] : [];
+      });
+      if (schemas.length > 0) {
+        await rememberSchemas(schemas, fetchedAt);
+      }
+    }
+    return readSearchPage(searched, sources, seenCursors, page, record);
+  };
+  const firstPage = readPage().then((outcome) => ({
+    outcome,
+    visible: preview ? previewSources(sources) : sources,
+  }));
+  const candidates = firstPage.then(({ outcome, visible }) =>
+    firstPageCandidates(visible, preview ? { error: outcome.error } : outcome)
   );
-  const settled = firstPage.then(async (outcome) => {
-    const error = await collectRemainingSources(
-      (cursor) => readPage("background", cursor),
-      outcome
-    );
-    const result = await finishNotionSearch(
-      token,
-      "background",
-      sources,
-      record,
-      error
-    );
-    diagnostics?.log(
-      sources,
-      Result.isSuccess(result) ? result.value.options.length : 0
-    );
-    return result;
+  const databases = new Map<string, FetchedNotionDatabase | undefined>();
+  const titles: ParentPageTitles = new Map();
+  const finish = (limited: boolean) =>
+    firstPage.then(async ({ outcome, visible }) => {
+      const error = limited
+        ? outcome.error
+        : await collectRemainingSources(readPage, outcome);
+      const result = await finishNotionSearch(
+        token,
+        "background",
+        limited ? visible : sources,
+        record,
+        databases,
+        titles,
+        error
+      );
+      diagnostics?.log(
+        sources,
+        Result.isSuccess(result) ? result.value.options.length : 0
+      );
+      return limited &&
+        (outcome.nextCursor || visible.size < sources.size) &&
+        Result.isSuccess(result)
+        ? Result.succeed<NotionDatabaseSearch>({
+            ...result.value,
+            hasMore: true,
+          })
+        : result;
+    });
+  const settled = finish(Boolean(preview));
+  const expand = () => ({
+    candidates: settled.then((result) =>
+      Result.isSuccess(result)
+        ? Result.succeed({ ...result.value, resolving: true })
+        : result
+    ),
+    settled: finish(false),
   });
-  return { candidates, settled };
+  return { candidates, settled, ...(preview && { expand }) };
 }
 
 export function listNotionDatabases(
@@ -889,6 +952,13 @@ export function parseNotionSourceSchema(
       classifyHttpError({ json, response }, token, privateValues)
     );
   }
+  return readNotionSourceSchema(json, { databaseId, dataSourceId });
+}
+
+function readNotionSourceSchema(
+  json: unknown,
+  { databaseId, dataSourceId }: NotionDatabaseDestination
+): NotionResult<NotionSourceSchema> {
   const parsed = safeParse(NotionApiSourceSchema, json);
   if (!parsed.success) {
     return Result.fail({ kind: "invalid-response" });

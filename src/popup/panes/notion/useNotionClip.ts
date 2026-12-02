@@ -245,19 +245,26 @@ async function resolveClipSave(
   );
 }
 
+function pendingDirectCandidate(local: LocalClipState, deciding: boolean) {
+  return deciding && local.status === "ready" && local.token
+    ? directClipCandidate(local.forms, local.lastFormId)
+    : undefined;
+}
+
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
   guardToken: TokenGuard,
   direct = false,
-  clipTabId: number | null = null
+  clipTabId: number | null = null,
+  initialForm?: NotionForm
 ) {
   const { connectionRevision, local, reload, retryLocal } =
     useLocalClipState(runtime);
   const [view, setView] = useState<ClipView>({ screen: "list" });
   const [returnFocus, setReturnFocus] = useState<{ id: string } | null>(null);
   const [deciding, setDeciding] = useState(direct);
-  const [resolvesAll, setResolvesAll] = useState(!direct);
+  const [resolvesAll, setResolvesAll] = useState(!(direct || initialForm));
   const serial = useRef(0);
   const busy = useRef<boolean>(false);
   const {
@@ -267,11 +274,8 @@ export function useNotionClip(
   } = useNotionClipContent(runtime, view, serial, busy);
   const form = selectedForm(view);
   const forms = local.status === "ready" ? local.forms : null;
-  const candidate =
-    deciding && local.status === "ready" && local.token
-      ? directClipCandidate(local.forms, local.lastFormId)
-      : undefined;
-  const judged = form ?? candidate;
+  const candidate = pendingDirectCandidate(local, deciding);
+  const judged = form ?? candidate ?? initialForm;
   const resolved = useMemo(
     () =>
       forms && judged && !resolvesAll

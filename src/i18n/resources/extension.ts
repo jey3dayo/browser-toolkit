@@ -329,6 +329,7 @@ export const settings = {
     saveForm: "フォームを保存",
     saveFormFailed: "フォームを保存できませんでした。もう一度お試しください。",
     searchDestination: "保存先を検索",
+    showAllDestinations: "すべての保存先を表示",
     summary: {
       coverNone: "なし",
       fixed: "固定値: {{value}}",

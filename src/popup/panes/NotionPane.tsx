@@ -391,7 +391,14 @@ export function NotionPane({
         );
   }, [navigateFromGuard, runtime, showGuardNotification]);
 
-  const clip = useNotionClip(runtime, surface, guardToken, direct, clipTabId);
+  const clip = useNotionClip(
+    runtime,
+    surface,
+    guardToken,
+    direct,
+    clipTabId,
+    initialForm
+  );
   const { back, dirty, form, loadSelection, local, restart, view } = clip;
   const { destination, destinations, destinationLoading, returnFocus } = clip;
   const destinationState = clipDestinationState(
@@ -575,6 +582,7 @@ export function NotionPane({
       {view.screen === "editing" && view.error?.kind === "unknown-outcome" ? (
         <NotionUnknownOutcome
           active={view}
+          resolvedUrl={destination?.url}
           blocked={!clip.canSave}
           destinationName={destinationName}
           destinationRecovery={

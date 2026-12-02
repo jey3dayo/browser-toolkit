@@ -409,6 +409,69 @@ describe("Notion cache lifetimes", () => {
       label: "Reading",
     };
 
+    it("resumes a picker preview only on expansion and reuses the first page's columns and database details", async () => {
+      const firstSource = standalone(SOURCE, DATABASE, "");
+      const nextSource = standalone(SECOND_SOURCE, SECOND_DATABASE, "Reading");
+      answers[SEARCH] = () =>
+        sent().filter((request) => request === SEARCH).length === 1
+          ? searchPage(
+              [
+                {
+                  ...firstSource,
+                  properties: {
+                    Title: {
+                      id: "title",
+                      name: "Preview title",
+                      title: {},
+                      type: "title",
+                    },
+                  },
+                },
+              ],
+              "next"
+            )
+          : searchPage([nextSource]);
+
+      const preview = { preview: true };
+      const first = await sendCandidates(preview);
+      expect(sent()).toEqual([SEARCH, GET_DATABASE]);
+      expect(first).toMatchObject({
+        type: "Success",
+        value: { hasMore: true, options: [{ label: "Bookmarks" }] },
+      });
+      expect(await sendCandidates(preview)).toEqual(first);
+      expect(await send(SCHEMA)).toMatchObject({
+        value: { properties: [{ name: "Preview title" }] },
+      });
+      expect(sent()).toEqual([SEARCH, GET_DATABASE]);
+
+      expect(await sendCandidates()).toMatchObject({
+        value: { options: [{ label: "Bookmarks" }, { label: "Reading" }] },
+      });
+      expect(sent()).toEqual([SEARCH, GET_DATABASE, SEARCH]);
+      expect(
+        JSON.parse(String(network.mock.calls.at(-1)?.[1]?.body))
+      ).toMatchObject({ start_cursor: "next" });
+      expect(await send({ ...SCHEMA, refresh: true })).toMatchObject({
+        value: { properties: [{ name: "Tags" }, { name: "Title" }] },
+      });
+      expect(sent().at(-1)).toBe(GET_SOURCE);
+    });
+
+    it("drops columns learned from search when a refresh finds the source is gone", async () => {
+      const sourceObject = await (await source()()).json();
+      answers[SEARCH] = () => searchPage([sourceObject]);
+      await sendCandidates({ preview: true });
+      expect(await send(SCHEMA)).toMatchObject({ type: "Success" });
+      answers[GET_SOURCE] = apiError(404, "object_not_found");
+      network.mockClear();
+      expect(await send({ ...SCHEMA, refresh: true })).toMatchObject(
+        failed("not-found")
+      );
+      expect(await send(SCHEMA)).toMatchObject(failed("not-found"));
+      expect(sent()).toEqual([GET_SOURCE, GET_SOURCE]);
+    });
+
     it("answers with the first search page while the rest is pending, then gives the whole list to the settle request without searching again", async () => {
       const { release } = holdSecondSearchPage();
 

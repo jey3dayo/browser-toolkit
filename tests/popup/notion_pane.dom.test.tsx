@@ -336,11 +336,11 @@ function destinationBlock() {
     ?.textContent;
 }
 
-async function renderOptions(runtime: PopupRuntime) {
+async function renderOptions(runtime: PopupRuntime, newForm = false) {
   await act(async () => {
     root.render(
       <NotionOptionsPane
-        focusRequest={null}
+        focusRequest={newForm ? { target: "notion-new-form" } : null}
         navigationGuard={{ current: null }}
         navigate={navigate}
         notify={notify}
@@ -531,6 +531,17 @@ function editorRuntime(
 }
 
 describe("Notion form editor", () => {
+  it("opens the new form directly without resolving destinations of saved forms", async () => {
+    const resolveDestinations = vi.fn(() => []);
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM],
+      resolveDestinations,
+    });
+    await renderOptions(runtime, true);
+    expect(getButton("既存 DB を接続")).toBeDefined();
+    expect(resolveDestinations).not.toHaveBeenCalled();
+  });
+
   it("looks up only the saved destination until a replacement is requested", async () => {
     const resolveDestinations = vi.fn((pairs) =>
       pairs.map((pair: NotionDatabaseOption) => ({
@@ -562,6 +573,7 @@ describe("Notion form editor", () => {
     expect(requests).toHaveBeenCalledWith({
       action: "notionListDatabases",
       allowStale: true,
+      preview: true,
       version: NOTION_PROTOCOL_VERSION,
     });
     await click("編集に戻る");
@@ -1073,6 +1085,26 @@ describe("Notion form editor", () => {
         .map(([request]) => request)
         .filter((request) => request.action === "notionListDatabases");
 
+    it("lets the user expand a partial preview to choose a destination beyond it", async () => {
+      const { runtime, requests } = testRuntime({
+        respond: (request) =>
+          request.action === "notionListDatabases"
+            ? Result.succeed(
+                request.preview
+                  ? { hasMore: true, incomplete: false, options: [reading] }
+                  : { incomplete: false, options: [reading, archive] }
+              )
+            : Result.succeed(schema()),
+      });
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+      expect(optionLabels()).toEqual(["Reading Room"]);
+      expect(listRequests(requests)).toHaveLength(1);
+      await click("すべての保存先を表示");
+      expect(optionLabels()).toEqual(["Reading Room", "Archive Notes"]);
+      expect(listRequests(requests).at(-1)).not.toHaveProperty("preview");
+    });
+
     it("draws the first candidates before the remaining ones are resolved and swaps in the settled list", async () => {
       const { resolvers, settle } = pendingSettles();
       const { requests, runtime } = resolvingRuntime([reading], settle);
@@ -1086,11 +1118,13 @@ describe("Notion form editor", () => {
         {
           action: "notionListDatabases",
           allowStale: true,
+          preview: true,
           version: NOTION_PROTOCOL_VERSION,
         },
         {
           action: "notionListDatabases",
           allowStale: true,
+          preview: true,
           settle: true,
           version: NOTION_PROTOCOL_VERSION,
         },
@@ -2909,7 +2943,6 @@ describe("Notion clip pane", () => {
       action: "notionGetDatabaseSchema",
       databaseId: DATABASE,
       dataSourceId: SOURCE_A,
-      includeDatabaseUrl: true,
       version: NOTION_PROTOCOL_VERSION,
     });
 
@@ -3964,9 +3997,17 @@ describe("Notion clip pane", () => {
   it("offers a verified destination link and stops popup resubmission after an unverified response", async () => {
     const databaseUrl = "https://www.notion.so/bookmarks";
     const { runtime, requests } = testRuntime({
+      resolveDestinations: () => [
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE_A,
+          label: "記事一覧",
+          url: databaseUrl,
+        },
+      ],
       respond: (request) =>
         request.action === "notionGetDatabaseSchema"
-          ? Result.succeed({ ...schema(), databaseUrl })
+          ? Result.succeed(schema())
           : Result.succeed({ ...PAGE, url: "http://example.test/untrusted" }),
     });
     await render(runtime);

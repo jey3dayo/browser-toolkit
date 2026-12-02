@@ -86,6 +86,19 @@ function getDeletionAvailability(
   };
 }
 
+function formsForDestinationLookup(
+  forms: NotionForm[] | null,
+  view: OptionsView | null,
+  requested: NotionFocusRequest | null,
+  handled: NotionFocusRequest | null
+) {
+  return view?.type === "new" ||
+    view?.type === "clip" ||
+    (requested !== handled && requested?.target === "notion-new-form")
+    ? null
+    : forms;
+}
+
 export function NotionOptionsPane({
   focusRequest,
   navigationGuard,
@@ -148,7 +161,9 @@ export function NotionOptionsPane({
     showForms,
   });
   const hasToken = Boolean(state.savedToken);
-  const resolvedForms = useFormsIgnoringOrder(forms);
+  const resolvedForms = useFormsIgnoringOrder(
+    formsForDestinationLookup(forms, view, focusRequest, handledFocus.current)
+  );
   const destinations = useNotionDestinations(
     runtime,
     resolvedForms,
