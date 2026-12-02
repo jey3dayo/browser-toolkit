@@ -912,11 +912,11 @@ describe("Notion form clip action and content settings", () => {
         "画像",
       ]);
       expect(blockSummaries()).toEqual([
-        "記事の本文をこの位置に保存",
+        "記事の本文",
         "出典メモ",
         "",
         "ページ URL",
-        "固定値: https://images.example.com/banner.png",
+        "https://images.example.com/banner.png",
       ]);
       await click("フォームを保存");
       expect(savedForms(requests)[0]).toMatchObject({

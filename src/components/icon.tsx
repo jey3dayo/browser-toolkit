@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   ArrowUp,
   AtSign,
   Bookmark,
@@ -10,12 +11,14 @@ import {
   CircleChevronDown,
   CircleDot,
   CircleSlash,
+  CircleUser,
   Clock,
   Copy,
   Ellipsis,
   Eye,
   EyeOff,
   FileText,
+  Globe,
   Hash,
   Image,
   Layers,
@@ -40,11 +43,13 @@ import {
   Table,
   Text,
   Type,
+  User,
   X,
   Zap,
 } from "lucide-react";
 
 export type IconName =
+  | "arrow-right"
   | "arrow-up"
   | "at-sign"
   | "bookmark"
@@ -56,6 +61,7 @@ export type IconName =
   | "circle-chevron-down"
   | "circle-dot"
   | "circle-slash"
+  | "circle-user"
   | "clock"
   | "close"
   | "copy"
@@ -63,6 +69,7 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "file-text"
+  | "globe"
   | "hash"
   | "image"
   | "layers"
@@ -86,9 +93,11 @@ export type IconName =
   | "table"
   | "text"
   | "type"
+  | "user"
   | "zap";
 
 const icons: Record<IconName, React.ComponentType<LucideProps>> = {
+  "arrow-right": ArrowRight,
   "arrow-up": ArrowUp,
   "at-sign": AtSign,
   bookmark: Bookmark,
@@ -100,6 +109,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   "circle-chevron-down": CircleChevronDown,
   "circle-dot": CircleDot,
   "circle-slash": CircleSlash,
+  "circle-user": CircleUser,
   clock: Clock,
   close: X,
   copy: Copy,
@@ -107,6 +117,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   eye: Eye,
   "eye-off": EyeOff,
   "file-text": FileText,
+  globe: Globe,
   hash: Hash,
   image: Image,
   layers: Layers,
@@ -130,6 +141,7 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   table: Table,
   text: Text,
   type: Type,
+  user: User,
   zap: Zap,
 };
 

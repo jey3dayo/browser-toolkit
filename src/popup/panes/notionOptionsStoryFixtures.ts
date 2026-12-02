@@ -71,6 +71,58 @@ export const fieldRowsForm: NotionForm = {
   ],
 };
 
+export const LONG_COLUMN_NAME = "記事を読んだあとに書き残しておく感想とメモ";
+const tagOptions = ["tech", "design", "research", "later", "archive"].map(
+  (name) => ({ id: name, name })
+);
+
+export const closedRowsProperties: NotionDatabaseSchema["properties"] = [
+  ...properties,
+  { id: "tags", name: "Tags", options: tagOptions, type: "multi_select" },
+  { id: "long", name: LONG_COLUMN_NAME, type: "rich_text" },
+  { id: "summary", name: "Summary", type: "rich_text" },
+];
+
+export const closedRowsForm: NotionForm = {
+  ...form,
+  defaults: [
+    { propertyId: "source", type: "url", value: "https://example.com/" },
+    { propertyId: "status", type: "status", value: "inbox" },
+    { propertyId: "memo", type: "rich_text", value: "Notes" },
+    {
+      propertyId: "tags",
+      type: "multi_select",
+      value: tagOptions.map(({ id }) => id),
+    },
+    {
+      propertyId: "long",
+      type: "rich_text",
+      value: "あとで読み返すときのために、気になった箇所を書き残しておく",
+    },
+    { propertyId: "pinned", type: "checkbox", value: false },
+  ],
+  fieldSettings: [
+    { propertyId: "status", required: true },
+    { hidden: true, propertyId: "memo" },
+    { propertyId: "tags" },
+    { hidden: true, propertyId: "long", required: true },
+    { propertyId: "category" },
+    { propertyId: "summary" },
+    { propertyId: "published" },
+    { propertyId: "pinned" },
+  ],
+  fieldSources: [
+    { propertyId: "status", source: "fixed", type: "status" },
+    { propertyId: "memo", source: "page-title", type: "rich_text" },
+    { propertyId: "tags", source: "fixed", type: "multi_select" },
+    { propertyId: "long", source: "fixed", type: "rich_text" },
+    { propertyId: "category", source: "fixed", type: "select" },
+    { propertyId: "summary", source: "none", type: "rich_text" },
+    { propertyId: "published", source: "publication-date", type: "date" },
+    { propertyId: "pinned", source: "fixed", type: "checkbox" },
+  ],
+};
+
 export const contentBlocksForm: NotionForm = {
   ...form,
   clipAction: "webpage-content",
@@ -87,6 +139,11 @@ export const contentBlocksForm: NotionForm = {
     ],
     pageContent: true,
   },
+};
+
+export const contentRowsForm: NotionForm = {
+  ...contentBlocksForm,
+  content: { ...contentBlocksForm.content, pageContent: false },
 };
 
 export const fixedChoiceForm: NotionForm = {
