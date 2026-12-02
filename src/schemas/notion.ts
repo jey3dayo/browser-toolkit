@@ -573,6 +573,7 @@ export const NotionErrorSchema = object({
     "unknown-outcome",
     "unavailable-destination",
     "tab-changed",
+    "superseded",
     "http",
   ]),
   message: optional(pipe(string(), maxLength(300))),

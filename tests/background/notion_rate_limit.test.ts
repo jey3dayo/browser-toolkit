@@ -10,10 +10,19 @@ import {
   testNotionConnection,
 } from "@/background/notion";
 import {
+  readNotionDatabaseList,
+  resetNotionDiscovery,
+} from "@/background/notion_cached_reads";
+import {
   requestNotion,
+  requestNotionAs,
   resetNotionRequestState,
 } from "@/background/notion_http";
-import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
+import {
+  NOTION_PROTOCOL_VERSION,
+  type NotionCreatePageInput,
+  type NotionForm,
+} from "@/schemas/notion";
 import { debugLog } from "@/utils/debug_log";
 import { paragraph, text } from "../helpers/notionBlocks";
 import {
@@ -48,6 +57,13 @@ const SEARCHED = [1, 2, 3].map((n) => ({
   dataSourceId: `00000000-0000-4000-8000-0000000000c${n}`,
 }));
 const SEARCHED_DATABASE_REQUESTS = SEARCHED.map(
+  ({ databaseId }) => `GET /v1/databases/${databaseId}`
+);
+const NEWER_SEARCHED = [4, 5].map((n) => ({
+  databaseId: `00000000-0000-4000-8000-0000000000d${n}`,
+  dataSourceId: `00000000-0000-4000-8000-0000000000c${n}`,
+}));
+const NEWER_DATABASE_REQUESTS = NEWER_SEARCHED.map(
   ({ databaseId }) => `GET /v1/databases/${databaseId}`
 );
 const FORM: NotionForm = {
@@ -93,12 +109,12 @@ function answerByRequest(
   });
 }
 
-function searchedSources(nextCursor?: string): Response {
+function searchedSources(nextCursor?: string, sources = SEARCHED): Response {
   return Response.json({
     has_more: nextCursor !== undefined,
     next_cursor: nextCursor ?? null,
     object: "list",
-    results: SEARCHED.map(({ databaseId, dataSourceId }) => ({
+    results: sources.map(({ databaseId, dataSourceId }) => ({
       id: dataSourceId,
       in_trash: false,
       object: "data_source",
@@ -770,5 +786,189 @@ describe("Notion request priority", () => {
       SEARCHED_DATABASE_REQUESTS[0],
       SEARCHED_DATABASE_REQUESTS[1],
     ]);
+  });
+});
+
+describe("Notion search term changes", () => {
+  function listFor(query: string, settle?: true) {
+    return readNotionDatabaseList(TOKEN, {
+      action: "notionListDatabases",
+      query,
+      version: NOTION_PROTOCOL_VERSION,
+      ...(settle && { settle }),
+    });
+  }
+
+  function answerSearchTerms(newer = NEWER_SEARCHED): void {
+    answerDiscovery((request, body) => {
+      if (
+        request === "POST /v1/search" &&
+        typeof body === "string" &&
+        body.includes("新しい語")
+      ) {
+        return searchedSources(undefined, newer);
+      }
+      const found = NEWER_SEARCHED.find(
+        ({ databaseId }) => request === `GET /v1/databases/${databaseId}`
+      );
+      return (
+        found &&
+        childDatabase(found.databaseId, found.dataSourceId, {
+          type: "workspace",
+        })()
+      );
+    });
+  }
+
+  async function startQueuedSearch(): Promise<void> {
+    await listFor("古い語");
+    await vi.advanceTimersByTimeAsync(1);
+  }
+
+  beforeEach(() => {
+    resetNotionDiscovery();
+  });
+
+  it("does not send the queued follow-up reads of an earlier search term once the term changes", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+
+    await listFor("新しい語", true);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      "POST /v1/search",
+      ...NEWER_DATABASE_REQUESTS,
+    ]);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("settles the new search term without waiting behind the earlier term's follow-up reads", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+    const changedAt = Date.now();
+
+    const fresh = await listFor("新しい語", true);
+
+    expect(fresh).toMatchObject({
+      type: "Success",
+      value: {
+        incomplete: false,
+        options: NEWER_SEARCHED.map(({ databaseId, dataSourceId }) => ({
+          databaseId,
+          dataSourceId,
+        })),
+      },
+    });
+    expect(Date.now() - changedAt).toBeLessThanOrEqual(
+      (1 + NEWER_SEARCHED.length) * 400
+    );
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      "POST /v1/search",
+      ...NEWER_DATABASE_REQUESTS,
+    ]);
+  });
+
+  it("answers a screen that was still waiting for the earlier search term", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+    const stale = listFor("古い語", true);
+
+    await listFor("新しい語", true);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(
+      Promise.race([stale, Promise.resolve("pending")])
+    ).resolves.not.toBe("pending");
+  });
+
+  it("sends a follow-up read once when the new search term needs the same read", async () => {
+    answerSearchTerms([SEARCHED[2], NEWER_SEARCHED[0]]);
+    await startQueuedSearch();
+
+    const fresh = await listFor("新しい語", true);
+
+    expect(fresh).toMatchObject({
+      type: "Success",
+      value: {
+        options: [
+          { databaseId: SEARCHED[2].databaseId },
+          { databaseId: NEWER_SEARCHED[0].databaseId },
+        ],
+      },
+    });
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      "POST /v1/search",
+      SEARCHED_DATABASE_REQUESTS[2],
+      NEWER_DATABASE_REQUESTS[0],
+    ]);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("sends a follow-up read of the earlier search term when the user asks for the same read", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+
+    const fresh = listFor("新しい語", true);
+    const resolved = await resolveNotionDestinations(TOKEN, [SEARCHED[2]]);
+    await fresh;
+
+    expect(resolved.options).toMatchObject([
+      { databaseId: SEARCHED[2].databaseId },
+    ]);
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      SEARCHED_DATABASE_REQUESTS[2],
+      "POST /v1/search",
+      ...NEWER_DATABASE_REQUESTS,
+    ]);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("answers a read of a search term that already changed without sending it", async () => {
+    expect(
+      await requestNotionAs(
+        "background",
+        TOKEN,
+        `/v1/databases/${DATABASE}`,
+        undefined,
+        AbortSignal.abort()
+      )
+    ).toMatchObject({ error: { kind: "superseded" }, type: "Failure" });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("does not send the earlier search term's reads when the pause from a 429 ends", async () => {
+    let limitedOnce = false;
+    answerDiscovery((request, body) => {
+      if (request === SEARCHED_DATABASE_REQUESTS[0] && !limitedOnce) {
+        limitedOnce = true;
+        return limited("2")();
+      }
+      if (
+        request === "POST /v1/search" &&
+        typeof body === "string" &&
+        body.includes("新しい語")
+      ) {
+        return emptySearch();
+      }
+    });
+    await listFor("古い語");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(network).toHaveBeenCalledTimes(2);
+
+    await listFor("新しい語", true);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      SEARCHED_DATABASE_REQUESTS[0],
+      "POST /v1/search",
+    ]);
+    expect(sentAt[2]).toBeGreaterThanOrEqual(START + 2000);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
   });
 });

@@ -65,6 +65,7 @@ export function notionConnectionId(
 }
 
 type HeldDiscovery = {
+  controller?: AbortController;
   discovery: NotionDiscovery;
   previewId?: string;
   outcome: Promise<NotionResult<NotionDatabaseSearch>>;
@@ -113,14 +114,17 @@ function holdDiscovery(
   resumed?: NotionDiscovery
 ): HeldDiscovery {
   const previewId = preview ? crypto.randomUUID() : undefined;
+  const controller = query === undefined ? undefined : new AbortController();
   const discovery =
     resumed ??
     discoverNotionDatabases(token, query, {
       preview,
       rememberSchemas: (schemas, fetchedAt) =>
         rememberSearchSchemas(token, schemas, fetchedAt),
+      signal: controller?.signal,
     });
   const held: HeldDiscovery = {
+    controller,
     discovery,
     outcome: discovery.settled.then(async (live) => {
       await rememberDiscovery(token, live, query === undefined, previewId);
@@ -138,6 +142,9 @@ function holdDiscovery(
 }
 
 function startSearch(token: string, query: string): HeldDiscovery {
+  if (heldSearch && !heldSearch.settled) {
+    heldSearch.controller?.abort();
+  }
   heldSearch = holdDiscovery(token, query);
   return heldSearch;
 }

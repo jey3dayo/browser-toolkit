@@ -91,12 +91,23 @@ type NotionDatabaseInfo = {
   url?: string;
 };
 
+type RequestOrigin = {
+  priority: NotionRequestPriority;
+  signal?: AbortSignal;
+};
+
 async function fetchParentPageTitle(
   token: string,
   pageId: string,
-  priority: NotionRequestPriority
+  { priority, signal }: RequestOrigin
 ): Promise<string | undefined> {
-  const result = await requestNotionAs(priority, token, `/v1/pages/${pageId}`);
+  const result = await requestNotionAs(
+    priority,
+    token,
+    `/v1/pages/${pageId}`,
+    undefined,
+    signal
+  );
   if (Result.isFailure(result) || !result.value.response.ok) {
     return undefined;
   }
@@ -118,13 +129,13 @@ function fetchParentPageTitleOnce(
   token: string,
   pageId: string,
   titles: ParentPageTitles,
-  priority: NotionRequestPriority
+  origin: RequestOrigin
 ): Promise<string | undefined> {
   const known = titles.get(pageId);
   if (known) {
     return known;
   }
-  const title = fetchParentPageTitle(token, pageId, priority);
+  const title = fetchParentPageTitle(token, pageId, origin);
   titles.set(pageId, title);
   return title;
 }
@@ -133,14 +144,14 @@ async function fetchContainingPageTitle(
   token: string,
   parent: NotionApiParent,
   titles: ParentPageTitles,
-  priority: NotionRequestPriority,
+  origin: RequestOrigin,
   visited = new Set<string>()
 ): Promise<string | undefined> {
   if (!parent || parent.type === "workspace") {
     return "";
   }
   if (parent.type === "page_id" && parent.page_id) {
-    return fetchParentPageTitleOnce(token, parent.page_id, titles, priority);
+    return fetchParentPageTitleOnce(token, parent.page_id, titles, origin);
   }
   const blockId = parent.block_id;
   if (
@@ -153,9 +164,11 @@ async function fetchContainingPageTitle(
   }
   visited.add(blockId);
   const result = await requestNotionAs(
-    priority,
+    origin.priority,
     token,
-    `/v1/blocks/${blockId}`
+    `/v1/blocks/${blockId}`,
+    undefined,
+    origin.signal
   );
   if (Result.isFailure(result) || !result.value.response.ok) {
     return undefined;
@@ -172,14 +185,13 @@ async function fetchContainingPageTitle(
     token,
     parsed.output.parent,
     titles,
-    priority,
+    origin,
     visited
   );
 }
 
 type ReportRequestFailure = (error: NotionError, databaseId: string) => void;
-type DiscoveryReport = {
-  priority: NotionRequestPriority;
+type DiscoveryReport = RequestOrigin & {
   record?: RecordDiscoveryDiagnostic;
   reportFailure?: ReportRequestFailure;
 };
@@ -187,14 +199,16 @@ type DiscoveryReport = {
 async function fetchNotionDatabase(
   token: string,
   databaseId: string,
-  priority: NotionRequestPriority,
+  { priority, signal }: RequestOrigin,
   record?: RecordDiscoveryDiagnostic,
   reportFailure?: ReportRequestFailure
 ) {
   const result = await requestNotionAs(
     priority,
     token,
-    `/v1/databases/${databaseId}`
+    `/v1/databases/${databaseId}`,
+    undefined,
+    signal
   );
   if (Result.isFailure(result)) {
     record?.({
@@ -274,12 +288,13 @@ async function fetchNotionDatabaseInfo(
   token: string,
   databaseId: string,
   titles: ParentPageTitles,
-  { priority, record, reportFailure }: DiscoveryReport
+  { priority, record, reportFailure, signal }: DiscoveryReport
 ): Promise<NotionDatabaseInfo | undefined> {
+  const origin = { priority, signal };
   const database = await fetchNotionDatabase(
     token,
     databaseId,
-    priority,
+    origin,
     record,
     reportFailure
   );
@@ -290,7 +305,7 @@ async function fetchNotionDatabaseInfo(
     token,
     database.parent,
     titles,
-    priority
+    origin
   );
   if (parentLabel === undefined) {
     recordUnresolvedParent(record, databaseId, database.parent);
@@ -483,12 +498,12 @@ type FetchedNotionDatabase = {
 async function fetchNotionDatabaseDetail(
   token: string,
   databaseId: string,
-  { priority, record, reportFailure }: DiscoveryReport
+  { priority, record, reportFailure, signal }: DiscoveryReport
 ): Promise<FetchedNotionDatabase | undefined> {
   const database = await fetchNotionDatabase(
     token,
     databaseId,
-    priority,
+    { priority, signal },
     record,
     reportFailure
   );
@@ -505,14 +520,12 @@ async function labelParent(
   databaseId: string,
   parent: NotionApiParent,
   titles: ParentPageTitles,
-  { priority, record }: DiscoveryReport
+  { priority, record, signal }: DiscoveryReport
 ): Promise<string | undefined> {
-  const parentLabel = await fetchContainingPageTitle(
-    token,
-    parent,
-    titles,
-    priority
-  );
+  const parentLabel = await fetchContainingPageTitle(token, parent, titles, {
+    priority,
+    signal,
+  });
   if (parentLabel === undefined) {
     recordUnresolvedParent(record, databaseId, parent);
   }
@@ -538,7 +551,7 @@ async function resolveDatabaseParentLabel(
   const database = await fetchNotionDatabase(
     token,
     databaseId,
-    report.priority,
+    report,
     report.record,
     report.reportFailure
   );
@@ -653,7 +666,7 @@ async function resolveSearchedOptions(
 
 async function finishNotionSearch(
   token: string,
-  priority: NotionRequestPriority,
+  origin: RequestOrigin,
   sources: Map<string, RawNotionSource>,
   record: RecordDiscoveryDiagnostic | undefined,
   databases: Map<string, FetchedNotionDatabase | undefined>,
@@ -668,7 +681,7 @@ async function finishNotionSearch(
     token,
     [...sources.values()],
     {
-      priority,
+      ...origin,
       record,
       reportFailure: (reported) => failures.push(reported),
     },
@@ -725,7 +738,7 @@ function addSearchSources(
 
 async function searchNotionPage(
   token: string,
-  priority: NotionRequestPriority,
+  { priority, signal }: RequestOrigin,
   page: number,
   record: RecordDiscoveryDiagnostic | undefined,
   query: string | undefined,
@@ -737,7 +750,13 @@ async function searchNotionPage(
     page_size: cursor === undefined ? FIRST_SEARCH_PAGE_SIZE : SEARCH_PAGE_SIZE,
     start_cursor: cursor,
   });
-  const result = await requestNotionAs(priority, token, "/v1/search", body);
+  const result = await requestNotionAs(
+    priority,
+    token,
+    "/v1/search",
+    body,
+    signal
+  );
   if (Result.isFailure(result)) {
     record?.({
       errorKind: result.error.kind,
@@ -838,6 +857,7 @@ function previewSources(sources: Map<string, RawNotionSource>) {
 
 type DiscoveryOptions = {
   preview?: boolean;
+  signal?: AbortSignal;
   rememberSchemas?: (
     schemas: NotionDatabaseSchema[],
     fetchedAt: number
@@ -847,7 +867,7 @@ type DiscoveryOptions = {
 export function discoverNotionDatabases(
   token: string,
   query?: string,
-  { preview, rememberSchemas }: DiscoveryOptions = {}
+  { preview, rememberSchemas, signal }: DiscoveryOptions = {}
 ): NotionDiscovery {
   const diagnostics = createDiscoveryDiagnostics();
   const record = diagnostics?.record;
@@ -859,7 +879,7 @@ export function discoverNotionDatabases(
     const priority = cursor === undefined ? "foreground" : "background";
     const searched = await searchNotionPage(
       token,
-      priority,
+      { priority, signal },
       page,
       record,
       query,
@@ -898,7 +918,7 @@ export function discoverNotionDatabases(
         : await collectRemainingSources(readPage, outcome);
       const result = await finishNotionSearch(
         token,
-        "background",
+        { priority: "background", signal },
         limited ? visible : sources,
         record,
         databases,
@@ -1014,8 +1034,11 @@ export async function getNotionDatabaseSchema(
     return schema;
   }
   const databaseUrl = includeDatabaseUrl
-    ? (await fetchNotionDatabase(token, schema.value.databaseId, "foreground"))
-        ?.url
+    ? (
+        await fetchNotionDatabase(token, schema.value.databaseId, {
+          priority: "foreground",
+        })
+      )?.url
     : undefined;
   return Result.succeed({
     ...schema.value,
