@@ -914,9 +914,38 @@ describe("Notion search term changes", () => {
     ]);
   });
 
+  it("keeps the finished search of the new term when the earlier term's screen asks to settle late", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+    await listFor("新しい語");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const sent = requests();
+
+    expect(await listFor("古い語", true)).toMatchObject({ type: "Success" });
+    expect(await listFor("新しい語", true)).toMatchObject({
+      type: "Success",
+      value: {
+        incomplete: false,
+        options: NEWER_SEARCHED.map(({ databaseId }) => ({ databaseId })),
+      },
+    });
+    expect(requests()).toEqual([
+      ...sent,
+      "POST /v1/search",
+      ...SEARCHED_DATABASE_REQUESTS,
+    ]);
+  });
+
   it("does not count a pause that only a dropped read waited out toward the 8 second limit", async () => {
-    answerWith(limited("5"), limited("4"), bot);
     const changed = new AbortController();
+    answerWith(
+      () => {
+        setTimeout(() => changed.abort(), 1000);
+        return limited("5")();
+      },
+      limited("4"),
+      bot
+    );
     const dropped = requestNotionAs(
       "background",
       TOKEN,
@@ -924,8 +953,6 @@ describe("Notion search term changes", () => {
       undefined,
       changed.signal
     );
-    await vi.advanceTimersByTimeAsync(1000);
-    changed.abort();
 
     expect(await dropped).toMatchObject({
       error: { kind: "superseded" },

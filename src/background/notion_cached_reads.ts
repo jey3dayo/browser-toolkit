@@ -217,12 +217,11 @@ function readNotionDatabaseSearch(
   if (settle && heldSearch && !heldSearch.settled) {
     return Promise.resolve(Result.fail({ kind: "superseded" }));
   }
-  return answerHeldDiscovery(
-    joinOrStartSearch(token, query),
-    settle,
-    undefined,
-    undefined
-  );
+  const held =
+    settle && heldSearch
+      ? holdDiscovery(token, query)
+      : joinOrStartSearch(token, query);
+  return answerHeldDiscovery(held, settle, undefined, undefined);
 }
 
 export async function readNotionDatabaseList(
