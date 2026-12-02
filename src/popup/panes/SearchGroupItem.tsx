@@ -4,6 +4,7 @@ import { Button } from "@/components/shared/Button";
 import { Input } from "@/components/shared/Input";
 import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
 import { Switch } from "@/components/shared/Switch";
+import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { SearchEngineGroup } from "@/search_engine_groups";
 import type { SearchEngine } from "@/search_engine_types";
@@ -147,6 +148,9 @@ function GroupEngineMembershipList({
   const engineIdSet = new Set(group.engineIds);
   return (
     <div className="group-engines-list">
+      <Hint as="div" className="group-engines-header">
+        {t("searchGroups.enginesLabel")}
+      </Hint>
       {engines.map((engine) => (
         <GroupEngineMembershipRow
           checked={engineIdSet.has(engine.id)}
@@ -204,8 +208,9 @@ export function SearchGroupItem(
     toggleGroupExpand(group.id);
   }, [toggleGroupExpand, group.id]);
 
-  const listItemActions = useMemo(
-    () => (
+  const listItemActions = useMemo(() => {
+    const editLabel = t("searchGroups.editAria", { name: group.name });
+    return (
       <>
         <Switch
           aria-label={t("searchGroups.enableAria", { name: group.name })}
@@ -214,9 +219,10 @@ export function SearchGroupItem(
           onCheckedChange={handleToggleGroupEnabled}
         />
         <Button
-          aria-label={t("searchGroups.editAria", { name: group.name })}
+          aria-label={editLabel}
           data-testid={`edit-group-${group.id}`}
           onClick={handleStartEditing}
+          title={editLabel}
           type="button"
           variant="edit"
         >
@@ -231,18 +237,20 @@ export function SearchGroupItem(
           {t("common.delete")}
         </Button>
       </>
-    ),
-    [group, handleToggleGroupEnabled, handleStartEditing, handleRemoveGroup]
-  );
-  const listItemLeading = useMemo(
-    () => (
+    );
+  }, [group, handleToggleGroupEnabled, handleStartEditing, handleRemoveGroup]);
+  const listItemLeading = useMemo(() => {
+    const expandLabel = t(
+      isExpanded ? "searchGroups.collapseAria" : "searchGroups.expandAria",
+      { name: group.name }
+    );
+    return (
       <Button
-        aria-label={t(
-          isExpanded ? "searchGroups.collapseAria" : "searchGroups.expandAria",
-          { name: group.name }
-        )}
+        aria-expanded={isExpanded}
+        aria-label={expandLabel}
         data-testid={`expand-group-${group.id}`}
         onClick={handleToggleGroupExpand}
+        title={expandLabel}
         type="button"
         variant="expandIndicator"
       >
@@ -252,9 +260,8 @@ export function SearchGroupItem(
           size={14}
         />
       </Button>
-    ),
-    [group.id, group.name, isExpanded, handleToggleGroupExpand]
-  );
+    );
+  }, [group.id, group.name, isExpanded, handleToggleGroupExpand]);
 
   return (
     <div>
@@ -269,6 +276,7 @@ export function SearchGroupItem(
           />
         ) : (
           <Button
+            aria-expanded={isExpanded}
             onClick={handleToggleGroupExpand}
             type="button"
             variant="groupExpand"

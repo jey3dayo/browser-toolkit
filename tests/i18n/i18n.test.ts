@@ -65,13 +65,31 @@ describe("i18n", () => {
     expect(i18n.t("templatesPane.new")).toBe("新規追加");
     expect(i18n.t("calendarPane.run")).toBe("抽出する");
     expect(i18n.t("searchGroups.editAria", { name: "買い物" })).toBe(
-      "買い物を編集"
+      "買い物の名前を変更"
     );
     expect(i18n.t("searchGroups.expandAria", { name: "買い物" })).toBe(
-      "買い物を展開"
+      "買い物の検索エンジンを表示"
     );
     expect(i18n.t("searchGroups.collapseAria", { name: "買い物" })).toBe(
-      "買い物を折りたたみ"
+      "買い物の検索エンジンを隠す"
+    );
+    expect(i18n.t("searchGroups.usageHint")).toBe(
+      "グループをクリックすると、含める検索エンジンを選べます。OFFにしたグループは表示されません。"
+    );
+    expect(i18n.t("searchGroups.enginesLabel")).toBe(
+      "このグループに含める検索エンジン"
+    );
+    expect(i18n.t("searchEngines.description")).toBe(
+      "検索エンジンを登録すると、ホームや右クリックメニューから検索できます。"
+    );
+    expect(i18n.t("searchEngines.namePlaceholder")).toBe(
+      "新しい検索エンジン名（例: Wikipedia）"
+    );
+    expect(i18n.t("searchEngines.urlTemplatePlaceholder")).toBe(
+      "URLテンプレート（例: https://ja.wikipedia.org/w/index.php?search={query}）"
+    );
+    expect(i18n.t("homeSearch.placeholder")).toBe(
+      "検索語を入力（Enter で先頭の検索エンジンを開く）"
     );
     expect(i18n.t("debug.logActions")).toBe("ログ操作");
     expect(i18n.t("tablePane.status.urlPatterns", { count: 2 })).toBe(

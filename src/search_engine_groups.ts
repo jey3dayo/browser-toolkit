@@ -1,8 +1,8 @@
 /**
  * 検索エンジングループ機能
  *
- * 複数の検索エンジンをまとめて実行するグループ機能です。
- * 例: 「日用品系」グループでAmazon、楽天、価格.comなどを一括検索
+ * 複数の検索エンジンをまとめて検索するグループ機能です。
+ * 例: 「通販・価格比較」グループでAmazon、楽天、価格.comなどを一括検索
  */
 
 import type { SearchEngine } from "@/search_engine_types";
@@ -37,13 +37,14 @@ export type SearchEngineGroup = {
 };
 
 /**
- * デフォルトの検索エンジングループ
+ * デフォルトの検索エンジングループID
+ * 既存ストレージデータとの互換性のため、ID文字列自体は変更しない
  */
 export const SEARCH_ENGINE_GROUP_IDS = {
-  DAILY_NEEDS: "group:daily-needs-5e2b8f14",
-  DEEP_COMPARISON: "group:deep-comparison-9a4c6d27",
+  RETAIL_AND_FLEA_COMPARE: "group:deep-comparison-9a4c6d27",
+  RETAIL_COMPARE: "group:daily-needs-5e2b8f14",
   SHOPPING: "group:shopping-e8c8a7d5",
-  TREND: "group:trend-9f3b2d1a",
+  SNS_AND_VIDEO: "group:trend-9f3b2d1a",
 } as const;
 
 export const DEFAULT_SEARCH_ENGINE_GROUPS: SearchEngineGroup[] = [
@@ -56,8 +57,8 @@ export const DEFAULT_SEARCH_ENGINE_GROUPS: SearchEngineGroup[] = [
       BUILTIN_SEARCH_ENGINE_IDS.YODOBASHI,
       BUILTIN_SEARCH_ENGINE_IDS.BICCAMERA,
     ],
-    id: SEARCH_ENGINE_GROUP_IDS.DAILY_NEEDS,
-    name: "日用品系",
+    id: SEARCH_ENGINE_GROUP_IDS.RETAIL_COMPARE,
+    name: "通販・価格比較",
   },
   {
     enabled: true,
@@ -71,8 +72,8 @@ export const DEFAULT_SEARCH_ENGINE_GROUPS: SearchEngineGroup[] = [
       BUILTIN_SEARCH_ENGINE_IDS.RAKUMA,
       BUILTIN_SEARCH_ENGINE_IDS.PAYPAY_FLEAMARKET,
     ],
-    id: SEARCH_ENGINE_GROUP_IDS.DEEP_COMPARISON,
-    name: "徹底比較",
+    id: SEARCH_ENGINE_GROUP_IDS.RETAIL_AND_FLEA_COMPARE,
+    name: "通販・フリマ比較",
   },
   {
     enabled: true,
@@ -81,8 +82,8 @@ export const DEFAULT_SEARCH_ENGINE_GROUPS: SearchEngineGroup[] = [
       BUILTIN_SEARCH_ENGINE_IDS.YOUTUBE,
       BUILTIN_SEARCH_ENGINE_IDS.GOOGLE,
     ],
-    id: SEARCH_ENGINE_GROUP_IDS.TREND,
-    name: "トレンド",
+    id: SEARCH_ENGINE_GROUP_IDS.SNS_AND_VIDEO,
+    name: "SNS・動画",
   },
 ];
 

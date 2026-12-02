@@ -190,7 +190,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   - UTF-16 のコード単位で計算し、日本語など非 ASCII 文字にも対応する
 
 ```typescript
-generateId("日用品系", "group"); // → "group:<8桁ハッシュ>"
+generateId("通販・価格比較", "group"); // → "group:<8桁ハッシュ>"
 generateId("Shopping", "group"); // → "group:shopping-<8桁ハッシュ>"
 generateId("LGTM", "template");  // → "template:lgtm-0023a134"
 ```

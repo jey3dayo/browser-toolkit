@@ -249,6 +249,6 @@ describe("popup home search bar", () => {
 
     expect(createdUrls()).toEqual(["https://www.google.com/search?q=kw"]);
     expect(searchButton("Google")).toBeDefined();
-    expect(searchButton("日用品系").disabled).toBe(false);
+    expect(searchButton("通販・価格比較").disabled).toBe(false);
   });
 });
