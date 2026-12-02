@@ -106,6 +106,7 @@ export const notionPane = {
       "Notion の接続が変わりました。保存先を再取得してください。",
     staleForm: "フォームが変更されました。再読み込みしてください。",
     storage: "Notion の設定を読み込めませんでした。",
+    superseded: "検索語が変わったため、この検索を中止しました。",
     tabChanged:
       "読み込み中に対象タブのページが変わりました。対象を選び直してください。",
     unauthorized: "Notion の連携トークンを確認してください。",

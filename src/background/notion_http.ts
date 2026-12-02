@@ -56,7 +56,12 @@ type NotionCall = {
   priority: NotionRequestPriority;
   token: string;
   url: string;
+  waiters: (AbortSignal | undefined)[];
 };
+
+function isAbandoned({ waiters }: NotionCall): boolean {
+  return waiters.every((signal) => signal?.aborted === true);
+}
 
 async function fetchNotion({
   body,
@@ -191,8 +196,12 @@ async function sendNotion(
         value: result,
       };
     },
-    () => call.priority
+    () => call.priority,
+    () => isAbandoned(call)
   );
+  if ("abandoned" in outcome) {
+    return Result.fail({ kind: "superseded" });
+  }
   if ("refused" in outcome) {
     return limited?.pause === outcome.refused
       ? Result.succeed(limited.answer)
@@ -237,11 +246,15 @@ function sendRequest(
   token: string,
   path: NotionPath,
   body?: string,
-  method?: "PATCH"
+  method?: "PATCH",
+  signal?: AbortSignal
 ): Promise<NotionResult<ApiResponse>> {
   const url = `${NOTION_API_ORIGIN}${path}`;
   if (!isAllowedApiOrigin(url)) {
     return Promise.resolve(Result.fail({ kind: "invalid-request" }));
+  }
+  if (signal?.aborted) {
+    return Promise.resolve(Result.fail({ kind: "superseded" }));
   }
   const call: NotionCall = {
     body,
@@ -250,6 +263,7 @@ function sendRequest(
     priority,
     token,
     url,
+    waiters: [signal],
   };
   if (!isReadCall(call)) {
     return sendNotion(call, 1);
@@ -257,10 +271,17 @@ function sendRequest(
   const key = JSON.stringify([token, call.method, path, body]);
   const shared = readsInFlight.get(key);
   if (shared) {
+    shared.call.waiters.push(signal);
     if (priority === "foreground") {
       shared.call.priority = priority;
     }
-    return shared.pending;
+    return shared.pending.then((result) =>
+      Result.isFailure(result) &&
+      result.error.kind === "superseded" &&
+      !signal?.aborted
+        ? sendRequest(priority, token, path, body, method, signal)
+        : result
+    );
   }
   const pending = sendNotion(call, READ_ATTEMPTS).finally(() => {
     readsInFlight.delete(key);
@@ -282,9 +303,10 @@ export function requestNotionAs(
   priority: NotionRequestPriority,
   token: string,
   path: NotionPath,
-  body?: string
+  body?: string,
+  signal?: AbortSignal
 ): Promise<NotionResult<ApiResponse>> {
-  return sendRequest(priority, token, path, body);
+  return sendRequest(priority, token, path, body, undefined, signal);
 }
 
 function redactMessage(

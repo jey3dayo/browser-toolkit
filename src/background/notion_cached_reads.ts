@@ -76,11 +76,13 @@ type HeldDiscovery = {
 let heldDiscovery: HeldDiscovery | undefined;
 let heldPreview: HeldDiscovery | undefined;
 let heldSearch: HeldDiscovery | undefined;
+const unsettledSearches = new Set<AbortController>();
 
 export function resetNotionDiscovery(): void {
   heldDiscovery = undefined;
   heldSearch = undefined;
   heldPreview = undefined;
+  unsettledSearches.clear();
 }
 
 async function rememberDiscovery(
@@ -113,13 +115,18 @@ function holdDiscovery(
   resumed?: NotionDiscovery
 ): HeldDiscovery {
   const previewId = preview ? crypto.randomUUID() : undefined;
+  const controller = query === undefined ? undefined : new AbortController();
   const discovery =
     resumed ??
     discoverNotionDatabases(token, query, {
       preview,
       rememberSchemas: (schemas, fetchedAt) =>
         rememberSearchSchemas(token, schemas, fetchedAt),
+      signal: controller?.signal,
     });
+  if (controller) {
+    unsettledSearches.add(controller);
+  }
   const held: HeldDiscovery = {
     discovery,
     outcome: discovery.settled.then(async (live) => {
@@ -133,11 +140,18 @@ function holdDiscovery(
   };
   ignoreRejection(held.outcome, "Notion candidate list").then(() => {
     held.settled = true;
+    if (controller) {
+      unsettledSearches.delete(controller);
+    }
   });
   return held;
 }
 
 function startSearch(token: string, query: string): HeldDiscovery {
+  for (const controller of unsettledSearches) {
+    controller.abort();
+  }
+  unsettledSearches.clear();
   heldSearch = holdDiscovery(token, query);
   return heldSearch;
 }
@@ -204,9 +218,15 @@ function readNotionDatabaseSearch(
   query: string,
   settle: boolean | undefined
 ): Promise<NotionResult<NotionDatabaseList>> {
+  if (settle && isHeldFor(heldSearch, token, query)) {
+    return answerHeldDiscovery(heldSearch, settle, undefined, undefined);
+  }
+  if (settle && heldSearch && !heldSearch.settled) {
+    return Promise.resolve(Result.fail({ kind: "superseded" }));
+  }
   const held =
-    settle && isHeldFor(heldSearch, token, query)
-      ? heldSearch
+    settle && heldSearch
+      ? holdDiscovery(token, query)
       : joinOrStartSearch(token, query);
   return answerHeldDiscovery(held, settle, undefined, undefined);
 }

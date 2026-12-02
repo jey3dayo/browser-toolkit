@@ -15,10 +15,15 @@ export type LaneTurn<T> = {
   succeeded: boolean;
   value: T;
 };
-export type LaneOutcome<T> = { refused: NotionRatePause } | LaneTurn<T>;
+export type LaneOutcome<T> =
+  | { abandoned: true }
+  | { refused: NotionRatePause }
+  | LaneTurn<T>;
 export type NotionRequestPriority = "foreground" | "background";
 
 type Waiting = {
+  abandon: () => void;
+  abandoned: () => boolean;
   priority: () => NotionRequestPriority;
   refuse: (pause: NotionRatePause) => void;
   send: () => Promise<void>;
@@ -131,6 +136,18 @@ async function sendTurn<T>(
   return taken;
 }
 
+function dropAbandoned(lane: Lane): void {
+  const kept: Waiting[] = [];
+  for (const waiting of lane.waiting) {
+    if (waiting.abandoned()) {
+      waiting.abandon();
+    } else {
+      kept.push(waiting);
+    }
+  }
+  lane.waiting = kept;
+}
+
 function takeNext(lane: Lane): Waiting | undefined {
   const foreground = lane.waiting.findIndex(
     ({ priority }) => priority() === "foreground"
@@ -139,11 +156,17 @@ function takeNext(lane: Lane): Waiting | undefined {
 }
 
 async function drain(lane: Lane): Promise<void> {
+  dropAbandoned(lane);
   if (lane.waiting.length === 0) {
     lane.draining = false;
     return;
   }
+  const waitedBefore = lane.waitedMs;
   const refused = await waitForTurn(lane);
+  dropAbandoned(lane);
+  if (lane.waiting.length === 0) {
+    lane.waitedMs = waitedBefore;
+  }
   const next = takeNext(lane);
   if (next && refused) {
     next.refuse(refused);
@@ -156,11 +179,14 @@ async function drain(lane: Lane): Promise<void> {
 export function runInNotionLane<T>(
   token: string,
   turn: () => Promise<LaneTurn<T>>,
-  priority: () => NotionRequestPriority
+  priority: () => NotionRequestPriority,
+  abandoned: () => boolean
 ): Promise<LaneOutcome<T>> {
   const lane = lanes.get(token) ?? openLane(token);
   return new Promise((resolve, reject) => {
     lane.waiting.push({
+      abandon: () => resolve({ abandoned: true }),
+      abandoned,
       priority,
       refuse: (pause) => resolve({ refused: pause }),
       send: () => sendTurn(lane, turn).then(resolve, reject),
