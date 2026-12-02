@@ -3,6 +3,7 @@ import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { t } from "@/i18n";
 import type { NotionError } from "@/schemas/notion";
+import { isNotionAuthError } from "@/utils/notion_auth_error";
 import { canRetryNotionError } from "@/utils/notion_rate_limit";
 import { NotionErrorNotice } from "./NotionErrorNotice";
 
@@ -21,8 +22,7 @@ export function NotionRecovery({
   retry,
   retryLabel,
 }: RecoveryProps): React.JSX.Element {
-  const settings =
-    error.kind === "token-missing" || error.kind === "unauthorized";
+  const settings = isNotionAuthError(error);
   const manages =
     error.kind === "stale-form" ||
     error.kind === "forbidden" ||

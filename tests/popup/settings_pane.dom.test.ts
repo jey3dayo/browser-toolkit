@@ -171,12 +171,27 @@ describe("popup Settings pane", () => {
       }
     );
 
+    const deleteButtons = () =>
+      Array.from(card?.querySelectorAll("button") ?? []).filter(
+        (button) => button.textContent === "削除"
+      );
+    const saveFirst = "変更したトークンを先に保存してください。";
+
     expect(token.type).toBe("password");
+    expect(
+      Array.from(card?.querySelectorAll("a") ?? []).map((link) => link.href)
+    ).toEqual([
+      "https://www.notion.com/ja/help/create-integrations-with-the-notion-api",
+      "https://www.notion.com/ja/help/add-and-manage-connections-with-the-api",
+    ]);
+    expect(deleteButtons()).toHaveLength(0);
     await act(async () => {
       inputValue(dom.window, token, "  ntn_dummy  ");
       await flush(dom.window);
     });
     expect(test.disabled).toBe(true);
+    expect(card?.textContent).not.toContain(saveFirst);
+    expect(deleteButtons()).toHaveLength(0);
 
     await act(async () => {
       save.click();
@@ -184,6 +199,7 @@ describe("popup Settings pane", () => {
     });
     expect(saved).toBe("ntn_dummy");
     expect(test.disabled).toBe(false);
+    expect(deleteButtons()).toHaveLength(1);
 
     await act(async () => {
       test.click();
@@ -202,9 +218,7 @@ describe("popup Settings pane", () => {
     });
     expect(test.disabled).toBe(true);
     expect(card?.textContent).not.toContain("Old Bot");
-    expect(card?.textContent).toContain(
-      "変更したトークンを先に保存してください。"
-    );
+    expect(card?.textContent).toContain(saveFirst);
   });
 
   it("keeps Notion storage out of the web preview fallback", async () => {

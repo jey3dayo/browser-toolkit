@@ -440,6 +440,9 @@ function pageCreates(requests: ReturnType<typeof testRuntime>["requests"]) {
 }
 
 const noop = () => undefined;
+const MISSING_DESTINATION_HINT =
+  "保存先が一覧に出ないときは、Notion でそのデータベースに連携を追加して「再取得」を押してください。";
+const RETURN_TO_TOKEN_SETTINGS = "連携トークンの設定に戻る";
 const acceptDestinationChange = (proceed: () => void) => proceed();
 
 async function renderFormEditor(
@@ -454,6 +457,7 @@ async function renderFormEditor(
         form={form}
         onCancel={noop}
         onDirtyChange={onDirtyChange}
+        onOpenTokenSettings={noop}
         onReload={noop}
         onSaved={noop}
         runtime={runtime}
@@ -919,7 +923,7 @@ describe("Notion form editor", () => {
     {
       incomplete: false,
       message:
-        "選べる保存先がありません。Notion で共有設定と保存先の名前を確認してください。",
+        "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。",
       name: "Notion returns no destinations",
     },
     {
@@ -940,7 +944,68 @@ describe("Notion form editor", () => {
       dom.window.document.querySelectorAll('[role="option"]')
     ).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(message);
+    expect(dom.window.document.body.textContent).not.toContain(
+      MISSING_DESTINATION_HINT
+    );
   });
+
+  it("tells how to make a missing destination appear when some destinations are listed", async () => {
+    const { runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionListDatabases"
+          ? searchResult([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_A,
+                label: "記事一覧",
+              },
+            ])
+          : Result.succeed(schema()),
+    });
+    await renderFormEditor(runtime, FORM);
+    await click("保存先を変更");
+    expect(
+      dom.window.document.querySelectorAll('[role="option"]')
+    ).toHaveLength(1);
+    expect(dom.window.document.body.textContent).toContain(
+      MISSING_DESTINATION_HINT
+    );
+  });
+
+  it.each([
+    { kind: "unauthorized", offersTokenSettings: true },
+    { kind: "forbidden", offersTokenSettings: false },
+  ] as const)(
+    "offers the token settings from a failed destination search only for auth errors ($kind)",
+    async ({ kind, offersTokenSettings }) => {
+      const { runtime } = testRuntime({
+        forms: [],
+        respond: (request) =>
+          request.action === "notionListDatabases"
+            ? Result.fail({ kind })
+            : Result.succeed(schema()),
+      });
+      await renderOptions(runtime);
+      await click("最初のフォームを作成");
+      await click("既存 DB を接続");
+      const names = [...dom.window.document.querySelectorAll("button")].map(
+        (button) => button.textContent
+      );
+      expect(names.includes(RETURN_TO_TOKEN_SETTINGS)).toBe(
+        offersTokenSettings
+      );
+      if (!offersTokenSettings) {
+        return;
+      }
+      await click(RETURN_TO_TOKEN_SETTINGS);
+      expect(dom.window.document.activeElement).toBe(
+        dom.window.document.querySelector('[data-testid="notion-token"]')
+      );
+      expect(dom.window.document.body.textContent).not.toContain(
+        "新規フォーム"
+      );
+    }
+  );
 
   it("calls out stale defaults in an existing form and preserves valid choices", async () => {
     const { form, properties } = STALE_DEFAULTS;
@@ -1774,6 +1839,7 @@ describe("Notion form field rows", () => {
           form={rowsForm}
           onCancel={noop}
           onDirtyChange={onDirtyChange}
+          onOpenTokenSettings={noop}
           onReload={noop}
           onSaved={noop}
           runtime={runtime}
@@ -2007,9 +2073,16 @@ describe("Notion Options management", () => {
       },
     });
     await renderOptions(runtime);
+    expect(dom.window.document.body.textContent).toContain(
+      "フォームは、保存先のデータベースと、各列に入れる値の組み合わせです。"
+    );
     await click("最初のフォームを作成");
     expect(dom.window.document.activeElement?.textContent).toBe("新規フォーム");
-    await click("テンプレートを複製");
+    expect(
+      [...dom.window.document.querySelectorAll("button")].map(
+        (button) => button.textContent
+      )
+    ).not.toContain("テンプレートを複製");
     expect(dom.window.document.body.textContent).toContain(
       "複製した DB を連携に共有してください"
     );
@@ -2027,6 +2100,9 @@ describe("Notion Options management", () => {
     );
     await click("フォームを保存");
     expect(pageCreates(requests)).toHaveLength(0);
+    expect(dom.window.document.body.textContent).toContain(
+      "ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。"
+    );
     await click("このフォームでクリップ");
     expect(heading()).toBe("記事一覧");
     expect(dom.window.document.body.textContent).toContain(

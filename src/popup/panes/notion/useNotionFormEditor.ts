@@ -75,6 +75,7 @@ export type NotionFormEditorProps = {
   confirmDestinationChange: (proceed: () => void, description: string) => void;
   onCancel: () => void;
   onDirtyChange: (dirty: boolean) => void;
+  onOpenTokenSettings: () => void;
   onSaved: (forms: NotionForm[], focusId: string) => void;
   runtime: PopupRuntime;
 };

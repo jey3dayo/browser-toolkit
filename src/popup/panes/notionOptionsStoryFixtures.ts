@@ -338,7 +338,11 @@ const otherNotionDestination = {
 };
 
 export function createNotionFirstFormRuntime(
-  notionForms: NotionForm[] = []
+  notionForms: NotionForm[] = [],
+  listedDatabases: Result.Result<
+    (typeof notionDestination)[],
+    NotionError
+  > = Result.succeed([notionDestination])
 ): PopupRuntime {
   const base = createStoryPopupRuntime({
     local: { notionApiToken: "ntn_story_dummy", notionForms },
@@ -385,7 +389,12 @@ export function createNotionFirstFormRuntime(
         );
       case "notionListDatabases":
         return Result.succeed(
-          Result.succeed({ incomplete: false, options: [notionDestination] })
+          Result.isFailure(listedDatabases)
+            ? listedDatabases
+            : Result.succeed({
+                incomplete: false,
+                options: listedDatabases.value,
+              })
         );
       case "notionReadForms": {
         const stored = await base.storageLocalGet(["notionForms"]);

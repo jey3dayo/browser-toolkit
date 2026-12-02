@@ -33,7 +33,8 @@ import { canRetryNotionError } from "@/utils/notion_rate_limit";
 export function NotionFormEditor(
   props: NotionFormEditorProps
 ): React.JSX.Element {
-  const { form, onCancel, onReload, runtime, savedToken } = props;
+  const { form, onCancel, onOpenTokenSettings, onReload, runtime, savedToken } =
+    props;
   const {
     addField,
     blockErrors,
@@ -109,6 +110,7 @@ export function NotionFormEditor(
         current={currentDestination}
         disabled={pending}
         onChoose={changeDestination}
+        onOpenTokenSettings={onOpenTokenSettings}
         onRefreshCurrent={refresh}
         runtime={runtime}
         savedToken={savedToken}
