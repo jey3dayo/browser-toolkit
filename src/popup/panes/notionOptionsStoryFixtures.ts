@@ -374,6 +374,34 @@ const otherNotionDestination = {
   label: "読書メモ",
 };
 
+type StoryFormMutation = Extract<
+  NotionRequest,
+  { action: "notionMutateForm" }
+>["mutation"];
+
+function applyStoryFormMutation(
+  forms: NotionForm[],
+  mutation: StoryFormMutation
+): Result.Result<NotionForm[], NotionError> {
+  switch (mutation.operation) {
+    case "create":
+      return Result.succeed([...forms, { ...mutation.form, revision: 1 }]);
+    case "delete":
+      return Result.succeed(forms.filter(({ id }) => id !== mutation.formId));
+    case "reorder": {
+      const reordered = mutation.formIds.flatMap((formId) =>
+        forms.filter(({ id }) => id === formId)
+      );
+      return mutation.formIds.length === forms.length &&
+        reordered.length === forms.length
+        ? Result.succeed(reordered)
+        : Result.fail({ kind: "stale-form" });
+    }
+    default:
+      return Result.succeed(forms);
+  }
+}
+
 export function createNotionFirstFormRuntime(
   notionForms: NotionForm[] = [],
   listedDatabases: Result.Result<
@@ -386,23 +414,19 @@ export function createNotionFirstFormRuntime(
   });
   let firstSchema = true;
 
-  async function mutateStoryForms(
-    mutation: Extract<NotionRequest, { action: "notionMutateForm" }>["mutation"]
-  ) {
+  async function mutateStoryForms(mutation: StoryFormMutation) {
     const stored = await base.storageLocalGet(["notionForms"]);
     if (Result.isFailure(stored)) {
       return stored;
     }
-    const next = stored.value.notionForms ?? [];
-    const forms =
-      mutation.operation === "create"
-        ? [...next, { ...mutation.form, revision: 1 }]
-        : next.filter(
-            ({ id }) =>
-              mutation.operation !== "delete" || id !== mutation.formId
-          );
-    await base.storageLocalSet({ notionForms: forms });
-    return Result.succeed(Result.succeed(forms));
+    const forms = applyStoryFormMutation(
+      stored.value.notionForms ?? [],
+      mutation
+    );
+    if (Result.isSuccess(forms)) {
+      await base.storageLocalSet({ notionForms: forms.value });
+    }
+    return Result.succeed(forms);
   }
 
   function sendMessageToBackground<TRequest, TResponse>(
@@ -536,4 +560,10 @@ export const sharedDestinationForms: NotionForm[] = [
     dataSourceId: otherNotionDestination.dataSourceId,
     id: "c1e5f8a3-6b2d-4a97-8e04-5d9b3c7a1f82",
   },
+];
+
+export const orderedForms: NotionForm[] = [
+  sharedDestinationForms[0],
+  sharedDestinationForms[2],
+  sharedDestinationForms[1],
 ];

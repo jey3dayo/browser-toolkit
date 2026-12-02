@@ -178,6 +178,13 @@ function updateForm(form: NotionForm) {
   };
 }
 
+function reorderForms(formIds: string[]) {
+  return {
+    action: "notionMutateForm",
+    mutation: { formIds, operation: "reorder" },
+  };
+}
+
 function failure(kind: string) {
   return { error: { kind }, type: "Failure" };
 }
@@ -1092,6 +1099,81 @@ describe("Notion runtime listener", () => {
       await send({ ...remove, mutation: { ...remove.mutation, revision: 2 } })
     ).toEqual(Result.succeed([]));
     expect(persisted.notionForms).toEqual([]);
+  });
+
+  describe("form order", () => {
+    const THIRD_FORM = "00000000-0000-4000-8000-000000000006";
+    const first = { ...STORED_FORM, revision: 3 };
+    const second = { ...STORED_FORM, id: SECOND_FORM, revision: 7 };
+    const third = { ...STORED_FORM, id: THIRD_FORM };
+
+    beforeEach(() => {
+      persisted.notionForms = [first, second, third];
+    });
+
+    it("stores the given order without advancing any revision and reads it back", async () => {
+      const reordered = [third, first, second];
+      expect(
+        await send(reorderForms([THIRD_FORM, FORM, SECOND_FORM]), OPTIONS)
+      ).toEqual(Result.succeed(reordered));
+      expect(persisted.notionForms).toEqual(reordered);
+      expect(await send(READ_FORMS)).toEqual(Result.succeed(reordered));
+    });
+
+    it("still accepts an edit made on a screen opened before the reorder", async () => {
+      await send(reorderForms([SECOND_FORM, THIRD_FORM, FORM]), OPTIONS);
+      const edited = { ...first, defaultUrl: "https://example.test/edited" };
+      expect(await send(updateForm(edited), OPTIONS)).toEqual(
+        Result.succeed([second, third, { ...edited, revision: 4 }])
+      );
+    });
+
+    it("adds a form created after a reorder to the end", async () => {
+      persisted.notionForms = [first, second];
+      await send(reorderForms([SECOND_FORM, FORM]), OPTIONS);
+      expect(
+        await send(createForm({ ...FORM_INPUT, id: THIRD_FORM }), OPTIONS)
+      ).toEqual(Result.succeed([second, first, third]));
+    });
+
+    it.each([
+      { formIds: [FORM, SECOND_FORM], name: "a missing form" },
+      {
+        formIds: [FORM, SECOND_FORM, THIRD_FORM, PAGE],
+        name: "an unknown form",
+      },
+      { formIds: [FORM, SECOND_FORM, PAGE], name: "a replaced form" },
+      { formIds: [FORM, SECOND_FORM, SECOND_FORM], name: "a repeated form" },
+    ])(
+      "rejects an order with $name and leaves the stored order alone",
+      async ({ formIds }) => {
+        expect(await send(reorderForms(formIds), OPTIONS)).toEqual(
+          failure("stale-form")
+        );
+        expect(persisted.notionForms).toEqual([first, second, third]);
+        expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      }
+    );
+
+    it("rejects an order sent before a deletion that ran first", async () => {
+      const [deleted, reordered] = await Promise.all([
+        send({
+          action: "notionMutateForm",
+          mutation: { formId: THIRD_FORM, operation: "delete", revision: 1 },
+        }),
+        send(reorderForms([THIRD_FORM, SECOND_FORM, FORM]), OPTIONS),
+      ]);
+      expect(deleted).toEqual(Result.succeed([first, second]));
+      expect(reordered).toEqual(failure("stale-form"));
+      expect(persisted.notionForms).toEqual([first, second]);
+    });
+
+    it("rejects a malformed order before using storage", async () => {
+      expect(
+        await send(reorderForms(["not-a-form-id"]), OPTIONS, false)
+      ).toEqual(failure("invalid-request"));
+      expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+    });
   });
 
   it("preserves malformed stored forms when an operation tries to write", async () => {

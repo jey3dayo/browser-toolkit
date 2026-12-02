@@ -509,6 +509,10 @@ const NotionMutateFormRequestSchema = strictObject({
       operation: literal("delete"),
       revision: RevisionSchema,
     }),
+    strictObject({
+      formIds: array(UuidSchema),
+      operation: literal("reorder"),
+    }),
   ]),
 });
 const NotionReadFormsRequestSchema = strictObject({
