@@ -22,6 +22,7 @@ import {
   closedRowsProperties,
   contentRowsForm,
   LONG_COLUMN_NAME,
+  LONG_TOPIC_NAMES,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
 
@@ -29,6 +30,9 @@ const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const AA_CONTRAST = 4.5;
 const SINGLE_LINE_MAX_HEIGHT = 32;
 const READABLE_VALUE_MIN_WIDTH = 96;
+const LEAD_CHIP_MIN_WIDTH = 72;
+const STACKED_MAX_WIDTH = 520;
+const TIGHT_MARGIN = 20;
 
 function OptionsSurface(
   props: React.ComponentProps<typeof NotionOptionsPane>
@@ -73,6 +77,10 @@ const meta = {
         optionsNarrow: {
           name: "Options 480×800",
           styles: { height: "800px", width: "480px" },
+        },
+        optionsTight: {
+          name: "Options 724×800",
+          styles: { height: "800px", width: "724px" },
         },
         optionsWide: {
           name: "Options 1280×800",
@@ -252,6 +260,62 @@ async function expectChipOverflow(fields: HTMLElement): Promise<void> {
   );
 }
 
+async function expectCountedValues(
+  row: HTMLElement,
+  names: string[]
+): Promise<void> {
+  const list = part(row, "notion-row-fixed");
+  const more = part(row, "notion-row-more");
+  await waitFor(() =>
+    expect(more.getBoundingClientRect().right).toBeLessThanOrEqual(
+      list.getBoundingClientRect().right + 1
+    )
+  );
+  const chips = [...list.querySelectorAll<HTMLElement>(".chip-neutral")];
+  const rest = names.slice(chips.length);
+  await expect(chips.map((chip) => chip.textContent)).toEqual(
+    names.slice(0, chips.length)
+  );
+  await expect(
+    within(row).getByText(
+      chips.length > 0 ? `ほか ${rest.length} 件` : `${rest.length} 件の固定値`
+    )
+  ).toBe(more);
+  await expect(more).toHaveAttribute("title", rest.join("、"));
+  const texts = chips.map((chip) => part(chip, "notion-row-chip-text"));
+  if (chips.length > 1) {
+    await expect(
+      texts.filter((text) => text.scrollWidth > text.clientWidth)
+    ).toEqual([]);
+  }
+  if (chips.length === 1) {
+    await expect(
+      required(chips.at(0), "lead chip").getBoundingClientRect().width
+    ).toBeGreaterThanOrEqual(LEAD_CHIP_MIN_WIDTH);
+  }
+}
+
+async function expectLongNameOnFocus(
+  canvasElement: HTMLElement,
+  fields: HTMLElement
+): Promise<void> {
+  const label = `「${LONG_COLUMN_NAME}」の値の編集`;
+  const toggle = within(rowNamed(fields, LONG_COLUMN_NAME)).getByRole(
+    "button",
+    { name: label }
+  );
+  toggle.focus();
+  await userEvent.tab({ shift: true });
+  await userEvent.tab();
+  await expect(toggle).toHaveFocus();
+  const tooltip = await within(canvasElement.ownerDocument.body).findByText(
+    label
+  );
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip.scrollWidth).toBeLessThanOrEqual(tooltip.clientWidth);
+  await userEvent.tab({ shift: true });
+}
+
 async function expectHeadAligned(fields: HTMLElement): Promise<void> {
   const [destination, value] = [
     ...required(
@@ -299,8 +363,10 @@ const closedRows: Story["play"] = async ({ canvasElement }) => {
   await expectSingleLineRows(fields);
   await expectHeadAligned(fields);
   await expectChipOverflow(fields);
+  await expectCountedValues(rowNamed(fields, "Topics"), LONG_TOPIC_NAMES);
   await expectReadableColors(fields);
   await expectLongNameTooltip(fields);
+  await expectLongNameOnFocus(canvasElement, fields);
 };
 
 export const ClosedRows: Story = { play: closedRows };
@@ -318,6 +384,7 @@ export const ClosedRowsPopupSize: Story = {
     const fields = canvas.getByRole("group", { name: "フィールド" });
     await expectSingleLineRows(fields);
     await expectHeadAligned(fields);
+    await expectCountedValues(rowNamed(fields, "Topics"), LONG_TOPIC_NAMES);
     await expect(
       part(
         rowNamed(fields, LONG_COLUMN_NAME),
@@ -340,6 +407,32 @@ export const ClosedRowsPopupSize: Story = {
         footer.getBoundingClientRect().top
       )
     );
+  },
+};
+
+export const ClosedRowsTight: Story = {
+  globals: { viewport: { value: "optionsTight" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openEditor(canvas);
+    const fields = canvas.getByRole("group", { name: "フィールド" });
+    const listWidth = part(fields, "notion-row-list").clientWidth;
+    await expect(listWidth).toBeGreaterThan(STACKED_MAX_WIDTH);
+    await expect(listWidth).toBeLessThan(STACKED_MAX_WIDTH + TIGHT_MARGIN);
+    await expectSingleLineRows(fields);
+    await expectHeadAligned(fields);
+    const topics = rowNamed(fields, "Topics");
+    await expect(within(topics).getByText("必須")).toBeVisible();
+    await expect(within(topics).getByText("非表示")).toBeVisible();
+    await expectCountedValues(topics, LONG_TOPIC_NAMES);
+    await expectCountedValues(rowNamed(fields, "Tags"), [
+      "tech",
+      "design",
+      "research",
+      "later",
+      "archive",
+    ]);
+    await expectLongNameOnFocus(canvasElement, fields);
   },
 };
 

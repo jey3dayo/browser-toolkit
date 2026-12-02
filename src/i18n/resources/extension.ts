@@ -336,6 +336,7 @@ export const settings = {
       coverNone: "なし",
       fallback: "なければ「{{value}}」",
       fixed: "固定値: {{value}}",
+      fixedCount: "{{count}} 件の固定値",
       fixedUnset: "固定値（未設定）",
       more: "ほか {{count}} 件",
       none: "クリップ時に入力",

@@ -641,12 +641,16 @@ input[type="checkbox"] {
   color: var(--color-text-muted);
 }
 
-.notion-row-chips {
+.notion-row-chips,
+.notion-row-fixed {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   gap: var(--spacing-xs);
   align-items: center;
   min-width: 0;
+}
+
+.notion-row-chips {
   overflow: hidden;
 }
 
@@ -658,8 +662,14 @@ input[type="checkbox"] {
   letter-spacing: 0;
 }
 
-.notion-row-chip > svg {
+.notion-row-chip > svg,
+.notion-row-chip--whole,
+.notion-row-chip:has(+ .notion-row-fallback) {
   flex: none;
+}
+
+.notion-row-chip--lead {
+  min-width: min(100%, calc(var(--spacing-xl) * 4));
 }
 
 .notion-row-chip--unset,
@@ -685,6 +695,16 @@ input[type="checkbox"] {
 
 .notion-row-fallback {
   flex: 0 100 auto;
+}
+
+.notion-row-more {
+  position: relative;
+}
+
+.notion-row-tooltip {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .notion-row-badges {
@@ -714,8 +734,12 @@ input[type="checkbox"] {
     display: none;
   }
 
-  .notion-row-chips {
+  .notion-row-chips,
+  .notion-row-fixed {
     flex-wrap: wrap;
+  }
+
+  .notion-row-chips {
     padding-block: var(--spacing-xs);
   }
 }

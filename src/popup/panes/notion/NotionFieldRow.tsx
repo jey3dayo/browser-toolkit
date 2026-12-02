@@ -1,11 +1,92 @@
-import { useCallback, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Icon, type IconName } from "@/components/icon";
 import { Badge } from "@/components/shared/Badge";
 import { Button } from "@/components/shared/Button";
+import { Tooltip } from "@/components/shared/Tooltip";
 import { t } from "@/i18n";
 import type { NotionRowValue } from "@/popup/panes/notion/notionFieldSummary";
 
 const VISIBLE_FIXED_VALUES = 3;
+const OVERFLOW_TOLERANCE = 0.5;
+
+function useFittingCount(most: number, fewest: number) {
+  const list = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState(0);
+  const [fitted, setFitted] = useState({ count: most, width });
+  const count = fitted.width === width ? fitted.count : most;
+
+  useEffect(() => {
+    const element = list.current;
+    if (!element || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const inlineSize = entries.at(-1)?.contentRect.width;
+      if (inlineSize !== undefined) {
+        setWidth(Math.round(inlineSize));
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = list.current;
+    const last = element?.lastElementChild;
+    if (!(element && last) || count <= fewest) {
+      return;
+    }
+    const overflow =
+      last.getBoundingClientRect().right -
+      element.getBoundingClientRect().right;
+    if (overflow > OVERFLOW_TOLERANCE) {
+      setFitted({ count: count - 1, width });
+    }
+  }, [count, fewest, width]);
+
+  return { count, list };
+}
+
+function fixedChipClass(shown: number, total: number): string {
+  if (shown > 1) {
+    return "notion-row-chip notion-row-chip--whole";
+  }
+  return total > 1
+    ? "notion-row-chip notion-row-chip--lead"
+    : "notion-row-chip";
+}
+
+function FixedValues({ values }: { values: string[] }): React.JSX.Element {
+  const { count, list } = useFittingCount(
+    Math.min(values.length, VISIBLE_FIXED_VALUES),
+    values.length > 1 ? 0 : 1
+  );
+  const rest = values.slice(count);
+  const chipClass = fixedChipClass(count, values.length);
+  return (
+    <span className="notion-row-fixed" ref={list}>
+      {values.slice(0, count).map((text) => (
+        <Badge className={chipClass} key={text} variant="chipNeutral">
+          <TruncatedText className="notion-row-chip-text" text={text} />
+        </Badge>
+      ))}
+      {rest.length > 0 ? (
+        <span className="notion-row-more" title={rest.join("、")}>
+          {count > 0
+            ? t("settings.notion.summary.more", { count: rest.length })
+            : t("settings.notion.summary.fixedCount", { count: rest.length })}
+          <span className="mbu-visually-hidden">{rest.join("、")}</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 function TruncatedText({
   className,
@@ -14,7 +95,7 @@ function TruncatedText({
   className: string;
   text: string;
 }): React.JSX.Element {
-  const [truncated, setTruncated] = useState(false);
+  const [truncated, setTruncated] = useState<boolean>(false);
   const measure = useCallback((event: React.PointerEvent<HTMLSpanElement>) => {
     const { clientWidth, scrollWidth } = event.currentTarget;
     setTruncated(scrollWidth > clientWidth);
@@ -52,26 +133,10 @@ function RowValue({ value }: { value: NotionRowValue }): React.JSX.Element {
           ) : null}
         </>
       );
-    case "fixed": {
-      const rest = value.values.slice(VISIBLE_FIXED_VALUES);
+    case "fixed":
       return (
-        <>
-          {value.values.slice(0, VISIBLE_FIXED_VALUES).map((text) => (
-            <Badge className="notion-row-chip" key={text} variant="chipNeutral">
-              <TruncatedText className="notion-row-chip-text" text={text} />
-            </Badge>
-          ))}
-          {rest.length > 0 ? (
-            <>
-              <span className="notion-row-more" title={rest.join("、")}>
-                {t("settings.notion.summary.more", { count: rest.length })}
-              </span>
-              <span className="mbu-visually-hidden">{rest.join("、")}</span>
-            </>
-          ) : null}
-        </>
+        <FixedValues key={value.values.join("\n")} values={value.values} />
       );
-    }
     case "unset":
       return (
         <Badge
@@ -156,24 +221,31 @@ export function NotionFieldRow({
           ) : null}
         </div>
         {onToggle ? (
-          <Button
-            aria-controls={expanded ? panelId : undefined}
-            aria-expanded={expanded}
-            aria-label={editLabel}
-            className="notion-row-button"
-            disabled={toggleDisabled}
-            onClick={onToggle}
-            size="small"
-            title={editLabel}
-            type="button"
-            variant="ghost"
+          <Tooltip
+            content={
+              <span className="notion-row-tooltip">
+                {t("settings.notion.rowEdit", { name })}
+              </span>
+            }
           >
-            <Icon
-              aria-hidden="true"
-              name={expanded ? "chevron-down" : "chevron-right"}
-              size={16}
-            />
-          </Button>
+            <Button
+              aria-controls={expanded ? panelId : undefined}
+              aria-expanded={expanded}
+              aria-label={editLabel}
+              className="notion-row-button"
+              disabled={toggleDisabled}
+              onClick={onToggle}
+              size="small"
+              type="button"
+              variant="ghost"
+            >
+              <Icon
+                aria-hidden="true"
+                name={expanded ? "chevron-down" : "chevron-right"}
+                size={16}
+              />
+            </Button>
+          </Tooltip>
         ) : (
           spacer
         )}
