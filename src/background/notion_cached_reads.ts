@@ -65,7 +65,6 @@ export function notionConnectionId(
 }
 
 type HeldDiscovery = {
-  controller?: AbortController;
   discovery: NotionDiscovery;
   previewId?: string;
   outcome: Promise<NotionResult<NotionDatabaseSearch>>;
@@ -77,11 +76,13 @@ type HeldDiscovery = {
 let heldDiscovery: HeldDiscovery | undefined;
 let heldPreview: HeldDiscovery | undefined;
 let heldSearch: HeldDiscovery | undefined;
+const unsettledSearches = new Set<AbortController>();
 
 export function resetNotionDiscovery(): void {
   heldDiscovery = undefined;
   heldSearch = undefined;
   heldPreview = undefined;
+  unsettledSearches.clear();
 }
 
 async function rememberDiscovery(
@@ -123,8 +124,10 @@ function holdDiscovery(
         rememberSearchSchemas(token, schemas, fetchedAt),
       signal: controller?.signal,
     });
+  if (controller) {
+    unsettledSearches.add(controller);
+  }
   const held: HeldDiscovery = {
-    controller,
     discovery,
     outcome: discovery.settled.then(async (live) => {
       await rememberDiscovery(token, live, query === undefined, previewId);
@@ -137,14 +140,18 @@ function holdDiscovery(
   };
   ignoreRejection(held.outcome, "Notion candidate list").then(() => {
     held.settled = true;
+    if (controller) {
+      unsettledSearches.delete(controller);
+    }
   });
   return held;
 }
 
 function startSearch(token: string, query: string): HeldDiscovery {
-  if (heldSearch && !heldSearch.settled) {
-    heldSearch.controller?.abort();
+  for (const controller of unsettledSearches) {
+    controller.abort();
   }
+  unsettledSearches.clear();
   heldSearch = holdDiscovery(token, query);
   return heldSearch;
 }

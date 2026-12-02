@@ -936,6 +936,26 @@ describe("Notion search term changes", () => {
     ]);
   });
 
+  it("drops a search restarted by a late settle request once the term changes again", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+    await listFor("新しい語");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const sent = requests();
+
+    const restarted = listFor("古い語", true);
+    const latest = await searchFor("検索語");
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await restarted).toMatchObject({
+      error: { kind: "superseded" },
+      type: "Failure",
+    });
+    expect(latest).toMatchObject({ type: "Success" });
+    expect(requests()).toEqual([...sent, "POST /v1/search"]);
+    expect(network.mock.lastCall?.[1]?.body).toContain("検索語");
+  });
+
   it("does not count a pause that only a dropped read waited out toward the 8 second limit", async () => {
     const changed = new AbortController();
     answerWith(
