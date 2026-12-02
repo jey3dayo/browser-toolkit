@@ -132,11 +132,15 @@ export function useNotionSettings(runtime: PopupRuntime) {
     }
   }
 
-  function setForms(value: NotionForm[]): void {
+  function showForms(value: NotionForm[]): void {
     readId.current += 1;
     setLocal((state) =>
       state.status === "ready" ? { ...state, forms: value } : state
     );
+  }
+
+  function setForms(value: NotionForm[]): void {
+    showForms(value);
     reload();
   }
 
@@ -151,6 +155,7 @@ export function useNotionSettings(runtime: PopupRuntime) {
     saveToken: () =>
       token.trim() ? writeToken(token.trim()) : Promise.resolve(),
     setForms,
+    showForms,
     testConnection,
     token,
     tokenDirty,

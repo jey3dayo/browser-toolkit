@@ -2178,6 +2178,49 @@ describe("Notion Options management", () => {
     ]);
   });
 
+  it("follows a changed form order without resolving the destinations again", async () => {
+    const resolveDestinations = vi.fn(
+      (pairs: { databaseId: string; dataSourceId: string }[]) =>
+        pairs.map((pair) => ({
+          ...pair,
+          label: pair.dataSourceId === SOURCE_B ? "別の保存先" : "記事一覧",
+        }))
+    );
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM],
+      resolveDestinations,
+    });
+    const rowTitles = () =>
+      [...dom.window.document.querySelectorAll(".search-engine-name")].map(
+        (title) => title.textContent
+      );
+    await renderOptions(runtime);
+    expect(rowTitles()).toEqual(["記事一覧", "別の保存先"]);
+    const resolutions = resolveDestinations.mock.calls.length;
+
+    const titlesWhileUpdating: (string | null)[][] = [];
+    const observer = new dom.window.MutationObserver(() => {
+      titlesWhileUpdating.push(rowTitles());
+    });
+    observer.observe(dom.window.document.body, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    await act(async () => {
+      await runtime.storageLocalSet({ notionForms: [SECOND_FORM, FORM] });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: [SECOND_FORM, FORM] } }, "local");
+      }
+      await flush(dom.window);
+    });
+    observer.disconnect();
+
+    expect(rowTitles()).toEqual(["別の保存先", "記事一覧"]);
+    expect(titlesWhileUpdating.flat()).not.toContain("読み込み中");
+    expect(resolveDestinations).toHaveBeenCalledTimes(resolutions);
+  });
+
   it("shows the selected fixed status before confirming deletion of only that form", async () => {
     const { runtime, requests } = testRuntime({
       forms: STATUS_FORMS,
@@ -3013,6 +3056,16 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toMatchObject([{ coverUrl }]);
     expect(runtime.readNotionArticle).not.toHaveBeenCalled();
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
+  });
+
+  it("lists the destinations in the stored form order", async () => {
+    const { runtime } = testRuntime({ forms: [SECOND_FORM, FORM] });
+    await render(runtime);
+    expect(
+      [...dom.window.document.querySelectorAll(".notion-form-row strong")].map(
+        (title) => title.textContent
+      )
+    ).toEqual(["別の保存先", "記事一覧"]);
   });
 
   it("omits unavailable destinations and sends the user to Options to repair them", async () => {

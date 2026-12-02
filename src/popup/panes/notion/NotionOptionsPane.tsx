@@ -20,13 +20,12 @@ import { PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionFocusRequest, PaneNavigator } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
-import { formsSharingDestination } from "@/popup/panes/notion/destinationLabel";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import {
   CreatedNotionForm,
   NotionDeleteConfirmation,
   NotionDestinationsNotice,
-  NotionFormRow,
+  NotionFormRows,
   NotionFormsFeedback,
   NotionOptionsLoading,
 } from "@/popup/panes/notion/NotionOptionsViews";
@@ -38,6 +37,10 @@ import {
   type NotionFormComparison,
   useNotionFormComparisons,
 } from "@/popup/panes/notion/useNotionFormComparisons";
+import {
+  useFormsIgnoringOrder,
+  useNotionFormOrder,
+} from "@/popup/panes/notion/useNotionFormOrder";
 import { useNotionSettings } from "@/popup/panes/notion/useNotionSettings";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { NotionError, NotionForm } from "@/schemas/notion";
@@ -136,18 +139,25 @@ export function NotionOptionsPane({
   const [deleting, setDeleting] = useState(false);
   const [deletionError, setDeletionError] = useState<NotionError | null>(null);
   const [returnFocus, setReturnFocus] = useState<ReturnFocus | null>(null);
-  const { forms, reload, setForms } = state;
-  const sharing = formsSharingDestination(forms);
+  const { forms, reload, setForms, showForms } = state;
+  const order = useNotionFormOrder({
+    forms,
+    reload,
+    runtime,
+    setForms,
+    showForms,
+  });
   const hasToken = Boolean(state.savedToken);
+  const resolvedForms = useFormsIgnoringOrder(forms);
   const destinations = useNotionDestinations(
     runtime,
-    forms,
+    resolvedForms,
     state.savedToken,
     true
   );
   const { comparisons, failed } = useNotionFormComparisons(
     runtime,
-    forms,
+    resolvedForms,
     destinations.options
   );
   const { blocked: deleteBlocked, comparison: pendingComparison } =
@@ -463,22 +473,20 @@ export function NotionOptionsPane({
             </Button>
           </ButtonRow>
         ) : null}
-        {forms?.map((form) => (
-          <NotionFormRow
-            activeDeletion={pendingDeletion?.id === form.id}
-            comparison={comparisons.get(form.id)}
-            destination={destinationFor(form)}
-            form={form}
-            loading={destinations.loading}
-            key={form.id}
-            locked={Boolean(pendingDeletion)}
-            onClip={startClip}
-            onEdit={editForm}
-            onRequestDeletion={setPendingDeletion}
-            registerRow={registerRow}
-            sharesDestination={sharing.has(form.id)}
-          />
-        ))}
+        <NotionFormRows
+          comparisons={comparisons}
+          destinations={destinations.options}
+          forms={forms}
+          loading={destinations.loading}
+          onClip={startClip}
+          onEdit={editForm}
+          onReload={order.reloadForms}
+          onReorder={order.reorder}
+          onRequestDeletion={setPendingDeletion}
+          orderError={order.error}
+          pendingDeletion={pendingDeletion}
+          registerRow={registerRow}
+        />
         {pendingDeletion ? (
           <NotionDeleteConfirmation
             blocked={deleteBlocked}

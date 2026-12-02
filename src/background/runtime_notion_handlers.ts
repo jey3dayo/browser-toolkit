@@ -194,10 +194,27 @@ async function rememberLastForm(formId: string): Promise<void> {
   }
 }
 
+function reorderForms(
+  forms: NotionForm[],
+  formIds: string[]
+): NotionResult<NotionForm[]> {
+  const stored = new Map(forms.map((form) => [form.id, form]));
+  const reordered = [...new Set(formIds)].flatMap((id) => {
+    const form = stored.get(id);
+    return form ? [form] : [];
+  });
+  return formIds.length === forms.length && reordered.length === forms.length
+    ? Result.succeed(reordered)
+    : Result.fail({ kind: "stale-form" });
+}
+
 function applyFormMutation(
   forms: NotionForm[],
   mutation: FormMutation
 ): NotionResult<NotionForm[]> {
+  if (mutation.operation === "reorder") {
+    return reorderForms(forms, mutation.formIds);
+  }
   if (mutation.operation === "create") {
     if (forms.some((form) => form.id === mutation.form.id)) {
       return Result.fail({ kind: "conflict" });
