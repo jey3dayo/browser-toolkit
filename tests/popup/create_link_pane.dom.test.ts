@@ -73,7 +73,7 @@ describe("popup create link pane", () => {
   it("loads active tab title/url, formats markdown, and copies to clipboard", async () => {
     expect(dom.window.document.body.textContent).toContain("リンク作成");
     expect(dom.window.document.body.textContent).toContain(
-      "現在のタブのURLを各形式でコピーします（タイトル/URLは編集できます）。"
+      "現在のタブの URL を選んだ形式でコピーできます（タイトルと URL は編集できます）。"
     );
     expect(dom.window.document.body.textContent).toContain("プレビュー");
 

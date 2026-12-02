@@ -1,9 +1,9 @@
 export const actions = {
   editor: {
     clear: "クリア",
-    eventHelpAria: "eventとは",
+    eventHelpAria: "種類の説明",
     eventHelpDescription:
-      "event は日時・場所・概要などを抽出してイベント形式で返すモードです。 text はプロンプトに従って要約/翻訳などを行います。",
+      "event は日時・場所・概要などを抽出し、カレンダー登録用の形式で返します。text はプロンプトに従って要約や翻訳などを行います。",
     eventHelpTitle: "event とは",
     kind: "種類",
     newAction: "新規作成",
@@ -16,7 +16,7 @@ export const actions = {
     deleteFailed: "削除に失敗しました",
     notFound: "アクションが見つかりません",
     promptRequired: "プロンプトを入力してください",
-    resetFailed: "リセットに失敗しました",
+    resetFailed: "デフォルトに戻せませんでした",
     saveFailed: "保存に失敗しました",
     titleRequired: "タイトルを入力してください",
   },
@@ -41,29 +41,30 @@ export const actions = {
   success: {
     completed: "完了しました",
     deleted: "削除しました",
-    reset: "リセットしました",
+    reset: "デフォルトに戻しました",
     saved: "保存しました",
   },
   target: {
     copiedAriaLabel: "コピーしました",
     copyTextAriaLabel: "テキストをコピー",
-    omitted: "(以下省略)",
+    omitted: "（以下省略）",
     pageTitle: "ページ本文",
     selectionTitle: "選択したテキスト",
     source: "使用元: {{source}}",
     truncated: "長文のため先頭4,000文字のみ表示",
   },
-  templateVars: "テンプレ変数:",
+  templateVars: "テンプレート変数:",
 } as const;
 
 export const calendarPane = {
   description:
     "選択範囲があれば優先し、なければページ本文からイベントを抽出します。",
   errors: {
-    calendarUrlMissing: "カレンダーリンクが見つかりません",
+    calendarUrlMissing: "カレンダーの登録リンクが見つかりません",
     clipboardUnavailable: "この環境ではクリップボードにコピーできません",
     copyFailed: "コピーに失敗しました",
-    googleCalendarUrlFailed: "Googleカレンダーリンクを生成できません",
+    googleCalendarUrlFailed:
+      "Google カレンダーの登録リンクを作成できませんでした",
     icsDownloadFailed: ".ics のダウンロードに失敗しました",
     icsGenerationFailed: ".ics の生成に失敗しました",
     saveFailed: "保存に失敗しました",
@@ -130,8 +131,6 @@ export const overlay = {
     failed: "処理に失敗しました",
   },
   hints: {
-    openAiTokenMissing:
-      "OpenAI API Token未設定の場合は、拡張機能のポップアップ「設定」タブで設定してください。",
     processingMayTakeSeconds: "処理に数秒かかることがあります。",
   },
   markdown: {
@@ -141,10 +140,10 @@ export const overlay = {
     toSimple: "シンプル表示に切り替え",
   },
   pin: {
-    description: "右上に固定します。もう一度クリックで解除。",
+    description: "右上に固定します。もう一度クリックすると解除されます。",
     pinAriaLabel: "右上に固定",
     title: "ピン留め",
-    unpinAriaLabel: "右上固定を解除",
+    unpinAriaLabel: "右上の固定を解除",
   },
   selectionText: "選択したテキスト",
   source: {

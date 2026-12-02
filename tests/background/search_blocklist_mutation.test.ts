@@ -405,7 +405,7 @@ describe("background search blocklist mutation queue", () => {
     );
 
     expect(failureError(secondResponse)).toBe(
-      "既に同じパターンが登録されています"
+      "同じパターンがすでに登録されています"
     );
     expect(storage.getRules()).toHaveLength(1);
     expect(new Set(storage.getRules().map((rule) => rule.id)).size).toBe(

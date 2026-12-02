@@ -96,7 +96,7 @@ function splitSelectionSecondary(secondary: string): {
     return { remainder: "", selectionText: "" };
   }
 
-  const tokenHintMarker = "\n\nOpenAI API Token未設定の場合は、";
+  const tokenHintMarker = `\n\n${t("background.runtime.tokenHint")}`;
   const markerIndex = afterPrefix.indexOf(tokenHintMarker);
   if (markerIndex < 0) {
     return { remainder: "", selectionText: afterPrefix };

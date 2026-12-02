@@ -113,7 +113,7 @@ describe("ensureOpenAiTokenConfigured", () => {
           label: "→ 設定を開く",
           onClick: expect.any(Function),
         },
-        message: "API Tokenが未設定です",
+        message: "API トークンまたは ChatGPT プランが未設定です",
       },
       "error"
     );
