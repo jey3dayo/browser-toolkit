@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/icon";
 import { t } from "@/i18n";
 import type {
   NotionFieldSource,
@@ -6,10 +7,53 @@ import type {
   NotionPropertyValue,
 } from "@/schemas/notion";
 
+type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
+
+export type NotionRowValue =
+  | { fallback?: string; icon: IconName; kind: "page"; label: string }
+  | { kind: "fixed"; values: string[] }
+  | { kind: "unset" }
+  | { kind: "none"; label: string };
+
+const PAGE_SOURCE_ICONS: Record<PageSource, IconName> = {
+  author: "user",
+  "author-avatar": "circle-user",
+  "main-image": "image",
+  "page-description": "text",
+  "page-title": "type",
+  "publication-date": "calendar",
+  "site-icon": "globe",
+  url: "link",
+};
+
+function filled(values: readonly string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+}
+
+export function pageValue(
+  source: PageSource,
+  fallback: readonly string[] = []
+): NotionRowValue {
+  const text = filled(fallback).join("、");
+  return {
+    ...(text ? { fallback: text } : {}),
+    icon: PAGE_SOURCE_ICONS[source],
+    kind: "page",
+    label: t(`notionPane.source.${source}`),
+  };
+}
+
+export function fixedValue(values: readonly string[]): NotionRowValue {
+  const texts = filled(values);
+  return texts.length > 0
+    ? { kind: "fixed", values: texts }
+    : { kind: "unset" };
+}
+
 function choiceNames(
   property: NotionProperty,
   value: NotionPropertyValue["value"]
-): string {
+): string[] {
   const options = "options" in property ? property.options : [];
   const ids = Array.isArray(value) ? value : [value];
   return ids
@@ -18,78 +62,68 @@ function choiceNames(
       (id) =>
         options.find((option) => option.id === id)?.name ??
         t("settings.notion.unknownChoice")
-    )
-    .join("、");
+    );
 }
 
-function fixedValueText(
+function fixedTexts(
   property: NotionProperty,
   entry: NotionPropertyValue | undefined
-): string {
+): string[] {
   if (property.type === "checkbox") {
-    return t(
-      entry?.value === true ? "notionPane.checkboxOn" : "notionPane.checkboxOff"
-    );
+    return [
+      t(
+        entry?.value === true
+          ? "notionPane.checkboxOn"
+          : "notionPane.checkboxOff"
+      ),
+    ];
   }
   const value = entry?.value;
   if (value === undefined || typeof value === "boolean") {
-    return "";
+    return [];
   }
-  return property.type === "select" ||
+  if (
+    property.type === "select" ||
     property.type === "status" ||
     property.type === "multi_select"
-    ? choiceNames(property, value)
-    : (Array.isArray(value) ? value.join("、") : value).trim();
+  ) {
+    return choiceNames(property, value);
+  }
+  return Array.isArray(value) ? value : [value];
 }
 
-function fixedSummary(text: string): string {
-  return text
-    ? t("settings.notion.summary.fixed", { value: text })
-    : t("settings.notion.summary.fixedUnset");
+function sourceValue(
+  source: NotionFieldSource,
+  fixed: readonly string[]
+): NotionRowValue {
+  switch (source) {
+    case "none":
+      return { kind: "none", label: t("settings.notion.summary.none") };
+    case "fixed":
+      return fixedValue(fixed);
+    case "page-title":
+      return pageValue(source, fixed);
+    default:
+      return pageValue(source);
+  }
 }
 
-function withFallback(source: NotionFieldSource, fallback: string): string {
-  const label = t(`notionPane.source.${source}`);
-  return fallback
-    ? t("settings.notion.summary.withFallback", {
-        source: label,
-        value: fallback,
-      })
-    : label;
-}
-
-export function summarizeFieldSource(
+export function fieldRowValue(
   source: NotionFieldSource,
   property: NotionProperty,
   entry: NotionPropertyValue | undefined
-): string {
-  switch (source) {
-    case "none":
-      return t("settings.notion.summary.none");
-    case "fixed":
-      return fixedSummary(fixedValueText(property, entry));
-    case "page-title":
-      return withFallback(source, fixedValueText(property, entry));
-    default:
-      return t(`notionPane.source.${source}`);
-  }
+): NotionRowValue {
+  return sourceValue(source, fixedTexts(property, entry));
 }
 
-export function summarizeTitle(
+export function titleRowValue(
   source: NotionFieldSource,
   title: string
-): string {
-  switch (source) {
-    case "fixed":
-      return fixedSummary(title.trim());
-    case "page-title":
-      return withFallback(source, title.trim());
-    default:
-      return t(`notionPane.source.${source}`);
-  }
+): NotionRowValue {
+  return sourceValue(source, [title]);
 }
 
-export function summarizeUrl({
+export function urlRowName({
   columnName,
   needsColumn,
 }: {
@@ -99,13 +133,17 @@ export function summarizeUrl({
   if (needsColumn) {
     return t("settings.notion.chooseUrlProperty");
   }
-  return columnName
-    ? t("notionPane.originMapping", { name: columnName })
-    : t("notionPane.titleLinkMapping");
+  return columnName ?? t("settings.notion.titleLinkDestination");
 }
 
-export function summarizeCover(source: NotionForm["coverSource"]): string {
+export function urlRowValue(fallbackUrl: string): NotionRowValue {
+  return pageValue("url", [fallbackUrl]);
+}
+
+export function coverRowValue(
+  source: NotionForm["coverSource"]
+): NotionRowValue {
   return source
-    ? t(`notionPane.source.${source}`)
-    : t("settings.notion.summary.coverNone");
+    ? pageValue(source)
+    : { kind: "none", label: t("settings.notion.summary.coverNone") };
 }

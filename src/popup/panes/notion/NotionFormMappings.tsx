@@ -18,10 +18,11 @@ import { NotionFieldRow } from "@/popup/panes/notion/NotionFieldRow";
 import type { AdditionalFieldProps } from "@/popup/panes/notion/NotionPropertyInputs";
 import type { FieldFlag } from "@/popup/panes/notion/notionFieldRows";
 import {
-  summarizeCover,
-  summarizeFieldSource,
-  summarizeTitle,
-  summarizeUrl,
+  coverRowValue,
+  fieldRowValue,
+  titleRowValue,
+  urlRowName,
+  urlRowValue,
 } from "@/popup/panes/notion/notionFieldSummary";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import type {
@@ -173,7 +174,7 @@ function SortableFieldRow({
       panelId={panelId}
       panelKey={key}
       required={Boolean(setting?.required)}
-      summary={summarizeFieldSource(source, property, entry)}
+      value={fieldRowValue(source, property, entry)}
     >
       <FieldPanel
         disabled={disabled}
@@ -344,7 +345,7 @@ export function NotionFormMappings({
                 panelId={panelId(TITLE_KEY)}
                 panelKey={TITLE_KEY}
                 required
-                summary={summarizeTitle(titleSource, input.title)}
+                value={titleRowValue(titleSource, input.title)}
               >
                 <TitlePanel
                   disabled={disabled}
@@ -367,16 +368,17 @@ export function NotionFormMappings({
         <NotionFieldRow
           expanded={open.has(URL_KEY)}
           icon="link"
-          name={t("notionPane.url")}
+          label={t("notionPane.url")}
+          name={urlRowName({
+            columnName: urlColumnName,
+            needsColumn: needsUrlColumn,
+          })}
           onToggle={toggleUrl}
           panelId={panelId(URL_KEY)}
           panelKey={URL_KEY}
           required
-          summary={summarizeUrl({
-            columnName: urlColumnName,
-            needsColumn: needsUrlColumn,
-          })}
           toggleDisabled={needsUrlColumn}
+          value={urlRowValue(input.url)}
         >
           <UrlPanel
             disabled={disabled}
@@ -400,7 +402,7 @@ export function NotionFormMappings({
           panelId={panelId(COVER_KEY)}
           panelKey={COVER_KEY}
           required={false}
-          summary={summarizeCover(coverSource)}
+          value={coverRowValue(coverSource)}
         >
           <CoverPanel
             coverSource={coverSource}
@@ -420,6 +422,10 @@ export function NotionFormMappings({
       spacing="stack"
     >
       <div className="notion-row-list" ref={rootRef}>
+        <div className="notion-row-head">
+          <span>{t("settings.notion.columnDestination")}</span>
+          <span>{t("settings.notion.columnValue")}</span>
+        </div>
         <SortableList
           disabled={disabled}
           items={fieldRows}

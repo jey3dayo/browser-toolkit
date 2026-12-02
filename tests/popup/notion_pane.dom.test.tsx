@@ -1710,9 +1710,7 @@ describe("Notion form field rows", () => {
   const rowNames = () => {
     const mappings = [
       ...dom.window.document.querySelectorAll(".mbu-fieldset"),
-    ].find((fieldset) =>
-      fieldset.textContent?.startsWith("プロパティと値の割当")
-    );
+    ].find((fieldset) => fieldset.textContent?.startsWith("フィールド"));
     return [...(mappings?.querySelectorAll(".notion-row-name") ?? [])].map(
       (element) => element.textContent
     );
@@ -1836,7 +1834,8 @@ describe("Notion form field rows", () => {
     };
     const { requests, runtime } = editorRuntime(form, columns);
     await renderFormEditor(runtime, form);
-    expect(rowText("状態")).toContain("固定値: Inbox");
+    expect(rowText("状態")).toContain("Inbox");
+    expect(rowText("状態")).not.toContain("固定値");
     await click("「状態」の設定");
     await chooseMenuItem("別のフィールドに差し替え");
     await chooseMenuItem("進行");
@@ -1979,12 +1978,12 @@ describe("Notion form field rows", () => {
     };
     const { runtime } = editorRuntime(form, columns);
     await renderFormEditor(runtime, form);
-    expect(rowText("項目A")).toContain("初期値なし（クリップ時に入力）");
-    expect(rowText("項目B")).toContain("ページタイトル（取得失敗時: 予備）");
+    expect(rowText("項目A")).toContain("クリップ時に入力");
+    expect(rowText("項目B")).toContain("ページタイトルなければ「予備」");
     expect(rowText("日付")).toContain("公開日");
-    expect(rowText("状態")).toContain("固定値: Inbox");
+    expect(rowText("状態")).toContain("Inbox");
     expect(rowText("状態")).not.toContain("inbox");
-    expect(rowText("Pinned")).toContain("固定値: オン");
+    expect(rowText("Pinned")).toContain("オン");
     expect(rowText("Title")).toContain("必須");
   });
 

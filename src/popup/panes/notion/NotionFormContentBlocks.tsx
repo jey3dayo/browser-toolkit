@@ -33,8 +33,9 @@ import {
   type FormBlockRow,
   type FormBlockSource,
   formBlockIcon,
-  formBlockSummary,
+  formBlockValue,
   newFormBlock,
+  pageContentValue,
   reorderFormBlockRows,
 } from "@/popup/panes/notion/notionFormBlocks";
 import {
@@ -349,7 +350,7 @@ function BlockRow({
       panelId={panelId}
       panelKey={id}
       required={false}
-      summary={formBlockSummary(block)}
+      value={formBlockValue(block)}
     >
       <BlockPanel
         block={block}
@@ -527,11 +528,7 @@ export function NotionFormContentBlocks({
           icon="file-text"
           name={t("settings.notion.pageContentRow")}
           required={false}
-          summary={t(
-            pageContent
-              ? "settings.notion.pageContentRowOn"
-              : "settings.notion.pageContentRowOff"
-          )}
+          value={pageContentValue(pageContent)}
         />
       ),
     [

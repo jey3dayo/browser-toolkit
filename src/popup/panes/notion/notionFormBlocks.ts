@@ -2,6 +2,11 @@ import { is } from "valibot";
 import type { IconName } from "@/components/icon";
 import { t } from "@/i18n";
 import {
+  fixedValue,
+  type NotionRowValue,
+  pageValue,
+} from "@/popup/panes/notion/notionFieldSummary";
+import {
   NOTION_IMAGE_SOURCES,
   NotionExternalFileUrlSchema,
   type NotionFormBlock,
@@ -145,6 +150,32 @@ export function formBlockSummary(block: NotionFormBlock): string {
     default:
       return "";
   }
+}
+
+export function formBlockValue(
+  block: NotionFormBlock
+): NotionRowValue | undefined {
+  switch (block.type) {
+    case "paragraph":
+      return fixedValue([block.text]);
+    case "image":
+    case "bookmark":
+      return block.source === "fixed"
+        ? fixedValue([block.url])
+        : pageValue(block.source);
+    default:
+      return;
+  }
+}
+
+export function pageContentValue(saved: boolean): NotionRowValue {
+  return saved
+    ? {
+        icon: "file-text",
+        kind: "page",
+        label: t("settings.notion.pageContentRowOn"),
+      }
+    : { kind: "none", label: t("settings.notion.pageContentRowOff") };
 }
 
 export function describeFormBlock(block: NotionFormBlock): string {

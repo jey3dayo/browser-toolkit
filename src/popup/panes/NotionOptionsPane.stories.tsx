@@ -124,7 +124,7 @@ export const MappingsLight: Story = {
     await openMappings(canvas);
     const detection = canvas.getByRole("switch", { name: "既存ページを検出" });
     const saveMethod = canvas.getByRole("combobox", { name: "保存方法" });
-    const fields = canvas.getByRole("group", { name: "プロパティと値の割当" });
+    const fields = canvas.getByRole("group", { name: "フィールド" });
     const content = canvas.getByRole("group", { name: "本文" });
     const save = canvas.getByRole("button", { name: "フォームを保存" });
     const destination = canvas.getByRole("button", { name: "保存先を変更" });
@@ -276,7 +276,7 @@ export const ContentBlocks: Story = {
       canvas.getByRole("group", { name: "ページに入れるブロック" })
     );
     await expect(blocks.getByText("著者アバター")).toBeVisible();
-    await expect(blocks.getByText("記事の本文をこの位置に保存")).toBeVisible();
+    await expect(blocks.getByText("記事の本文")).toBeVisible();
     await expect(
       blocks.queryByRole("button", {
         name: "「ブロック 2（区切り線）」の値の編集",
@@ -418,19 +418,16 @@ export const FieldRows: Story = {
     await openEditor(canvas);
     const status = rowOf(canvas, "Status");
     await expect(status.getByText("必須")).toBeVisible();
-    await expect(status.getByText("固定値: Inbox")).toBeVisible();
+    await expect(status.getByText("Inbox")).toBeVisible();
     const memo = rowOf(canvas, "Memo");
     await expect(memo.getByText("非表示")).toBeVisible();
-    await expect(
-      memo.getByText("ページタイトル（取得失敗時: Notes）")
-    ).toBeVisible();
+    await expect(memo.getByText("ページタイトル")).toBeVisible();
+    await expect(memo.getByText("なければ「Notes」")).toBeVisible();
     await expect(rowOf(canvas, "Published").getByText("公開日")).toBeVisible();
-    await expect(
-      rowOf(canvas, "Pinned").getByText("固定値: オン")
-    ).toBeVisible();
+    await expect(rowOf(canvas, "Pinned").getByText("オン")).toBeVisible();
     await expect(rowOf(canvas, "Name").getByText("必須")).toBeVisible();
     await expect(
-      rowOf(canvas, "元ページの URL").getByText("元 URL → Original URL")
+      rowOf(canvas, "元ページの URL").getByText("ページ URL")
     ).toBeVisible();
     await expect(rowOf(canvas, "表紙").getByText("メイン画像")).toBeVisible();
   },
@@ -514,13 +511,13 @@ export const FieldPanelNumberEmailPhone: Story = {
     );
     await canvas.findByRole("button", { name: "「Quantity」の値の編集" });
     const quantity = rowOf(canvas, "Quantity");
-    await expect(quantity.getByText("固定値: 12.5")).toBeVisible();
+    await expect(quantity.getByText("12.5")).toBeVisible();
     await expect(quantity.getByText("必須")).toBeVisible();
     await expect(
-      rowOf(canvas, "Contact email").getByText("固定値: team@example.test")
+      rowOf(canvas, "Contact email").getByText("team@example.test")
     ).toBeVisible();
     await expect(
-      rowOf(canvas, "Phone").getByText("固定値: 03-1234-5678")
+      rowOf(canvas, "Phone").getByText("03-1234-5678")
     ).toBeVisible();
     await expect(hasRowIcon(canvas, "Quantity", "hash")).toBe(true);
     await expect(hasRowIcon(canvas, "Contact email", "at-sign")).toBe(true);
@@ -648,7 +645,7 @@ export const FieldReorder: Story = {
     const names = () =>
       [
         ...canvas
-          .getByRole("group", { name: "プロパティと値の割当" })
+          .getByRole("group", { name: "フィールド" })
           .querySelectorAll(".notion-row-name"),
       ].map((element) => element.textContent);
     await openEditor(canvas);
