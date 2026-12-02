@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard } from "@/components/shared/Layout";
@@ -10,9 +10,10 @@ import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 import {
   formDestinationLabel,
-  formDestinationSummary,
+  formsSharingDestination,
 } from "./destinationLabel";
 import { NotionErrorNotice } from "./NotionErrorNotice";
+import { NotionFormSummary } from "./NotionFormSummary";
 import { NotionRecovery } from "./NotionRecovery";
 import type { LocalClipState } from "./useNotionClip";
 import type { useNotionDestinations } from "./useNotionDestinations";
@@ -24,6 +25,7 @@ type NotionFormRowProps = {
   form: NotionForm;
   onSelect: (form: NotionForm) => void;
   registerRow: (id: string, node: HTMLElement | null) => void;
+  sharesDestination: boolean;
 };
 
 function NotionFormRow({
@@ -32,7 +34,9 @@ function NotionFormRow({
   form,
   onSelect,
   registerRow,
+  sharesDestination,
 }: NotionFormRowProps): React.JSX.Element {
+  const detailId = useId();
   const select = useCallback(() => onSelect(form), [form, onSelect]);
   const attach = useCallback(
     (node: HTMLElement | null) => registerRow(form.id, node),
@@ -43,6 +47,7 @@ function NotionFormRow({
       className="notion-form-row"
       actions={
         <Button
+          aria-describedby={sharesDestination ? detailId : undefined}
           aria-label={t("notionPane.chooseForm", {
             name: formDestinationLabel(destination, form, comparison?.text),
           })}
@@ -57,7 +62,13 @@ function NotionFormRow({
       }
     >
       <ListItemRowText title={destination.label} />
-      <Hint>{formDestinationSummary(destination, form, comparison?.text)}</Hint>
+      <NotionFormSummary
+        comparison={comparison?.text}
+        destination={destination}
+        detailId={detailId}
+        form={form}
+        sharesDestination={sharesDestination}
+      />
     </ListItemRow>
   );
 }
@@ -131,6 +142,7 @@ export function NotionFormList({
       </PaneCard>
     );
   }
+  const sharing = formsSharingDestination(local.forms);
   const resolved = local.forms.flatMap((form) => {
     const destination = destinations.options?.get(notionDestinationId(form));
     return destination ? [{ destination, form }] : [];
@@ -163,6 +175,7 @@ export function NotionFormList({
           form={form}
           onSelect={onSelect}
           registerRow={registerRow}
+          sharesDestination={sharing.has(form.id)}
         />
       ))}
       {!(destinations.loading || destinations.error) &&

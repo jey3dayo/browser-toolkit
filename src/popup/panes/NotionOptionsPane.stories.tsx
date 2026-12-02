@@ -22,12 +22,19 @@ import {
   imageSourceProperties,
   imageSourcesForm,
   nextSourceId,
+  sharedDestinationForms,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
 
 const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const EDIT_ARTICLES = /^「記事一覧 · .*」を編集$/u;
 const DELETE_ARTICLES = /^「記事一覧 · .*」を削除$/u;
+const BOOKMARK_ARTICLES = /^「記事一覧 · Bookmark · .*」を編集$/u;
+const WEBPAGE_ARTICLES = /^「記事一覧 · Save Webpage · .*」を編集$/u;
+const EDIT_READING = /^「読書メモ · .*」を編集$/u;
+const CLIP_READING = /^「読書メモ · .*」でクリップ$/u;
+const DELETE_READING = /^「読書メモ · .*」を削除$/u;
+const FIELD_COUNT = /フィールド/u;
 const CONFIRM_DELETE_ARTICLES = /^「記事一覧 · .*」を削除しますか？$/u;
 const meta = {
   args: {
@@ -833,6 +840,46 @@ export const FormRows: Story = {
     await expect(
       await canvas.findAllByRole("button", { name: EDIT_ARTICLES })
     ).toHaveLength(2);
+  },
+};
+
+export const SharedDestinationForms: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(sharedDestinationForms),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bookmark = await canvas.findByRole("button", {
+      name: BOOKMARK_ARTICLES,
+    });
+    const webpage = canvas.getByRole("button", { name: WEBPAGE_ARTICLES });
+    await expect(canvas.getByText("Bookmark · フィールド 0 件")).toBeVisible();
+    await expect(
+      canvas.getByText("Save Webpage · フィールド 5 件")
+    ).toBeVisible();
+    await expect(bookmark).toHaveAccessibleDescription(
+      "Bookmark · フィールド 0 件"
+    );
+    await expect(webpage).toHaveAccessibleDescription(
+      "Save Webpage · フィールド 5 件"
+    );
+    const reading = await canvas.findByRole("button", { name: EDIT_READING });
+    const readingButtons = [
+      reading,
+      canvas.getByRole("button", { name: CLIP_READING }),
+      canvas.getByRole("button", { name: DELETE_READING }),
+    ];
+    await Promise.all(
+      readingButtons.map((button) =>
+        expect(button).not.toHaveAttribute("aria-describedby")
+      )
+    );
+    const readingRow = reading.closest(".search-engine-item");
+    if (!(readingRow instanceof HTMLElement)) {
+      throw new Error("Reading form row is missing");
+    }
+    await expect(within(readingRow).queryByText(FIELD_COUNT)).toBeNull();
   },
 };
 

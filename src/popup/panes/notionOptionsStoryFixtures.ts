@@ -244,6 +244,12 @@ const notionDestination = {
   label: "記事一覧",
 };
 
+const otherNotionDestination = {
+  databaseId: "6f1e0a52-3c1d-4b5a-8d77-2f0f5f4c9a10",
+  dataSourceId: "9c3b7d21-5e8a-4f6b-a1c4-7d2e0b8f3a55",
+  label: "読書メモ",
+};
+
 export function createNotionFirstFormRuntime(
   notionForms: NotionForm[] = []
 ): PopupRuntime {
@@ -302,9 +308,12 @@ export function createNotionFirstFormRuntime(
       }
       case "notionResolveDestinations":
         return Result.succeed(
-          Result.succeed([
-            { ...notionDestination, connectionId: "a".repeat(64) },
-          ])
+          Result.succeed(
+            [notionDestination, otherNotionDestination].map((destination) => ({
+              ...destination,
+              connectionId: "a".repeat(64),
+            }))
+          )
         );
       case "notionGetDatabaseSchema": {
         const notes = firstSchema
@@ -364,5 +373,34 @@ export const articleForms: NotionForm[] = [
     defaults: [],
     id: "1b6c7f0e-5d0c-4f8b-9a43-0c5d2a1e7e11",
     urlPropertyId: undefined,
+  },
+];
+
+export const sharedDestinationForms: NotionForm[] = [
+  {
+    ...articleForms[0],
+    id: "2f6b1c3e-8a4d-4e0b-9c15-3a7d5e9f1b20",
+  },
+  {
+    ...form,
+    clipAction: "webpage-content",
+    databaseId: notionDestination.databaseId,
+    dataSourceId: notionDestination.dataSourceId,
+    defaults: [
+      { propertyId: "memo", type: "rich_text", value: "Notes" },
+      { propertyId: "pinned", type: "checkbox", value: false },
+      { propertyId: "status", type: "status", value: "inbox" },
+    ],
+    fieldSources: [
+      { propertyId: "published", source: "publication-date", type: "date" },
+      { propertyId: "category", source: "none", type: "select" },
+    ],
+    id: "7d4a9e1b-2c6f-4b83-a5d0-1e8c3f7b9a64",
+  },
+  {
+    ...articleForms[0],
+    databaseId: otherNotionDestination.databaseId,
+    dataSourceId: otherNotionDestination.dataSourceId,
+    id: "c1e5f8a3-6b2d-4a97-8e04-5d9b3c7a1f82",
   },
 ];

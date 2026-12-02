@@ -117,6 +117,7 @@ export const notionPane = {
     untitled: "無題",
   },
   fallbackMapping: "{{name}} の初期値 = {{value}}",
+  fieldCount: "フィールド {{count}} 件",
   fieldReview: {
     choice:
       "選択肢が変更されました。必要なら現在の候補から選び直してください。",
