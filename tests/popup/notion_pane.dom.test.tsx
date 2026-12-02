@@ -741,6 +741,75 @@ describe("Notion form editor", () => {
     );
   });
 
+  it("keeps the name of a destination chosen from search without resolving it again", async () => {
+    const chosen = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_B,
+      label: "Reading Room",
+      parentLabel: "Library",
+    };
+    const resolveDestinations = vi.fn(
+      (pairs: { databaseId: string; dataSourceId: string }[]) =>
+        pairs.map((pair) => ({ ...pair, label: "記事一覧" }))
+    );
+    const { runtime } = testRuntime({
+      resolveDestinations,
+      respond: (request) => {
+        if (request.action === "notionListDatabases") {
+          return searchResult([chosen]);
+        }
+        if (request.action === "notionGetDatabaseSchema") {
+          return Result.succeed(schema(request.dataSourceId));
+        }
+        return Result.succeed([FORM]);
+      },
+    });
+    await renderFormEditor(runtime, FORM);
+    resolveDestinations.mockClear();
+    await click("保存先を変更");
+    await act(async () => {
+      dom.window.document
+        .querySelector<HTMLElement>('[role="option"]')
+        ?.click();
+      await flush(dom.window);
+    });
+
+    expect(resolveDestinations).not.toHaveBeenCalled();
+    const { textContent } = dom.window.document.body;
+    expect(textContent).toContain("Reading Room");
+    expect(textContent).toContain("Library");
+    expect(textContent).not.toContain("名称不明の保存先");
+  });
+
+  it("bypasses the destination cache only when the destination is refreshed", async () => {
+    const { runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action === "notionListDatabases") {
+          return searchResult([]);
+        }
+        if (request.action === "notionGetDatabaseSchema") {
+          return Result.succeed(schema(request.dataSourceId));
+        }
+        return Result.succeed([FORM]);
+      },
+    });
+    const sent = vi.spyOn(runtime, "sendMessageToBackground");
+    const refreshFlags = () =>
+      sent.mock.calls.flatMap(([request]) => {
+        const parsed = safeParse(NotionRequestSchema, request);
+        return parsed.success &&
+          parsed.output.action === "notionResolveDestinations"
+          ? [parsed.output.refresh ?? false]
+          : [];
+      });
+    await renderFormEditor(runtime, FORM);
+    expect(refreshFlags()).toEqual([false]);
+
+    await click("保存先を変更");
+    await click("再取得");
+    expect(refreshFlags()).toEqual([false, true]);
+  });
+
   it("shows the repair action when saved destination resolution fails and reflects a renamed database on retry", async () => {
     let options: NotionDatabaseOption[] = [];
     const liveOption = {

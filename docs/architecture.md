@@ -355,6 +355,10 @@ Options のフォーム編集画面は、割当済みの列を 1 行ずつ並べ
 
 popup のホームは、起動後に一度だけ直行表示を判定します（`src/popup/panes/notion/notionDirectClip.ts`）。記録したフォームがあればそれを、なければフォームが 1 件のときに限りそのフォームを候補にします。候補の保存先を解決でき、ほかのフォームと区別できるときだけクリップ画面を開き、それ以外は保存先の一覧を表示します。このとき解決するのは、候補と、候補と保存先か設定の要約が同じフォームの保存先だけです。残りは一覧を開いたときに解決します。`notionResolveDestinations` は、認証エラー・利用上限・過負荷・通信失敗のいずれかが起きた場合、保存先を省かずに失敗を返します。共有を外された保存先（403・404）だけは従来どおり結果から省きます。
 
+Notion API への要求は `requestNotion`（`src/background/notion_http.ts`）に集め、接続（トークン）ごとに 1 件ずつ順に送ります（`src/background/notion_request_lane.ts`）。送信を始める間隔は 400ms 以上あけます。429 または 529 が返ると、再開できる時刻を `chrome.storage.session` の `notionRatePause:<トークンのハッシュ>` に記録し、Service Worker が再起動してもその時刻までは送りません。再開までの待ち時間は、`Retry-After` と指数バックオフ（1 秒、2 秒）の長いほうに 0〜250ms のゆらぎを足した値です。自動で送り直すのは読み取り（GET、`POST /v1/search`、`POST /v1/data_sources/{id}/query`）だけで、初回を含めて 3 回までです。自動で待つ時間は接続ごとに数え、制限が続いているあいだの合計で 8 秒までです。順番を待っているほかの要求の待ちも、同じ合計に数えます。合計が 8 秒を超える待ちが要る要求は送らずに、再開できる時刻を付けた利用上限または過負荷のエラーを返します。合計は、その接続の要求が 1 件成功（2xx）すると 0 に戻ります。Service Worker の再起動をまたいでは引き継がず、0 から数え直します。書き込み（ページ作成、本文の追加、選択肢の追加）は自動では送り直しません。待ちが長くて送らなかった書き込みは Notion に届いていないので、`unknown-outcome` にはなりません。同じ内容の読み取りが実行中なら、新しく送らずにその結果を共有します。429 の `additional_data.rate_limit_reason` はエラーの `rateLimitReason` とデバッグログに残します。値が `public_api_request_blocked` のときは待っても回復しないため、送り直さず、画面にも再試行のボタンを出しません。
+
+`notionResolveDestinations` の結果は、`chrome.storage.session` の `notionResolvedDestinations` に 5 分間保持します（`src/background/notion_destination_cache.ts`）。キーは、トークンと要求した保存先の組から作るハッシュです。親ページ名を取得できなかった結果は保持しません。popup が再取得を求めたときは要求に `refresh: true` を付け、background は保持した結果を使わずに解決し直します。
+
 右クリックメニューの「Notion に保存」とショートカット（`manifest.json` の `commands` にある `notion-clip`）は、どちらも background の `launchNotionClip`（`src/background/notion_clip_launch.ts`）を呼びます。クリップの対象は起動したタブのページです。リンクの上で右クリックした場合も、リンク先は対象にしません。background は次の順に処理します。
 
 1. 対象タブの ID、その時点の URL、時刻を `chrome.storage.session` の `notionClipLaunch` に記録する。

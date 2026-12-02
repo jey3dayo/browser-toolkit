@@ -511,6 +511,7 @@ const NotionResolveDestinationsRequestSchema = strictObject({
   ...VersionedRequestFields,
   action: literal("notionResolveDestinations"),
   destinations: array(NotionDatabaseDestinationSchema),
+  refresh: optional(literal(true)),
 });
 const NotionCreateOptionRequestSchema = strictObject({
   ...VersionedRequestFields,
@@ -588,6 +589,7 @@ export const NotionErrorSchema = object({
   ]),
   message: optional(pipe(string(), maxLength(300))),
   propertyId: optional(IdSchema),
+  rateLimitReason: optional(pipe(string(), regex(ERROR_CODE))),
   retryAt: optional(pipe(string(), isoTimestamp())),
   status: optional(pipe(number(), integer(), minValue(100), maxValue(599))),
   step: optional(literal("existing-pages")),

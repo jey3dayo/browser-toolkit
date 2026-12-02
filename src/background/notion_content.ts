@@ -74,7 +74,9 @@ async function appendBatch(
     "PATCH"
   );
   if (Result.isFailure(result)) {
-    return { kind: "unknown-outcome" };
+    return result.error.kind === "network"
+      ? { kind: "unknown-outcome" }
+      : result.error;
   }
   if (result.value.response.ok) {
     return undefined;

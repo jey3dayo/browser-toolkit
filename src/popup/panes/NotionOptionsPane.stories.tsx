@@ -22,6 +22,7 @@ import {
   imageSourceProperties,
   imageSourcesForm,
   nextSourceId,
+  rateLimitedStoryRuntime,
   sharedDestinationForms,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
@@ -36,6 +37,10 @@ const CLIP_READING = /^「読書メモ · .*」でクリップ$/u;
 const DELETE_READING = /^「読書メモ · .*」を削除$/u;
 const FIELD_COUNT = /フィールド/u;
 const CONFIRM_DELETE_ARTICLES = /^「記事一覧 · .*」を削除しますか？$/u;
+const WORKSPACE_LIMIT = /ワークスペース全体の利用上限に達しました/u;
+const ACCESS_BLOCKED = /Notion API の利用を制限されています/u;
+const RETRY_IN_SECONDS = /約 \d+ 秒後にお試しください。/u;
+const RETRY_AT_TIME = /\d{1,2}:\d{2} 以降にお試しください。/u;
 const meta = {
   args: {
     focusRequest: null,
@@ -880,6 +885,72 @@ export const SharedDestinationForms: Story = {
       throw new Error("Reading form row is missing");
     }
     await expect(within(readingRow).queryByText(FIELD_COUNT)).toBeNull();
+  },
+};
+
+export const EditorRateLimited: Story = {
+  args: {
+    runtime: rateLimitedStoryRuntime(
+      "notionGetDatabaseSchema",
+      42,
+      "public_api_space_request_rate_limit"
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
+    );
+    const message = await canvas.findByText(WORKSPACE_LIMIT);
+    await expect(message.closest('[role="status"]')).toHaveTextContent(
+      RETRY_IN_SECONDS
+    );
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "再試行" })).toBeVisible();
+    await expect(canvas.getByText("Web Clips")).toBeVisible();
+    await expect(
+      canvas.queryByText(unknownDestination)
+    ).not.toBeInTheDocument();
+  },
+};
+
+export const EditorAccessBlocked: Story = {
+  args: {
+    runtime: rateLimitedStoryRuntime(
+      "notionGetDatabaseSchema",
+      42,
+      "public_api_request_blocked"
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
+    );
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      ACCESS_BLOCKED
+    );
+    await expect(canvas.queryByRole("button", { name: "再試行" })).toBeNull();
+    await expect(canvas.queryByText(RETRY_IN_SECONDS)).toBeNull();
+  },
+};
+
+export const FormsRateLimitedDark: Story = {
+  args: {
+    runtime: rateLimitedStoryRuntime(
+      "notionResolveDestinations",
+      600,
+      "public_api_request_rate_limit"
+    ),
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const message = await canvas.findByText("Notion の利用上限に達しました。");
+    await expect(message.closest('[role="status"]')).toHaveTextContent(
+      RETRY_AT_TIME
+    );
+    await expect(canvas.getByRole("button", { name: "再取得" })).toBeVisible();
   },
 };
 

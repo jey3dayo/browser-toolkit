@@ -25,6 +25,7 @@ import {
   notionDestinationDetails,
   notionDestinationId,
 } from "@/utils/notion_destination";
+import { canRetryNotionError } from "@/utils/notion_rate_limit";
 
 type DestinationLookup =
   | { status: "loading" }
@@ -398,18 +399,21 @@ function NotionDestinationSearch({
         hasMatches={matches.length > 0}
       />
       <ButtonRow>
-        <Button
-          disabled={disabled || destinations.status === "loading"}
-          onClick={onRefresh}
-          type="button"
-          variant="outline"
-        >
-          {t(
-            destinations.status === "error"
-              ? "notionPane.retry"
-              : "settings.notion.refresh"
-          )}
-        </Button>
+        {destinations.status === "error" &&
+        !canRetryNotionError(destinations.error) ? null : (
+          <Button
+            disabled={disabled || destinations.status === "loading"}
+            onClick={onRefresh}
+            type="button"
+            variant="outline"
+          >
+            {t(
+              destinations.status === "error"
+                ? "notionPane.retry"
+                : "settings.notion.refresh"
+            )}
+          </Button>
+        )}
         <Button onClick={onCancel} type="button" variant="outline">
           {cancelLabel}
         </Button>

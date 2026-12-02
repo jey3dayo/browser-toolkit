@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
@@ -15,6 +15,7 @@ export function useNotionDestinations(
   connection: string | boolean | null
 ) {
   const [attempt, setAttempt] = useState(0);
+  const answeredAttempt = useRef(0);
   const [loaded, setLoaded] = useState<{
     attempt: number;
     connection: typeof connection;
@@ -39,8 +40,10 @@ export function useNotionDestinations(
     sendNotionRequest(runtime, {
       action: "notionResolveDestinations",
       destinations: [...pairs.values()],
+      ...(answeredAttempt.current !== attempt && { refresh: true }),
     }).then((result) => {
       if (active) {
+        answeredAttempt.current = attempt;
         const options = Result.isSuccess(result)
           ? result.value.filter(
               (option) => option.label && pairs.has(notionDestinationId(option))

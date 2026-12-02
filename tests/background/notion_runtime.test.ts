@@ -21,6 +21,7 @@ import {
 } from "../fixtures/notionLegacyForms";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 import { paragraph, text } from "../helpers/notionBlocks";
+import { startNotionRequestClock } from "../helpers/notionRequests";
 
 const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const EXTENSION_ROOT = `chrome-extension://${EXTENSION_ID}`;
@@ -97,11 +98,13 @@ beforeEach(() => {
   network.mockRejectedValue(new Error("Unexpected network request"));
   vi.stubGlobal("fetch", network);
   vi.stubGlobal("chrome", chromeStub);
+  startNotionRequestClock();
   registerRuntimeMessageHandlers();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function send(
@@ -810,10 +813,12 @@ describe("Notion runtime listener", () => {
     "fails destination resolution with $kind instead of dropping the destination",
     async ({ kind, status }) => {
       persisted.notionApiToken = TOKEN;
-      network.mockResolvedValueOnce(
-        Response.json(
-          { code: "error", message: "failed", object: "error", status },
-          { status }
+      network.mockImplementation(() =>
+        Promise.resolve(
+          Response.json(
+            { code: "error", message: "failed", object: "error", status },
+            { status }
+          )
         )
       );
       expect(
@@ -844,6 +849,80 @@ describe("Notion runtime listener", () => {
         destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
       })
     ).toEqual(Result.succeed([]));
+  });
+
+  describe("destination resolution cache", () => {
+    const RESOLVE = {
+      action: "notionResolveDestinations",
+      destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
+    };
+    const CACHE_TTL_MS = 5 * 60 * 1000;
+
+    function answerDatabase(parent?: Record<string, unknown>) {
+      network.mockImplementation((url) =>
+        Promise.resolve(
+          String(url).includes("/v1/databases/")
+            ? Response.json({
+                data_sources: [{ id: SOURCE, name: "Articles" }],
+                id: DATABASE,
+                object: "database",
+                ...(parent && { parent }),
+                title: [{ plain_text: "Bookmarks" }],
+              })
+            : Response.json(
+                {
+                  code: "object_not_found",
+                  message: "missing",
+                  object: "error",
+                  status: 404,
+                },
+                { status: 404 }
+              )
+        )
+      );
+    }
+
+    beforeEach(() => {
+      persisted.notionApiToken = TOKEN;
+    });
+
+    it("answers a repeated resolution without a request until it is refreshed or five minutes pass", async () => {
+      answerDatabase();
+
+      const first = await send(RESOLVE);
+      expect(first).toMatchObject(Result.succeed([{ label: "Bookmarks" }]));
+      expect(await send(RESOLVE)).toEqual(first);
+      expect(network).toHaveBeenCalledTimes(1);
+
+      expect(await send({ ...RESOLVE, refresh: true })).toEqual(first);
+      expect(network).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(Date.now() + CACHE_TTL_MS - 1);
+      await send(RESOLVE);
+      expect(network).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(Date.now() + 1);
+      expect(await send(RESOLVE)).toEqual(first);
+      expect(network).toHaveBeenCalledTimes(3);
+    });
+
+    it("does not answer another connection from the cache", async () => {
+      answerDatabase();
+      await send(RESOLVE);
+
+      persisted.notionApiToken = "ntn_different_test_token";
+      await send(RESOLVE);
+      expect(network).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not keep a resolution whose parent page could not be read", async () => {
+      answerDatabase({ page_id: PAGE, type: "page_id" });
+
+      await send(RESOLVE);
+      network.mockClear();
+      await send(RESOLVE);
+      expect(network).toHaveBeenCalled();
+    });
   });
 
   it("rejects a save when the token changes after sending and before reading the form", async () => {

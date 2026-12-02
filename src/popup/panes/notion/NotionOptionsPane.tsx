@@ -28,6 +28,7 @@ import {
   NotionFormRow,
   NotionFormsFeedback,
   NotionOptionsLoading,
+  NotionRateLimitNotice,
 } from "@/popup/panes/notion/NotionOptionsViews";
 import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
@@ -42,6 +43,7 @@ import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { NotionError, NotionForm } from "@/schemas/notion";
 
 import { notionDestinationId } from "@/utils/notion_destination";
+import { canRetryNotionError } from "@/utils/notion_rate_limit";
 
 type Editor = { type: "new" } | { type: "edit"; form: NotionForm };
 type ReturnFocus = { formId?: string };
@@ -57,10 +59,15 @@ type NotionOptionsPaneProps = PopupPaneBaseProps & {
 
 function canRetryDestinations(
   hasToken: boolean,
-  loading: boolean,
+  { error, loading }: ReturnType<typeof useNotionDestinations>,
   failed: boolean | undefined
 ): boolean {
-  return hasToken && !loading && Boolean(failed);
+  return (
+    hasToken &&
+    !loading &&
+    Boolean(failed) &&
+    !(error && !canRetryNotionError(error))
+  );
 }
 
 function getDeletionAvailability(
@@ -145,7 +152,7 @@ export function NotionOptionsPane({
   const ready = state.local.status === "ready";
   const needsDestinationRefresh = canRetryDestinations(
     hasToken,
-    destinations.loading,
+    destinations,
     failed || forms?.some((form) => !destinationFor(form))
   );
 
@@ -423,6 +430,7 @@ export function NotionOptionsPane({
         {destinations.loading ? (
           <ProgressStatus label={t("notionPane.loading")} standalone />
         ) : null}
+        <NotionRateLimitNotice error={destinations.error} />
         {needsDestinationRefresh ? (
           <ButtonRow>
             <Button
