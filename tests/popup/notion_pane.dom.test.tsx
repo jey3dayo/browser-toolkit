@@ -3521,6 +3521,35 @@ describe("Notion clip pane", () => {
     }
   );
 
+  it("stops when the tab read again after a reload has started another reload of the same URL", async () => {
+    const readArticle = vi
+      .fn<PopupRuntime["readNotionArticle"]>()
+      .mockResolvedValue(
+        Result.succeed({
+          images: { "main-image": "https://cdn.example.com/old.jpg" },
+        })
+      );
+    const { requests, runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: vi
+        .fn<PopupRuntime["getActiveTab"]>()
+        .mockResolvedValueOnce(Result.succeed(INITIAL_TAB))
+        .mockResolvedValue(
+          Result.succeed({ ...INITIAL_TAB, pendingUrl: INITIAL_TAB.url })
+        ),
+      readArticle,
+      watchTab: () => reloadWatch(() => 1),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(readArticle).toHaveBeenCalledTimes(2);
+    expect(dom.window.document.body.textContent).toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+    expect(pageCreates(requests)).toHaveLength(0);
+  });
+
   it("reads the article again once when a reload during the read made it unavailable", async () => {
     let reloads = 0;
     const readArticle = vi

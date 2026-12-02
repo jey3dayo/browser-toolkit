@@ -185,6 +185,7 @@ async function rereadPageAfterReload(
     watch.changed() ||
     articleTabChanged(article) ||
     tab.navigating ||
+    tab.reloading ||
     tab.id !== first.id ||
     tab.url !== first.url
   ) {
