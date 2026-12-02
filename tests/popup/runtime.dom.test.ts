@@ -588,5 +588,119 @@ describe("createPopupRuntime", () => {
         expect(result.error).toBe("remove failed");
       }
     });
+
+    describe("watchNotionTab", () => {
+      const tab = { id: 10, url: "https://news.example.com/article" };
+
+      function createTabEvent<Args extends unknown[]>() {
+        const listeners = new Set<(...args: Args) => void>();
+        return {
+          addListener: vi.fn((listener: (...args: Args) => void) => {
+            listeners.add(listener);
+          }),
+          emit: (...args: Args) => {
+            for (const listener of [...listeners]) {
+              listener(...args);
+            }
+          },
+          listenerCount: () => listeners.size,
+          removeListener: vi.fn((listener: (...args: Args) => void) => {
+            listeners.delete(listener);
+          }),
+        };
+      }
+
+      function watchWithTabEvents() {
+        const onUpdated =
+          createTabEvent<[number, { url?: string; status?: string }]>();
+        const onRemoved = createTabEvent<[number]>();
+        const onReplaced = createTabEvent<[number, number]>();
+        vi.stubGlobal("chrome", {
+          ...chromeStub,
+          tabs: { ...chromeStub.tabs, onRemoved, onReplaced, onUpdated },
+        });
+        const watch = createPopupRuntime().watchNotionTab(tab);
+        return { onRemoved, onReplaced, onUpdated, watch };
+      }
+
+      it("keeps the target when the same URL reloads", () => {
+        const { onUpdated, watch } = watchWithTabEvents();
+
+        onUpdated.emit(tab.id, { status: "loading" });
+        onUpdated.emit(tab.id, { url: tab.url });
+        onUpdated.emit(tab.id, { status: "complete" });
+
+        expect(watch.changed()).toBe(false);
+        expect(watch.reloads()).toBe(1);
+      });
+
+      it("counts every loading notification as a reload", () => {
+        const { onUpdated, watch } = watchWithTabEvents();
+
+        onUpdated.emit(tab.id, { status: "loading" });
+        onUpdated.emit(tab.id, { status: "complete" });
+        onUpdated.emit(tab.id, { status: "loading" });
+
+        expect(watch.reloads()).toBe(2);
+        expect(watch.changed()).toBe(false);
+      });
+
+      it("reports a change when the tab navigates to another URL", () => {
+        const { onUpdated, watch } = watchWithTabEvents();
+
+        onUpdated.emit(tab.id, { url: "https://news.example.com/other" });
+
+        expect(watch.changed()).toBe(true);
+      });
+
+      it("recovers when the tab returns to the recorded URL", () => {
+        const { onUpdated, watch } = watchWithTabEvents();
+
+        onUpdated.emit(tab.id, { url: "https://news.example.com/other" });
+        onUpdated.emit(tab.id, { url: tab.url });
+
+        expect(watch.changed()).toBe(false);
+      });
+
+      it("reports a change when the tab is closed", () => {
+        const { onRemoved, watch } = watchWithTabEvents();
+
+        onRemoved.emit(tab.id);
+
+        expect(watch.changed()).toBe(true);
+      });
+
+      it("reports a change when the tab is replaced", () => {
+        const { onReplaced, watch } = watchWithTabEvents();
+
+        onReplaced.emit(99, tab.id);
+
+        expect(watch.changed()).toBe(true);
+      });
+
+      it("ignores notifications for other tabs", () => {
+        const { onRemoved, onReplaced, onUpdated, watch } =
+          watchWithTabEvents();
+
+        onUpdated.emit(11, { url: "https://news.example.com/other" });
+        onUpdated.emit(11, { status: "loading" });
+        onRemoved.emit(11);
+        onReplaced.emit(tab.id, 11);
+
+        expect(watch.changed()).toBe(false);
+        expect(watch.reloads()).toBe(0);
+      });
+
+      it("removes its listeners when stopped", () => {
+        const { onRemoved, onReplaced, onUpdated, watch } =
+          watchWithTabEvents();
+
+        watch.stop();
+
+        expect(onUpdated.listenerCount()).toBe(0);
+        expect(onRemoved.listenerCount()).toBe(0);
+        expect(onReplaced.listenerCount()).toBe(0);
+      });
+    });
   });
 });

@@ -276,6 +276,10 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
       await sync.set(items);
       return Result.succeed();
     },
-    watchNotionTab: () => ({ changed: () => false, stop: () => undefined }),
+    watchNotionTab: () => ({
+      changed: () => false,
+      reloads: () => 0,
+      stop: () => undefined,
+    }),
   };
 }
