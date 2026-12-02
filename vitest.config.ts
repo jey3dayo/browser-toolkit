@@ -35,10 +35,6 @@ export default defineConfig({
   test: {
     projects: [
       {
-        plugins: [tomlAsText()],
-        resolve: {
-          alias,
-        },
         test: {
           clearMocks: true,
           environment: "node",
@@ -52,10 +48,6 @@ export default defineConfig({
         },
       },
       {
-        plugins: [tomlAsText()],
-        resolve: {
-          alias,
-        },
         test: {
           clearMocks: true,
           environment: "jsdom",
@@ -66,15 +58,11 @@ export default defineConfig({
       },
       {
         plugins: [
-          tomlAsText(),
           storybookTest({
             configDir: path.join(dirname, ".storybook"),
             storybookScript: "pnpm storybook --no-open --port 6006",
           }),
         ],
-        resolve: {
-          alias,
-        },
         test: {
           browser: {
             enabled: true,

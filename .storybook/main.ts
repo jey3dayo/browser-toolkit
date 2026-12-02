@@ -45,7 +45,8 @@ const config: StorybookConfig = {
     } else if (viteConfig.plugins) {
       plugins.push(viteConfig.plugins);
     }
-    viteConfig.plugins = [...plugins, tomlAsText()];
+    viteConfig.plugins =
+      process.env.VITEST === "true" ? plugins : [...plugins, tomlAsText()];
 
     viteConfig.resolve ??= {};
     const { alias } = viteConfig.resolve;
