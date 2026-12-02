@@ -23,7 +23,7 @@ function mockChromeStorage(
   initialRules: SearchBlocklistRule[] = [],
   mutationResponse: SearchBlocklistMutateResponse = {
     type: "Success",
-    value: { revision: 1, rules: initialRules },
+    value: { revision: 1, rules: initialRules, skippedCount: 0 },
   }
 ): {
   failNextRead: () => void;
@@ -361,7 +361,7 @@ describe("createBlocklistState rescan protocol", () => {
       [{ createdAt: 0, id: "r1", pattern: "*://*.example.com/*" }],
       {
         type: "Success",
-        value: { revision: 2, rules: [] },
+        value: { revision: 2, rules: [], skippedCount: 0 },
       }
     );
     const loaded = Promise.resolve(
