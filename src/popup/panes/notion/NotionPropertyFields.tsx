@@ -37,6 +37,7 @@ type NotionPropertyFieldsProps = {
   disabled?: boolean;
   onCreateOption?: AdditionalFieldProps["onCreateOption"];
   required?: boolean;
+  titleRef?: React.Ref<HTMLInputElement>;
 };
 
 type AdditionalSection = {
@@ -60,6 +61,7 @@ export function NotionPropertyFields({
   disabled,
   onCreateOption,
   required = false,
+  titleRef,
 }: NotionPropertyFieldsProps): React.JSX.Element {
   const id = useId();
   const changeTitle = useCallback(
@@ -85,6 +87,7 @@ export function NotionPropertyFields({
         hint={input.title ? undefined : t("notionPane.manualTitle")}
         icon="type"
         id={`${id}-title`}
+        inputRef={titleRef}
         label={t("notionPane.title")}
         onChange={changeTitle}
         required={required}
@@ -146,7 +149,7 @@ function NotionAdditionalFields({
   urlPropertyId,
 }: Omit<
   NotionPropertyFieldsProps,
-  "cover" | "coverMissing" | "required"
+  "cover" | "coverMissing" | "required" | "titleRef"
 >): React.JSX.Element {
   const additional = orderNotionProperties(
     properties.filter(

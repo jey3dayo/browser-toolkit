@@ -153,6 +153,9 @@ export const ManyProperties: Story = {
     await expect(
       await canvas.findByRole("heading", { name: "Web Clips" })
     ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveFocus()
+    );
     await userEvent.click(
       await canvas.findByRole("button", {
         name: `さらに${PROPERTY_COUNT}件のフィールド`,
@@ -161,8 +164,7 @@ export const ManyProperties: Story = {
 
     const viewportHeight =
       canvasElement.ownerDocument.documentElement.clientHeight;
-    const save = canvas.getByRole("button", { name: "保存" });
-    const destination = canvas.getByText("Web Clips に保存");
+    const save = canvas.getByRole("button", { name: "Web Clips に保存" });
     await waitFor(() => {
       expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(
         viewportHeight
@@ -170,9 +172,6 @@ export const ManyProperties: Story = {
     });
 
     const saveRect = save.getBoundingClientRect();
-    await expect(destination.getBoundingClientRect().bottom).toBeGreaterThan(
-      saveRect.top
-    );
     const belowSave = canvasElement.ownerDocument.elementFromPoint(
       saveRect.left,
       viewportHeight - 1

@@ -152,6 +152,19 @@
   border-radius: var(--radius-sm);
 }
 
+.mbu-select-item-body {
+  display: grid;
+  flex: 1;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.mbu-select-item-description {
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-sub);
+}
+
 .mbu-select-item[data-highlighted] {
   background: var(--color-surface-hover);
 }

@@ -21,6 +21,7 @@ import type { NotionBlock } from "@/schemas/notion_blocks";
 const CHOOSE_ANY = /を選択$/u;
 const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
+const SAVE_ARTICLES = "記事データベース に保存";
 
 const schema: NotionDatabaseSchema = {
   databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
@@ -359,7 +360,7 @@ export const Saved: Story = {
     ).toHaveFocus();
     await userEvent.tab();
     await expect(
-      canvas.getByRole("combobox", { name: "Clip Action" })
+      canvas.getByRole("combobox", { name: "保存方法" })
     ).toHaveFocus();
     await userEvent.tab();
     const title = canvas.getByRole("textbox", { name: "タイトル" });
@@ -368,7 +369,7 @@ export const Saved: Story = {
     await userEvent.clear(title);
     await userEvent.type(title, "保存するタイトル");
 
-    const save = canvas.getByRole("button", { name: "保存" });
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
     save.focus();
     await userEvent.keyboard("{Enter}");
     const heading = await canvas.findByRole("heading", {
@@ -394,7 +395,9 @@ export const Saved: Story = {
     await expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveValue(
       "タブのタイトル"
     );
-    await expect(canvas.getByText("記事データベース に保存")).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: SAVE_ARTICLES })
+    ).toBeVisible();
   },
 };
 
@@ -435,13 +438,15 @@ export const Forbidden: Story = {
     const title = canvas.getByRole("textbox", { name: "タイトル" });
     await userEvent.clear(title);
     await userEvent.type(title, "残る入力");
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent(
       "Notion の権限と保存先の共有設定を確認してください。"
     );
     await expect(title).toHaveValue("残る入力");
-    await expect(canvas.getByRole("button", { name: "保存" })).toHaveFocus();
+    await expect(
+      canvas.getByRole("button", { name: SAVE_ARTICLES })
+    ).toHaveFocus();
   },
 };
 
@@ -452,7 +457,7 @@ export const SavingDark: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     const title = canvas.getByRole("textbox", { name: "タイトル" });
-    const save = canvas.getByRole("button", { name: "保存" });
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
     const before = save.getBoundingClientRect();
     await userEvent.click(save);
     const status = await canvas.findByRole("status");
@@ -545,7 +550,7 @@ export const NumberEmailPhoneFields: Story = {
     );
 
     await userEvent.type(count, "1e3");
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByText("半角の数値で入力してください。")
     ).toBeVisible();
@@ -597,9 +602,9 @@ export const FieldSettings: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    const labels = [...canvasElement.querySelectorAll("label")].map((label) =>
-      label.textContent?.trim()
-    );
+    const labels = [
+      ...canvasElement.querySelectorAll(".notion-editor-inputs label"),
+    ].map((label) => label.textContent?.trim());
     await expect(labels).toEqual([
       "タイトル",
       "元ページの URL",
@@ -613,7 +618,7 @@ export const FieldSettings: Story = {
     await expect(
       canvas.getByRole("button", { name: "さらに1件のフィールド" })
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByText("必須のフィールドです。値を入力してください。")
     ).toBeVisible();
@@ -621,7 +626,7 @@ export const FieldSettings: Story = {
       canvas.getByRole("textbox", { name: "出典 *" }),
       "https://example.test/source"
     );
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
     ).toBeVisible();
@@ -885,10 +890,13 @@ const readingForm: NotionForm = {
   id: "c1e5f8a3-6b2d-4a97-8e04-5d9b3c7a1f82",
 };
 
-const SHARED_BOOKMARK = /^「記事データベース · Bookmark · .*」を選択$/u;
-const SHARED_WEBPAGE = /^「記事データベース · Save Webpage · .*」を選択$/u;
+const SHARED_BOOKMARK = /^「記事データベース · リンクのみ · .*」を選択$/u;
+const SHARED_WEBPAGE = /^「記事データベース · Web ページ · .*」を選択$/u;
 const CHOOSE_READING = /^「読書メモ · .*」を選択$/u;
 const FIELD_COUNT = /フィールド/u;
+const WEBPAGE_OPTION = /^Web ページ/u;
+const BOOKMARK_OPTION = /^リンクのみ/u;
+const WEBPAGE_SUMMARY = /^Web ページ · /u;
 
 export const SharedDestinationForms: Story = {
   args: {
@@ -912,15 +920,17 @@ export const SharedDestinationForms: Story = {
     });
     const webpage = canvas.getByRole("button", { name: SHARED_WEBPAGE });
     const reading = canvas.getByRole("button", { name: CHOOSE_READING });
-    await expect(canvas.getByText("Bookmark · フィールド 0 件")).toBeVisible();
     await expect(
-      canvas.getByText("Save Webpage · フィールド 5 件")
+      canvas.getByText("リンクのみ · フィールド 0 件")
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("Web ページ · フィールド 5 件")
     ).toBeVisible();
     await expect(bookmark).toHaveAccessibleDescription(
-      "Bookmark · フィールド 0 件"
+      "リンクのみ · フィールド 0 件"
     );
     await expect(webpage).toHaveAccessibleDescription(
-      "Save Webpage · フィールド 5 件"
+      "Web ページ · フィールド 5 件"
     );
     await expect(reading).not.toHaveAttribute("aria-describedby");
     const readingRow = reading.closest(".notion-form-row");
@@ -937,7 +947,7 @@ export const SavedPage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
     ).toBeVisible();
@@ -949,7 +959,7 @@ export const UnknownOutcome: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByText("保存先 記事データベース")
     ).toBeVisible();
@@ -997,7 +1007,7 @@ async function saveDetectingClip(
   canvas: ReturnType<typeof within>
 ): Promise<void> {
   await selectForm(canvas);
-  await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+  await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
 }
 
 export const ExistingPageFound: Story = {
@@ -1017,7 +1027,7 @@ export const ExistingPageFound: Story = {
       canvas.getByText("元ページの URL https://example.test/article")
     ).toBeVisible();
     await expect(
-      canvas.queryByRole("combobox", { name: "Clip Action" })
+      canvas.queryByRole("combobox", { name: "保存方法" })
     ).toBeNull();
     const open = canvas.getByRole("button", { name: "既存ページを開く" });
     const saveNew = canvas.getByRole("button", { name: "新規に保存" });
@@ -1125,14 +1135,16 @@ export const ExistingPageLookupFailed: Story = {
     const title = canvas.getByRole("textbox", { name: "タイトル" });
     await userEvent.clear(title);
     await userEvent.type(title, "残る入力");
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("Notion に接続できませんでした。");
     await expect(alert).toHaveTextContent(
       "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。"
     );
     await expect(title).toHaveValue("残る入力");
-    await expect(canvas.getByRole("button", { name: "保存" })).toHaveFocus();
+    await expect(
+      canvas.getByRole("button", { name: SAVE_ARTICLES })
+    ).toHaveFocus();
   },
 };
 
@@ -1196,15 +1208,15 @@ export const SaveWebpageReady: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     await expect(
-      canvas.getByRole("combobox", { name: "Clip Action" })
-    ).toHaveTextContent("Save Webpage");
+      canvas.getByRole("combobox", { name: "保存方法" })
+    ).toHaveTextContent("Web ページ");
     await expect(
       await canvas.findByText("ページに 4 件のブロックを保存します。")
     ).toBeVisible();
     await expect(
       canvas.getByText("本文が長いため、途中までを保存します。")
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByText("本文が長いため、途中までを保存しました。")
     ).toBeVisible();
@@ -1251,7 +1263,7 @@ export const SaveWebpageAddedBlocks: Story = {
     await expect(
       await canvas.findByText("ページに 6 件のブロックを保存します。")
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await canvas.findByRole("button", { name: "クリップ画面に戻る" });
     const [created] = createdPages(addedBlocksRequests);
     await expect(created.blocks?.map(({ type }) => type)).toEqual([
@@ -1320,16 +1332,16 @@ export const SaveWebpageEmpty: Story = {
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "このページから本文を取り出せませんでした。"
     );
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(createdPages(requests)).toHaveLength(0);
     await userEvent.click(
-      canvas.getByRole("button", { name: "今回は Bookmark に切り替える" })
+      canvas.getByRole("button", { name: "今回は「リンクのみ」に切り替える" })
     );
     await expect(createdPages(requests)).toHaveLength(0);
     await expect(
-      canvas.getByRole("combobox", { name: "Clip Action" })
-    ).toHaveTextContent("Bookmark");
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+      canvas.getByRole("combobox", { name: "保存方法" })
+    ).toHaveTextContent("リンクのみ");
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
     ).toBeVisible();
@@ -1352,17 +1364,17 @@ export const ClipActionSwitch: Story = {
     const page = within(canvasElement.ownerDocument.body);
     const requests = switchRequests;
     await selectForm(canvas);
-    const action = canvas.getByRole("combobox", { name: "Clip Action" });
-    await expect(action).toHaveTextContent("Bookmark");
+    const action = canvas.getByRole("combobox", { name: "保存方法" });
+    await expect(action).toHaveTextContent("リンクのみ");
     await expect(switchRead).not.toHaveBeenCalled();
     await userEvent.click(action);
     await userEvent.click(
-      await page.findByRole("option", { name: "Save Webpage" })
+      await page.findByRole("option", { name: WEBPAGE_OPTION })
     );
     await expect(
       await canvas.findByText("ページに 2 件のブロックを保存します。")
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
     ).toBeVisible();
@@ -1377,10 +1389,13 @@ export const ClipActionSwitch: Story = {
       canvas.getByRole("button", { name: "クリップ画面に戻る" })
     );
     await expect(
-      await canvas.findByRole("combobox", { name: "Clip Action" })
-    ).toHaveTextContent("Bookmark");
+      await canvas.findByRole("combobox", { name: "保存方法" })
+    ).toHaveTextContent("リンクのみ");
   },
 };
+
+const LONG_DESTINATION =
+  "とても長い名前のデータベース 2026年度 個人ナレッジ 読書メモ 記事クリップ 保管庫 アーカイブ 共有用 まとめ 一覧";
 
 export const ClipActionLongDestination: Story = {
   args: {
@@ -1396,7 +1411,7 @@ export const ClipActionLongDestination: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: CHOOSE_ANY })
     );
-    const action = await canvas.findByRole("combobox", { name: "Clip Action" });
+    const action = await canvas.findByRole("combobox", { name: "保存方法" });
     const root = canvasElement.getBoundingClientRect();
     const rect = action.getBoundingClientRect();
     await expect(rect.left).toBeGreaterThanOrEqual(root.left);
@@ -1406,6 +1421,184 @@ export const ClipActionLongDestination: Story = {
     ).toBeLessThanOrEqual(
       canvasElement.ownerDocument.documentElement.clientWidth
     );
+  },
+};
+
+export const ClipScreen: Story = {
+  args: { ...storyArgs("success"), direct: true },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    await waitFor(() => expect(title).toHaveFocus());
+    if (!(title instanceof HTMLInputElement)) {
+      throw new Error("Title field is not an input");
+    }
+    await expect(title.selectionStart).toBe(title.value.length);
+    await expect(canvas.getByText("保存先")).toBeVisible();
+    const heading = canvas.getByRole("heading", { name: "記事データベース" });
+    const switcher = canvas.getByRole("button", { name: "保存先を切り替え" });
+    await expect(switcher).toHaveTextContent("切り替え");
+    await expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(
+      switcher.getBoundingClientRect().left
+    );
+    const method = canvas.getByRole("combobox", { name: "保存方法" });
+    await expect(method.getBoundingClientRect().top).toBeGreaterThan(
+      switcher.getBoundingClientRect().bottom
+    );
+    await expect(method).toHaveTextContent("リンクのみ");
+    await expect(method).toHaveAccessibleDescription(
+      "プロパティだけを保存します。本文は保存しません。"
+    );
+    await expect(
+      canvas.getByRole("button", { name: SAVE_ARTICLES })
+    ).toHaveTextContent("記事データベースに保存");
+  },
+};
+
+export const ClipEnterSaves: Story = {
+  args: { ...storyArgs("success"), direct: true },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    await waitFor(() => expect(title).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toBeVisible();
+  },
+};
+
+export const ClipLongDestination: Story = {
+  args: {
+    ...storyArgs("success"),
+    direct: true,
+    runtime: createNotionStoryRuntime("success", schema, form, {
+      destinationLabel: LONG_DESTINATION,
+    }),
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ maxWidth: 360 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole("heading", {
+      name: LONG_DESTINATION,
+    });
+    const switcher = canvas.getByRole("button", { name: "保存先を切り替え" });
+    const fontSize = Number.parseFloat(getComputedStyle(heading).fontSize);
+    await expect(heading.getBoundingClientRect().height).toBeGreaterThan(
+      fontSize * 2
+    );
+    await expect(switcher.getBoundingClientRect().height).toBeLessThan(
+      fontSize * 2.5
+    );
+    await expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(
+      switcher.getBoundingClientRect().left
+    );
+
+    const save = canvas.getByRole("button", {
+      name: `${LONG_DESTINATION} に保存`,
+    });
+    const footer = save.closest(".notion-editor-footer");
+    if (!footer) {
+      throw new Error("Editor footer is missing");
+    }
+    await expect(save.getBoundingClientRect().right).toBeLessThanOrEqual(
+      footer.getBoundingClientRect().right
+    );
+    const name = save.querySelector(".notion-save-name");
+    if (!(name instanceof HTMLElement)) {
+      throw new Error("Save destination name is missing");
+    }
+    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    const suffix = within(save).getByText("に保存");
+    await expect(suffix.getBoundingClientRect().right).toBeLessThanOrEqual(
+      save.getBoundingClientRect().right
+    );
+    await expect(
+      canvasElement.ownerDocument.documentElement.scrollWidth
+    ).toBeLessThanOrEqual(
+      canvasElement.ownerDocument.documentElement.clientWidth
+    );
+  },
+};
+
+export const ClipUnsavedWarning: Story = {
+  args: { ...storyArgs("success"), direct: true },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    await waitFor(() => expect(title).toHaveFocus());
+    const note = canvasElement.querySelector(".notion-close-note");
+    if (!note) {
+      throw new Error("Close note is missing");
+    }
+    await expect(note).toHaveTextContent("");
+    const before = title.getBoundingClientRect().top;
+    await userEvent.type(title, "追記");
+    await expect(note).toHaveTextContent(
+      "ポップアップを閉じると、編集中の入力が消えます。"
+    );
+    await expect(title.getBoundingClientRect().top).toBe(before);
+  },
+};
+
+export const ClipActionOptions: Story = {
+  args: { ...storyArgs("success"), direct: true },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await canvas.findByRole("combobox", { name: "保存方法" })
+    );
+    await expect(
+      await page.findByRole("option", { name: BOOKMARK_OPTION })
+    ).toBeVisible();
+    await expect(
+      page.getByText("プロパティだけを保存します。本文は保存しません。", {
+        selector: ".mbu-select-item-description",
+      })
+    ).toBeVisible();
+    await expect(
+      page.getByText("プロパティに加えて、ページの本文も保存します。", {
+        selector: ".mbu-select-item-description",
+      })
+    ).toBeVisible();
+  },
+};
+
+export const ClipSharedDestinationAssignment: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", manyFieldsSchema, form, {
+      forms: [sharedBookmarkForm, sharedWebpageForm],
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: SHARED_WEBPAGE })
+    );
+    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    const top = title
+      .closest(".pane-surface")
+      ?.querySelector(".notion-clip-destination");
+    if (!(top instanceof HTMLElement)) {
+      throw new Error("Destination block is missing");
+    }
+    await expect(within(top).getByText(WEBPAGE_SUMMARY)).toBeVisible();
+    const footer = canvasElement.querySelector(".notion-editor-footer");
+    await expect(footer?.textContent).not.toMatch(WEBPAGE_SUMMARY);
   },
 };
 
@@ -1424,7 +1617,9 @@ export const SaveWebpagePartiallySaved: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    await userEvent.click(await canvas.findByRole("button", { name: "保存" }));
+    await userEvent.click(
+      await canvas.findByRole("button", { name: SAVE_ARTICLES })
+    );
     await expect(
       await canvas.findByRole("heading", {
         name: "ページを作成しました（本文は途中まで）",

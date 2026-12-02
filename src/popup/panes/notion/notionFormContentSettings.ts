@@ -11,6 +11,23 @@ export function clipActionLabel(action: NotionClipAction): string {
   return t(CLIP_ACTION_LABEL[action]);
 }
 
+export function clipActionDescription(
+  action: NotionClipAction,
+  content: NotionFormContent
+): string {
+  if (action === "bookmark") {
+    return t("notionPane.clipAction.description.bookmark");
+  }
+  if (content.pageContent) {
+    return t("notionPane.clipAction.description.webpageBody");
+  }
+  return t(
+    content.imageSource || content.blocks?.length
+      ? "notionPane.clipAction.description.webpageBlocks"
+      : "notionPane.clipAction.description.webpageEmpty"
+  );
+}
+
 export function storedFormContent(
   content: NotionFormContent
 ): NotionFormContent | undefined {

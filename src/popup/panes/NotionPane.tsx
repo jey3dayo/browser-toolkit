@@ -9,9 +9,8 @@ import {
 } from "react";
 import { is } from "valibot";
 import { Button } from "@/components/shared/Button";
-import { ButtonRow, PaneCard, RowBetween } from "@/components/shared/Layout";
+import { PaneCard } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
-import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type {
   HomeFocusRequest,
@@ -25,10 +24,8 @@ import {
   formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
-import {
-  NotionEditor,
-  type NotionSaveTarget,
-} from "@/popup/panes/notion/NotionEditor";
+import { NotionClipHeading } from "@/popup/panes/notion/NotionClipHeading";
+import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
 import {
@@ -76,10 +73,13 @@ type NotionPaneProps = PopupPaneBaseProps & {
   surface: PaneSurface;
 };
 
+type NotionSaveTarget = { assignment?: string; destination: string };
+
 type NotionClipEditorProps = {
   active: EditingClip;
   changed: boolean;
   content: NotionClipContentView;
+  dirty: boolean;
   hasForm: boolean;
   headingId: string;
   isActive: boolean;
@@ -87,8 +87,9 @@ type NotionClipEditorProps = {
   destinationFailure?: NotionError;
   destinationState: DestinationState;
   retryDestination: () => void;
-  saveTarget?: NotionSaveTarget;
+  saveDestination?: string;
   surface: PaneSurface;
+  titleRef: React.Ref<HTMLInputElement>;
   changeInput: (input: NotionCreatePageInput) => void;
   createOption: ComponentProps<typeof NotionEditor>["createOption"];
   dismissExisting: () => void;
@@ -216,6 +217,7 @@ function NotionClipEditor({
   content,
   destinationFailure,
   destinationState,
+  dirty,
   hasForm,
   headingId,
   isActive,
@@ -230,8 +232,9 @@ function NotionClipEditor({
   retryDestination,
   save,
   saveAsNew,
-  saveTarget,
+  saveDestination,
   surface,
+  titleRef,
 }: NotionClipEditorProps): React.JSX.Element {
   const { busy, draft } = active;
   const blocked =
@@ -289,6 +292,7 @@ function NotionClipEditor({
       changed={changed}
       content={content}
       destinationState={destinationState}
+      dirty={dirty}
       error={error}
       headingId={headingId}
       changeInput={changeInput}
@@ -297,9 +301,10 @@ function NotionClipEditor({
       openTokenSettings={openTokenSettings}
       retry={showRefresh ? retryEditor : undefined}
       saveButton={saveButton}
-      saveTarget={saveTarget}
+      saveDestination={saveDestination}
       submit={submit}
       surface={surface}
+      titleRef={titleRef}
     />
   );
 }
@@ -397,10 +402,17 @@ export function NotionPane({
   );
   const destinationName = displayDestinationLabel(destination?.label);
   const details = destinationDetails(destination);
-  const [headingFocus, requestHeadingFocus] = useReducer(
+  const saveTarget = clipSaveTarget(form, destination, local, clip.comparisons);
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const titleFocusPending = useRef(direct);
+  const [headingFocus, bumpHeadingFocus] = useReducer(
     (count: number) => count + 1,
     0
   );
+  const requestHeadingFocus = useCallback(() => {
+    titleFocusPending.current = false;
+    bumpHeadingFocus();
+  }, []);
   const focusedHeading = useRef(0);
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -411,10 +423,10 @@ export function NotionPane({
       requestHeadingFocus();
       loadSelection(initialForm);
     }
-  }, [initialForm, loadSelection]);
+  }, [initialForm, loadSelection, requestHeadingFocus]);
   useEffect(() => {
     if (clipIntent) {
-      requestHeadingFocus();
+      titleFocusPending.current = true;
     }
   }, [clipIntent]);
   const selectFromList = useCallback(
@@ -425,12 +437,12 @@ export function NotionPane({
         notify.error(t("notionPane.lastFormNotRecorded"));
       }
     },
-    [loadSelection, notify, runtime]
+    [loadSelection, notify, requestHeadingFocus, runtime]
   );
   const clipAgain = useCallback(() => {
     requestHeadingFocus();
     restart();
-  }, [restart]);
+  }, [requestHeadingFocus, restart]);
   const handleBack = useCallback(() => {
     const leave = onBack ?? back;
     if (dirty) {
@@ -460,13 +472,13 @@ export function NotionPane({
   const backToEditor = useCallback(() => {
     requestHeadingFocus();
     dismissExisting();
-  }, [dismissExisting]);
+  }, [dismissExisting, requestHeadingFocus]);
 
   useEffect(() => {
     if (saved) {
       requestHeadingFocus();
     }
-  }, [saved]);
+  }, [requestHeadingFocus, saved]);
   const { deciding } = clip;
   const { screen } = view;
   useEffect(() => {
@@ -476,6 +488,15 @@ export function NotionPane({
       heading.focus();
     }
   }, [deciding, headingFocus, isActive, local, screen]);
+  useEffect(() => {
+    const title = titleRef.current;
+    if (!(isActive && titleFocusPending.current && title)) {
+      return;
+    }
+    titleFocusPending.current = false;
+    title.focus();
+    title.setSelectionRange(title.value.length, title.value.length);
+  }, [clipIntent, isActive, view]);
   useEffect(() => {
     if (isActive && !formId && returnFocus) {
       (
@@ -524,24 +545,17 @@ export function NotionPane({
 
   return (
     <PaneCard>
-      <RowBetween className="notion-clip-heading">
-        <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
-          {destinationName}
-        </PaneTitle>
-        <ButtonRow>
-          <Button
-            disabled={view.screen === "editing" && Boolean(view.busy)}
-            onClick={handleBack}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            {t(onBack ? "notionPane.back" : "notionPane.switchDestination")}
-          </Button>
-          <NotionClipActionControl content={clip.content} view={view} />
-        </ButtonRow>
-      </RowBetween>
-      {details ? <Hint>{details}</Hint> : null}
+      <NotionClipHeading
+        assignment={saveTarget?.assignment}
+        destinationName={destinationName}
+        details={details}
+        disabled={view.screen === "editing" && Boolean(view.busy)}
+        headingId={headingId}
+        headingRef={headingRef}
+        onBack={onBack}
+        onSwitch={handleBack}
+      />
+      <NotionClipActionControl content={clip.content} view={view} />
       {view.screen === "loading" ? (
         <ProgressStatus label={t("notionPane.loading")} standalone />
       ) : null}
@@ -586,6 +600,7 @@ export function NotionPane({
           content={clip.content}
           destinationFailure={destinations.error}
           destinationState={destinationState}
+          dirty={dirty}
           hasForm={Boolean(clip.latest)}
           headingId={headingId}
           isActive={isActive}
@@ -600,13 +615,9 @@ export function NotionPane({
           retryDestination={destinations.refresh}
           save={clip.save}
           saveAsNew={clip.saveAsNew}
-          saveTarget={clipSaveTarget(
-            form,
-            destination,
-            local,
-            clip.comparisons
-          )}
+          saveDestination={saveTarget?.destination}
           surface={surface}
+          titleRef={titleRef}
         />
       ) : null}
       {confirmation}

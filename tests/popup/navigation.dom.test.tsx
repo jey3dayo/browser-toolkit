@@ -317,7 +317,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       dom.window.document
         .querySelector('[data-value="pane-home"]')
         ?.getAttribute("aria-label")
-    ).toBe("Notion に保存");
+    ).toBe("Notion保存");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'
@@ -368,6 +368,37 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       });
     }
   );
+
+  it("names the home tab 'Notion保存' while its pane heading stays 'Notion に保存'", async () => {
+    vi.unstubAllGlobals();
+    mountDom("chrome-extension://test/popup.html#pane-home");
+
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp />);
+      await flush(dom.window);
+    });
+
+    const homeTab = dom.window.document.querySelector(
+      '[role="tab"][data-value="pane-home"]'
+    );
+    expect(homeTab?.getAttribute("aria-label")).toBe("Notion保存");
+    expect(homeTab?.querySelector(".nav-label")?.textContent).toBe(
+      "Notion保存"
+    );
+    expect(
+      dom.window.document.querySelector("h1.content-title")?.textContent
+    ).toBe("Notion に保存");
+
+    act(() => {
+      root.unmount();
+    });
+  });
 
   it("keeps navigation metadata as translation keys for render-time resolution", () => {
     expect(navigationItems[0]).toMatchObject({
@@ -519,12 +550,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     return completeSaves;
   };
 
-  it.each([
-    { focused: "nothing", hash: "#pane-home" },
-    { focused: "heading", hash: "#pane-home?focus=notion-clip" },
-  ])(
-    "opens the clip directly on $hash and focuses the $focused",
-    async ({ focused, hash }) => {
+  it.each([{ hash: "#pane-home" }, { hash: "#pane-home?focus=notion-clip" }])(
+    "opens the clip directly on $hash and focuses the title field",
+    async ({ hash }) => {
       vi.unstubAllGlobals();
       mountDom(`chrome-extension://test/popup.html${hash}`);
       stubNotionForm();
@@ -545,11 +573,12 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         const home = dom.window.document.querySelector(
           '[data-pane="pane-home"]'
         );
-        const clipHeading = home?.querySelector("h2");
-        expect(clipHeading?.textContent).toBe("記事一覧");
-        expect(focusedElements).toEqual(
-          focused === "heading" ? [clipHeading] : []
+        expect(home?.querySelector("h2")?.textContent).toBe("記事一覧");
+        const titleField = home?.querySelector<HTMLInputElement>(
+          ".notion-editor-inputs input"
         );
+        expect(titleField?.value).not.toBe("");
+        expect(focusedElements).toEqual([titleField]);
         expect(dom.window.location.hash).toBe("#pane-home");
       } finally {
         act(() => root.unmount());
@@ -576,14 +605,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           await flush(dom.window);
         });
       };
-      const paneButton = (label: string) =>
-        [
-          ...dom.window.document.querySelectorAll(
-            '[data-pane="pane-home"] button'
-          ),
-        ].find(
-          (button) =>
-            (button.getAttribute("aria-label") ?? button.textContent) === label
+      const saveButton = () =>
+        dom.window.document.querySelector<HTMLButtonElement>(
+          '[data-pane="pane-home"] button.notion-save-button'
         );
       const railTab = (pane: string) =>
         dom.window.document.querySelector<HTMLButtonElement>(
@@ -609,7 +633,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           dom.window.document.querySelector('[data-pane="pane-home"]')
         ).toBeNull();
         await click(railTab("home"));
-        await click(paneButton("保存"));
+        await click(saveButton());
         expect(completeSaves).toHaveLength(1);
         const tableTab = railTab("table");
         await click(tableTab);
@@ -619,7 +643,8 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         }
         await click(railTab("home"));
         if (!finishesWhileAway) {
-          const saving = paneButton("保存中");
+          const saving = saveButton();
+          expect(saving?.textContent).toBe("保存中");
           expect(saving?.getAttribute("aria-disabled")).toBe("true");
           await click(saving);
           await finishSave();

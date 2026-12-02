@@ -39,6 +39,7 @@ export type TextFieldProps = {
   maxLength?: number;
   hint?: string;
   icon?: IconName;
+  inputRef?: React.Ref<HTMLInputElement>;
 };
 
 const TEXT_INPUT_ATTRIBUTES = {
@@ -63,6 +64,7 @@ export function NotionTextField({
   maxLength,
   hint,
   icon,
+  inputRef,
 }: TextFieldProps): React.JSX.Element {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -81,6 +83,7 @@ export function NotionTextField({
           maxLength ?? (type === "date" ? undefined : NOTION_TEXT_LIMIT)
         }
         onValueChange={onChange}
+        ref={inputRef}
         required={required}
         type={type}
         value={value}

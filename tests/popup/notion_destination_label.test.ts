@@ -117,7 +117,7 @@ describe("assigned field count", () => {
 });
 
 describe("shared destination detail", () => {
-  it("joins the Clip Action name and the field count for Save Webpage", () => {
+  it("joins the clip action name and the field count for a web page clip", () => {
     const form = createForm({
       clipAction: "webpage-content",
       defaults: [
@@ -131,14 +131,12 @@ describe("shared destination detail", () => {
         { propertyId: "e", source: "publication-date", type: "date" },
       ],
     });
-    expect(sharedDestinationDetail(form)).toBe(
-      "Save Webpage · フィールド 5 件"
-    );
+    expect(sharedDestinationDetail(form)).toBe("Web ページ · フィールド 5 件");
   });
 
   it("names the bookmark action", () => {
     expect(sharedDestinationDetail(createForm())).toBe(
-      "Bookmark · フィールド 0 件"
+      "リンクのみ · フィールド 0 件"
     );
   });
 });
@@ -154,19 +152,19 @@ describe("form summaries", () => {
     defaults: [{ propertyId: "memo", type: "rich_text", value: "Notes" }],
   });
 
-  it("keeps the Clip Action name at the head of the mapping summary", () => {
+  it("keeps the clip action name at the head of the mapping summary", () => {
     expect(formMappingSummary(form)).toBe(
-      "Bookmark · タイトルに元 URL · 固定値 1 件"
+      "リンクのみ · タイトルに元 URL · 固定値 1 件"
     );
   });
 
   it("keeps the full summary for a form that does not share its destination", () => {
     expect(formDestinationSummary(destination, form, "比較")).toBe(
-      "記事 · Bookmark · タイトルに元 URL · 固定値 1 件 · 比較"
+      "記事 · リンクのみ · タイトルに元 URL · 固定値 1 件 · 比較"
     );
   });
 
-  it("drops only the Clip Action name below the shared destination detail", () => {
+  it("drops only the clip action name below the shared destination detail", () => {
     expect(
       formDestinationSummaryWithoutClipAction(destination, form, "比較")
     ).toBe("記事 · タイトルに元 URL · 固定値 1 件 · 比較");

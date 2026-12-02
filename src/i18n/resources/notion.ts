@@ -13,7 +13,6 @@ export const notionPane = {
       paragraph: "テキスト",
     },
   },
-  bodyOmitted: "Bookmark では本文を保存しません。",
   checkboxOff: "オフ",
   checkboxOn: "オン",
   choices: {
@@ -35,20 +34,26 @@ export const notionPane = {
   chooseDestination: "保存先を選択",
   chooseForm: "「{{name}}」を選択",
   clipAction: {
-    bookmark: "Bookmark",
-    label: "Clip Action",
-    webpageContent: "Save Webpage",
+    bookmark: "リンクのみ",
+    description: {
+      bookmark: "プロパティだけを保存します。本文は保存しません。",
+      webpageBlocks:
+        "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。",
+      webpageBody: "プロパティに加えて、ページの本文も保存します。",
+      webpageEmpty:
+        "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。",
+    },
+    webpageContent: "Web ページ",
   },
   clipAgain: "クリップ画面に戻る",
   content: {
     blocksOmitted:
       "追加したブロックのうち {{count}} 件は、画像や URL を取得できないため省きます。",
-    bodyOff: "このフォームでは記事の本文を読み取りません。",
     empty: "このページから本文を取り出せませんでした。",
     imageOmitted: "本文の先頭に置く画像が見つからないため、画像を省きます。",
     loading: "本文を読み込んでいます",
     nothingToSave:
-      "保存する画像や本文がないため、Bookmark と同じ内容で保存します。",
+      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。",
     ready: "ページに {{count}} 件のブロックを保存します。",
     result: {
       failed:
@@ -59,7 +64,7 @@ export const notionPane = {
         "Notion のページは作成済みです。本文の続きが保存できたか確認できません（{{total}} 件中 {{saved}} 件は保存済み）。自動では再送しないので、Notion で確認してください。",
       unknownTitle: "ページを作成しました（本文の保存結果は不明）",
     },
-    switchToBookmark: "今回は Bookmark に切り替える",
+    switchToBookmark: "今回は「リンクのみ」に切り替える",
     truncated: "本文が長いため、途中までを保存します。",
     truncatedNote: "（本文が長いため、ここまでを保存しました）",
     unavailable: "本文を読み取れませんでした。",
@@ -70,6 +75,7 @@ export const notionPane = {
   coverUnavailable:
     "元ページから表紙の URL を取得できなかったため、表紙を省きます。",
   createForm: "フォームを作成",
+  destinationCaption: "保存先",
   detectionEnabled: "既存ページを検出する設定",
   discard: "破棄して移動",
   discardDescription: "移動すると、保存していない入力が消えます。",
@@ -176,6 +182,7 @@ export const notionPane = {
   saved: "Notion に保存しました",
   savedDestination: "保存先 {{name}}",
   saveTo: "{{name}} に保存",
+  saveToSuffix: "に保存",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
   source: {
@@ -199,6 +206,7 @@ export const notionPane = {
     noBody: "本文を保存しない",
   },
   switchDestination: "保存先を切り替え",
+  switchDestinationShort: "切り替え",
   tab: {
     fallback: "同じウィンドウの直近の Web タブから入力",
     readFailed:
