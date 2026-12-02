@@ -23,6 +23,7 @@ import {
   imageSourceProperties,
   imageSourcesForm,
   nextSourceId,
+  orderedForms,
   queryingDestinationsStoryRuntime,
   rateLimitedStoryRuntime,
   resolvingDestinationsStoryRuntime,
@@ -901,6 +902,98 @@ export const FormRows: Story = {
     await expect(
       await canvas.findAllByRole("button", { name: EDIT_ARTICLES })
     ).toHaveLength(2);
+  },
+};
+
+function formTitles(canvasElement: HTMLElement): string[] {
+  return [...canvasElement.querySelectorAll(".search-engine-name")].map(
+    (title) => title.textContent ?? ""
+  );
+}
+
+async function liftFirstFormBelowNext(canvas: ReturnType<typeof within>) {
+  const [handle] = await canvas.findAllByRole("button", {
+    name: "ドラッグして並び替え",
+  });
+  handle.focus();
+  await userEvent.keyboard("[Space]");
+  await waitFor(() =>
+    expect(handle.closest(".sortable-item")).toHaveAttribute("data-dragging")
+  );
+  await userEvent.keyboard("[ArrowDown]");
+  const nextRow = handle.closest("li")?.nextElementSibling;
+  await waitFor(() => expect(nextRow).toHaveAttribute("style"));
+  return handle;
+}
+
+export const FormRowsReordering: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(orderedForms),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const handle = await liftFirstFormBelowNext(canvas);
+    await expect(handle).toHaveFocus();
+    await expect(formTitles(canvasElement)).toEqual([
+      "記事一覧",
+      "読書メモ",
+      "記事一覧",
+    ]);
+  },
+};
+
+export const FormRowsReordered: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(orderedForms),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const handle = await liftFirstFormBelowNext(canvas);
+    await userEvent.keyboard("[Space]");
+    await waitFor(() =>
+      expect(formTitles(canvasElement)).toEqual([
+        "読書メモ",
+        "記事一覧",
+        "記事一覧",
+      ])
+    );
+    await expect(handle).toHaveFocus();
+    const [first, second, third] = orderedForms;
+    await waitFor(async () => {
+      const stored = await args.runtime.storageLocalGet(["notionForms"]);
+      await expect(stored).toEqual(
+        Result.succeed({ notionForms: [second, first, third] })
+      );
+    });
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+export const FormRowsReorderRejected: Story = {
+  args: {
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime: createNotionFirstFormRuntime(orderedForms),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const handle = await liftFirstFormBelowNext(canvas);
+    const [first, second] = orderedForms;
+    await args.runtime.storageLocalSet({ notionForms: [first, second] });
+    await userEvent.keyboard("[Space]");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "フォームが変更されました。再読み込みしてください。"
+    );
+    await expect(formTitles(canvasElement)).toEqual([
+      "記事一覧",
+      "読書メモ",
+      "記事一覧",
+    ]);
+    await expect(handle).toHaveFocus();
+    await expect(
+      canvas.getByRole("button", { name: "フォームを再読み込み" })
+    ).toBeVisible();
   },
 };
 

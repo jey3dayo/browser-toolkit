@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef } from "react";
+import { SortableList } from "@/components/SortableList";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard, Stack } from "@/components/shared/Layout";
 import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
@@ -9,6 +10,7 @@ import {
   destinationDetails,
   displayDestinationLabel,
   formDestinationLabel,
+  formsSharingDestination,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormSummary } from "@/popup/panes/notion/NotionFormSummary";
@@ -19,6 +21,7 @@ import type {
   NotionError,
   NotionForm,
 } from "@/schemas/notion";
+import { notionDestinationId } from "@/utils/notion_destination";
 import { isNotionRateLimit } from "@/utils/notion_rate_limit";
 
 export function NotionFormsFeedback({
@@ -226,7 +229,7 @@ type NotionFormRowProps = {
   sharesDestination: boolean;
 };
 
-export function NotionFormRow({
+function NotionFormRow({
   activeDeletion,
   comparison,
   destination,
@@ -311,5 +314,69 @@ export function NotionFormRow({
         sharesDestination={sharesDestination}
       />
     </ListItemRow>
+  );
+}
+
+type NotionFormRowsProps = {
+  comparisons: ReadonlyMap<string, NotionFormComparison>;
+  destinations: ReadonlyMap<string, NotionDatabaseOption> | undefined;
+  forms: NotionForm[] | null;
+  loading: boolean;
+  onReload: () => void;
+  onReorder: (forms: NotionForm[]) => void;
+  orderError: NotionError | null;
+  pendingDeletion: NotionForm | null;
+} & Pick<
+  NotionFormRowProps,
+  "onClip" | "onEdit" | "onRequestDeletion" | "registerRow"
+>;
+
+export function NotionFormRows({
+  comparisons,
+  destinations,
+  forms,
+  loading,
+  onReload,
+  onReorder,
+  orderError,
+  pendingDeletion,
+  ...rowActions
+}: NotionFormRowsProps): React.JSX.Element {
+  const sharing = formsSharingDestination(forms);
+  const locked = Boolean(pendingDeletion);
+  return (
+    <>
+      {orderError ? (
+        <Stack spacing="small">
+          <NotionErrorNotice error={orderError} />
+          <ButtonRow>
+            <Button
+              onClick={onReload}
+              size="small"
+              type="button"
+              variant="outline"
+            >
+              {t("notionPane.reloadForm")}
+            </Button>
+          </ButtonRow>
+        </Stack>
+      ) : null}
+      {forms?.length ? (
+        <SortableList disabled={locked} items={forms} onReorder={onReorder}>
+          {(form) => (
+            <NotionFormRow
+              activeDeletion={pendingDeletion?.id === form.id}
+              comparison={comparisons.get(form.id)}
+              destination={destinations?.get(notionDestinationId(form))}
+              form={form}
+              loading={loading}
+              locked={locked}
+              sharesDestination={sharing.has(form.id)}
+              {...rowActions}
+            />
+          )}
+        </SortableList>
+      ) : null}
+    </>
   );
 }
