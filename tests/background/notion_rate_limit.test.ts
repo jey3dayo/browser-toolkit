@@ -820,6 +820,11 @@ describe("Notion search term changes", () => {
     });
   }
 
+  async function searchFor(query: string) {
+    await listFor(query);
+    return listFor(query, true);
+  }
+
   async function startQueuedSearch(): Promise<void> {
     await listFor("古い語");
     await vi.advanceTimersByTimeAsync(1);
@@ -833,7 +838,7 @@ describe("Notion search term changes", () => {
     answerSearchTerms();
     await startQueuedSearch();
 
-    await listFor("新しい語", true);
+    await searchFor("新しい語");
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(requests()).toEqual([
@@ -849,7 +854,7 @@ describe("Notion search term changes", () => {
     await startQueuedSearch();
     const changedAt = Date.now();
 
-    const fresh = await listFor("新しい語", true);
+    const fresh = await searchFor("新しい語");
 
     expect(fresh).toMatchObject({
       type: "Success",
@@ -876,7 +881,7 @@ describe("Notion search term changes", () => {
     await startQueuedSearch();
     const stale = listFor("古い語", true);
 
-    await listFor("新しい語", true);
+    await searchFor("新しい語");
     await vi.advanceTimersByTimeAsync(10_000);
 
     await expect(
@@ -884,11 +889,59 @@ describe("Notion search term changes", () => {
     ).resolves.not.toBe("pending");
   });
 
+  it("keeps the new search term when the earlier term's screen asks to settle after the change", async () => {
+    answerSearchTerms();
+    await startQueuedSearch();
+
+    const fresh = searchFor("新しい語");
+    const stale = await listFor("古い語", true);
+
+    expect(stale).toMatchObject({
+      error: { kind: "superseded" },
+      type: "Failure",
+    });
+    expect(await fresh).toMatchObject({
+      type: "Success",
+      value: {
+        incomplete: false,
+        options: NEWER_SEARCHED.map(({ databaseId }) => ({ databaseId })),
+      },
+    });
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      "POST /v1/search",
+      ...NEWER_DATABASE_REQUESTS,
+    ]);
+  });
+
+  it("does not count a pause that only a dropped read waited out toward the 8 second limit", async () => {
+    answerWith(limited("5"), limited("4"), bot);
+    const changed = new AbortController();
+    const dropped = requestNotionAs(
+      "background",
+      TOKEN,
+      `/v1/databases/${DATABASE}`,
+      undefined,
+      changed.signal
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    changed.abort();
+
+    expect(await dropped).toMatchObject({
+      error: { kind: "superseded" },
+      type: "Failure",
+    });
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(sentAt).toEqual([START, START + 5000, START + 9000]);
+  });
+
   it("sends a follow-up read once when the new search term needs the same read", async () => {
     answerSearchTerms([SEARCHED[2], NEWER_SEARCHED[0]]);
     await startQueuedSearch();
 
-    const fresh = await listFor("新しい語", true);
+    const fresh = await searchFor("新しい語");
 
     expect(fresh).toMatchObject({
       type: "Success",
@@ -912,7 +965,7 @@ describe("Notion search term changes", () => {
     answerSearchTerms();
     await startQueuedSearch();
 
-    const fresh = listFor("新しい語", true);
+    const fresh = searchFor("新しい語");
     const resolved = await resolveNotionDestinations(TOKEN, [SEARCHED[2]]);
     await fresh;
 
@@ -960,7 +1013,7 @@ describe("Notion search term changes", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(network).toHaveBeenCalledTimes(2);
 
-    await listFor("新しい語", true);
+    await searchFor("新しい語");
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(requests()).toEqual([

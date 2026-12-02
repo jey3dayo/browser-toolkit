@@ -161,8 +161,12 @@ async function drain(lane: Lane): Promise<void> {
     lane.draining = false;
     return;
   }
+  const waitedBefore = lane.waitedMs;
   const refused = await waitForTurn(lane);
   dropAbandoned(lane);
+  if (lane.waiting.length === 0) {
+    lane.waitedMs = waitedBefore;
+  }
   const next = takeNext(lane);
   if (next && refused) {
     next.refuse(refused);

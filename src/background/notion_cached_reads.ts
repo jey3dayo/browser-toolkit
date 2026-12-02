@@ -211,11 +211,18 @@ function readNotionDatabaseSearch(
   query: string,
   settle: boolean | undefined
 ): Promise<NotionResult<NotionDatabaseList>> {
-  const held =
-    settle && isHeldFor(heldSearch, token, query)
-      ? heldSearch
-      : joinOrStartSearch(token, query);
-  return answerHeldDiscovery(held, settle, undefined, undefined);
+  if (settle && isHeldFor(heldSearch, token, query)) {
+    return answerHeldDiscovery(heldSearch, settle, undefined, undefined);
+  }
+  if (settle && heldSearch && !heldSearch.settled) {
+    return Promise.resolve(Result.fail({ kind: "superseded" }));
+  }
+  return answerHeldDiscovery(
+    joinOrStartSearch(token, query),
+    settle,
+    undefined,
+    undefined
+  );
 }
 
 export async function readNotionDatabaseList(
