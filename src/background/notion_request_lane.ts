@@ -8,9 +8,13 @@ import { debugLogSilently } from "@/utils/ignore_rejection";
 import { notionDigest } from "./notion_digest";
 
 const SEND_INTERVAL_MS = 400;
+const AUTO_WAIT_LIMIT_MS = 8000;
 
-export type WaitBudget = { remainingMs: number };
-export type LaneTurn<T> = { pause?: NotionRatePause; value: T };
+export type LaneTurn<T> = {
+  pause?: NotionRatePause;
+  succeeded: boolean;
+  value: T;
+};
 export type LaneOutcome<T> = { refused: NotionRatePause } | LaneTurn<T>;
 
 type Lane = {
@@ -18,6 +22,7 @@ type Lane = {
   pause: NotionRatePause | null;
   storageKey: Promise<string>;
   tail: Promise<unknown>;
+  waitedMs: number;
 };
 
 const lanes = new Map<string, Lane>();
@@ -68,6 +73,7 @@ function openLane(token: string): Lane {
     pause: null,
     storageKey,
     tail: Promise.resolve(),
+    waitedMs: 0,
   };
   lane.tail = storageKey.then(readStoredPause).then((pause) => {
     lane.pause = pause;
@@ -78,16 +84,15 @@ function openLane(token: string): Lane {
 
 async function takeTurn<T>(
   lane: Lane,
-  budget: WaitBudget,
   turn: () => Promise<LaneTurn<T>>
 ): Promise<LaneOutcome<T>> {
   const { pause } = lane;
   const pausedMs = pause ? pause.resumeAt - Date.now() : 0;
   if (pause && pausedMs > 0) {
-    if (pausedMs > budget.remainingMs) {
+    if (lane.waitedMs + pausedMs > AUTO_WAIT_LIMIT_MS) {
       return { refused: pause };
     }
-    budget.remainingMs -= pausedMs;
+    lane.waitedMs += pausedMs;
     await sleep(pausedMs);
   }
   const pacingMs = lane.lastSentAt + SEND_INTERVAL_MS - Date.now();
@@ -100,16 +105,18 @@ async function takeTurn<T>(
     lane.pause = taken.pause;
     await storePause(lane, taken.pause);
   }
+  if (taken.succeeded) {
+    lane.waitedMs = 0;
+  }
   return taken;
 }
 
 export function runInNotionLane<T>(
   token: string,
-  budget: WaitBudget,
   turn: () => Promise<LaneTurn<T>>
 ): Promise<LaneOutcome<T>> {
   const lane = lanes.get(token) ?? openLane(token);
-  const run = () => takeTurn(lane, budget, turn);
+  const run = () => takeTurn(lane, turn);
   const outcome = lane.tail.then(run, run);
   lane.tail = outcome;
   return outcome;

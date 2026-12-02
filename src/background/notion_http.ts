@@ -16,13 +16,11 @@ import { isNotionAccessBlocked } from "@/utils/notion_rate_limit";
 import {
   resetNotionRequestLanes,
   runInNotionLane,
-  type WaitBudget,
 } from "./notion_request_lane";
 
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
 const READ_ATTEMPTS = 3;
-const AUTO_WAIT_LIMIT_MS = 8000;
 const BACKOFF_BASE_MS = 1000;
 const JITTER_MS = 250;
 const UUID_IN_PATH =
@@ -156,14 +154,15 @@ function refusedByPause({
   };
 }
 
+type LimitedAnswer = { answer: ApiResponse; pause: NotionRatePause };
+
 async function sendNotion(
   call: NotionCall,
   attempts: number,
-  budget: WaitBudget,
   attempt = 1,
-  lastAnswer?: ApiResponse
+  limited?: LimitedAnswer
 ): Promise<NotionResult<ApiResponse>> {
-  const outcome = await runInNotionLane(call.token, budget, async () => {
+  const outcome = await runInNotionLane(call.token, async () => {
     const result = await fetchNotion(call);
     const pause = Result.isSuccess(result)
       ? getRatePause(result.value, attempt)
@@ -182,11 +181,15 @@ async function sendNotion(
         "info"
       );
     }
-    return { pause, value: result };
+    return {
+      pause,
+      succeeded: Result.isSuccess(result) && result.value.response.ok,
+      value: result,
+    };
   });
   if ("refused" in outcome) {
-    return lastAnswer
-      ? Result.succeed(lastAnswer)
+    return limited?.pause === outcome.refused
+      ? Result.succeed(limited.answer)
       : Result.fail(refusedByPause(outcome.refused));
   }
   const { pause, value: result } = outcome;
@@ -198,7 +201,10 @@ async function sendNotion(
   ) {
     return result;
   }
-  return sendNotion(call, attempts, budget, attempt + 1, result.value);
+  return sendNotion(call, attempts, attempt + 1, {
+    answer: result.value,
+    pause,
+  });
 }
 
 function isReadCall({ method, path }: NotionCall): boolean {
@@ -234,16 +240,15 @@ export function requestNotion(
     token,
     url,
   };
-  const budget = { remainingMs: AUTO_WAIT_LIMIT_MS };
   if (!isReadCall(call)) {
-    return sendNotion(call, 1, budget);
+    return sendNotion(call, 1);
   }
   const key = JSON.stringify([token, call.method, path, body]);
   const shared = readsInFlight.get(key);
   if (shared) {
     return shared;
   }
-  const pending = sendNotion(call, READ_ATTEMPTS, budget).finally(() => {
+  const pending = sendNotion(call, READ_ATTEMPTS).finally(() => {
     readsInFlight.delete(key);
   });
   readsInFlight.set(key, pending);

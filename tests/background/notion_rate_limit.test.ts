@@ -35,6 +35,12 @@ const BLOCK = "00000000-0000-4000-8000-000000000008";
 const PAGE_URL = "https://www.notion.so/page-00000000000040008000000000000005";
 const START = Date.parse("2026-12-02T00:00:00.000Z");
 const DESTINATION = { databaseId: DATABASE, dataSourceId: SOURCE };
+const QUEUED_SOURCES = [
+  SOURCE,
+  SECOND_SOURCE,
+  "00000000-0000-4000-8000-000000000004",
+  "00000000-0000-4000-8000-00000000000a",
+];
 const FORM: NotionForm = {
   clipAction: "bookmark",
   ...DESTINATION,
@@ -302,6 +308,64 @@ describe("Notion connection pause", () => {
     expect(await schema).toMatchObject({ type: "Success" });
     expect(await connection).toMatchObject({ type: "Success" });
     expect(sentAt).toEqual([START, START + 3000, START + 3400]);
+  });
+
+  it("stops waiting for queued requests once the connection has waited 8 seconds in total", async () => {
+    answerWith(limited("3"), limited("3"), limited("3"), sourceSchema);
+
+    const lookups = await Promise.all(
+      QUEUED_SOURCES.map((dataSourceId) =>
+        getNotionDatabaseSchema(TOKEN, { databaseId: DATABASE, dataSourceId })
+      )
+    );
+    expect(lookups).toMatchObject(
+      QUEUED_SOURCES.map(() => ({
+        error: {
+          kind: "rate-limited",
+          retryAt: new Date(START + 9000).toISOString(),
+        },
+        type: "Failure",
+      }))
+    );
+    expect(sentAt).toEqual([START, START + 3000, START + 6000]);
+    expect(Date.now()).toBe(START + 6000);
+  });
+
+  it("reports when the connection resumes to a request stopped by a later, longer limit", async () => {
+    answerWith(limited("1"), limited("60"));
+
+    const [stoppedByLaterLimit, limitedItself] = await Promise.all([
+      testNotionConnection(TOKEN),
+      getNotionDatabaseSchema(TOKEN, DESTINATION),
+    ]);
+    const retryAt = new Date(START + 61_000).toISOString();
+    expect(stoppedByLaterLimit).toMatchObject({
+      error: { kind: "rate-limited", retryAt },
+      type: "Failure",
+    });
+    expect(limitedItself).toMatchObject({
+      error: { code: "rate_limited", kind: "rate-limited", retryAt },
+      type: "Failure",
+    });
+    expect(sentAt).toEqual([START, START + 1000]);
+  });
+
+  it("counts the waits from zero again after a request succeeds", async () => {
+    answerWith(limited("3"), limited("3"), bot, limited("3"), bot);
+
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(sentAt).toEqual([
+      START,
+      START + 3000,
+      START + 6000,
+      START + 6400,
+      START + 9400,
+    ]);
   });
 
   it("refuses a write during a long pause as a rate limit, not as an unknown outcome", async () => {
