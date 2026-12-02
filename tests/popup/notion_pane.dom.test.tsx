@@ -476,6 +476,19 @@ function pageCreates(requests: ReturnType<typeof testRuntime>["requests"]) {
   );
 }
 
+function reloadedTabs(firstTitle: string, laterTitle: string) {
+  return vi
+    .fn<PopupRuntime["getActiveTab"]>()
+    .mockResolvedValueOnce(
+      Result.succeed({ ...INITIAL_TAB, title: firstTitle })
+    )
+    .mockResolvedValue(Result.succeed({ ...INITIAL_TAB, title: laterTitle }));
+}
+
+function reloadWatch(reloads: () => number) {
+  return { changed: () => false, reloads, stop: vi.fn() };
+}
+
 const realSetTimeout = globalThis.setTimeout;
 const noop = () => undefined;
 const MISSING_DESTINATION_HINT =
@@ -3441,30 +3454,133 @@ describe("Notion clip pane", () => {
     expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
   });
 
-  it("opens the editor when the selected tab reloads the same URL during collection", async () => {
-    let reloads = 0;
-    const { runtime } = testRuntime({
+  it("reads the tab and article again when the tab reloads while the destination loads", async () => {
+    const { requests, runtime } = testRuntime({
       forms: [{ ...FORM, coverSource: "main-image" }],
-      readArticle: () => {
-        reloads += 1;
-        return Promise.resolve(
-          Result.succeed({
-            images: { "main-image": "https://cdn.example.com/cover.jpg" },
-          })
-        );
-      },
-      watchTab: () => ({
-        changed: () => false,
-        reloads: () => reloads,
-        stop: vi.fn(),
-      }),
+      getActive: reloadedTabs("旧タイトル", "新タイトル"),
+      readArticle: async () =>
+        Result.succeed({
+          images: { "main-image": "https://cdn.example.com/new.jpg" },
+        }),
+      watchTab: () => reloadWatch(() => 1),
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(dom.window.document.body.textContent).not.toContain(
+    expect(getInput("タイトル").value).toBe("新タイトル");
+    expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([
+      { coverUrl: "https://cdn.example.com/new.jpg", title: "新タイトル" },
+    ]);
+  });
+
+  it("reads the tab and article again when the tab reloads during the article read", async () => {
+    let reloads = 0;
+    const readArticle = vi
+      .fn<PopupRuntime["readNotionArticle"]>()
+      .mockImplementationOnce(() => {
+        reloads += 1;
+        return Promise.resolve(
+          Result.succeed({
+            images: { "main-image": "https://cdn.example.com/old.jpg" },
+          })
+        );
+      })
+      .mockResolvedValueOnce(
+        Result.succeed({
+          images: { "main-image": "https://cdn.example.com/new.jpg" },
+        })
+      );
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: reloadedTabs("旧タイトル", "新タイトル"),
+      readArticle,
+      watchTab: () => reloadWatch(() => reloads),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(readArticle).toHaveBeenCalledTimes(2);
+    expect(getInput("タイトル").value).toBe("新タイトル");
+    expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
+  });
+
+  it("reads only the tab again when the tab reloads and no article is needed", async () => {
+    const { runtime } = testRuntime({
+      getActive: reloadedTabs("旧タイトル", "新タイトル"),
+      watchTab: () => reloadWatch(() => 1),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(getInput("タイトル").value).toBe("新タイトル");
+    expect(runtime.readNotionArticle).not.toHaveBeenCalled();
+  });
+
+  it("does not read again when the tab did not reload", async () => {
+    const readArticle = vi
+      .fn<PopupRuntime["readNotionArticle"]>()
+      .mockResolvedValue(Result.succeed({ images: {} }));
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: reloadedTabs("旧タイトル", "新タイトル"),
+      readArticle,
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(readArticle).toHaveBeenCalledTimes(1);
+    expect(runtime.getActiveTab).toHaveBeenCalledTimes(1);
+    expect(getInput("タイトル").value).toBe("旧タイトル");
+  });
+
+  it.each([
+    ["URL", { url: "https://example.test/other" }],
+    ["pending URL", { pendingUrl: "https://example.test/other" }],
+  ])(
+    "stops when the tab read again after a reload has another %s",
+    async (_name, change) => {
+      const { requests, runtime } = testRuntime({
+        getActive: vi
+          .fn<PopupRuntime["getActiveTab"]>()
+          .mockResolvedValueOnce(Result.succeed(INITIAL_TAB))
+          .mockResolvedValue(Result.succeed({ ...INITIAL_TAB, ...change })),
+        watchTab: () => reloadWatch(() => 1),
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(dom.window.document.body.textContent).toContain(
+        "対象タブのページが変わりました"
+      );
+      expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+      expect(pageCreates(requests)).toHaveLength(0);
+    }
+  );
+
+  it("stops when the tab read again after a reload has started another reload of the same URL", async () => {
+    const readArticle = vi
+      .fn<PopupRuntime["readNotionArticle"]>()
+      .mockResolvedValue(
+        Result.succeed({
+          images: { "main-image": "https://cdn.example.com/old.jpg" },
+        })
+      );
+    const { requests, runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: vi
+        .fn<PopupRuntime["getActiveTab"]>()
+        .mockResolvedValueOnce(Result.succeed(INITIAL_TAB))
+        .mockResolvedValue(
+          Result.succeed({ ...INITIAL_TAB, pendingUrl: INITIAL_TAB.url })
+        ),
+      readArticle,
+      watchTab: () => reloadWatch(() => 1),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(readArticle).toHaveBeenCalledTimes(2);
+    expect(dom.window.document.body.textContent).toContain(
       "対象タブのページが変わりました"
     );
-    expect(getInput("表紙").value).toBe("https://cdn.example.com/cover.jpg");
+    expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+    expect(pageCreates(requests)).toHaveLength(0);
   });
 
   it("reads the article again once when a reload during the read made it unavailable", async () => {
@@ -3495,7 +3611,7 @@ describe("Notion clip pane", () => {
     expect(getInput("表紙").value).toBe("https://cdn.example.com/retried.jpg");
   });
 
-  it("reads the article again at most once", async () => {
+  it("reads again at most once while the tab keeps reloading", async () => {
     let reloads = 0;
     const readArticle = vi
       .fn<PopupRuntime["readNotionArticle"]>()
@@ -3503,19 +3619,19 @@ describe("Notion clip pane", () => {
         reloads += 1;
         return Promise.resolve(Result.fail("unavailable"));
       });
-    const { runtime } = testRuntime({
+    const { requests, runtime } = testRuntime({
       forms: [{ ...FORM, coverSource: "main-image" }],
       readArticle,
-      watchTab: () => ({
-        changed: () => false,
-        reloads: () => reloads,
-        stop: vi.fn(),
-      }),
+      watchTab: () => reloadWatch(() => reloads),
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(readArticle).toHaveBeenCalledTimes(2);
-    expect(dom.window.document.querySelector(".notion-editor")).not.toBeNull();
+    expect(dom.window.document.body.textContent).toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+    expect(pageCreates(requests)).toHaveLength(0);
   });
 
   it("does not read the article again when it is unavailable without a reload", async () => {

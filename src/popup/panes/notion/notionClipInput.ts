@@ -25,6 +25,7 @@ import {
 export type NotionTabInput = {
   id?: number;
   navigating?: boolean;
+  reloading?: boolean;
   title?: string;
   url?: string;
   hint?: "fallback" | "readFailed" | "unsupported";
@@ -74,6 +75,7 @@ export async function readNotionTab(
     return {
       hint: surface === "options" ? "fallback" : undefined,
       id,
+      ...(pendingUrl && { reloading: true }),
       title: title?.trim() || undefined,
       url,
     };
