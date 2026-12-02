@@ -80,16 +80,13 @@ describe("i18n", () => {
       "このグループに含める検索エンジン"
     );
     expect(i18n.t("searchEngines.description")).toBe(
-      "検索エンジンを登録すると、ホームや右クリックメニューから検索できます。"
+      "検索エンジンを登録すると、右クリックメニューから検索できます。"
     );
     expect(i18n.t("searchEngines.namePlaceholder")).toBe(
       "新しい検索エンジン名（例: Wikipedia）"
     );
     expect(i18n.t("searchEngines.urlTemplatePlaceholder")).toBe(
       "URLテンプレート（例: https://ja.wikipedia.org/w/index.php?search={query}）"
-    );
-    expect(i18n.t("homeSearch.placeholder")).toBe(
-      "検索語を入力（Enter で先頭の検索エンジンを開く）"
     );
     expect(i18n.t("background.runtime.tokenHint")).toBe(
       "API トークンや ChatGPT プランが未設定の場合は、設定画面で設定してください。"

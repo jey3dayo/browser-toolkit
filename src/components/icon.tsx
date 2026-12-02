@@ -17,7 +17,6 @@ import {
   EyeOff,
   FileText,
   Hash,
-  House,
   Image,
   Layers,
   Link,
@@ -65,7 +64,6 @@ export type IconName =
   | "eye-off"
   | "file-text"
   | "hash"
-  | "home"
   | "image"
   | "layers"
   | "link"
@@ -110,7 +108,6 @@ const icons: Record<IconName, React.ComponentType<LucideProps>> = {
   "eye-off": EyeOff,
   "file-text": FileText,
   hash: Hash,
-  home: House,
   image: Image,
   layers: Layers,
   link: Link,

@@ -159,7 +159,7 @@ export const navigation = {
   createLink: "リンク作成",
   history: "履歴",
   historyAria: "アクション履歴",
-  home: "ホーム",
+  home: "Notion に保存",
   searchBlocklist: "検索ブロック",
   searchEngines: "検索エンジン",
   searchGroups: "まとめて検索",

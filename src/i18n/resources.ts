@@ -20,7 +20,6 @@ import {
 import { notionPane } from "@/i18n/resources/notion";
 import { imageZoom, tablePane, tableSort } from "@/i18n/resources/page-tools";
 import {
-  homeSearch,
   searchBlocklist,
   searchEngines,
   searchGroups,
@@ -47,7 +46,6 @@ export const resources = {
       createLink,
       debug,
       history,
-      homeSearch,
       imageZoom,
       linkFormat,
       navigation,

@@ -4,7 +4,7 @@ import "@/styles/tokens/components.css";
 
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { safeParse } from "valibot";
 import {
   PopupContent,
@@ -21,15 +21,7 @@ import {
   NotionRequestSchema,
 } from "@/schemas/notion";
 
-const ENGINE_COUNT = 14;
 const PROPERTY_COUNT = 12;
-
-const engines = Array.from({ length: ENGINE_COUNT }, (_, index) => ({
-  enabled: true,
-  id: `engine:${index}`,
-  name: `検索エンジン ${index + 1}`,
-  urlTemplate: `https://search-${index}.test/?q={query}`,
-}));
 
 const schema: NotionDatabaseSchema = {
   databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
@@ -67,17 +59,6 @@ function createHomeStoryRuntime(): PopupRuntime {
       notionApiToken: "ntn_story_dummy",
       notionForms: [form],
       notionLastFormId: form.id,
-    },
-    sync: {
-      searchEngineGroups: [
-        {
-          enabled: true,
-          engineIds: engines.slice(0, 3).map(({ id }) => id),
-          id: "group:first",
-          name: "まとめて検索",
-        },
-      ],
-      searchEngines: engines,
     },
   });
   function sendMessageToBackground<TRequest, TResponse>(
@@ -122,7 +103,7 @@ function PopupHome(
     <PopupShell>
       <PopupContent>
         <PopupContentHeader>
-          <h1 className="content-title">ホーム</h1>
+          <h1 className="content-title">Notion に保存</h1>
         </PopupContentHeader>
         <PopupContentBody>
           <HomePane {...props} />
@@ -158,7 +139,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const ManyEnginesAndProperties: Story = {
+export const ManyProperties: Story = {
   args: {
     clipIntent: null,
     clipTabId: null,
@@ -169,26 +150,20 @@ export const ManyEnginesAndProperties: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const search = canvas.getByRole("searchbox", { name: "検索語" });
     await expect(
       await canvas.findByRole("heading", { name: "Web Clips" })
     ).toBeVisible();
-    await expect(search).toHaveFocus();
-    await expect(
+    await userEvent.click(
       await canvas.findByRole("button", {
-        name: `検索エンジン ${ENGINE_COUNT}`,
+        name: `さらに${PROPERTY_COUNT}件のフィールド`,
       })
-    ).toBeVisible();
+    );
 
     const viewportHeight =
       canvasElement.ownerDocument.documentElement.clientHeight;
     const save = canvas.getByRole("button", { name: "保存" });
     const destination = canvas.getByText("Web Clips に保存");
     await waitFor(() => {
-      expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
-      expect(destination.getBoundingClientRect().top).toBeGreaterThan(
-        search.getBoundingClientRect().bottom
-      );
       expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(
         viewportHeight
       );
