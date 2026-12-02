@@ -13,7 +13,10 @@ import {
   updateNotionCache,
   withoutCachedDestinations,
 } from "@/background/notion_cache";
-import { omitAmbiguousDestinations } from "@/background/notion_destinations";
+import {
+  type NotionNamedDestinations,
+  omitAmbiguousDestinations,
+} from "@/background/notion_destinations";
 import { notionDigest } from "@/background/notion_digest";
 import type { NotionResult } from "@/background/notion_http";
 import type {
@@ -96,6 +99,37 @@ export async function readNotionDatabaseList(
   return Result.succeed({ incomplete, options });
 }
 
+async function recordLiveDestinations(
+  token: string,
+  pending: readonly NotionDatabaseDestination[],
+  { options, unlabeledDatabases, unreachableDatabases }: NotionNamedDestinations
+): Promise<string[]> {
+  const resolved = new Set(options.map(notionDestinationId));
+  const missing = pending.filter(
+    (destination) => !resolved.has(notionDestinationId(destination))
+  );
+  const unresolved = missing
+    .filter(({ databaseId }) => unreachableDatabases.has(databaseId))
+    .map(notionDestinationId);
+  const lost = new Set(
+    missing.map(notionDestinationId).filter((id) => !unresolved.includes(id))
+  );
+  const fetchedAt = Date.now();
+  const settled = options
+    .filter(({ databaseId }) => !unlabeledDatabases.has(databaseId))
+    .map(
+      (option) => [notionDestinationId(option), { fetchedAt, option }] as const
+    );
+  await updateNotionCache(token, (cache) => {
+    const kept = withoutCachedDestinations(cache, lost);
+    return {
+      ...kept,
+      destinations: { ...kept.destinations, ...Object.fromEntries(settled) },
+    };
+  });
+  return unresolved;
+}
+
 export async function readNotionDestinations(
   token: string,
   { allowStale, destinations, refresh }: RequestFor<"notionResolveDestinations">
@@ -123,40 +157,17 @@ export async function readNotionDestinations(
   }
   if (pending.length > 0) {
     const live = await resolveNotionDestinations(token, pending);
-    if (Result.isSuccess(live)) {
-      const { options, unlabeledDatabases } = live.value;
-      for (const option of options) {
-        named.set(notionDestinationId(option), option);
-      }
-      const fetchedAt = Date.now();
-      const lost = new Set(
-        pending.map(notionDestinationId).filter((id) => !named.has(id))
-      );
-      const settled = options
-        .filter(({ databaseId }) => !unlabeledDatabases.has(databaseId))
-        .map(
-          (option) =>
-            [notionDestinationId(option), { fetchedAt, option }] as const
-        );
-      await updateNotionCache(token, (cache) => {
-        const kept = withoutCachedDestinations(cache, lost);
-        return {
-          ...kept,
-          destinations: {
-            ...kept.destinations,
-            ...Object.fromEntries(settled),
-          },
-        };
-      });
-    } else {
-      const previous = pending.map(
-        (destination) => known[notionDestinationId(destination)]
-      );
+    for (const option of live.options) {
+      named.set(notionDestinationId(option), option);
+    }
+    const unresolved = await recordLiveDestinations(token, pending, live);
+    const previous = unresolved.map((id) => known[id]);
+    if (live.failure && unresolved.length > 0) {
       if (
-        !(allowStale && isUnreachable(live.error)) ||
+        !(allowStale && isUnreachable(live.failure)) ||
         previous.some((entry) => !entry)
       ) {
-        return live;
+        return Result.fail(live.failure);
       }
       for (const { fetchedAt, option } of previous) {
         named.set(notionDestinationId(option), {

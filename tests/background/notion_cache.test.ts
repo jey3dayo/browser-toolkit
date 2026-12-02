@@ -508,6 +508,39 @@ describe("Notion cache invalidation", () => {
     }
   );
 
+  it("drops a destination that answers 404 while another in the same lookup is limited", async () => {
+    answers[GET_SECOND_DATABASE] = database(
+      SECOND_DATABASE,
+      SECOND_SOURCE,
+      "Reading"
+    );
+    const both = { ...NAMES, destinations: [DESTINATION, SECOND_DESTINATION] };
+    await fillCache();
+    await send({ ...both, ...EDITING });
+    const fetchedAt = isoTime(Date.now());
+    vi.setSystemTime(START + 2 * HOUR);
+    limitEverything();
+    answers[GET_DATABASE] = apiError(404, "object_not_found");
+
+    expect(await send({ ...both, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: [{ ...SECOND_DESTINATION, fetchedAt, label: "Reading" }],
+    });
+    expect(await send(both)).toMatchObject(failed("rate-limited"));
+
+    limitEverything();
+    expect(await send({ ...NAMES, ...EDITING })).toMatchObject(
+      failed("rate-limited")
+    );
+    expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(
+      failed("rate-limited")
+    );
+    expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+      type: "Success",
+      value: { options: [] },
+    });
+  });
+
   it("drops the schema of a destination that a name lookup no longer finds", async () => {
     await fillCache();
     answers[GET_DATABASE] = apiError(404, "object_not_found");
