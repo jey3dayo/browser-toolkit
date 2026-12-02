@@ -2,7 +2,7 @@ import { useCallback, useId, useMemo } from "react";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Form } from "@/components/shared/Form";
-import { ButtonRow, Stack } from "@/components/shared/Layout";
+import { ButtonRow, RowBetween, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Select } from "@/components/shared/Select";
 import { SwitchField } from "@/components/shared/SwitchField";
@@ -93,9 +93,13 @@ export function NotionFormEditor(
       onFormSubmit={submit}
       variant="stack"
     >
-      <PaneSubtitle id={headingId} ref={headingRef} tabIndex={-1}>
-        {t(form ? "settings.notion.editorEdit" : "settings.notion.newForm")}
-      </PaneSubtitle>
+      <NotionFormEditorHeading
+        editing={Boolean(form)}
+        headingId={headingId}
+        headingRef={headingRef}
+        onTryClip={props.onTryClip}
+        tryClipDisabled={pending || Boolean(props.tryClipDisabled)}
+      />
       {reloadError ? (
         <Stack spacing="small">
           <NotionErrorNotice error={reloadError} />
@@ -222,6 +226,39 @@ export function NotionFormEditor(
         ) : null}
       </ButtonRow>
     </Form>
+  );
+}
+
+function NotionFormEditorHeading({
+  editing,
+  headingId,
+  headingRef,
+  onTryClip,
+  tryClipDisabled,
+}: {
+  editing: boolean;
+  headingId: string;
+  headingRef: React.Ref<HTMLHeadingElement>;
+  onTryClip?: () => void;
+  tryClipDisabled: boolean;
+}): React.JSX.Element {
+  return (
+    <RowBetween>
+      <PaneSubtitle id={headingId} ref={headingRef} tabIndex={-1}>
+        {t(editing ? "settings.notion.editorEdit" : "settings.notion.newForm")}
+      </PaneSubtitle>
+      {onTryClip ? (
+        <Button
+          disabled={tryClipDisabled}
+          onClick={onTryClip}
+          size="small"
+          type="button"
+          variant="ghost"
+        >
+          {t("settings.notion.tryClip")}
+        </Button>
+      ) : null}
+    </RowBetween>
   );
 }
 

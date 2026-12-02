@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
-import type { PopupRuntime } from "@/popup/runtime";
+import type { ActiveTabInfo, PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
   type NotionDatabaseSchema,
@@ -314,6 +314,46 @@ export function storyRuntime(
     }
   }
   return { ...base, sendMessageToBackground };
+}
+
+export const editReturnFormId = form.id;
+
+export function editReturnStoryRuntime(
+  readTab: () => ActiveTabInfo | null,
+  storyForm: NotionForm = form
+): PopupRuntime {
+  const base = storyRuntime(storyForm);
+  let forms = [storyForm];
+  function sendMessageToBackground<TRequest, TResponse>(
+    request: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    request: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, request);
+    if (!parsed.success) {
+      return base.sendMessageToBackground(request);
+    }
+    if (parsed.output.action === "notionReadForms") {
+      return Promise.resolve(Result.succeed(Result.succeed(forms)));
+    }
+    if (
+      parsed.output.action === "notionMutateForm" &&
+      parsed.output.mutation.operation === "update"
+    ) {
+      const { form: updated } = parsed.output.mutation;
+      forms = [{ ...updated, revision: updated.revision + 1 }];
+      return Promise.resolve(Result.succeed(Result.succeed(forms)));
+    }
+    return base.sendMessageToBackground(request);
+  }
+  const readTarget = async () => Result.succeed(readTab());
+  return {
+    ...base,
+    getRecentWebTab: readTarget,
+    getTab: readTarget,
+    sendMessageToBackground,
+  };
 }
 
 export function resolvingDestinationsStoryRuntime(): PopupRuntime {

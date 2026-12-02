@@ -1,0 +1,416 @@
+import { Result } from "@praha/byethrow";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { NotionFocusRequest } from "@/popup/panes";
+import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
+import type { PopupRuntime } from "@/popup/runtime";
+import type { NotionForm } from "@/schemas/notion";
+import { flush } from "../helpers/async";
+import {
+  click,
+  DATABASE,
+  dom,
+  EDIT_ARTICLES,
+  edit,
+  FORM,
+  FORM_A,
+  FORM_C,
+  getButton,
+  getInput,
+  heading,
+  INITIAL_TAB,
+  navigate,
+  notify,
+  registerNotionPaneFixture,
+  renderDirect,
+  renderOptions,
+  root,
+  SOURCE_A,
+  saveButton,
+  schema,
+  searchResult,
+  storageChangeListeners,
+  testRuntime,
+} from "./notion_pane_fixture";
+
+const CLIP_ARTICLES = /^「記事一覧 · .*」でクリップ$/u;
+const EDIT_THIS_FORM = "このフォームを編集";
+const TRY_CLIP = "クリップ画面で試す";
+const SAVED_NOTICE =
+  "保存しました。元の記事のタブに戻って、ポップアップを開き直してください。";
+const TARGET_LOST =
+  "フォームを編集しているあいだに、対象のページが閉じられたか、別のページに変わりました。対象を選び直してください。";
+const OTHER_TAB = {
+  id: 2,
+  title: "別の記事",
+  url: "https://example.test/other",
+};
+
+function optionsRuntime(getTab: PopupRuntime["getTab"]) {
+  const context = testRuntime({
+    forms: [FORM],
+    getRecent: async () => Result.succeed(INITIAL_TAB),
+    getTab,
+    respond: async (request) => {
+      switch (request.action) {
+        case "notionListDatabases":
+          return searchResult([
+            { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+          ]);
+        case "notionGetDatabaseSchema":
+          return Result.succeed(schema());
+        case "notionMutateForm": {
+          if (request.mutation.operation !== "update") {
+            return Result.fail({ kind: "invalid-request" });
+          }
+          const saved: NotionForm = {
+            ...request.mutation.form,
+            revision: request.mutation.form.revision + 1,
+          };
+          await context.runtime.storageLocalSet({ notionForms: [saved] });
+          return Result.succeed([saved]);
+        }
+        default:
+          return Result.fail({ kind: "invalid-request" });
+      }
+    },
+  });
+  return context;
+}
+
+async function renderOptionsWith(
+  runtime: PopupRuntime,
+  focusRequest: NotionFocusRequest
+) {
+  await act(async () => {
+    root.render(
+      <NotionOptionsPane
+        focusRequest={focusRequest}
+        navigationGuard={{ current: null }}
+        navigate={navigate}
+        notify={notify}
+        runtime={runtime}
+      />
+    );
+    await flush(dom.window);
+  });
+}
+
+const bodyText = () => dom.window.document.body.textContent ?? "";
+const hasButton = (label: string) =>
+  [...dom.window.document.querySelectorAll("button")].some(
+    (button) =>
+      (button.getAttribute("aria-label") ?? button.textContent?.trim()) ===
+      label
+  );
+const hasTitleInput = () =>
+  [...dom.window.document.querySelectorAll("label")].some(
+    (label) => label.textContent?.trim() === "タイトル"
+  );
+const editorHeading = () =>
+  dom.window.document.querySelector("h3")?.textContent;
+
+describe("Notion edit round trip (M7)", () => {
+  registerNotionPaneFixture();
+
+  describe("from the popup clip screen", () => {
+    it("opens the form editor on Options from the gear beside the switch button", async () => {
+      const { runtime } = testRuntime({ forms: [FORM] });
+      await renderDirect(runtime);
+      const gear = getButton(EDIT_THIS_FORM);
+      expect(gear.previousElementSibling).toBe(getButton("保存先を切り替え"));
+
+      await click(EDIT_THIS_FORM);
+
+      expect(navigate).toHaveBeenCalledWith("pane-notion", {
+        focus: "notion-edit-form",
+        formId: FORM_A,
+        surface: "options",
+      });
+    });
+
+    it("asks before discarding an edited draft", async () => {
+      const { runtime } = testRuntime({ forms: [FORM] });
+      await renderDirect(runtime);
+      await edit("タイトル", "書きかけ");
+
+      await click(EDIT_THIS_FORM);
+      expect(navigate).not.toHaveBeenCalled();
+      await click("破棄して移動");
+
+      expect(navigate).toHaveBeenCalledWith("pane-notion", {
+        focus: "notion-edit-form",
+        formId: FORM_A,
+        surface: "options",
+      });
+    });
+  });
+
+  describe("opened directly by the Options hash", () => {
+    const request: NotionFocusRequest = {
+      formId: FORM_A,
+      target: "notion-edit-form",
+    };
+
+    it("returns to the form's row without a notice when cancelled", async () => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptionsWith(runtime, request);
+      expect(editorHeading()).toBe("フォームを編集");
+
+      await click("キャンセル");
+
+      expect(dom.window.document.activeElement).toBe(getButton(EDIT_ARTICLES));
+      expect(bodyText()).not.toContain(SAVED_NOTICE);
+    });
+
+    it("returns to the form's row and tells how to resume the clip when saved", async () => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptionsWith(runtime, request);
+
+      await click("フォームを保存");
+
+      expect(dom.window.document.activeElement).toBe(getButton(EDIT_ARTICLES));
+      expect(
+        dom.window.document.querySelector('[role="status"]')?.textContent
+      ).toBe(SAVED_NOTICE);
+      expect(runtime.getTab).not.toHaveBeenCalled();
+    });
+
+    it("drops the notice once another form action starts", async () => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptionsWith(runtime, request);
+      await click("フォームを保存");
+
+      await click(EDIT_ARTICLES);
+      await click("キャンセル");
+
+      expect(bodyText()).not.toContain(SAVED_NOTICE);
+    });
+
+    it.each([
+      { formId: FORM_C, name: "an unknown form" },
+      { formId: undefined, name: "an invalid id" },
+    ])("shows the list with the reason for $name", async ({ formId }) => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptionsWith(runtime, {
+        formId,
+        target: "notion-edit-form",
+      });
+
+      expect(editorHeading()).toBe("フォーム");
+      expect(bodyText()).toContain(
+        "編集するフォームが見つかりません。削除された可能性があります。"
+      );
+      expect(dom.window.document.activeElement).toBe(
+        dom.window.document.querySelector('[data-testid="notion-forms"]')
+      );
+    });
+
+    it("tries the saved form on the clip screen and comes back to the list", async () => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptionsWith(runtime, request);
+
+      await click(TRY_CLIP);
+      expect(heading()).toBe("記事一覧");
+      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+      expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
+
+      await click("一覧に戻る");
+      expect(dom.window.document.activeElement).toBe(getButton(EDIT_ARTICLES));
+    });
+  });
+
+  describe("from the Options list", () => {
+    it("offers the clip trial and asks before discarding unsaved changes", async () => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptions(runtime);
+      await click(EDIT_ARTICLES);
+      await click("「Title」の値の編集");
+      await edit("取得できない場合のタイトル", "書き換えた初期値");
+
+      await click(TRY_CLIP);
+      expect(editorHeading()).toBe("フォームを編集");
+      await click("破棄して移動");
+
+      expect(heading()).toBe("記事一覧");
+      expect(saveButton().textContent).toContain("記事一覧");
+    });
+
+    it("returns to the list when cancelled", async () => {
+      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      await renderOptions(runtime);
+      await click(EDIT_ARTICLES);
+
+      await click("キャンセル");
+
+      expect(dom.window.document.activeElement).toBe(getButton(EDIT_ARTICLES));
+      expect(bodyText()).not.toContain(SAVED_NOTICE);
+    });
+  });
+
+  describe("from the Options clip screen", () => {
+    async function openEditorFromClip(getTab: PopupRuntime["getTab"]) {
+      const context = optionsRuntime(getTab);
+      await renderOptions(context.runtime);
+      await click(CLIP_ARTICLES);
+      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+      await click(EDIT_THIS_FORM);
+      expect(editorHeading()).toBe("フォームを編集");
+      return context;
+    }
+
+    it("does not offer the clip trial, because cancel already returns to the clip", async () => {
+      await openEditorFromClip(async () => Result.succeed(INITIAL_TAB));
+      expect(hasButton(TRY_CLIP)).toBe(false);
+    });
+
+    it.each([
+      { action: "キャンセル", name: "cancel" },
+      { action: "フォームを保存", name: "save" },
+    ])("re-reads the same tab after $name", async ({ action }) => {
+      const { runtime } = await openEditorFromClip(async () =>
+        Result.succeed({ ...INITIAL_TAB, title: "読み直した記事" })
+      );
+      runtime.getRecentWebTab.mockResolvedValue(Result.succeed(OTHER_TAB));
+
+      await click(action);
+
+      expect(heading()).toBe("記事一覧");
+      expect(runtime.getTab).toHaveBeenCalledWith(INITIAL_TAB.id);
+      expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
+      expect(getInput("タイトル").value).toBe("読み直した記事");
+      expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+      expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
+    });
+
+    it("rebuilds the clip from the form without carrying the draft over", async () => {
+      const context = optionsRuntime(async () => Result.succeed(INITIAL_TAB));
+      await renderOptions(context.runtime);
+      await click(CLIP_ARTICLES);
+      await edit("タイトル", "書きかけ");
+
+      await click(EDIT_THIS_FORM);
+      expect(hasTitleInput()).toBe(true);
+      await click("破棄して移動");
+      await click("キャンセル");
+
+      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+    });
+
+    it.each([
+      {
+        getTab: async () =>
+          Result.succeed({ ...INITIAL_TAB, url: OTHER_TAB.url }),
+        name: "navigated to another page",
+      },
+      {
+        getTab: async () => Result.fail("No tab with id: 1"),
+        name: "was closed",
+      },
+      {
+        getTab: async () =>
+          Result.succeed({ ...INITIAL_TAB, pendingUrl: OTHER_TAB.url }),
+        name: "is navigating away",
+      },
+    ] satisfies { getTab: PopupRuntime["getTab"]; name: string }[])(
+      "withholds the inputs when the remembered tab $name",
+      async ({ getTab }) => {
+        const { runtime } = await openEditorFromClip(getTab);
+        runtime.getRecentWebTab.mockResolvedValue(Result.succeed(OTHER_TAB));
+
+        await click("キャンセル");
+
+        expect(heading()).toBe("記事一覧");
+        expect(
+          dom.window.document.querySelector('[role="alert"]')?.textContent
+        ).toBe(TARGET_LOST);
+        expect(hasTitleInput()).toBe(false);
+        expect(
+          dom.window.document.querySelector("button.notion-save-button")
+        ).toBeNull();
+        expect(bodyText()).not.toContain("保存方法");
+        expect(hasButton(EDIT_THIS_FORM)).toBe(false);
+        expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
+        expect(
+          [...dom.window.document.querySelectorAll("button")].map(
+            (button) => button.textContent
+          )
+        ).toEqual(["対象を選び直す", "一覧に戻る"]);
+      }
+    );
+
+    it("reads the recent web tab only after the user picks the target again", async () => {
+      const { runtime } = await openEditorFromClip(async () =>
+        Result.fail("No tab with id: 1")
+      );
+      runtime.getRecentWebTab.mockResolvedValue(Result.succeed(OTHER_TAB));
+      await click("キャンセル");
+
+      await click("対象を選び直す");
+
+      expect(getInput("タイトル").value).toBe(OTHER_TAB.title);
+      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+      expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
+      expect(hasButton(EDIT_THIS_FORM)).toBe(true);
+    });
+
+    it("falls back to manual input when no web tab can be read after picking again", async () => {
+      const { runtime } = await openEditorFromClip(async () =>
+        Result.fail("No tab with id: 1")
+      );
+      runtime.getRecentWebTab.mockResolvedValue(Result.succeed(null));
+      await click("キャンセル");
+
+      await click("対象を選び直す");
+
+      expect(hasTitleInput()).toBe(true);
+      expect(bodyText()).toContain("タイトルと URL は手入力できます。");
+    });
+
+    it("returns to the list from the withheld state", async () => {
+      await openEditorFromClip(async () => Result.fail("No tab with id: 1"));
+      await click("キャンセル");
+
+      await click("一覧に戻る");
+
+      expect(dom.window.document.activeElement).toBe(getButton(EDIT_ARTICLES));
+    });
+
+    it("keeps the origin when a stale editor is reloaded", async () => {
+      const { runtime } = await openEditorFromClip(async () =>
+        Result.succeed(INITIAL_TAB)
+      );
+      const updated: NotionForm = { ...FORM, revision: FORM.revision + 1 };
+      await act(async () => {
+        await runtime.storageLocalSet({ notionForms: [updated] });
+        for (const listener of storageChangeListeners) {
+          listener({ notionForms: { newValue: [updated] } }, "local");
+        }
+        await flush(dom.window);
+      });
+
+      await click("フォームを再読み込み");
+      await click("キャンセル");
+
+      expect(heading()).toBe("記事一覧");
+      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+    });
+
+    it("re-reads without a remembered tab when the clip had no readable target", async () => {
+      const getTab = vi.fn<PopupRuntime["getTab"]>(async () =>
+        Result.succeed(INITIAL_TAB)
+      );
+      const context = optionsRuntime(getTab);
+      context.runtime.getRecentWebTab.mockResolvedValue(Result.succeed(null));
+      await renderOptions(context.runtime);
+      await click(CLIP_ARTICLES);
+      await click(EDIT_THIS_FORM);
+
+      await click("キャンセル");
+
+      expect(hasTitleInput()).toBe(true);
+      expect(context.runtime.getTab).not.toHaveBeenCalled();
+      expect(context.runtime.getRecentWebTab).toHaveBeenCalledTimes(2);
+    });
+  });
+});

@@ -34,6 +34,10 @@ export type EditingClip = {
   fields?: NotionPropertyErrors;
 };
 
+export type ClipTarget = { id: number; url: string };
+
+export type ClipLoadFailure = NotionError | { kind: "target-lost" };
+
 export type ClipView =
   | { screen: "list" }
   | { screen: "loading"; form: NotionForm }
@@ -42,6 +46,7 @@ export type ClipView =
       form: NotionForm;
       error: NotionError;
     }
+  | { screen: "target-lost"; form: NotionForm }
   | EditingClip
   | {
       screen: "saved";
@@ -49,6 +54,14 @@ export type ClipView =
       page: NotionCreatedPage;
       truncated: boolean;
     };
+
+export function clipTarget(view: ClipView): ClipTarget | null {
+  if (view.screen !== "editing") {
+    return null;
+  }
+  const { id, url } = view.draft.tab;
+  return id !== undefined && url ? { id, url } : null;
+}
 
 export function couldBeSchemaChange(error: NotionError): boolean {
   return (

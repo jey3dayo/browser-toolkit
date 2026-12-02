@@ -15,6 +15,7 @@ import {
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormSummary } from "@/popup/panes/notion/NotionFormSummary";
 import { NotionStaleNotice } from "@/popup/panes/notion/NotionStaleNotice";
+import type { ListNotice } from "@/popup/panes/notion/notionOptionsView";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type {
   NotionDatabaseOption,
@@ -52,6 +53,16 @@ export function NotionFormsFeedback({
   }
   return hasToken && count === 0 ? (
     <Hint>{t("settings.notion.emptyForms")}</Hint>
+  ) : null;
+}
+
+export function NotionFormsNotice({
+  notice,
+}: {
+  notice: ListNotice | null;
+}): React.JSX.Element | null {
+  return notice ? (
+    <Hint role="status">{t(`settings.notion.${notice}`)}</Hint>
   ) : null;
 }
 

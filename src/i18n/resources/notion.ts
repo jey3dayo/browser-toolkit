@@ -81,6 +81,7 @@ export const notionPane = {
   discardDescription: "移動すると、保存していない入力が消えます。",
   discardTitle: "未保存の入力を破棄しますか？",
   draftWhenClosed: "ポップアップを閉じると、編集中の入力が消えます。",
+  editThisForm: "このフォームを編集",
   empty: "保存先のフォームを作成してください。",
   errors: {
     accessBlocked:
@@ -215,6 +216,8 @@ export const notionPane = {
     unsupported:
       "Web タブの情報を取得できませんでした。タイトルと URL は手入力できます。",
   },
+  targetLost:
+    "フォームを編集しているあいだに、対象のページが閉じられたか、別のページに変わりました。対象を選び直してください。",
   title: "タイトル",
   titleLink: "この保存先ではタイトルにリンクを付けます。",
   titleLinkMapping: "タイトルに元 URL",

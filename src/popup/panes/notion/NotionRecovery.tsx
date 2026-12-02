@@ -60,6 +60,30 @@ export function NotionRecovery({
   );
 }
 
+export function NotionClipTargetLost({
+  onBack,
+  onReselect,
+}: {
+  onBack: () => void;
+  onReselect: () => void;
+}): React.JSX.Element {
+  return (
+    <Stack spacing="small">
+      <p className="notion-error-message" role="alert">
+        {t("notionPane.targetLost")}
+      </p>
+      <ButtonRow>
+        <Button onClick={onReselect} type="button" variant="primary">
+          {t("notionPane.reselectTab")}
+        </Button>
+        <Button onClick={onBack} type="button" variant="ghost">
+          {t("notionPane.back")}
+        </Button>
+      </ButtonRow>
+    </Stack>
+  );
+}
+
 export type DestinationState =
   | "loading"
   | "unavailable"

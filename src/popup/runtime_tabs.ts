@@ -6,7 +6,11 @@ import {
 } from "@/popup/notion_article";
 import { readNotionArticleBlocks } from "@/popup/notion_article_blocks";
 import { captureNotionArticleBody } from "@/popup/notion_article_body";
-import { canSurfaceRender, getPaneSurfacePage } from "@/popup/panes";
+import {
+  canSurfaceRender,
+  getPaneSurfacePage,
+  paneHashQuery,
+} from "@/popup/panes";
 import type {
   ActiveTabInfo,
   FocusOverrideDiagnosticSnapshot,
@@ -429,9 +433,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       );
     }
 
-    const focusQuery = options?.focus
-      ? `?${new URLSearchParams({ focus: options.focus })}`
-      : "";
+    const focusQuery = paneHashQuery(options);
     const page =
       options?.surface && canSurfaceRender(options.surface, paneId)
         ? `${options.surface}.html`

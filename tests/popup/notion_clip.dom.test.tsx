@@ -1833,7 +1833,10 @@ describe("Notion clip hierarchy", () => {
     expect(title?.textContent).toBe("記事一覧");
     const switchButton = getButton("保存先を切り替え");
     expect(switchButton.textContent).toBe("切り替え");
-    expect(title?.nextElementSibling).toBe(switchButton);
+    expect(title?.nextElementSibling?.firstElementChild).toBe(switchButton);
+    expect(switchButton.nextElementSibling).toBe(
+      getButton("このフォームを編集")
+    );
     expect(top?.contains(clipActionTrigger())).toBe(false);
     expect(
       dom.window.document.querySelector("form")?.getAttribute("aria-labelledby")

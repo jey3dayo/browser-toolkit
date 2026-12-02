@@ -22,6 +22,7 @@ const CHOOSE_ANY = /を選択$/u;
 const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 const SAVE_ARTICLES = "記事データベース に保存";
+const EDIT_THIS_FORM = "このフォームを編集";
 
 const schema: NotionDatabaseSchema = {
   databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
@@ -336,6 +337,20 @@ function storyArgs(scenario: Scenario) {
   };
 }
 
+async function expectGearBeside(
+  canvas: ReturnType<typeof within>,
+  switcher: HTMLElement
+): Promise<HTMLElement> {
+  const gear = canvas.getByRole("button", { name: EDIT_THIS_FORM });
+  const gearBox = gear.getBoundingClientRect();
+  const switcherBox = switcher.getBoundingClientRect();
+  await expect(switcherBox.right).toBeLessThanOrEqual(gearBox.left);
+  await expect(Math.round(gearBox.top)).toBe(Math.round(switcherBox.top));
+  await expect(Math.round(gearBox.height)).toBe(Math.round(switcherBox.height));
+  await expect(Math.round(gearBox.width)).toBe(Math.round(gearBox.height));
+  return gear;
+}
+
 async function selectForm(canvas: ReturnType<typeof within>): Promise<void> {
   await userEvent.click(
     await canvas.findByRole("button", {
@@ -357,6 +372,10 @@ export const Saved: Story = {
     await userEvent.tab();
     await expect(
       canvas.getByRole("button", { name: "保存先を切り替え" })
+    ).toHaveFocus();
+    await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: EDIT_THIS_FORM })
     ).toHaveFocus();
     await userEvent.tab();
     await expect(
@@ -1442,6 +1461,7 @@ export const ClipScreen: Story = {
     await expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(
       switcher.getBoundingClientRect().left
     );
+    await expectGearBeside(canvas, switcher);
     const method = canvas.getByRole("combobox", { name: "保存方法" });
     await expect(method.getBoundingClientRect().top).toBeGreaterThan(
       switcher.getBoundingClientRect().bottom
@@ -1453,6 +1473,33 @@ export const ClipScreen: Story = {
     await expect(
       canvas.getByRole("button", { name: SAVE_ARTICLES })
     ).toHaveTextContent("記事データベースに保存");
+  },
+};
+
+export const ClipEditGearDark: Story = {
+  args: { ...storyArgs("success"), direct: true },
+  globals: { theme: "dark" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    await waitFor(() => expect(title).toHaveFocus());
+    const switcher = canvas.getByRole("button", { name: "保存先を切り替え" });
+    const gear = await expectGearBeside(canvas, switcher);
+
+    switcher.focus();
+    await userEvent.tab();
+    await expect(gear).toHaveFocus();
+    await expect(
+      await page.findByText(EDIT_THIS_FORM, { selector: ".mbu-tooltip" })
+    ).toBeVisible();
+
+    await userEvent.keyboard("{Enter}");
+    await expect(args.navigate).toHaveBeenCalledWith("pane-notion", {
+      focus: "notion-edit-form",
+      formId: form.id,
+      surface: "options",
+    });
   },
 };
 
@@ -1501,6 +1548,10 @@ export const ClipLongDestination: Story = {
     );
     await expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(
       switcher.getBoundingClientRect().left
+    );
+    const gear = await expectGearBeside(canvas, switcher);
+    await expect(gear.getBoundingClientRect().right).toBeLessThanOrEqual(
+      canvasElement.getBoundingClientRect().right
     );
 
     const save = canvas.getByRole("button", {

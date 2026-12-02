@@ -8,6 +8,7 @@
   --button-radius: var(--radius-md);
   --button-padding: 10px 14px;
   --button-padding-sm: 8px 12px;
+  --button-icon-padding-sm: 6px;
   --button-radius-sm: var(--radius-sm);
   --button-font-weight: 700;
 
