@@ -12,14 +12,14 @@ export const imageZoom = {
 export const tablePane = {
   diagnostic: {
     defaultDescription:
-      "現在のタブにフォーカス維持が必要かどうかを確認できます",
+      "現在のタブでフォーカス維持が有効になっているかを確認できます",
     descriptions: {
       active: "このタブではフォーカス維持が反映済みです",
       failed: "フォーカス維持の診断に失敗しました",
       noMatch: "現在のタブのURLは登録済みパターンに一致しません",
       noPatterns: "まだフォーカス維持パターンが登録されていません",
       reloadRequired:
-        "登録は一致していますが、まだ反映前です。再読み込みで確実に反映されます",
+        "登録済みパターンに一致していますが、まだ反映されていません。再読み込みすると反映されます",
       urlUnavailable: "現在のタブのURLを確認できませんでした",
     },
     eyebrow: "現在のタブ診断",
@@ -34,7 +34,7 @@ export const tablePane = {
     notifications: {
       active: "フォーカス維持は有効です",
       notConfigured: "現在のタブはフォーカス維持の対象外です",
-      reloadRequired: "現在のタブでは再読み込みで反映されます",
+      reloadRequired: "このタブを再読み込みすると反映されます",
     },
     pending: "診断待ち",
     pendingUrl: "現在のURLを確認しています",
@@ -55,14 +55,14 @@ export const tablePane = {
   },
   focus: {
     description:
-      "タブが非アクティブでも常に表示中として扱わせたいサイト向けです",
+      "タブを切り替えても、常に表示中として扱いたいサイトを登録できます",
     listAria: "フォーカス維持の登録済みパターン",
     reloadHint:
-      "パターン追加後、現在のタブが対象なら再読み込みで確実に反映されます",
+      "パターンを追加したあと、現在のタブが対象なら再読み込みすると反映されます",
     title: "フォーカス維持",
   },
   info: {
-    duplicate: "既に追加されています",
+    duplicate: "すでに追加されています",
   },
   rowFilter: {
     aria: "{{pattern}}の行フィルタリング",
@@ -74,7 +74,7 @@ export const tablePane = {
   },
   success: {
     added: "追加しました",
-    addedReload: "追加しました。このタブでは再読み込みで反映されます",
+    addedReload: "追加しました。このタブを再読み込みすると反映されます",
     deleted: "削除しました",
     enabled: "テーブルソートを有効化しました",
     reloaded: "このタブを再読み込みしました",

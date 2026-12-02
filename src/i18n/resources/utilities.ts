@@ -10,12 +10,12 @@ export const clipboard = {
 export const createLink = {
   copy: "コピー",
   description:
-    "現在のタブのURLを各形式でコピーします（タイトル/URLは編集できます）。",
+    "現在のタブの URL を選んだ形式でコピーできます（タイトルと URL は編集できます）。",
   errors: {
     clipboardUnavailable: "この環境ではクリップボードにコピーできません",
     copyFailed: "コピーに失敗しました",
     emptyContent: "コピーする内容がありません",
-    emptyUrl: "URLが空です",
+    emptyUrl: "URL を入力してください",
     formatSave: "形式の保存に失敗しました",
     qrGeneration: "QRコードの生成に失敗しました",
   },
@@ -64,11 +64,11 @@ export const templatesPane = {
   errors: {
     contentRequired: "内容を入力してください",
     deleteFailed: "削除に失敗しました",
-    duplicateTitle: "既に同じタイトルのテンプレートが存在します",
+    duplicateTitle: "同じタイトルのテンプレートがすでにあります",
     reorderFailed: "並び替えの保存に失敗しました",
-    resetFailed: "リセットに失敗しました",
+    resetFailed: "デフォルトに戻せませんでした",
     saveFailed: "保存に失敗しました",
-    targetNotFound: "編集対象が見つかりません",
+    targetNotFound: "編集対象のテンプレートが見つかりません",
     titleRequired: "タイトルを入力してください",
   },
   hiddenDescription: "非表示にしたテンプレートはメニューに表示されません。",

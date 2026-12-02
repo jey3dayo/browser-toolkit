@@ -91,6 +91,15 @@ describe("i18n", () => {
     expect(i18n.t("homeSearch.placeholder")).toBe(
       "検索語を入力（Enter で先頭の検索エンジンを開く）"
     );
+    expect(i18n.t("background.runtime.tokenHint")).toBe(
+      "API トークンや ChatGPT プランが未設定の場合は、設定画面で設定してください。"
+    );
+    expect(i18n.t("actions.templateVars")).toBe("テンプレート変数:");
+    expect(i18n.t("actions.success.reset")).toBe("デフォルトに戻しました");
+    expect(i18n.t("actions.errors.resetFailed")).toBe(
+      "デフォルトに戻せませんでした"
+    );
+    expect(i18n.t("settings.showToken")).toBe("トークンを表示");
     expect(i18n.t("debug.logActions")).toBe("ログ操作");
     expect(i18n.t("tablePane.status.urlPatterns", { count: 2 })).toBe(
       "自動ソート 2 件"

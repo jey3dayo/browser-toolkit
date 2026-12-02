@@ -5,7 +5,7 @@ export const background = {
   contextActions: {
     actionFailedTitle: "{{title}}に失敗しました",
     actionMissing:
-      "アクションが見つかりません（ポップアップで再保存してください）",
+      "アクションが見つかりません（ポップアップの「アクション」タブで保存し直してください）",
     calendarFailedTitle: "カレンダー登録に失敗しました",
     calendarInitialTitle: "カレンダー登録（{{source}}）",
     calendarTargetMissing:
@@ -58,20 +58,20 @@ export const background = {
     actionFailed: "アクションの実行に失敗しました",
     actionFailedTitle: "{{title}}に失敗しました",
     actionMissing:
-      "アクションが見つかりません（ポップアップで再保存してください）",
+      "アクションが見つかりません（ポップアップの「アクション」タブで保存し直してください）",
     chatFailed: "チャット応答に失敗しました",
     eventSummaryFailed: "イベント要約に失敗しました",
     openSettingsFailed: "設定画面を開けませんでした",
     tokenHint:
-      "OpenAI API Tokenが未設定の場合は、拡張機能のポップアップ「設定」タブで設定してください。",
+      "API トークンや ChatGPT プランが未設定の場合は、設定画面で設定してください。",
     tokenTestFailed: "トークン確認に失敗しました",
     unknownAction: "不明なアクションです",
   },
   storage: {
     quotaFallbackMessage:
-      "設定データが多すぎます。同期されないローカルストレージに保存されました。",
+      "設定データが上限を超えたため、この端末のみ（非同期）に保存しました。",
     quotaMessage:
-      "設定データが大きすぎます ({{key}}: {{sizeKB}}KB)。同期されないローカルストレージに保存されました。",
+      "設定データが上限を超えたため（{{key}}: {{sizeKB}}KB）、この端末のみ（非同期）に保存しました。",
     quotaTitle: "ストレージ制限",
   },
 } as const;
@@ -121,7 +121,7 @@ export const debug = {
   description: "開発者向けのデバッグ機能です",
   disabledDescription: "OFFの場合は、通常のconsole.logのように動作します。",
   download: "ダウンロード",
-  emptyLogs: "(ログが空です)",
+  emptyLogs: "（ログはありません）",
   enabledDescription:
     "ONにすると、デバッグログをストレージに保存しファイルとしてダウンロードできます。",
   errors: {
@@ -145,7 +145,7 @@ export const debug = {
     unavailable: "取得できませんでした",
   },
   showLogs: "ログを表示",
-  stats: "現在のログエントリ数: {{entryCount}} / 1000 (サイズ: {{sizeKB}}KB)",
+  stats: "ログ件数: {{entryCount}} / 1000（サイズ: {{sizeKB}}KB）",
   success: {
     cleared: "クリアしました",
     downloaded: "ダウンロードしました",
@@ -186,7 +186,7 @@ export const popup = {
   },
   tokenGuard: {
     loadFailed: "AI設定の読み込みに失敗しました。",
-    missingToken: "API Tokenが未設定です",
+    missingToken: "API トークンまたは ChatGPT プランが未設定です",
     openSettings: "→ 設定を開く",
   },
 } as const;
@@ -220,7 +220,7 @@ export const settings = {
   customPrompt: "追加指示",
   customPromptLegend: "追加指示（オプション）",
   debugSection: "デバッグ",
-  description: "AI設定はこの端末のみ（同期されません）",
+  description: "AI設定はこの端末のみに保存され、同期されません。",
   errors: {
     deleteFailed: "削除に失敗しました",
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
@@ -341,7 +341,7 @@ export const settings = {
     urlProperty: "元ページの URL を入れる列",
   },
   provider: "AIプロバイダー",
-  showToken: "トークンを表示する",
+  showToken: "トークンを表示",
   success: {
     deleted: "削除しました",
     saved: "保存しました",

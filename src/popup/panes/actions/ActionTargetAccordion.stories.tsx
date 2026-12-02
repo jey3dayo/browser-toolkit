@@ -124,7 +124,7 @@ export const LongText: Story = {
     const textarea = canvasElement.querySelector<HTMLTextAreaElement>(
       ".mbu-accordion-text"
     );
-    expect(textarea?.value).toContain("(以下省略)");
+    expect(textarea?.value).toContain("（以下省略）");
     expect(textarea?.value.length).toBeLessThanOrEqual(4010);
 
     const note = canvasElement.querySelector(".mbu-accordion-note");

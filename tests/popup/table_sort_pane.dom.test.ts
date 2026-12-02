@@ -323,7 +323,7 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
 
     expect(status?.textContent).toBe("要リロード");
     expect(dom.window.document.body.textContent).toContain(
-      "再読み込みで確実に反映されます"
+      "再読み込みすると反映されます"
     );
     expect(
       dom.window.document.querySelector(
@@ -413,7 +413,7 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
       expect.any(Function)
     );
     expect(dom.window.document.body.textContent).toContain(
-      "このタブでは再読み込みで反映されます"
+      "このタブを再読み込みすると反映されます"
     );
     expect(
       dom.window.document.querySelector<HTMLElement>(
