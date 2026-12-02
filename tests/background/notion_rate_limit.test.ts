@@ -3,6 +3,7 @@ import {
   appendNotionContent,
   createNotionOption,
   createNotionPage,
+  discoverNotionDatabases,
   getNotionDatabaseSchema,
   listNotionDatabases,
   resolveNotionDestinations,
@@ -42,6 +43,13 @@ const QUEUED_SOURCES = [
   "00000000-0000-4000-8000-000000000004",
   "00000000-0000-4000-8000-00000000000a",
 ];
+const SEARCHED = [1, 2, 3].map((n) => ({
+  databaseId: `00000000-0000-4000-8000-0000000000d${n}`,
+  dataSourceId: `00000000-0000-4000-8000-0000000000c${n}`,
+}));
+const SEARCHED_DATABASE_REQUESTS = SEARCHED.map(
+  ({ databaseId }) => `GET /v1/databases/${databaseId}`
+);
 const FORM: NotionForm = {
   clipAction: "bookmark",
   ...DESTINATION,
@@ -70,6 +78,74 @@ function answerWith(...answers: (() => Response | Promise<Response>)[]): void {
       ? Promise.resolve(next())
       : Promise.reject(new Error("Unexpected mock request"));
   });
+}
+
+function answerByRequest(
+  answer: (request: string, body: unknown) => Response | undefined
+): void {
+  network.mockImplementation((url, init) => {
+    sentAt.push(Date.now());
+    const request = `${init?.method} ${String(url).replace(ORIGIN, "")}`;
+    const response = answer(request, init?.body);
+    return response
+      ? Promise.resolve(response)
+      : Promise.reject(new Error(`Unexpected mock request: ${request}`));
+  });
+}
+
+function searchedSources(nextCursor?: string): Response {
+  return Response.json({
+    has_more: nextCursor !== undefined,
+    next_cursor: nextCursor ?? null,
+    object: "list",
+    results: SEARCHED.map(({ databaseId, dataSourceId }) => ({
+      id: dataSourceId,
+      in_trash: false,
+      object: "data_source",
+      parent: { database_id: databaseId, type: "database_id" },
+      title: [],
+    })),
+  });
+}
+
+function answerDiscovery(
+  special: (request: string, body: unknown) => Response | undefined = () =>
+    undefined
+): void {
+  answerByRequest((request, body) => {
+    const response = special(request, body);
+    if (response) {
+      return response;
+    }
+    if (request === "POST /v1/search") {
+      return typeof body === "string" && body.includes("検索語")
+        ? emptySearch()
+        : searchedSources();
+    }
+    if (request === `GET /v1/data_sources/${SOURCE}`) {
+      return sourceSchema();
+    }
+    const index = SEARCHED_DATABASE_REQUESTS.indexOf(request);
+    const searched = SEARCHED[index];
+    return searched
+      ? childDatabase(searched.databaseId, searched.dataSourceId, {
+          type: "workspace",
+        })()
+      : undefined;
+  });
+}
+
+async function startQueuedDiscovery(): Promise<
+  ReturnType<typeof discoverNotionDatabases>
+> {
+  const discovery = discoverNotionDatabases(TOKEN);
+  await discovery.candidates;
+  await vi.advanceTimersByTimeAsync(1);
+  return discovery;
+}
+
+function sendIntervals(): number[] {
+  return sentAt.slice(1).map((time, index) => time - sentAt[index]);
 }
 
 function requests(): string[] {
@@ -541,6 +617,158 @@ describe("Notion destination discovery requests", () => {
       `GET /v1/databases/${SECOND_DATABASE}`,
       `GET /v1/pages/${PARENT_PAGE}`,
       `GET /v1/blocks/${BLOCK}`,
+    ]);
+  });
+});
+
+describe("Notion request priority", () => {
+  it("sends a request the user is waiting on before the next search page of a destination search", async () => {
+    const nextCursor = "cursor-2";
+    answerDiscovery((request, body) => {
+      if (request !== "POST /v1/search" || typeof body !== "string") {
+        return;
+      }
+      return body.includes("start_cursor")
+        ? emptySearch()
+        : searchedSources(nextCursor);
+    });
+    const discovery = await startQueuedDiscovery();
+
+    expect(await getNotionDatabaseSchema(TOKEN, DESTINATION)).toMatchObject({
+      type: "Success",
+    });
+    expect(await discovery.settled).toMatchObject({ type: "Success" });
+
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      `GET /v1/data_sources/${SOURCE}`,
+      "POST /v1/search",
+      ...SEARCHED_DATABASE_REQUESTS,
+    ]);
+    expect(network.mock.calls[2]?.[1]?.body).toContain(nextCursor);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("sends a request the user is waiting on before the queued follow-up reads of a destination search", async () => {
+    answerDiscovery();
+    const discovery = await startQueuedDiscovery();
+
+    expect(await getNotionDatabaseSchema(TOKEN, DESTINATION)).toMatchObject({
+      type: "Success",
+    });
+    await discovery.settled;
+
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      `GET /v1/data_sources/${SOURCE}`,
+      ...SEARCHED_DATABASE_REQUESTS,
+    ]);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("resumes the queued follow-up reads and finishes the destination search once the user's request is done", async () => {
+    answerDiscovery();
+    const discovery = await startQueuedDiscovery();
+
+    const schema = getNotionDatabaseSchema(TOKEN, DESTINATION);
+    const settled = await discovery.settled;
+
+    expect(await schema).toMatchObject({ type: "Success" });
+    expect(settled).toMatchObject({
+      type: "Success",
+      value: {
+        incomplete: false,
+        options: SEARCHED.map(({ databaseId, dataSourceId }) => ({
+          databaseId,
+          dataSourceId,
+        })),
+      },
+    });
+  });
+
+  it("sends the first search page of a new destination search before the queued follow-up reads of an earlier one", async () => {
+    answerDiscovery();
+    const earlier = await startQueuedDiscovery();
+
+    const later = discoverNotionDatabases(TOKEN, "検索語");
+    expect(await later.settled).toMatchObject({ type: "Success" });
+    await earlier.settled;
+
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      "POST /v1/search",
+      ...SEARCHED_DATABASE_REQUESTS,
+    ]);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("applies a 429 pause to the user's request as well, and sends it first once the pause ends", async () => {
+    let limitedOnce = false;
+    answerDiscovery((request) => {
+      if (request === SEARCHED_DATABASE_REQUESTS[0] && !limitedOnce) {
+        limitedOnce = true;
+        return limited("2")();
+      }
+    });
+    const discovery = discoverNotionDatabases(TOKEN);
+    await discovery.candidates;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(network).toHaveBeenCalledTimes(2);
+
+    const schema = getNotionDatabaseSchema(TOKEN, DESTINATION);
+    await Promise.all([schema, discovery.settled]);
+
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      SEARCHED_DATABASE_REQUESTS[0],
+      `GET /v1/data_sources/${SOURCE}`,
+      SEARCHED_DATABASE_REQUESTS[1],
+      SEARCHED_DATABASE_REQUESTS[2],
+      SEARCHED_DATABASE_REQUESTS[0],
+    ]);
+    expect(sentAt[2]).toBeGreaterThanOrEqual(START + 2000);
+    expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);
+  });
+
+  it("answers both the waiting follow-up reads and a new user request at once during a 60 second pause", async () => {
+    answerDiscovery((request) =>
+      request === SEARCHED_DATABASE_REQUESTS[0] ? limited("60")() : undefined
+    );
+    const discovery = discoverNotionDatabases(TOKEN);
+    await discovery.candidates;
+    await vi.advanceTimersByTimeAsync(500);
+    const now = Date.now();
+
+    expect(await getNotionDatabaseSchema(TOKEN, DESTINATION)).toMatchObject({
+      error: { kind: "rate-limited" },
+      type: "Failure",
+    });
+    expect(await discovery.settled).toMatchObject({
+      type: "Success",
+      value: { failure: { kind: "rate-limited" } },
+    });
+    expect(Date.now()).toBe(now);
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      SEARCHED_DATABASE_REQUESTS[0],
+    ]);
+  });
+
+  it("sends a queued follow-up read only once when the user asks for the same read", async () => {
+    answerDiscovery();
+    const discovery = await startQueuedDiscovery();
+
+    const resolved = await resolveNotionDestinations(TOKEN, [SEARCHED[2]]);
+    await discovery.settled;
+
+    expect(resolved.options).toMatchObject([
+      { databaseId: SEARCHED[2].databaseId },
+    ]);
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      SEARCHED_DATABASE_REQUESTS[2],
+      SEARCHED_DATABASE_REQUESTS[0],
+      SEARCHED_DATABASE_REQUESTS[1],
     ]);
   });
 });
