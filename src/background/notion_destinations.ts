@@ -678,9 +678,11 @@ async function searchNotionPage(
   token: string,
   page: number,
   record: RecordDiscoveryDiagnostic | undefined,
+  query: string | undefined,
   cursor?: string
 ): Promise<NotionResult<InferOutput<typeof NotionApiSearchSchema>>> {
   const body = JSON.stringify({
+    ...(query !== undefined && { query }),
     filter: { property: "object", value: "data_source" },
     page_size: cursor === undefined ? FIRST_SEARCH_PAGE_SIZE : SEARCH_PAGE_SIZE,
     start_cursor: cursor,
@@ -742,11 +744,12 @@ async function readNextSearchPage(
   sources: Map<string, RawNotionSource>,
   seenCursors: Set<string>,
   record: RecordDiscoveryDiagnostic | undefined,
+  query: string | undefined,
   cursor?: string
 ): Promise<SearchPageOutcome> {
   const page = seenCursors.size + 1;
   return readSearchPage(
-    await searchNotionPage(token, page, record, cursor),
+    await searchNotionPage(token, page, record, query, cursor),
     sources,
     seenCursors,
     page,
@@ -786,13 +789,16 @@ function firstPageCandidates(
   });
 }
 
-export function discoverNotionDatabases(token: string): NotionDiscovery {
+export function discoverNotionDatabases(
+  token: string,
+  query?: string
+): NotionDiscovery {
   const diagnostics = createDiscoveryDiagnostics();
   const record = diagnostics?.record;
   const sources = new Map<string, RawNotionSource>();
   const seenCursors = new Set<string>();
   const readPage = (cursor?: string) =>
-    readNextSearchPage(token, sources, seenCursors, record, cursor);
+    readNextSearchPage(token, sources, seenCursors, record, query, cursor);
   const firstPage = readPage();
   const candidates = firstPage.then((outcome) =>
     firstPageCandidates(sources, outcome)

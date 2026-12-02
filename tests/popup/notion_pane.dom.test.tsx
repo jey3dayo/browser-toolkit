@@ -10,9 +10,11 @@ import type { HomeFocusRequest, PaneSurface } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
+import { DESTINATION_QUERY_DEBOUNCE_MS } from "@/popup/panes/notion/useDestinationQuerySearch";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
+  NOTION_DESTINATION_QUERY_MAX_LENGTH,
   NOTION_PROTOCOL_VERSION,
   type NotionDatabaseOption,
   type NotionDatabaseSchema,
@@ -474,6 +476,7 @@ function pageCreates(requests: ReturnType<typeof testRuntime>["requests"]) {
   );
 }
 
+const realSetTimeout = globalThis.setTimeout;
 const noop = () => undefined;
 const MISSING_DESTINATION_HINT =
   "保存先が一覧に出ないときは、Notion でそのデータベースに連携を追加して「再取得」を押してください。";
@@ -1206,6 +1209,409 @@ describe("Notion form editor", () => {
       expect(optionLabels()).toEqual(["Reading Room"]);
       expect(bodyText()).not.toContain(RESOLVING);
       expect(listRequests(requests)).toHaveLength(1);
+    });
+  });
+
+  describe("while searching destinations by the typed text", () => {
+    const reading: NotionDatabaseOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_B,
+      label: "Reading Room",
+    };
+    const brewery: NotionDatabaseOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_C,
+      label: "酒蔵の記録",
+    };
+    const SEARCHING = "保存先を検索しています…";
+    const RESOLVING = "残りの保存先を確認しています…";
+    const NO_MATCH = "検索に一致する保存先がありません。";
+    const INCOMPLETE =
+      "一部の保存先を取得できませんでした。再取得してください。";
+
+    type Answer = (request: { query?: string; settle?: true }) => unknown;
+
+    function searchRuntime(
+      listed: NotionDatabaseOption[],
+      answer: Answer,
+      listResolving = false
+    ) {
+      return testRuntime({
+        respond: (request) => {
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed(schema(request.dataSourceId));
+          }
+          if (request.action !== "notionListDatabases") {
+            return Result.succeed([FORM]);
+          }
+          if (request.query !== undefined) {
+            return answer(request);
+          }
+          if (request.settle) {
+            return new Promise<unknown>(() => undefined);
+          }
+          return Result.succeed({
+            incomplete: false,
+            options: listed,
+            ...(listResolving && { resolving: true }),
+          });
+        },
+      });
+    }
+
+    const never = () => new Promise<unknown>(() => undefined);
+    const optionLabels = () =>
+      [...dom.window.document.querySelectorAll('[role="option"]')].map(
+        (option) => option.textContent
+      );
+    const bodyText = () => dom.window.document.body.textContent;
+    const queryRequests = (
+      requests: ReturnType<typeof testRuntime>["requests"]
+    ) =>
+      requests.mock.calls
+        .map(([request]) => request)
+        .filter(
+          (request) =>
+            request.action === "notionListDatabases" &&
+            request.query !== undefined
+        );
+
+    async function actFlush(work: () => void) {
+      await act(async () => {
+        work();
+        await flush(realSetTimeout);
+      });
+    }
+
+    const typeSearch = (value: string) =>
+      actFlush(() => inputValue(dom.window, getInput("保存先を検索"), value));
+
+    async function elapse(milliseconds: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(milliseconds);
+        await flush(realSetTimeout);
+      });
+    }
+
+    async function openSearch(runtime: PopupRuntime) {
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("asks Notion for a one-character search text that the first page of the list does not contain", async () => {
+      const { requests, runtime } = searchRuntime(
+        [reading],
+        () => Result.succeed({ incomplete: false, options: [brewery] }),
+        true
+      );
+      await openSearch(runtime);
+      expect(optionLabels()).toEqual(["Reading Room"]);
+
+      await typeSearch("酒");
+      expect(optionLabels()).toEqual([]);
+      expect(bodyText()).toContain(SEARCHING);
+      expect(bodyText()).not.toContain(RESOLVING);
+      expect(queryRequests(requests)).toEqual([]);
+
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(queryRequests(requests)).toEqual([
+        {
+          action: "notionListDatabases",
+          query: "酒",
+          version: NOTION_PROTOCOL_VERSION,
+        },
+      ]);
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+      expect(bodyText()).not.toContain(SEARCHING);
+      expect(bodyText()).toContain(RESOLVING);
+    });
+
+    it("sends only the last search text when typing continues within the debounce time", async () => {
+      const { requests, runtime } = searchRuntime([reading], () =>
+        Result.succeed({ incomplete: false, options: [brewery] })
+      );
+      await openSearch(runtime);
+
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS - 1);
+      await typeSearch("酒蔵");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS - 1);
+      expect(queryRequests(requests)).toEqual([]);
+
+      await elapse(1);
+      expect(queryRequests(requests)).toEqual([
+        {
+          action: "notionListDatabases",
+          query: "酒蔵",
+          version: NOTION_PROTOCOL_VERSION,
+        },
+      ]);
+    });
+
+    it("swaps in the settled search result after a resolving first answer", async () => {
+      const second: NotionDatabaseOption = {
+        ...brewery,
+        dataSourceId: SOURCE_A,
+        label: "酒の本棚",
+      };
+      const settled = Promise.withResolvers<unknown>();
+      const { requests, runtime } = searchRuntime([reading], (request) =>
+        request.settle
+          ? settled.promise
+          : Result.succeed({
+              incomplete: false,
+              options: [brewery],
+              resolving: true,
+            })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+      expect(bodyText()).toContain(SEARCHING);
+      expect(queryRequests(requests)).toEqual([
+        {
+          action: "notionListDatabases",
+          query: "酒",
+          version: NOTION_PROTOCOL_VERSION,
+        },
+        {
+          action: "notionListDatabases",
+          query: "酒",
+          settle: true,
+          version: NOTION_PROTOCOL_VERSION,
+        },
+      ]);
+
+      await act(async () => {
+        settled.resolve(searchResult([brewery, second]));
+        await flush(realSetTimeout);
+      });
+      expect(optionLabels()).toEqual(["酒蔵の記録", "酒の本棚"]);
+      expect(bodyText()).not.toContain(SEARCHING);
+    });
+
+    it("keeps the first search page and reports an incomplete list when the settle request fails", async () => {
+      const { runtime } = searchRuntime([reading], (request) =>
+        request.settle
+          ? Result.fail({ kind: "rate-limited" })
+          : Result.succeed({
+              incomplete: false,
+              options: [brewery],
+              resolving: true,
+            })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+      expect(bodyText()).toContain(INCOMPLETE);
+      expect(bodyText()).not.toContain(SEARCHING);
+    });
+
+    it("discards an older search answer that arrives after the answer for the newer text", async () => {
+      const older = Promise.withResolvers<unknown>();
+      const olderOnly: NotionDatabaseOption = {
+        ...brewery,
+        dataSourceId: SOURCE_A,
+        label: "酒蔵だけの古い結果",
+      };
+      const { runtime } = searchRuntime([reading], ({ query }) =>
+        query === "酒"
+          ? older.promise
+          : Result.succeed({ incomplete: false, options: [brewery] })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      await typeSearch("酒蔵");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+
+      await act(async () => {
+        older.resolve(searchResult([olderOnly]));
+        await flush(realSetTimeout);
+      });
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+    });
+
+    it("keeps the previous search candidates, narrowed by the new text, until the new answer arrives", async () => {
+      const { runtime } = searchRuntime([reading], ({ query }) =>
+        query === "酒"
+          ? Result.succeed({
+              incomplete: false,
+              options: [
+                brewery,
+                { ...brewery, dataSourceId: SOURCE_A, label: "酒場" },
+              ],
+            })
+          : never()
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(optionLabels()).toEqual(["酒蔵の記録", "酒場"]);
+
+      await typeSearch("酒蔵");
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+      expect(bodyText()).toContain(SEARCHING);
+    });
+
+    it("puts the listed destinations first and adds the ones only the search found, taking the searched content for shared ones", async () => {
+      const listedFirst: NotionDatabaseOption = {
+        ...reading,
+        label: "B rec",
+      };
+      const listedSecond: NotionDatabaseOption = {
+        ...brewery,
+        label: "A rec",
+      };
+      const { runtime } = searchRuntime([listedFirst, listedSecond], () =>
+        Result.succeed({
+          incomplete: false,
+          options: [
+            { ...listedSecond, label: "A rec renamed" },
+            { ...brewery, dataSourceId: SOURCE_A, label: "C rec" },
+          ],
+        })
+      );
+      await openSearch(runtime);
+      await typeSearch("rec");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+
+      expect(optionLabels()).toEqual(["B rec", "A rec renamed", "C rec"]);
+    });
+
+    it("does not claim there is no match while searching, then does once the search finds nothing", async () => {
+      const answer = Promise.withResolvers<unknown>();
+      const { runtime } = searchRuntime([reading], () => answer.promise);
+      await openSearch(runtime);
+      await typeSearch("酒");
+      expect(bodyText()).toContain(SEARCHING);
+      expect(bodyText()).not.toContain(NO_MATCH);
+
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(bodyText()).toContain(SEARCHING);
+      expect(bodyText()).not.toContain(NO_MATCH);
+
+      await act(async () => {
+        answer.resolve(searchResult([]));
+        await flush(realSetTimeout);
+      });
+      expect(bodyText()).toContain(NO_MATCH);
+      expect(bodyText()).not.toContain(SEARCHING);
+    });
+
+    it("keeps the listed matches and reports an incomplete list when the search fails", async () => {
+      const bar: NotionDatabaseOption = {
+        ...brewery,
+        dataSourceId: SOURCE_A,
+        label: "酒場",
+      };
+      const { runtime } = searchRuntime([reading, bar], () =>
+        Result.fail({ kind: "rate-limited" })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+
+      expect(optionLabels()).toEqual(["酒場"]);
+      expect(bodyText()).toContain(INCOMPLETE);
+      expect(bodyText()).not.toContain(SEARCHING);
+      expect(dom.window.document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("reports an incomplete list without claiming there is no match when the search fails and nothing listed matches", async () => {
+      const { runtime } = searchRuntime([reading], () =>
+        Result.fail({ kind: "rate-limited" })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+
+      expect(optionLabels()).toEqual([]);
+      expect(bodyText()).toContain(INCOMPLETE);
+      expect(bodyText()).not.toContain(NO_MATCH);
+    });
+
+    it("sends no settle request for a search whose text has already changed", async () => {
+      const older = Promise.withResolvers<unknown>();
+      const { requests, runtime } = searchRuntime([reading], ({ query }) =>
+        query === "酒"
+          ? older.promise
+          : Result.succeed({ incomplete: false, options: [brewery] })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      await typeSearch("酒蔵");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+
+      await act(async () => {
+        older.resolve(
+          Result.succeed({
+            incomplete: false,
+            options: [brewery],
+            resolving: true,
+          })
+        );
+        await flush(realSetTimeout);
+      });
+      expect(queryRequests(requests)).toEqual([
+        {
+          action: "notionListDatabases",
+          query: "酒",
+          version: NOTION_PROTOCOL_VERSION,
+        },
+        {
+          action: "notionListDatabases",
+          query: "酒蔵",
+          version: NOTION_PROTOCOL_VERSION,
+        },
+      ]);
+    });
+
+    it("goes back to the plain list when the text is cleared and sends no search for blank or overlong text", async () => {
+      const { requests, runtime } = searchRuntime([reading], () =>
+        Result.succeed({ incomplete: false, options: [brewery] })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(optionLabels()).toEqual(["酒蔵の記録"]);
+      expect(queryRequests(requests)).toHaveLength(1);
+
+      await typeSearch("");
+      expect(optionLabels()).toEqual(["Reading Room"]);
+      expect(bodyText()).not.toContain(SEARCHING);
+
+      await typeSearch("  ");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      await typeSearch("a".repeat(NOTION_DESTINATION_QUERY_MAX_LENGTH + 1));
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(queryRequests(requests)).toHaveLength(1);
+      expect(bodyText()).not.toContain(SEARCHING);
+    });
+
+    it("searches again for the current text when the list is refreshed", async () => {
+      const { requests, runtime } = searchRuntime([reading], () =>
+        Result.succeed({ incomplete: false, options: [brewery] })
+      );
+      await openSearch(runtime);
+      await typeSearch("酒");
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(queryRequests(requests)).toHaveLength(1);
+
+      await actFlush(() => getButton("再取得").click());
+      await elapse(DESTINATION_QUERY_DEBOUNCE_MS);
+      expect(queryRequests(requests)).toHaveLength(2);
     });
   });
 

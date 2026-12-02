@@ -471,10 +471,19 @@ const NotionTestConnectionRequestSchema = strictObject({
   action: literal("notionTestConnection"),
   version: optional(literal(NOTION_PROTOCOL_VERSION)),
 });
+export const NOTION_DESTINATION_QUERY_MAX_LENGTH = 100;
 const NotionListDatabasesRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...CachedReadFields,
   action: literal("notionListDatabases"),
+  query: optional(
+    pipe(
+      string(),
+      trim(),
+      minLength(1),
+      maxLength(NOTION_DESTINATION_QUERY_MAX_LENGTH)
+    )
+  ),
   settle: optional(literal(true)),
 });
 const NotionGetDatabaseSchemaRequestSchema = strictObject({
