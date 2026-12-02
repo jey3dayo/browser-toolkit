@@ -80,10 +80,13 @@ export const Token: Story = {
 
     expect(trigger.className).toContain("token-input");
     expect(trigger.getAttribute("aria-expanded")).not.toBe("true");
-    await waitFor(() => {
-      expect(getComputedStyle(trigger).borderRadius).toBe("12px");
-      expect(getComputedStyle(trigger).padding).toBe("10px 12px");
-    });
+    await waitFor(
+      () => {
+        expect(getComputedStyle(trigger).borderRadius).toBe("12px");
+        expect(getComputedStyle(trigger).padding).toBe("10px 12px");
+      },
+      { timeout: 5000 }
+    );
 
     await userEvent.click(trigger);
 

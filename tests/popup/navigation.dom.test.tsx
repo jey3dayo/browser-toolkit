@@ -317,7 +317,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       dom.window.document
         .querySelector('[data-value="pane-home"]')
         ?.getAttribute("aria-label")
-    ).toBe("ホーム");
+    ).toBe("Notion に保存");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'
@@ -520,7 +520,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
   };
 
   it.each([
-    { focused: "search", hash: "#pane-home" },
+    { focused: "nothing", hash: "#pane-home" },
     { focused: "heading", hash: "#pane-home?focus=notion-clip" },
   ])(
     "opens the clip directly on $hash and focuses the $focused",
@@ -547,11 +547,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         );
         const clipHeading = home?.querySelector("h2");
         expect(clipHeading?.textContent).toBe("記事一覧");
-        expect(focusedElements).toEqual([
-          focused === "heading"
-            ? clipHeading
-            : home?.querySelector('input[type="search"]'),
-        ]);
+        expect(focusedElements).toEqual(
+          focused === "heading" ? [clipHeading] : []
+        );
         expect(dom.window.location.hash).toBe("#pane-home");
       } finally {
         act(() => root.unmount());

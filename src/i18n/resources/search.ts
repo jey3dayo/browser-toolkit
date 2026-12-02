@@ -50,8 +50,7 @@ export const searchBlocklist = {
 } as const;
 
 export const searchEngines = {
-  description:
-    "検索エンジンを登録すると、ホームや右クリックメニューから検索できます。",
+  description: "検索エンジンを登録すると、右クリックメニューから検索できます。",
   empty: "検索エンジンが登録されていません",
   enableAria: "{{name}}を有効化",
   encoding: "エンコーディング",
@@ -87,7 +86,7 @@ export const searchGroups = {
   cancelName: "キャンセル",
   collapseAria: "{{name}}の検索エンジンを隠す",
   description:
-    "複数の検索エンジンをグループにまとめ、ホームや右クリックメニューから一度に検索できます。",
+    "複数の検索エンジンをグループにまとめ、右クリックメニューから一度に検索できます。",
   editAria: "{{name}}の名前を変更",
   empty: "グループが登録されていません",
   enableAria: "{{name}}を有効化",
@@ -120,12 +119,4 @@ export const searchGroups = {
   title: "まとめて検索",
   usageHint:
     "グループをクリックすると、含める検索エンジンを選べます。OFFにしたグループは表示されません。",
-} as const;
-
-export const homeSearch = {
-  enginesLegend: "検索エンジン",
-  groupsLegend: "まとめて検索",
-  label: "検索語",
-  openFailed: "検索を開けませんでした",
-  placeholder: "検索語を入力（Enter で先頭の検索エンジンを開く）",
 } as const;

@@ -54,7 +54,7 @@ describe("SearchGroupsPane", () => {
     const container = await renderSearchGroupsPane();
 
     expect(container.textContent).toContain(
-      "複数の検索エンジンをグループにまとめ、ホームや右クリックメニューから一度に検索できます。"
+      "複数の検索エンジンをグループにまとめ、右クリックメニューから一度に検索できます。"
     );
     expect(container.textContent).toContain(
       "グループをクリックすると、含める検索エンジンを選べます。OFFにしたグループは表示されません。"

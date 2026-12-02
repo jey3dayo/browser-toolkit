@@ -148,9 +148,7 @@ describe("popup bootstrap with a Notion clip launch", () => {
     await bootstrapWithLaunch(Date.now() - NOTION_CLIP_LAUNCH_MAX_AGE_MS - 1);
 
     expect(homeElement("h2")?.textContent).toBe("記事一覧");
-    expect(dom.window.document.activeElement).toBe(
-      homeElement('input[type="search"]')
-    );
+    expect(dom.window.document.activeElement).not.toBe(homeElement("h2"));
     expect(chromeStub.tabs.get).not.toHaveBeenCalled();
   });
 });

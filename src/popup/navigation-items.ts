@@ -12,7 +12,7 @@ export type NavigationItem = {
 export const navigationItems: NavigationItem[] = [
   {
     ariaLabelKey: "navigation.home",
-    icon: "home",
+    icon: "bookmark",
     id: "pane-home",
     labelKey: "navigation.home",
   },

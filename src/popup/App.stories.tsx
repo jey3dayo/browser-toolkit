@@ -25,12 +25,10 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    const home = await canvas.findByRole("tabpanel", { name: "ホーム" });
-    expect(home).toBeVisible();
-    const search = within(home).getByRole("searchbox", { name: "検索語" });
-    await waitFor(() => {
-      expect(search).toHaveFocus();
+    const home = await canvas.findByRole("tabpanel", {
+      name: "Notion に保存",
     });
+    expect(home).toBeVisible();
     expect(
       await within(home).findByRole("button", { name: "再試行" })
     ).toBeVisible();
