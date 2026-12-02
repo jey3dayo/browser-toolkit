@@ -32,8 +32,8 @@ import {
 const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const EDIT_ARTICLES = /^「記事一覧 · .*」を編集$/u;
 const DELETE_ARTICLES = /^「記事一覧 · .*」を削除$/u;
-const BOOKMARK_ARTICLES = /^「記事一覧 · Bookmark · .*」を編集$/u;
-const WEBPAGE_ARTICLES = /^「記事一覧 · Save Webpage · .*」を編集$/u;
+const BOOKMARK_ARTICLES = /^「記事一覧 · リンクのみ · .*」を編集$/u;
+const WEBPAGE_ARTICLES = /^「記事一覧 · Web ページ · .*」を編集$/u;
 const EDIT_READING = /^「読書メモ · .*」を編集$/u;
 const CLIP_READING = /^「読書メモ · .*」でクリップ$/u;
 const DELETE_READING = /^「読書メモ · .*」を削除$/u;
@@ -143,13 +143,13 @@ export const MappingsLight: Story = {
         )
     ).toBe(true);
     await expect(detection).not.toBeChecked();
-    await expect(saveMethod).toHaveTextContent("Bookmark");
+    await expect(saveMethod).toHaveTextContent("リンクのみ");
     await expect(content).toHaveTextContent(
-      "Bookmark では本文を保存しません。"
+      "「リンクのみ」では本文を保存しません。"
     );
     await userEvent.click(saveMethod);
     await expect(
-      await page.findByRole("option", { name: "Save Webpage" })
+      await page.findByRole("option", { name: "Web ページ" })
     ).not.toHaveAttribute("aria-disabled", "true");
     await userEvent.keyboard("{Escape}");
 
@@ -175,7 +175,7 @@ export const ContentPausedOnBookmark: Story = {
       within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
     ).toBeDisabled();
     await expect(content).toHaveTextContent(
-      "Save Webpage を選ぶと、この設定で保存します。"
+      "「Web ページ」を選ぶと、この設定で保存します。"
     );
   },
 };
@@ -202,7 +202,7 @@ export const SaveWebpageContent: Story = {
       await canvas.findByRole("combobox", { name: "保存方法" })
     );
     await userEvent.click(
-      await page.findByRole("option", { name: "Save Webpage" })
+      await page.findByRole("option", { name: "Web ページ" })
     );
 
     const content = canvas.getByRole("group", { name: "本文" });
@@ -218,7 +218,7 @@ export const SaveWebpageContent: Story = {
     await expect(body).not.toBeChecked();
     await expect(
       canvas.queryByText(
-        "本文を保存せず、先頭の画像も置かないため、Bookmark と同じ結果になります。"
+        "本文を保存せず、先頭の画像も置かないため、「リンクのみ」と同じ結果になります。"
       )
     ).toBeNull();
 
@@ -234,7 +234,7 @@ export const SaveWebpageContent: Story = {
     const saved = await canvas.findByRole("group", { name: "本文" });
     await expect(
       canvas.getByRole("combobox", { name: "保存方法" })
-    ).toHaveTextContent("Save Webpage");
+    ).toHaveTextContent("Web ページ");
     await expect(
       within(saved).getByRole("switch", { name: "本文を保存" })
     ).not.toBeChecked();
@@ -874,15 +874,17 @@ export const SharedDestinationForms: Story = {
       name: BOOKMARK_ARTICLES,
     });
     const webpage = canvas.getByRole("button", { name: WEBPAGE_ARTICLES });
-    await expect(canvas.getByText("Bookmark · フィールド 0 件")).toBeVisible();
     await expect(
-      canvas.getByText("Save Webpage · フィールド 5 件")
+      canvas.getByText("リンクのみ · フィールド 0 件")
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("Web ページ · フィールド 5 件")
     ).toBeVisible();
     await expect(bookmark).toHaveAccessibleDescription(
-      "Bookmark · フィールド 0 件"
+      "リンクのみ · フィールド 0 件"
     );
     await expect(webpage).toHaveAccessibleDescription(
-      "Save Webpage · フィールド 5 件"
+      "Web ページ · フィールド 5 件"
     );
     const reading = await canvas.findByRole("button", { name: EDIT_READING });
     const readingButtons = [

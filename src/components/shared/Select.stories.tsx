@@ -48,6 +48,34 @@ function SelectResizeStory(): React.JSX.Element {
   );
 }
 
+const DESCRIBED_OPTIONS: SelectOption[] = [
+  {
+    description: "プロパティだけを保存します。",
+    label: "リンクのみ",
+    value: "link",
+  },
+  {
+    description: "プロパティに加えて、ページの本文も保存します。",
+    label: "Web ページ",
+    value: "page",
+  },
+];
+
+function SelectDescriptionStory(): React.JSX.Element {
+  const [value, setValue] = useState<string | null>(DESCRIBED_OPTIONS[0].value);
+
+  return (
+    <Select
+      ariaLabel="保存方法"
+      onValueChange={setValue}
+      options={DESCRIBED_OPTIONS}
+      triggerTestId={TRIGGER_TEST_ID}
+      value={value}
+      variant="token"
+    />
+  );
+}
+
 function getPopup(): HTMLElement | null {
   return document.body.querySelector<HTMLElement>(".mbu-select-popup");
 }
@@ -193,4 +221,53 @@ export const SurvivesWindowResize: Story = {
     expect(rect.height).toBeGreaterThan(0);
   },
   render: () => <SelectResizeStory />,
+};
+
+export const WithDescription: Story = {
+  args: {
+    variant: "token",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trigger = canvas.getByTestId(TRIGGER_TEST_ID);
+
+    expect(trigger.textContent).toContain("リンクのみ");
+    expect(trigger.textContent).not.toContain("プロパティだけを保存します。");
+
+    await userEvent.click(trigger);
+
+    await waitFor(() => {
+      expect(getItems()).toHaveLength(DESCRIBED_OPTIONS.length);
+    });
+
+    const [selected, other] = getItems();
+    const label = selected.querySelector(".mbu-select-item-body > div");
+    const description = selected.querySelector(".mbu-select-item-description");
+    const indicator = selected.querySelector(".mbu-select-indicator");
+    if (!(label && description && indicator)) {
+      throw new Error("described option parts not found");
+    }
+    expect(description.textContent).toBe("プロパティだけを保存します。");
+    await waitFor(() => {
+      expect(description.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        label.getBoundingClientRect().bottom
+      );
+      expect(
+        Number.parseFloat(getComputedStyle(description).fontSize)
+      ).toBeLessThan(Number.parseFloat(getComputedStyle(label).fontSize));
+      expect(indicator.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        description.getBoundingClientRect().right
+      );
+    });
+    expect(
+      other.querySelector(".mbu-select-item-description")?.textContent
+    ).toBe("プロパティに加えて、ページの本文も保存します。");
+
+    await userEvent.click(other);
+    await waitFor(() => {
+      expect(trigger.textContent).toContain("Web ページ");
+    });
+    expect(trigger.textContent).not.toContain("本文も保存します。");
+  },
+  render: () => <SelectDescriptionStory />,
 };

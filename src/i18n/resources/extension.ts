@@ -257,9 +257,9 @@ export const settings = {
     contentImage: "本文の先頭に置く画像",
     contentImageNone: "なし",
     contentPaused:
-      "Bookmark では本文を保存しません。Save Webpage を選ぶと、この設定で保存します。",
+      "「リンクのみ」では本文を保存しません。「Web ページ」を選ぶと、この設定で保存します。",
     contentSameAsBookmark:
-      "本文を保存せず、先頭の画像も置かないため、Bookmark と同じ結果になります。",
+      "本文を保存せず、先頭の画像も置かないため、「リンクのみ」と同じ結果になります。",
     deleteConfirm: "「{{name}}」を削除しますか？",
     deleteForm: "「{{name}}」を削除",
     destination: "現在の保存先",

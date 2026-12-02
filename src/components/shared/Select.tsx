@@ -5,6 +5,7 @@ import { type KeyboardEvent, useCallback } from "react";
 import { Field } from "@/components/shared/Field";
 
 export type SelectOption = {
+  description?: React.ReactNode;
   disabled?: boolean;
   label: React.ReactNode;
   value: string | null;
@@ -93,7 +94,16 @@ export function Select({
                   }
                   value={option.value}
                 >
-                  <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                  {option.description ? (
+                    <span className="mbu-select-item-body">
+                      <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                      <span className="mbu-select-item-description">
+                        {option.description}
+                      </span>
+                    </span>
+                  ) : (
+                    <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                  )}
                   <BaseSelect.ItemIndicator className="mbu-select-indicator">
                     ✓
                   </BaseSelect.ItemIndicator>

@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { Button } from "@/components/shared/Button";
 import { Form } from "@/components/shared/Form";
 import { Stack } from "@/components/shared/Layout";
@@ -16,10 +15,12 @@ import type { NotionClipContentView } from "./notionClipPlan";
 import type { EditingClip } from "./useNotionClip";
 
 function NotionClipOrigin({
+  dirty,
   saving,
   surface,
   tab,
 }: {
+  dirty: boolean;
   saving: boolean;
   surface: PaneSurface;
   tab: NotionTabInput;
@@ -34,12 +35,14 @@ function NotionClipOrigin({
         </Stack>
       ) : null}
       {surface === "popup" ? (
-        <Hint>
-          {t(
-            saving
-              ? "notionPane.savingWhenClosed"
-              : "notionPane.draftWhenClosed"
-          )}
+        <Hint className="notion-close-note">
+          {saving || dirty
+            ? t(
+                saving
+                  ? "notionPane.savingWhenClosed"
+                  : "notionPane.draftWhenClosed"
+              )
+            : null}
         </Hint>
       ) : null}
     </>
@@ -97,7 +100,26 @@ function NotionUnavailableFields({
   );
 }
 
-export type NotionSaveTarget = { assignment?: string; destination: string };
+function SaveButtonLabel({
+  destination,
+  saving,
+}: {
+  destination?: string;
+  saving: boolean;
+}): React.JSX.Element {
+  if (saving) {
+    return <>{t("notionPane.saving")}</>;
+  }
+  if (!destination) {
+    return <>{t("common.save")}</>;
+  }
+  return (
+    <>
+      <span className="notion-save-name">{destination}</span>
+      <span>{t("notionPane.saveToSuffix")}</span>
+    </>
+  );
+}
 
 export function NotionEditor({
   active,
@@ -105,6 +127,7 @@ export function NotionEditor({
   changed,
   content,
   destinationState,
+  dirty,
   error,
   headingId,
   changeInput,
@@ -113,15 +136,17 @@ export function NotionEditor({
   openTokenSettings,
   retry,
   saveButton,
-  saveTarget,
+  saveDestination,
   submit,
   surface,
+  titleRef,
 }: {
   active: EditingClip;
   blocked: boolean;
   changed: boolean;
   content: NotionClipContentView;
   destinationState: DestinationState;
+  dirty: boolean;
   error?: NotionError;
   headingId: string;
   changeInput: (input: NotionCreatePageInput) => void;
@@ -130,17 +155,19 @@ export function NotionEditor({
   openTokenSettings: () => void;
   retry?: () => void;
   saveButton: React.RefObject<HTMLElement | null>;
-  saveTarget?: NotionSaveTarget;
+  saveDestination?: string;
   submit: () => void;
   surface: PaneSurface;
+  titleRef: React.Ref<HTMLInputElement>;
 }): React.JSX.Element {
   const { busy, draft } = active;
-  const saveTargetId = useId();
+  const saving = busy?.kind === "save";
 
   return (
-    <Stack>
+    <Stack className="notion-clip-editor">
       <NotionClipOrigin
-        saving={busy?.kind === "save"}
+        dirty={dirty}
+        saving={saving}
         surface={surface}
         tab={draft.tab}
       />
@@ -172,20 +199,11 @@ export function NotionEditor({
           onChange={changeInput}
           onCreateOption={createOption}
           required
+          titleRef={titleRef}
         />
         <NotionClipContentNotice content={content} />
         <NotionUnavailableFields draft={draft} />
         <div className="notion-editor-footer">
-          {saveTarget ? (
-            <div className="notion-save-target" id={saveTargetId}>
-              <p className="notion-save-destination">
-                {t("notionPane.saveTo", { name: saveTarget.destination })}
-              </p>
-              {saveTarget.assignment ? (
-                <Hint>{saveTarget.assignment}</Hint>
-              ) : null}
-            </div>
-          ) : null}
           <div className="notion-editor-status">
             <ProgressStatus
               label={
@@ -202,14 +220,18 @@ export function NotionEditor({
             />
           </div>
           <Button
-            aria-describedby={saveTarget ? saveTargetId : undefined}
             aria-disabled={Boolean(busy) || blocked}
+            aria-label={
+              saveDestination && !saving
+                ? t("notionPane.saveTo", { name: saveDestination })
+                : undefined
+            }
             className="notion-save-button"
             ref={saveButton}
             type="submit"
             variant="primary"
           >
-            {t(busy?.kind === "save" ? "notionPane.saving" : "common.save")}
+            <SaveButtonLabel destination={saveDestination} saving={saving} />
           </Button>
         </div>
       </Form>

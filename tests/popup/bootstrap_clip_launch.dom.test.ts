@@ -126,12 +126,13 @@ describe("popup bootstrap with a Notion clip launch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens the clip of the launched tab with focus on its heading", async () => {
+  it("opens the clip of the launched tab with focus on its title field", async () => {
     await bootstrapWithLaunch(Date.now());
 
-    const heading = homeElement("h2");
-    expect(heading?.textContent).toBe("記事一覧");
-    expect(dom.window.document.activeElement).toBe(heading);
+    expect(homeElement("h2")?.textContent).toBe("記事一覧");
+    expect(dom.window.document.activeElement).toBe(
+      homeElement(".notion-editor-inputs input")
+    );
     expect(chromeStub.tabs.get).toHaveBeenCalledWith(LAUNCHED_TAB.id);
     expect(
       [...dom.window.document.querySelectorAll("input")].map(
