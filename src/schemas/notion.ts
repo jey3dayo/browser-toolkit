@@ -475,6 +475,7 @@ const NotionListDatabasesRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...CachedReadFields,
   action: literal("notionListDatabases"),
+  settle: optional(literal(true)),
 });
 const NotionGetDatabaseSchemaRequestSchema = strictObject({
   ...VersionedRequestFields,
@@ -600,6 +601,7 @@ export const NotionResolvedDestinationsSchema = array(
 export const NotionListDatabasesSuccessSchema = object({
   incomplete: boolean(),
   options: array(NotionDatabaseOptionSchema),
+  resolving: optional(literal(true)),
   stale: optional(NotionStaleSchema),
 });
 export const NotionGetDatabaseSchemaSuccessSchema = object({

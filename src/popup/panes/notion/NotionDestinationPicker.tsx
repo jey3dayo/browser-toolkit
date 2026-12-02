@@ -39,6 +39,7 @@ type DestinationLookup =
   | {
       status: "ready";
       incomplete: boolean;
+      resolving: boolean;
       stale?: NotionStale;
       value: NotionDatabaseOption[];
     };
@@ -270,23 +271,56 @@ function useDestinationSearch(
       return;
     }
     let active = true;
-    sendNotionRequest(runtime, {
-      action: "notionListDatabases",
-      allowStale: true,
-      ...(attempt > 0 && { refresh: true }),
-    }).then((result) => {
+    const publish = (next: DestinationLookup) => {
       if (active) {
-        const lookup: DestinationLookup = Result.isFailure(result)
-          ? { error: result.error, status: "error" }
-          : {
-              incomplete: result.value.incomplete,
-              stale: result.value.stale,
-              status: "ready",
-              value: result.value.options,
-            };
-        setLoaded({ attempt, lookup, runtime, savedToken });
+        setLoaded({ attempt, lookup: next, runtime, savedToken });
       }
-    });
+    };
+    const load = async () => {
+      const first = await sendNotionRequest(runtime, {
+        action: "notionListDatabases",
+        allowStale: true,
+        ...(attempt > 0 && { refresh: true }),
+      });
+      if (Result.isFailure(first)) {
+        publish({ error: first.error, status: "error" });
+        return;
+      }
+      const { incomplete, options, resolving, stale } = first.value;
+      publish({
+        incomplete,
+        resolving: resolving === true,
+        stale,
+        status: "ready",
+        value: options,
+      });
+      if (!resolving) {
+        return;
+      }
+      const settled = await sendNotionRequest(runtime, {
+        action: "notionListDatabases",
+        allowStale: true,
+        settle: true,
+      });
+      publish(
+        Result.isFailure(settled)
+          ? {
+              incomplete: true,
+              resolving: false,
+              stale,
+              status: "ready",
+              value: options,
+            }
+          : {
+              incomplete: settled.value.incomplete,
+              resolving: false,
+              stale: settled.value.stale,
+              status: "ready",
+              value: settled.value.options,
+            }
+      );
+    };
+    load();
     return () => {
       active = false;
     };
@@ -394,6 +428,9 @@ function NotionDestinationSearch({
       {destinations.status === "ready" && destinations.incomplete ? (
         <Hint role="status">{t("settings.notion.destinationIncomplete")}</Hint>
       ) : null}
+      {destinations.status === "ready" && destinations.resolving ? (
+        <Hint role="status">{t("settings.notion.destinationResolving")}</Hint>
+      ) : null}
       {stale ? (
         <NotionStaleNotice
           stale={showStaleReason ? stale : { fetchedAt: stale.fetchedAt }}
@@ -451,6 +488,9 @@ function NotionDestinationSearchFeedback({
     case "error":
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":
+      if (lookup.resolving) {
+        return null;
+      }
       if (lookup.incomplete && !hasMatches) {
         return null;
       }

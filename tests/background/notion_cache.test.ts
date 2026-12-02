@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
+import { resetNotionDiscovery } from "@/background/notion_cached_reads";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
@@ -137,6 +138,26 @@ function send(request: Record<string, unknown>): Promise<unknown> {
   });
 }
 
+function isResolving(response: unknown): boolean {
+  return (
+    typeof response === "object" &&
+    response !== null &&
+    "value" in response &&
+    typeof response.value === "object" &&
+    response.value !== null &&
+    "resolving" in response.value &&
+    response.value.resolving === true
+  );
+}
+
+async function sendCandidates(
+  extra: Record<string, unknown> = {}
+): Promise<unknown> {
+  const request = { ...CANDIDATES, ...extra };
+  const first = await send(request);
+  return isResolving(first) ? send({ ...request, settle: true }) : first;
+}
+
 function changeToken(token: string | undefined): void {
   if (token === undefined) {
     Reflect.deleteProperty(persisted, "notionApiToken");
@@ -161,7 +182,7 @@ async function expectLimitWithoutLastAnswers(): Promise<void> {
   const limit = failed("rate-limited");
   expect(await send({ ...NAMES, ...EDITING })).toMatchObject(limit);
   expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(limit);
-  expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject(limit);
+  expect(await sendCandidates(EDITING)).toMatchObject(limit);
 }
 
 beforeEach(() => {
@@ -207,6 +228,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", network);
   vi.stubGlobal("chrome", chromeStub);
   startNotionRequestClock();
+  resetNotionDiscovery();
   vi.setSystemTime(START);
   vi.spyOn(Math, "random").mockReturnValue(0);
   registerRuntimeMessageHandlers();
@@ -284,12 +306,12 @@ describe("Notion form editing during a rate limit", () => {
   it("stops using the last answers 24 hours after they were fetched", async () => {
     await send({ ...NAMES, ...EDITING });
     await send({ ...SCHEMA, ...EDITING });
-    await send({ ...CANDIDATES, ...EDITING });
+    await sendCandidates(EDITING);
     const fetchedAt = Date.now();
     limitEverything();
 
     vi.setSystemTime(fetchedAt + 24 * HOUR - MINUTE);
-    expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+    expect(await sendCandidates(EDITING)).toMatchObject({
       type: "Success",
       value: { options: [{ label: "Bookmarks" }] },
     });
@@ -315,18 +337,18 @@ describe("Notion cache lifetimes", () => {
   });
 
   it("answers the candidate list from the cache for an hour unless a refresh is asked for", async () => {
-    const first = await send(CANDIDATES);
+    const first = await sendCandidates();
     expect(first).toMatchObject({
       type: "Success",
       value: { incomplete: false, options: [{ label: "Bookmarks" }] },
     });
     vi.setSystemTime(START + HOUR - 1);
-    expect(await send(CANDIDATES)).toEqual(first);
+    expect(await sendCandidates()).toEqual(first);
     expect(sent()).toEqual([SEARCH, GET_DATABASE]);
 
-    await send({ ...CANDIDATES, refresh: true });
+    await sendCandidates({ refresh: true });
     vi.setSystemTime(Date.now() + HOUR);
-    await send(CANDIDATES);
+    await sendCandidates();
     expect(sent()).toEqual([
       SEARCH,
       GET_DATABASE,
@@ -337,17 +359,136 @@ describe("Notion cache lifetimes", () => {
     ]);
   });
 
+  describe("staged candidate list", () => {
+    const THIRD_SOURCE = "00000000-0000-4000-8000-000000000005";
+
+    function standalone(id: string, databaseId: string, title: string) {
+      return {
+        id,
+        in_trash: false,
+        object: "data_source",
+        parent: { database_id: databaseId, type: "database_id" },
+        title: [{ plain_text: title }],
+      };
+    }
+
+    function searchPage(results: unknown[], nextCursor?: string): Response {
+      return Response.json({
+        has_more: nextCursor !== undefined,
+        next_cursor: nextCursor ?? null,
+        object: "list",
+        results,
+      });
+    }
+
+    function holdSecondSearchPage() {
+      const secondPage = Promise.withResolvers<Response>();
+      let searches = 0;
+      answers[SEARCH] = () => {
+        searches += 1;
+        return searches === 1
+          ? searchPage([standalone(SOURCE, DATABASE, "Bookmarks")], "cursor-2")
+          : secondPage.promise;
+      };
+      return {
+        release: () =>
+          secondPage.resolve(
+            searchPage([standalone(SECOND_SOURCE, SECOND_DATABASE, "Reading")])
+          ),
+      };
+    }
+
+    const FIRST_OPTION = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE,
+      label: "Bookmarks",
+    };
+    const SECOND_OPTION = {
+      databaseId: SECOND_DATABASE,
+      dataSourceId: SECOND_SOURCE,
+      label: "Reading",
+    };
+
+    it("answers with the first search page while the rest is pending, then gives the whole list to the settle request without searching again", async () => {
+      const { release } = holdSecondSearchPage();
+
+      expect(await send(CANDIDATES)).toEqual({
+        type: "Success",
+        value: { incomplete: false, options: [FIRST_OPTION], resolving: true },
+      });
+      release();
+      expect(await send({ ...CANDIDATES, settle: true })).toEqual({
+        type: "Success",
+        value: { incomplete: false, options: [FIRST_OPTION, SECOND_OPTION] },
+      });
+      expect(sent()).toEqual([SEARCH, SEARCH]);
+    });
+
+    it("answers with the standalone sources while a shared database is still being read", async () => {
+      const databaseLookup = Promise.withResolvers<Response>();
+      answers[SEARCH] = () =>
+        searchPage([
+          standalone(SOURCE, DATABASE, "Bookmarks"),
+          standalone(SECOND_SOURCE, SECOND_DATABASE, "Videos"),
+          standalone(THIRD_SOURCE, SECOND_DATABASE, "Clips"),
+        ]);
+      answers[GET_SECOND_DATABASE] = () => databaseLookup.promise;
+
+      expect(await send(CANDIDATES)).toEqual({
+        type: "Success",
+        value: { incomplete: false, options: [FIRST_OPTION], resolving: true },
+      });
+      databaseLookup.resolve(
+        Response.json({
+          data_sources: [
+            { id: SECOND_SOURCE, name: "Movies" },
+            { id: THIRD_SOURCE, name: "Short clips" },
+          ],
+          id: SECOND_DATABASE,
+          object: "database",
+          title: [{ plain_text: "Library" }],
+        })
+      );
+      expect(await send({ ...CANDIDATES, settle: true })).toMatchObject({
+        type: "Success",
+        value: {
+          incomplete: false,
+          options: [
+            FIRST_OPTION,
+            { dataSourceId: SECOND_SOURCE, label: "Library" },
+            { dataSourceId: THIRD_SOURCE, label: "Library" },
+          ],
+        },
+      });
+      expect(sent()).toEqual([SEARCH, GET_SECOND_DATABASE]);
+    });
+
+    it("caches the whole list once the search ends even if no settle request follows", async () => {
+      const { release } = holdSecondSearchPage();
+      await send(CANDIDATES);
+      release();
+
+      await vi.waitFor(async () =>
+        expect(await send(CANDIDATES)).toEqual({
+          type: "Success",
+          value: { incomplete: false, options: [FIRST_OPTION, SECOND_OPTION] },
+        })
+      );
+      expect(sent()).toEqual([SEARCH, SEARCH]);
+    });
+  });
+
   it("keeps the last complete candidate list when a search is cut short by a limit", async () => {
-    await send(CANDIDATES);
+    await sendCandidates();
     const fetchedAt = isoTime(Date.now());
     vi.setSystemTime(START + 2 * HOUR);
     answers = { ...reachable(), [GET_DATABASE]: limited };
 
-    expect(await send(CANDIDATES)).toEqual({
+    expect(await sendCandidates()).toEqual({
       type: "Success",
       value: { incomplete: true, options: [] },
     });
-    expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+    expect(await sendCandidates(EDITING)).toMatchObject({
       type: "Success",
       value: {
         incomplete: false,
@@ -410,7 +551,7 @@ describe("Notion cache invalidation", () => {
   async function fillCache(): Promise<void> {
     await send({ ...NAMES, ...EDITING });
     await send({ ...SCHEMA, ...EDITING });
-    await send({ ...CANDIDATES, ...EDITING });
+    await sendCandidates(EDITING);
   }
 
   async function expectNothingCached(): Promise<void> {
@@ -437,7 +578,7 @@ describe("Notion cache invalidation", () => {
 
     await send(NAMES);
     await send(SCHEMA);
-    await send(CANDIDATES);
+    await sendCandidates();
     expect(sent()).toEqual([GET_DATABASE, GET_SOURCE, SEARCH, GET_DATABASE]);
   });
 
@@ -477,7 +618,7 @@ describe("Notion cache invalidation", () => {
     await fillCache();
     answers[GET_DATABASE] = apiError(401, "unauthorized");
 
-    expect(await send({ ...CANDIDATES, refresh: true })).toEqual({
+    expect(await sendCandidates({ refresh: true })).toEqual({
       type: "Success",
       value: { incomplete: true, options: [] },
     });
@@ -501,7 +642,7 @@ describe("Notion cache invalidation", () => {
       expect(await send({ ...NAMES, ...EDITING })).toMatchObject(
         failed("rate-limited")
       );
-      expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+      expect(await sendCandidates(EDITING)).toMatchObject({
         type: "Success",
         value: { options: [] },
       });
@@ -535,7 +676,7 @@ describe("Notion cache invalidation", () => {
     expect(await send({ ...SCHEMA, ...EDITING })).toMatchObject(
       failed("rate-limited")
     );
-    expect(await send({ ...CANDIDATES, ...EDITING })).toMatchObject({
+    expect(await sendCandidates(EDITING)).toMatchObject({
       type: "Success",
       value: { options: [] },
     });

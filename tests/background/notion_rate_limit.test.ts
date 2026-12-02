@@ -5,6 +5,7 @@ import {
   createNotionPage,
   getNotionDatabaseSchema,
   listNotionDatabases,
+  resolveNotionDestinations,
   testNotionConnection,
 } from "@/background/notion";
 import {
@@ -507,22 +508,6 @@ describe("Notion destination discovery requests", () => {
   it("reads a parent page once for databases that reach it directly and through a block", async () => {
     const page = { page_id: PARENT_PAGE, type: "page_id" };
     answerWith(
-      () =>
-        Response.json({
-          has_more: false,
-          next_cursor: null,
-          object: "list",
-          results: [
-            [SOURCE, DATABASE],
-            [SECOND_SOURCE, SECOND_DATABASE],
-          ].map(([id, databaseId]) => ({
-            id,
-            in_trash: false,
-            object: "data_source",
-            parent: { database_id: databaseId, type: "database_id" },
-            title: [],
-          })),
-        }),
       childDatabase(DATABASE, SOURCE, page),
       childDatabase(SECOND_DATABASE, SECOND_SOURCE, {
         block_id: BLOCK,
@@ -543,15 +528,15 @@ describe("Notion destination discovery requests", () => {
       () => Response.json({ id: BLOCK, object: "block", parent: page })
     );
 
-    expect(await listNotionDatabases(TOKEN)).toMatchObject({
-      type: "Success",
-      value: {
-        incomplete: false,
-        options: [{ parentLabel: "Home" }, { parentLabel: "Home" }],
-      },
+    expect(
+      await resolveNotionDestinations(TOKEN, [
+        { databaseId: DATABASE, dataSourceId: SOURCE },
+        { databaseId: SECOND_DATABASE, dataSourceId: SECOND_SOURCE },
+      ])
+    ).toMatchObject({
+      options: [{ parentLabel: "Home" }, { parentLabel: "Home" }],
     });
     expect(requests()).toEqual([
-      "POST /v1/search",
       `GET /v1/databases/${DATABASE}`,
       `GET /v1/databases/${SECOND_DATABASE}`,
       `GET /v1/pages/${PARENT_PAGE}`,

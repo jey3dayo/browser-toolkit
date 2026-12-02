@@ -1007,6 +1007,208 @@ describe("Notion form editor", () => {
     );
   });
 
+  describe("while the remaining destinations are still resolving", () => {
+    const reading: NotionDatabaseOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_B,
+      label: "Reading Room",
+    };
+    const archive: NotionDatabaseOption = {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE_C,
+      label: "Archive Notes",
+    };
+    const RESOLVING = "残りの保存先を確認しています…";
+    const INCOMPLETE =
+      "一部の保存先を取得できませんでした。再取得してください。";
+    const NO_DESTINATIONS =
+      "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。";
+
+    function resolvingRuntime(
+      firstOptions: NotionDatabaseOption[],
+      settle: () => unknown
+    ) {
+      return testRuntime({
+        respond: (request) => {
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed(schema(request.dataSourceId));
+          }
+          if (request.action !== "notionListDatabases") {
+            return Result.succeed([FORM]);
+          }
+          return request.settle
+            ? settle()
+            : Result.succeed({
+                incomplete: false,
+                options: firstOptions,
+                resolving: true,
+              });
+        },
+      });
+    }
+
+    function pendingSettles() {
+      const resolvers: ((value: unknown) => void)[] = [];
+      const settle = () =>
+        new Promise<unknown>((resolve) => {
+          resolvers.push(resolve);
+        });
+      return { resolvers, settle };
+    }
+
+    const optionLabels = () =>
+      [...dom.window.document.querySelectorAll('[role="option"]')].map(
+        (option) => option.textContent
+      );
+    const spinner = () =>
+      dom.window.document.querySelector(".mbu-overlay-status");
+    const bodyText = () => dom.window.document.body.textContent;
+    const listRequests = (
+      requests: ReturnType<typeof testRuntime>["requests"]
+    ) =>
+      requests.mock.calls
+        .map(([request]) => request)
+        .filter((request) => request.action === "notionListDatabases");
+
+    it("draws the first candidates before the remaining ones are resolved and swaps in the settled list", async () => {
+      const { resolvers, settle } = pendingSettles();
+      const { requests, runtime } = resolvingRuntime([reading], settle);
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+
+      expect(optionLabels()).toEqual(["Reading Room"]);
+      expect(spinner()).toBeNull();
+      expect(bodyText()).toContain(RESOLVING);
+      expect(listRequests(requests)).toEqual([
+        {
+          action: "notionListDatabases",
+          allowStale: true,
+          version: NOTION_PROTOCOL_VERSION,
+        },
+        {
+          action: "notionListDatabases",
+          allowStale: true,
+          settle: true,
+          version: NOTION_PROTOCOL_VERSION,
+        },
+      ]);
+
+      await act(async () => {
+        resolvers[0]?.(searchResult([reading, archive]));
+        await flush(dom.window);
+      });
+      expect(optionLabels()).toEqual(["Reading Room", "Archive Notes"]);
+      expect(bodyText()).not.toContain(RESOLVING);
+      expect(listRequests(requests)).toHaveLength(2);
+    });
+
+    it("lets the user choose a candidate while the rest is still resolving", async () => {
+      const { settle } = pendingSettles();
+      const { runtime } = resolvingRuntime([reading], settle);
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+      await act(async () => {
+        dom.window.document
+          .querySelector<HTMLElement>('[role="option"]')
+          ?.click();
+        await flush(dom.window);
+      });
+
+      expect(
+        dom.window.document.querySelectorAll('[role="option"]')
+      ).toHaveLength(0);
+      expect(bodyText()).toContain("Reading Room");
+    });
+
+    it("keeps the first candidates and reports an incomplete list when the settle request fails", async () => {
+      const { runtime } = resolvingRuntime([reading], () =>
+        Result.fail({ kind: "rate-limited" })
+      );
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+
+      expect(optionLabels()).toEqual(["Reading Room"]);
+      expect(bodyText()).toContain(INCOMPLETE);
+      expect(bodyText()).not.toContain(RESOLVING);
+      expect(dom.window.document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("does not claim there are no destinations until the list is settled", async () => {
+      const { resolvers, settle } = pendingSettles();
+      const { runtime } = resolvingRuntime([], settle);
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+
+      expect(bodyText()).toContain(RESOLVING);
+      expect(bodyText()).not.toContain(NO_DESTINATIONS);
+
+      await act(async () => {
+        resolvers[0]?.(searchResult([]));
+        await flush(dom.window);
+      });
+      expect(bodyText()).toContain(NO_DESTINATIONS);
+      expect(bodyText()).not.toContain(RESOLVING);
+    });
+
+    it("does not let a settle response from before a refresh overwrite the refreshed list", async () => {
+      const { resolvers, settle } = pendingSettles();
+      const { runtime } = testRuntime({
+        respond: (request) => {
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed(schema(request.dataSourceId));
+          }
+          if (request.action !== "notionListDatabases") {
+            return Result.succeed([FORM]);
+          }
+          if (request.settle) {
+            return settle();
+          }
+          return Result.succeed({
+            incomplete: false,
+            options: request.refresh ? [archive] : [reading],
+            resolving: true,
+          });
+        },
+      });
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+      expect(optionLabels()).toEqual(["Reading Room"]);
+
+      await click("再取得");
+      expect(optionLabels()).toEqual(["Archive Notes"]);
+      expect(resolvers).toHaveLength(2);
+
+      await act(async () => {
+        resolvers[0]?.(searchResult([reading]));
+        await flush(dom.window);
+      });
+      expect(optionLabels()).toEqual(["Archive Notes"]);
+      expect(bodyText()).toContain(RESOLVING);
+
+      await act(async () => {
+        resolvers[1]?.(searchResult([archive, reading]));
+        await flush(dom.window);
+      });
+      expect(optionLabels()).toEqual(["Archive Notes", "Reading Room"]);
+      expect(bodyText()).not.toContain(RESOLVING);
+    });
+
+    it("sends no settle request when the first response is not marked as resolving", async () => {
+      const { requests, runtime } = testRuntime({
+        respond: (request) =>
+          request.action === "notionListDatabases"
+            ? searchResult([reading])
+            : Result.succeed(schema()),
+      });
+      await renderFormEditor(runtime, FORM);
+      await click("保存先を変更");
+
+      expect(optionLabels()).toEqual(["Reading Room"]);
+      expect(bodyText()).not.toContain(RESOLVING);
+      expect(listRequests(requests)).toHaveLength(1);
+    });
+  });
+
   it.each([
     { kind: "unauthorized", offersTokenSettings: true },
     { kind: "forbidden", offersTokenSettings: false },
