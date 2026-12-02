@@ -66,19 +66,23 @@ export function notionConnectionId(
 type HeldDiscovery = {
   discovery: NotionDiscovery;
   outcome: Promise<NotionResult<NotionDatabaseSearch>>;
+  query?: string;
   settled: boolean;
   token: string;
 };
 
 let heldDiscovery: HeldDiscovery | undefined;
+let heldSearch: HeldDiscovery | undefined;
 
 export function resetNotionDiscovery(): void {
   heldDiscovery = undefined;
+  heldSearch = undefined;
 }
 
 async function rememberDiscovery(
   token: string,
-  live: NotionResult<NotionDatabaseSearch>
+  live: NotionResult<NotionDatabaseSearch>,
+  persist: boolean
 ): Promise<void> {
   if (Result.isFailure(live)) {
     return;
@@ -87,7 +91,7 @@ async function rememberDiscovery(
   if (failure?.kind === "unauthorized") {
     await forgetNotionConnection(token);
   }
-  if (!incomplete) {
+  if (persist && !incomplete) {
     const fetchedAt = Date.now();
     await updateNotionCache(token, (cache) => ({
       ...cache,
@@ -96,28 +100,52 @@ async function rememberDiscovery(
   }
 }
 
-function startDiscovery(token: string): HeldDiscovery {
-  const discovery = discoverNotionDatabases(token);
+function holdDiscovery(token: string, query?: string): HeldDiscovery {
+  const discovery = discoverNotionDatabases(token, query);
   const held: HeldDiscovery = {
     discovery,
     outcome: discovery.settled.then(async (live) => {
-      await rememberDiscovery(token, live);
+      await rememberDiscovery(token, live, query === undefined);
       return live;
     }),
+    query,
     settled: false,
     token,
   };
   ignoreRejection(held.outcome, "Notion candidate list").then(() => {
     held.settled = true;
   });
-  heldDiscovery = held;
   return held;
 }
 
+function startDiscovery(token: string): HeldDiscovery {
+  heldDiscovery = holdDiscovery(token);
+  return heldDiscovery;
+}
+
+function startSearch(token: string, query: string): HeldDiscovery {
+  heldSearch = holdDiscovery(token, query);
+  return heldSearch;
+}
+
+function isHeldFor(
+  held: HeldDiscovery | undefined,
+  token: string,
+  query?: string
+): held is HeldDiscovery {
+  return held?.token === token && held.query === query;
+}
+
 function joinOrStartDiscovery(token: string): HeldDiscovery {
-  return heldDiscovery?.token === token && !heldDiscovery.settled
+  return isHeldFor(heldDiscovery, token) && !heldDiscovery.settled
     ? heldDiscovery
     : startDiscovery(token);
+}
+
+function joinOrStartSearch(token: string, query: string): HeldDiscovery {
+  return isHeldFor(heldSearch, token, query) && !heldSearch.settled
+    ? heldSearch
+    : startSearch(token, query);
 }
 
 async function settledDatabaseList(
@@ -142,22 +170,12 @@ async function settledDatabaseList(
   return Result.succeed({ incomplete, options });
 }
 
-export async function readNotionDatabaseList(
-  token: string,
-  { allowStale, refresh, settle }: RequestFor<"notionListDatabases">
+async function answerHeldDiscovery(
+  held: HeldDiscovery,
+  settle: boolean | undefined,
+  cached: Awaited<ReturnType<typeof readNotionCache>>["candidates"],
+  allowStale: boolean | undefined
 ): Promise<NotionResult<NotionDatabaseList>> {
-  const { candidates } = await readNotionCache(token);
-  if (settle && heldDiscovery?.token === token) {
-    return settledDatabaseList(heldDiscovery, candidates, allowStale);
-  }
-  if (
-    candidates &&
-    !refresh &&
-    isFetchedWithin(candidates.fetchedAt, NOTION_NAME_TTL_MS)
-  ) {
-    return Result.succeed({ incomplete: false, options: candidates.options });
-  }
-  const held = joinOrStartDiscovery(token);
   if (!settle) {
     const first = await held.discovery.candidates;
     if (
@@ -169,7 +187,45 @@ export async function readNotionDatabaseList(
       return Result.succeed({ incomplete, options, resolving: true });
     }
   }
-  return settledDatabaseList(held, candidates, allowStale);
+  return settledDatabaseList(held, cached, allowStale);
+}
+
+function readNotionDatabaseSearch(
+  token: string,
+  query: string,
+  settle: boolean | undefined
+): Promise<NotionResult<NotionDatabaseList>> {
+  const held =
+    settle && isHeldFor(heldSearch, token, query)
+      ? heldSearch
+      : joinOrStartSearch(token, query);
+  return answerHeldDiscovery(held, settle, undefined, undefined);
+}
+
+export async function readNotionDatabaseList(
+  token: string,
+  { allowStale, query, refresh, settle }: RequestFor<"notionListDatabases">
+): Promise<NotionResult<NotionDatabaseList>> {
+  if (query !== undefined) {
+    return readNotionDatabaseSearch(token, query, settle);
+  }
+  const { candidates } = await readNotionCache(token);
+  if (settle && isHeldFor(heldDiscovery, token)) {
+    return settledDatabaseList(heldDiscovery, candidates, allowStale);
+  }
+  if (
+    candidates &&
+    !refresh &&
+    isFetchedWithin(candidates.fetchedAt, NOTION_NAME_TTL_MS)
+  ) {
+    return Result.succeed({ incomplete: false, options: candidates.options });
+  }
+  return answerHeldDiscovery(
+    joinOrStartDiscovery(token),
+    settle,
+    candidates,
+    allowStale
+  );
 }
 
 async function recordLiveDestinations(

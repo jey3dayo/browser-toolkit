@@ -276,6 +276,27 @@ export function resolvingDestinationsStoryRuntime(): PopupRuntime {
   return { ...base, sendMessageToBackground };
 }
 
+export function queryingDestinationsStoryRuntime(): PopupRuntime {
+  const base = storyRuntime();
+  function sendMessageToBackground<TRequest, TResponse>(
+    request: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    request: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, request);
+    if (
+      parsed.success &&
+      parsed.output.action === "notionListDatabases" &&
+      parsed.output.query !== undefined
+    ) {
+      return new Promise(() => undefined);
+    }
+    return base.sendMessageToBackground(request);
+  }
+  return { ...base, sendMessageToBackground };
+}
+
 type RateLimitedAction =
   | "notionGetDatabaseSchema"
   | "notionResolveDestinations";

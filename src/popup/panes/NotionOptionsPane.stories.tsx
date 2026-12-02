@@ -24,6 +24,7 @@ import {
   imageSourcesForm,
   nextSourceId,
   orderedForms,
+  queryingDestinationsStoryRuntime,
   rateLimitedStoryRuntime,
   resolvingDestinationsStoryRuntime,
   sharedDestinationForms,
@@ -717,7 +718,7 @@ export const DestinationSearchDark: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "検索をクリア" }));
     await userEvent.type(search, "見つからない");
     await expect(
-      canvas.getByText("検索に一致する保存先がありません。")
+      await canvas.findByText("検索に一致する保存先がありません。")
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "検索をクリア" }));
     await userEvent.type(search, "Library");
@@ -763,6 +764,28 @@ export const DestinationSearchResolving: Story = {
       canvas.getByText("残りの保存先を確認しています…")
     ).toBeVisible();
     await expect(canvas.queryByText("読み込み中")).not.toBeInTheDocument();
+  },
+};
+
+export const DestinationSearchQuerying: Story = {
+  args: { runtime: queryingDestinationsStoryRuntime() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openMappings(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "保存先を変更" }));
+    await expect(
+      await canvas.findByRole("option", { name: readingRoom })
+    ).toBeVisible();
+    await userEvent.type(
+      canvas.getByRole("combobox", { name: "保存先を検索" }),
+      "酒"
+    );
+    await expect(
+      await canvas.findByText("保存先を検索しています…")
+    ).toBeVisible();
+    await expect(
+      canvas.queryByText("検索に一致する保存先がありません。")
+    ).not.toBeInTheDocument();
   },
 };
 

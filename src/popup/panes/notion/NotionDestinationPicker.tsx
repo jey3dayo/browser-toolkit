@@ -20,6 +20,10 @@ import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionStaleNotice } from "@/popup/panes/notion/NotionStaleNotice";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import {
+  mergeDestinationOptions,
+  useDestinationQuerySearch,
+} from "@/popup/panes/notion/useDestinationQuerySearch";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionDatabaseOption,
@@ -336,7 +340,7 @@ function useDestinationSearch(
   ) {
     ({ lookup } = loaded);
   }
-  return { lookup, refresh };
+  return { attempt, lookup, refresh };
 }
 
 function NotionDestinationSearch({
@@ -358,9 +362,16 @@ function NotionDestinationSearch({
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
-  const { lookup: destinations, refresh } = useDestinationSearch(
+  const {
+    attempt,
+    lookup: destinations,
+    refresh,
+  } = useDestinationSearch(runtime, savedToken);
+  const serverSearch = useDestinationQuerySearch(
     runtime,
-    savedToken
+    savedToken,
+    attempt,
+    query
   );
   const onRefresh = useCallback(() => {
     refresh();
@@ -368,7 +379,9 @@ function NotionDestinationSearch({
   }, [refresh, onRefreshCurrent]);
   const candidates =
     destinations.status === "ready"
-      ? selectableDestinations(destinations.value)
+      ? selectableDestinations(
+          mergeDestinationOptions(destinations.value, serverSearch.options)
+        )
       : [];
   const stale =
     destinations.status === "ready" ? destinations.stale : undefined;
@@ -422,23 +435,21 @@ function NotionDestinationSearch({
         }))}
         query={query}
       />
-      {candidates.length > 0 ? (
-        <Hint>{t("settings.notion.destinationMissingHint")}</Hint>
-      ) : null}
-      {destinations.status === "ready" && destinations.incomplete ? (
-        <Hint role="status">{t("settings.notion.destinationIncomplete")}</Hint>
-      ) : null}
-      {destinations.status === "ready" && destinations.resolving ? (
-        <Hint role="status">{t("settings.notion.destinationResolving")}</Hint>
-      ) : null}
-      {stale ? (
-        <NotionStaleNotice
-          stale={showStaleReason ? stale : { fetchedAt: stale.fetchedAt }}
-        />
-      ) : null}
+      <NotionDestinationSearchHints
+        hasCandidates={candidates.length > 0}
+        lookup={destinations}
+        searching={serverSearch.searching}
+        searchIncomplete={serverSearch.incomplete}
+        stale={
+          stale && (showStaleReason ? stale : { fetchedAt: stale.fetchedAt })
+        }
+      />
       <NotionDestinationSearchFeedback
         lookup={destinations}
+        hasCandidates={candidates.length > 0}
         hasMatches={matches.length > 0}
+        searchIncomplete={serverSearch.incomplete}
+        searching={serverSearch.searching}
       />
       <ButtonRow>
         {destinations.status === "error" &&
@@ -475,12 +486,51 @@ function NotionDestinationSearch({
   );
 }
 
+function NotionDestinationSearchHints({
+  hasCandidates,
+  lookup,
+  searching,
+  searchIncomplete,
+  stale,
+}: {
+  hasCandidates: boolean;
+  lookup: DestinationLookup;
+  searching: boolean;
+  searchIncomplete: boolean;
+  stale: NotionStale | undefined;
+}): React.JSX.Element {
+  const ready = lookup.status === "ready" ? lookup : null;
+  return (
+    <>
+      {hasCandidates ? (
+        <Hint>{t("settings.notion.destinationMissingHint")}</Hint>
+      ) : null}
+      {ready && (ready.incomplete || searchIncomplete) ? (
+        <Hint role="status">{t("settings.notion.destinationIncomplete")}</Hint>
+      ) : null}
+      {ready && searching ? (
+        <Hint role="status">{t("settings.notion.destinationSearching")}</Hint>
+      ) : null}
+      {ready?.resolving && !searching ? (
+        <Hint role="status">{t("settings.notion.destinationResolving")}</Hint>
+      ) : null}
+      {stale ? <NotionStaleNotice stale={stale} /> : null}
+    </>
+  );
+}
+
 function NotionDestinationSearchFeedback({
   lookup,
+  hasCandidates,
   hasMatches,
+  searchIncomplete,
+  searching,
 }: {
   lookup: DestinationLookup;
+  hasCandidates: boolean;
   hasMatches: boolean;
+  searchIncomplete: boolean;
+  searching: boolean;
 }): React.JSX.Element | null {
   switch (lookup.status) {
     case "loading":
@@ -488,13 +538,13 @@ function NotionDestinationSearchFeedback({
     case "error":
       return <NotionErrorNotice error={lookup.error} />;
     case "ready":
-      if (lookup.resolving) {
+      if (lookup.resolving || searching) {
         return null;
       }
-      if (lookup.incomplete && !hasMatches) {
+      if ((lookup.incomplete || searchIncomplete) && !hasMatches) {
         return null;
       }
-      if (!lookup.value.length) {
+      if (!hasCandidates) {
         return <Hint role="status">{t("settings.notion.noDestinations")}</Hint>;
       }
       return hasMatches ? null : (

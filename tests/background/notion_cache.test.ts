@@ -547,6 +547,174 @@ describe("Notion cache lifetimes", () => {
   });
 });
 
+describe("Notion destination search by text", () => {
+  const SEARCH_FILTER = { property: "object", value: "data_source" };
+
+  function standalone(id: string, databaseId: string, title: string) {
+    return {
+      id,
+      in_trash: false,
+      object: "data_source",
+      parent: { database_id: databaseId, type: "database_id" },
+      title: [{ plain_text: title }],
+    };
+  }
+
+  function searchPage(results: unknown[], nextCursor?: string): Response {
+    return Response.json({
+      has_more: nextCursor !== undefined,
+      next_cursor: nextCursor ?? null,
+      object: "list",
+      results,
+    });
+  }
+
+  function searchBodies(): unknown[] {
+    return network.mock.calls
+      .filter(([url]) => String(url).endsWith("/v1/search"))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+  }
+
+  const BOOKMARKS = {
+    databaseId: DATABASE,
+    dataSourceId: SOURCE,
+    label: "Bookmarks",
+  };
+  const BREWERY = {
+    databaseId: SECOND_DATABASE,
+    dataSourceId: SECOND_SOURCE,
+    label: "酒蔵の記録",
+  };
+
+  function holdSecondSearchPage() {
+    const secondPage = Promise.withResolvers<Response>();
+    let searches = 0;
+    answers[SEARCH] = () => {
+      searches += 1;
+      return searches === 1
+        ? searchPage(
+            [standalone(SECOND_SOURCE, SECOND_DATABASE, "酒蔵の記録")],
+            "cursor-2"
+          )
+        : secondPage.promise;
+    };
+    return {
+      release: () =>
+        secondPage.resolve(
+          searchPage([standalone(SOURCE, DATABASE, "Bookmarks")])
+        ),
+    };
+  }
+
+  it("sends a one-character search text to Notion with the data source filter and returns what it finds", async () => {
+    answers[SEARCH] = () =>
+      searchPage([standalone(SECOND_SOURCE, SECOND_DATABASE, "酒蔵の記録")]);
+
+    expect(await sendCandidates({ query: "酒" })).toEqual({
+      type: "Success",
+      value: { incomplete: false, options: [BREWERY] },
+    });
+    expect(searchBodies()).toEqual([
+      { filter: SEARCH_FILTER, page_size: 20, query: "酒" },
+    ]);
+  });
+
+  it("leaves the search text out of the request when none is given", async () => {
+    await sendCandidates();
+
+    expect(searchBodies()).toEqual([{ filter: SEARCH_FILTER, page_size: 20 }]);
+  });
+
+  it("searches Notion even when the candidate list is fresh and leaves the list as it was", async () => {
+    const listed = await sendCandidates();
+    network.mockClear();
+    answers[SEARCH] = () =>
+      searchPage([standalone(SECOND_SOURCE, SECOND_DATABASE, "酒蔵の記録")]);
+
+    expect(await sendCandidates({ query: "酒" })).toMatchObject({
+      value: { options: [BREWERY] },
+    });
+    expect(sent()).toEqual([SEARCH]);
+    network.mockClear();
+
+    expect(await sendCandidates()).toEqual(listed);
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("answers a search text with the first page while the rest is pending, then gives the whole result to the settle request without searching again", async () => {
+    const { release } = holdSecondSearchPage();
+    const request = { ...CANDIDATES, query: "酒" };
+
+    expect(await send(request)).toEqual({
+      type: "Success",
+      value: { incomplete: false, options: [BREWERY], resolving: true },
+    });
+    release();
+    expect(await send({ ...request, settle: true })).toEqual({
+      type: "Success",
+      value: { incomplete: false, options: [BREWERY, BOOKMARKS] },
+    });
+    expect(searchBodies()).toEqual([
+      { filter: SEARCH_FILTER, page_size: 20, query: "酒" },
+      {
+        filter: SEARCH_FILTER,
+        page_size: 100,
+        query: "酒",
+        start_cursor: "cursor-2",
+      },
+    ]);
+  });
+
+  it("searches again for a settle request when no search for that text is held", async () => {
+    answers[SEARCH] = () =>
+      searchPage([standalone(SECOND_SOURCE, SECOND_DATABASE, "酒蔵の記録")]);
+    await send({ ...CANDIDATES, query: "酒" });
+    network.mockClear();
+
+    await send({ ...CANDIDATES, query: "酒蔵", settle: true });
+    expect(searchBodies()).toEqual([
+      { filter: SEARCH_FILTER, page_size: 20, query: "酒蔵" },
+    ]);
+
+    network.mockClear();
+    resetNotionDiscovery();
+    await send({ ...CANDIDATES, query: "酒蔵", settle: true });
+    expect(searchBodies()).toHaveLength(1);
+  });
+
+  it("keeps a held search for the plain list while a search text is looked up", async () => {
+    const { release } = holdSecondSearchPage();
+    expect(await send(CANDIDATES)).toMatchObject({
+      value: { resolving: true },
+    });
+    release();
+    await vi.waitFor(() => expect(searchBodies()).toHaveLength(2));
+    network.mockClear();
+    answers[SEARCH] = () =>
+      searchPage([standalone(SECOND_SOURCE, SECOND_DATABASE, "酒蔵の記録")]);
+    await send({ ...CANDIDATES, query: "酒" });
+
+    expect(await send({ ...CANDIDATES, settle: true })).toEqual({
+      type: "Success",
+      value: { incomplete: false, options: [BREWERY, BOOKMARKS] },
+    });
+  });
+
+  it.each([
+    { name: "longer than 100 characters", query: "a".repeat(101) },
+    { name: "only blanks", query: "  \t " },
+    { name: "empty", query: "" },
+  ])(
+    "rejects a search text that is $name without asking Notion",
+    async ({ query }) => {
+      expect(await send({ ...CANDIDATES, query })).toEqual(
+        failed("invalid-request")
+      );
+      expect(network).not.toHaveBeenCalled();
+    }
+  );
+});
+
 describe("Notion cache invalidation", () => {
   async function fillCache(): Promise<void> {
     await send({ ...NAMES, ...EDITING });
