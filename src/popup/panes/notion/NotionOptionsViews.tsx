@@ -18,6 +18,7 @@ import type {
   NotionError,
   NotionForm,
 } from "@/schemas/notion";
+import { isNotionRateLimit } from "@/utils/notion_rate_limit";
 
 export function NotionFormsFeedback({
   count,
@@ -47,6 +48,16 @@ export function NotionFormsFeedback({
   }
   return hasToken && count === 0 ? (
     <Hint>{t("settings.notion.emptyForms")}</Hint>
+  ) : null;
+}
+
+export function NotionRateLimitNotice({
+  error,
+}: {
+  error?: NotionError;
+}): React.JSX.Element | null {
+  return error && isNotionRateLimit(error) ? (
+    <NotionErrorNotice error={error} />
   ) : null;
 }
 

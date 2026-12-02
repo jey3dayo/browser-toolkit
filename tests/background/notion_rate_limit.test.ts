@@ -1,0 +1,497 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  appendNotionContent,
+  createNotionOption,
+  createNotionPage,
+  getNotionDatabaseSchema,
+  listNotionDatabases,
+  testNotionConnection,
+} from "@/background/notion";
+import {
+  requestNotion,
+  resetNotionRequestState,
+} from "@/background/notion_http";
+import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
+import { debugLog } from "@/utils/debug_log";
+import { paragraph, text } from "../helpers/notionBlocks";
+import {
+  startNotionRequestClock,
+  stubSessionStorage,
+} from "../helpers/notionRequests";
+
+vi.mock("@/utils/debug_log", () => ({
+  debugLog: vi.fn(() => Promise.resolve()),
+}));
+
+const TOKEN = "ntn_dummy_rate_limit_token";
+const ORIGIN = "https://api.notion.com";
+const DATABASE = "00000000-0000-4000-8000-000000000001";
+const SECOND_DATABASE = "00000000-0000-4000-8000-000000000007";
+const SOURCE = "00000000-0000-4000-8000-000000000002";
+const SECOND_SOURCE = "00000000-0000-4000-8000-000000000003";
+const PAGE = "00000000-0000-4000-8000-000000000005";
+const PARENT_PAGE = "00000000-0000-4000-8000-000000000009";
+const BLOCK = "00000000-0000-4000-8000-000000000008";
+const PAGE_URL = "https://www.notion.so/page-00000000000040008000000000000005";
+const START = Date.parse("2026-12-02T00:00:00.000Z");
+const DESTINATION = { databaseId: DATABASE, dataSourceId: SOURCE };
+const FORM: NotionForm = {
+  clipAction: "bookmark",
+  ...DESTINATION,
+  defaults: [],
+  detectExistingPages: false,
+  id: "00000000-0000-4000-8000-000000000006",
+  revision: 1,
+  schemaVersion: 1,
+  urlPropertyId: "url",
+};
+const INPUT: NotionCreatePageInput = {
+  title: "Article",
+  url: "https://example.test/article",
+  values: [],
+};
+
+const network = vi.fn<typeof fetch>();
+let sentAt: number[];
+
+function answerWith(...answers: (() => Response | Promise<Response>)[]): void {
+  const queue = [...answers];
+  network.mockImplementation(() => {
+    sentAt.push(Date.now());
+    const next = queue.shift();
+    return next
+      ? Promise.resolve(next())
+      : Promise.reject(new Error("Unexpected mock request"));
+  });
+}
+
+function requests(): string[] {
+  return network.mock.calls.map(
+    ([url, init]) => `${init?.method} ${String(url).replace(ORIGIN, "")}`
+  );
+}
+
+function limited(
+  retryAfter?: string,
+  reason?: string,
+  status = 429
+): () => Response {
+  return () =>
+    Response.json(
+      {
+        code: status === 429 ? "rate_limited" : "service_overload",
+        message: "Slow down",
+        object: "error",
+        status,
+        ...(reason && { additional_data: { rate_limit_reason: reason } }),
+      },
+      { headers: retryAfter ? { "Retry-After": retryAfter } : {}, status }
+    );
+}
+
+function sourceSchema(): Response {
+  return Response.json({
+    id: SOURCE,
+    in_trash: false,
+    object: "data_source",
+    parent: { database_id: DATABASE, type: "database_id" },
+    properties: {
+      Tags: {
+        id: "tags",
+        multi_select: { options: [] },
+        name: "Tags",
+        type: "multi_select",
+      },
+      Title: { id: "title", name: "Title", title: {}, type: "title" },
+      URL: { id: "url", name: "URL", type: "url", url: {} },
+    },
+  });
+}
+
+function bot(): Response {
+  return Response.json({
+    id: PAGE,
+    name: "Dev bot",
+    object: "user",
+    type: "bot",
+  });
+}
+
+function createdPage(): Response {
+  return Response.json({
+    id: PAGE,
+    object: "page",
+    parent: { data_source_id: SOURCE, type: "data_source_id" },
+    url: PAGE_URL,
+  });
+}
+
+function emptySearch(): Response {
+  return Response.json({
+    has_more: false,
+    next_cursor: null,
+    object: "list",
+    results: [],
+  });
+}
+
+function childDatabase(
+  id: string,
+  sourceId: string,
+  parent: Record<string, string>
+): () => Response {
+  return () =>
+    Response.json({
+      data_sources: [{ id: sourceId, name: "" }],
+      id,
+      object: "database",
+      parent,
+      title: [{ plain_text: `Database ${id.slice(-1)}` }],
+    });
+}
+
+beforeEach(() => {
+  sentAt = [];
+  network.mockReset();
+  vi.stubGlobal("fetch", network);
+  stubSessionStorage();
+  startNotionRequestClock();
+  vi.setSystemTime(START);
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Notion read retries", () => {
+  it.each([
+    {
+      name: "schema lookup",
+      read: () => getNotionDatabaseSchema(TOKEN, DESTINATION),
+      recovered: sourceSchema,
+    },
+    {
+      name: "destination search",
+      read: () => listNotionDatabases(TOKEN),
+      recovered: emptySearch,
+    },
+  ])(
+    "recovers a new form's $name when the first answer is a 429 asking for 2 seconds",
+    async ({ read, recovered }) => {
+      answerWith(limited("2"), recovered);
+
+      expect(await read()).toMatchObject({ type: "Success" });
+      expect(sentAt).toEqual([START, START + 2000]);
+    }
+  );
+
+  it("gives up after three attempts, backing off 1 second and then 2 seconds", async () => {
+    answerWith(limited(), limited(), limited(), bot);
+
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      error: { kind: "rate-limited", status: 429 },
+      type: "Failure",
+    });
+    expect(sentAt).toEqual([START, START + 1000, START + 3000]);
+  });
+
+  it("adds up to 250 ms of jitter to each wait", async () => {
+    vi.mocked(Math.random).mockReturnValue(0.5);
+    answerWith(limited("2"), bot);
+
+    await testNotionConnection(TOKEN);
+    expect(sentAt).toEqual([START, START + 2125]);
+  });
+
+  it("retries a 529 the same way", async () => {
+    answerWith(limited("1", undefined, 529), bot);
+
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(sentAt).toEqual([START, START + 1000]);
+  });
+
+  it("stops waiting once the waits would exceed 8 seconds in total", async () => {
+    answerWith(limited("5"), limited("4"), bot);
+
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      error: {
+        kind: "rate-limited",
+        retryAt: new Date(START + 9000).toISOString(),
+      },
+      type: "Failure",
+    });
+    expect(sentAt).toEqual([START, START + 5000]);
+    expect(Date.now()).toBe(START + 5000);
+  });
+
+  it("does not retry a connection whose API access is blocked", async () => {
+    answerWith(limited("1", "public_api_request_blocked"), bot);
+
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      error: {
+        kind: "rate-limited",
+        rateLimitReason: "public_api_request_blocked",
+      },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the limit that was hit on the error and in the debug log", async () => {
+    answerWith(limited("60", "public_api_space_request_rate_limit"));
+
+    expect(await getNotionDatabaseSchema(TOKEN, DESTINATION)).toMatchObject({
+      error: {
+        kind: "rate-limited",
+        rateLimitReason: "public_api_space_request_rate_limit",
+      },
+      type: "Failure",
+    });
+    expect(debugLog).toHaveBeenCalledWith(
+      "notion",
+      "rate limited",
+      {
+        attempt: 1,
+        endpoint: "GET /v1/data_sources/:id",
+        reason: "public_api_space_request_rate_limit",
+        status: 429,
+        waitMs: 60_000,
+      },
+      "info"
+    );
+  });
+});
+
+describe("Notion connection pause", () => {
+  it("answers a 60 second limit at once and sends nothing until it ends, even after the service worker restarts", async () => {
+    answerWith(limited("60"), bot);
+    const retryAt = new Date(START + 60_000).toISOString();
+
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      error: { kind: "rate-limited", retryAt },
+      type: "Failure",
+    });
+    expect(Date.now()).toBe(START);
+
+    const refused = {
+      error: { kind: "rate-limited", retryAt, status: 429 },
+      type: "Failure",
+    };
+    expect(await getNotionDatabaseSchema(TOKEN, DESTINATION)).toEqual(refused);
+    resetNotionRequestState();
+    expect(await getNotionDatabaseSchema(TOKEN, DESTINATION)).toEqual(refused);
+    expect(network).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(START + 60_000);
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits out a short pause before sending the next request", async () => {
+    answerWith(limited("3"), sourceSchema, bot);
+    const connection = testNotionConnection(TOKEN);
+    const schema = getNotionDatabaseSchema(TOKEN, DESTINATION);
+
+    expect(await schema).toMatchObject({ type: "Success" });
+    expect(await connection).toMatchObject({ type: "Success" });
+    expect(sentAt).toEqual([START, START + 3000, START + 3400]);
+  });
+
+  it("refuses a write during a long pause as a rate limit, not as an unknown outcome", async () => {
+    answerWith(limited("60"));
+    await testNotionConnection(TOKEN);
+
+    const content = await appendNotionContent(TOKEN, PAGE, [
+      paragraph([text("body")]),
+    ]);
+    expect(content).toMatchObject({
+      error: { kind: "rate-limited" },
+      saved: 0,
+    });
+    expect(await createNotionPage(TOKEN, FORM, INPUT)).toMatchObject({
+      error: { kind: "rate-limited" },
+      type: "Failure",
+    });
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Notion writes", () => {
+  it("creates the page with one POST after the schema read recovers from a 429", async () => {
+    answerWith(limited("2"), sourceSchema, createdPage);
+
+    expect(await createNotionPage(TOKEN, FORM, INPUT)).toMatchObject({
+      type: "Success",
+      value: { pageId: PAGE },
+    });
+    expect(requests()).toEqual([
+      `GET /v1/data_sources/${SOURCE}`,
+      `GET /v1/data_sources/${SOURCE}`,
+      "POST /v1/pages",
+    ]);
+  });
+
+  it("does not send a rate limited page creation POST again", async () => {
+    answerWith(sourceSchema, limited("1"), createdPage);
+
+    expect(await createNotionPage(TOKEN, FORM, INPUT)).toMatchObject({
+      error: { kind: "rate-limited" },
+      type: "Failure",
+    });
+    expect(requests()).toEqual([
+      `GET /v1/data_sources/${SOURCE}`,
+      "POST /v1/pages",
+    ]);
+  });
+
+  it("does not send the page creation POST again when its answer is lost", async () => {
+    answerWith(
+      sourceSchema,
+      () => Promise.reject(new TypeError("Failed to fetch")),
+      createdPage
+    );
+
+    expect(await createNotionPage(TOKEN, FORM, INPUT)).toMatchObject({
+      error: { kind: "unknown-outcome" },
+      type: "Failure",
+    });
+    expect(requests()).toEqual([
+      `GET /v1/data_sources/${SOURCE}`,
+      "POST /v1/pages",
+    ]);
+  });
+
+  it("does not send a rate limited body append again", async () => {
+    answerWith(limited("1"), () => Response.json({}));
+
+    const content = await appendNotionContent(TOKEN, PAGE, [
+      paragraph([text("body")]),
+    ]);
+    expect(content.error).toMatchObject({ kind: "rate-limited" });
+    expect(requests()).toEqual([`PATCH /v1/blocks/${PAGE}/children`]);
+  });
+
+  it("does not send a rate limited option PATCH again", async () => {
+    answerWith(sourceSchema, limited("1"), sourceSchema);
+
+    expect(
+      await createNotionOption(TOKEN, DESTINATION, "tags", "New")
+    ).toMatchObject({ error: { kind: "rate-limited" }, type: "Failure" });
+    expect(requests()).toEqual([
+      `GET /v1/data_sources/${SOURCE}`,
+      `PATCH /v1/data_sources/${SOURCE}`,
+    ]);
+  });
+});
+
+describe("Notion request pacing", () => {
+  it("sends one request at a time, at least 400 ms apart", async () => {
+    answerWith(
+      () =>
+        new Promise<Response>((resolve) => {
+          setTimeout(() => resolve(bot()), 1000);
+        }),
+      sourceSchema,
+      () => Response.json({})
+    );
+
+    await Promise.all([
+      testNotionConnection(TOKEN),
+      getNotionDatabaseSchema(TOKEN, DESTINATION),
+      requestNotion(TOKEN, "/v1/pages", "{}"),
+    ]);
+    expect(sentAt).toEqual([START, START + 1000, START + 1400]);
+  });
+
+  it("shares one request between identical reads in flight", async () => {
+    answerWith(sourceSchema, sourceSchema);
+
+    const [first, second] = await Promise.all([
+      getNotionDatabaseSchema(TOKEN, DESTINATION),
+      getNotionDatabaseSchema(TOKEN, DESTINATION),
+    ]);
+    expect(first).toMatchObject({ type: "Success" });
+    expect(second).toEqual(first);
+    expect(network).toHaveBeenCalledTimes(1);
+
+    await getNotionDatabaseSchema(TOKEN, DESTINATION);
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends identical writes separately", async () => {
+    answerWith(
+      () => Response.json({}),
+      () => Response.json({})
+    );
+
+    await Promise.all([
+      requestNotion(TOKEN, "/v1/pages", "{}"),
+      requestNotion(TOKEN, "/v1/pages", "{}"),
+    ]);
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Notion destination discovery requests", () => {
+  it("reads a parent page once for databases that reach it directly and through a block", async () => {
+    const page = { page_id: PARENT_PAGE, type: "page_id" };
+    answerWith(
+      () =>
+        Response.json({
+          has_more: false,
+          next_cursor: null,
+          object: "list",
+          results: [
+            [SOURCE, DATABASE],
+            [SECOND_SOURCE, SECOND_DATABASE],
+          ].map(([id, databaseId]) => ({
+            id,
+            in_trash: false,
+            object: "data_source",
+            parent: { database_id: databaseId, type: "database_id" },
+            title: [],
+          })),
+        }),
+      childDatabase(DATABASE, SOURCE, page),
+      childDatabase(SECOND_DATABASE, SECOND_SOURCE, {
+        block_id: BLOCK,
+        type: "block_id",
+      }),
+      () =>
+        Response.json({
+          id: PARENT_PAGE,
+          object: "page",
+          properties: {
+            Name: {
+              id: "title",
+              title: [{ plain_text: "Home" }],
+              type: "title",
+            },
+          },
+        }),
+      () => Response.json({ id: BLOCK, object: "block", parent: page })
+    );
+
+    expect(await listNotionDatabases(TOKEN)).toMatchObject({
+      type: "Success",
+      value: {
+        incomplete: false,
+        options: [{ parentLabel: "Home" }, { parentLabel: "Home" }],
+      },
+    });
+    expect(requests()).toEqual([
+      "POST /v1/search",
+      `GET /v1/databases/${DATABASE}`,
+      `GET /v1/databases/${SECOND_DATABASE}`,
+      `GET /v1/pages/${PARENT_PAGE}`,
+      `GET /v1/blocks/${BLOCK}`,
+    ]);
+  });
+});

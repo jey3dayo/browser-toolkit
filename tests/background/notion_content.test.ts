@@ -7,6 +7,10 @@ import {
   notionBlockChildren,
 } from "@/schemas/notion_blocks";
 import { paragraph, text } from "../helpers/notionBlocks";
+import {
+  startNotionRequestClock,
+  stubSessionStorage,
+} from "../helpers/notionRequests";
 
 const TOKEN = "ntn_dummy_content_token";
 const PAGE = "00000000-0000-4000-8000-000000000005";
@@ -21,10 +25,13 @@ beforeEach(() => {
   network.mockReset();
   network.mockRejectedValue(new Error("Unexpected mock request"));
   vi.stubGlobal("fetch", network);
+  stubSessionStorage();
+  startNotionRequestClock();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function ok() {

@@ -12,6 +12,10 @@ import {
   NotionRequestSchema,
 } from "@/schemas/notion";
 import { createChromeStub } from "../helpers/chromeStub";
+import {
+  startNotionRequestClock,
+  stubSessionStorage,
+} from "../helpers/notionRequests";
 
 const TOKEN = "ntn_dummy_option_token";
 const DATABASE = "00000000-0000-4000-8000-000000000001";
@@ -81,10 +85,13 @@ beforeEach(() => {
   network.mockReset();
   network.mockRejectedValue(new Error("Unexpected mock request"));
   vi.stubGlobal("fetch", network);
+  stubSessionStorage();
+  startNotionRequestClock();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("createNotionOption", () => {

@@ -356,7 +356,11 @@ export async function createNotionPage(
   }
   const result = await requestNotion(token, "/v1/pages", body.value);
   if (Result.isFailure(result)) {
-    return Result.fail({ kind: "unknown-outcome" });
+    return Result.fail(
+      result.error.kind === "network"
+        ? { kind: "unknown-outcome" }
+        : result.error
+    );
   }
   return resolvePageWrite(
     token,

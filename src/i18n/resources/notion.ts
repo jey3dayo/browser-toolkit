@@ -77,6 +77,8 @@ export const notionPane = {
   draftWhenClosed: "ポップアップを閉じると、編集中の入力が消えます。",
   empty: "保存先のフォームを作成してください。",
   errors: {
+    accessBlocked:
+      "この連携は Notion API の利用を制限されています。待っても回復しないため、Notion のサポートへお問い合わせください。",
     conflict: "変更が競合しました。再読み込みしてからお試しください。",
     existingCheckFailed:
       "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。",
@@ -87,9 +89,13 @@ export const notionPane = {
     network: "Notion に接続できませんでした。",
     notFound:
       "保存先が見つかりません。削除されていないか、連携に共有されているかを確認してください。",
-    overloaded: "Notion が混み合っています。時間をおいてお試しください。",
-    rateLimited: "Notion の利用上限に達しました。時間をおいてお試しください。",
-    retryAt: "{{date}} 以降にお試しください。",
+    overloaded: "Notion が混み合っています。",
+    rateLimited: "Notion の利用上限に達しました。",
+    rateLimitedWorkspace:
+      "Notion ワークスペース全体の利用上限に達しました。ほかの連携の利用分も合算されます。",
+    retryAtTime: "{{time}} 以降にお試しください。",
+    retryInSeconds: "約 {{seconds}} 秒後にお試しください。",
+    retryLater: "時間をおいてお試しください。",
     staleConnection:
       "Notion の接続が変わりました。保存先を再取得してください。",
     staleForm: "フォームが変更されました。再読み込みしてください。",

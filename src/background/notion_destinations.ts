@@ -84,16 +84,33 @@ async function fetchParentPageTitle(
   return "";
 }
 
+type ParentPageTitles = Map<string, Promise<string | undefined>>;
+
+function fetchParentPageTitleOnce(
+  token: string,
+  pageId: string,
+  titles: ParentPageTitles
+): Promise<string | undefined> {
+  const known = titles.get(pageId);
+  if (known) {
+    return known;
+  }
+  const title = fetchParentPageTitle(token, pageId);
+  titles.set(pageId, title);
+  return title;
+}
+
 async function fetchContainingPageTitle(
   token: string,
   parent: InferOutput<typeof NotionApiDatabaseSchema>["parent"],
+  titles: ParentPageTitles,
   visited = new Set<string>()
 ): Promise<string | undefined> {
   if (!parent || parent.type === "workspace") {
     return "";
   }
   if (parent.type === "page_id" && parent.page_id) {
-    return fetchParentPageTitle(token, parent.page_id);
+    return fetchParentPageTitleOnce(token, parent.page_id, titles);
   }
   const blockId = parent.block_id;
   if (
@@ -117,10 +134,14 @@ async function fetchContainingPageTitle(
   ) {
     return undefined;
   }
-  return fetchContainingPageTitle(token, parsed.output.parent, visited);
+  return fetchContainingPageTitle(token, parsed.output.parent, titles, visited);
 }
 
 type ReportRequestFailure = (error: NotionError) => void;
+type DiscoveryReport = {
+  record?: RecordDiscoveryDiagnostic;
+  reportFailure?: ReportRequestFailure;
+};
 
 async function fetchNotionDatabase(
   token: string,
@@ -182,8 +203,8 @@ function diagnosticParentType(type: string | undefined) {
 async function fetchNotionDatabaseInfo(
   token: string,
   databaseId: string,
-  record?: RecordDiscoveryDiagnostic,
-  reportFailure?: ReportRequestFailure
+  titles: ParentPageTitles,
+  { record, reportFailure }: DiscoveryReport
 ): Promise<NotionDatabaseInfo | undefined> {
   const database = await fetchNotionDatabase(
     token,
@@ -200,7 +221,7 @@ async function fetchNotionDatabaseInfo(
     const name = source.name?.trim() ?? "";
     sourceNames.set(source.id, name);
   }
-  const parentLabel = await fetchContainingPageTitle(token, parent);
+  const parentLabel = await fetchContainingPageTitle(token, parent, titles);
   const databaseName = joinPlainText(title);
   if (parentLabel === undefined) {
     record?.({
@@ -279,22 +300,17 @@ function composeDestinationLabels(
 async function resolveNotionOptions(
   token: string,
   sources: readonly RawNotionSource[],
-  record?: RecordDiscoveryDiagnostic,
-  reportFailure?: ReportRequestFailure
+  report: DiscoveryReport = {}
 ): Promise<NotionDatabaseSearch> {
   const databaseIds = [...new Set(sources.map(({ databaseId }) => databaseId))];
+  const titles: ParentPageTitles = new Map();
   const infos = new Map(
     await Promise.all(
       databaseIds.map(
         async (databaseId) =>
           [
             databaseId,
-            await fetchNotionDatabaseInfo(
-              token,
-              databaseId,
-              record,
-              reportFailure
-            ),
+            await fetchNotionDatabaseInfo(token, databaseId, titles, report),
           ] as const
       )
     )
@@ -303,14 +319,14 @@ async function resolveNotionOptions(
     incomplete: [...infos.values()].some(
       (info) => info?.parentLabel === undefined
     ),
-    options: composeDestinationLabels(sources, infos, record),
+    options: composeDestinationLabels(sources, infos, report.record),
   };
 }
 
 export async function resolveNotionDestinations(
   token: string,
   destinations: NotionDatabaseDestination[]
-): Promise<NotionResult<NotionDatabaseOption[]>> {
+): Promise<NotionResult<NotionDatabaseSearch>> {
   const sources = [
     ...new Map(
       destinations.map((destination) => [
@@ -320,18 +336,15 @@ export async function resolveNotionDestinations(
     ).values(),
   ];
   const failures: NotionError[] = [];
-  const { options } = await resolveNotionOptions(
-    token,
-    sources,
-    undefined,
-    (error) => failures.push(error)
-  );
+  const search = await resolveNotionOptions(token, sources, {
+    reportFailure: (error) => failures.push(error),
+  });
   const connectionFailure = CONNECTION_FAILURE_KINDS.flatMap((kind) =>
     failures.filter((failure) => failure.kind === kind)
   ).at(0);
   return connectionFailure
     ? Result.fail(connectionFailure)
-    : Result.succeed(options);
+    : Result.succeed(search);
 }
 
 async function finishNotionSearch(
@@ -343,11 +356,9 @@ async function finishNotionSearch(
   if (error && sources.size === 0) {
     return Result.fail(error);
   }
-  const search = await resolveNotionOptions(
-    token,
-    [...sources.values()],
-    record
-  );
+  const search = await resolveNotionOptions(token, [...sources.values()], {
+    record,
+  });
   return Result.succeed({
     ...search,
     incomplete: search.incomplete || Boolean(error),

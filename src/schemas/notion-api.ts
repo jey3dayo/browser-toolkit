@@ -242,7 +242,13 @@ export const NotionApiPageQuerySchema = object({
 
 export const NotionApiErrorSchema = object({
   additional_data: optional(
-    object({ committed_resource_id: optional(UuidSchema) })
+    object({
+      committed_resource_id: optional(UuidSchema),
+      rate_limit_reason: fallback(
+        optional(pipe(string(), regex(ERROR_CODE))),
+        undefined
+      ),
+    })
   ),
   code: pipe(string(), regex(ERROR_CODE)),
   message: string(),

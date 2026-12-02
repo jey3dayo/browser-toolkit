@@ -98,12 +98,12 @@ function useNotionEditorDestination(
   knownDestination?: NotionDatabaseOption
 ) {
   const [refreshRequested, setRefreshRequested] = useState(false);
-  const displayed =
-    !refreshRequested &&
-    knownDestination &&
-    sameDestination(knownDestination, selection)
-      ? knownDestination
-      : undefined;
+  const [chosen, setChosen] = useState<NotionDatabaseOption | null>(null);
+  const displayed = refreshRequested
+    ? undefined
+    : [chosen, knownDestination].find(
+        (known) => known && sameDestination(known, selection)
+      );
   const pairs = useMemo(
     () => (selection && !displayed ? [selection] : null),
     [displayed, selection]
@@ -119,10 +119,15 @@ function useNotionEditorDestination(
     setRefreshRequested(true);
     refresh();
   }, [refresh]);
+  const keepChosenName = useCallback((option: NotionDatabaseOption) => {
+    setChosen(option);
+    setRefreshRequested(false);
+  }, []);
 
   return {
     currentDestination:
       resolvedDestination ?? (selection && { ...selection, label: "" }),
+    keepChosenName,
     refreshName,
     resolvedDestination,
     resolving: loading,
@@ -193,13 +198,18 @@ export function useNotionFormEditor({
     replaceProperties,
     schema,
   } = useNotionFormSchema(runtime, selection, savedToken);
-  const { currentDestination, refreshName, resolvedDestination, resolving } =
-    useNotionEditorDestination(
-      runtime,
-      selection,
-      savedToken,
-      knownDestination
-    );
+  const {
+    currentDestination,
+    keepChosenName,
+    refreshName,
+    resolvedDestination,
+    resolving,
+  } = useNotionEditorDestination(
+    runtime,
+    selection,
+    savedToken,
+    knownDestination
+  );
   const refresh = useCallback(() => {
     refreshName();
     refreshSchema();
@@ -442,6 +452,7 @@ export function useNotionFormEditor({
         return;
       }
       const proceed = () => {
+        keepChosenName(next);
         setSelection({
           databaseId: next.databaseId,
           dataSourceId: next.dataSourceId,
@@ -498,6 +509,7 @@ export function useNotionFormEditor({
       destinationForm,
       detectExistingPages,
       input,
+      keepChosenName,
       knownProperties,
       lostDefaults,
       properties,

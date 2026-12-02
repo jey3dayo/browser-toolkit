@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNotionPage } from "@/background/notion";
 import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
+import {
+  startNotionRequestClock,
+  stubSessionStorage,
+} from "../helpers/notionRequests";
 
 const TOKEN = "ntn_dummy_test_token";
 const ORIGIN = "https://api.notion.com";
@@ -117,10 +121,13 @@ beforeEach(() => {
   network.mockReset();
   network.mockRejectedValue(new Error("Unexpected mock request"));
   vi.stubGlobal("fetch", network);
+  stubSessionStorage();
+  startNotionRequestClock();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("Notion existing page detection", () => {

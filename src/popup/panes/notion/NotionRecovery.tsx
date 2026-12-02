@@ -3,6 +3,7 @@ import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { t } from "@/i18n";
 import type { NotionError } from "@/schemas/notion";
+import { canRetryNotionError } from "@/utils/notion_rate_limit";
 import { NotionErrorNotice } from "./NotionErrorNotice";
 
 type RecoveryProps = {
@@ -45,7 +46,7 @@ export function NotionRecovery({
             {t("notionPane.manage")}
           </Button>
         ) : null}
-        {retry ? (
+        {retry && canRetryNotionError(error) ? (
           <Button
             onClick={retry}
             type="button"

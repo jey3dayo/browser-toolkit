@@ -1,7 +1,13 @@
+import { useMemo } from "react";
 import { Stack } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
 import type { NotionError } from "@/schemas/notion";
+import {
+  isNotionAccessBlocked,
+  isNotionWorkspaceLimit,
+  recoversByWaiting,
+} from "@/utils/notion_rate_limit";
 
 const ERROR_MESSAGE: Record<NotionError["kind"], TranslationKey> = {
   conflict: "notionPane.errors.conflict",
@@ -24,25 +30,56 @@ const ERROR_MESSAGE: Record<NotionError["kind"], TranslationKey> = {
   validation: "notionPane.errors.validation",
 };
 
+const RELATIVE_WAIT_LIMIT_SECONDS = 60;
+
+function errorMessage({ kind, rateLimitReason }: NotionError): TranslationKey {
+  if (isNotionAccessBlocked(rateLimitReason)) {
+    return "notionPane.errors.accessBlocked";
+  }
+  if (kind === "rate-limited" && isNotionWorkspaceLimit(rateLimitReason)) {
+    return "notionPane.errors.rateLimitedWorkspace";
+  }
+  return ERROR_MESSAGE[kind];
+}
+
+function describeWait(retryAt: string | undefined): string {
+  const retryTime = retryAt ? new Date(retryAt) : undefined;
+  const seconds = retryTime
+    ? Math.ceil((retryTime.getTime() - Date.now()) / 1000)
+    : 0;
+  if (!retryTime || seconds <= 0) {
+    return t("notionPane.errors.retryLater");
+  }
+  return seconds <= RELATIVE_WAIT_LIMIT_SECONDS
+    ? t("notionPane.errors.retryInSeconds", { seconds })
+    : t("notionPane.errors.retryAtTime", {
+        time: retryTime.toLocaleTimeString("ja-JP", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
+}
+
 export function NotionErrorNotice({
   error,
 }: {
   error: NotionError;
 }): React.JSX.Element {
+  const waits = recoversByWaiting(error);
+  const { retryAt } = error;
+  const wait = useMemo(
+    () => (waits ? describeWait(retryAt) : undefined),
+    [retryAt, waits]
+  );
+  const codes = [error.code, error.rateLimitReason].filter(Boolean);
   return (
-    <Stack role="alert" spacing="small">
-      <p className="notion-error-message">{t(ERROR_MESSAGE[error.kind])}</p>
+    <Stack role={waits ? "status" : "alert"} spacing="small">
+      <p className="notion-error-message">{t(errorMessage(error))}</p>
+      {wait ? <Hint>{wait}</Hint> : null}
       {error.step === "existing-pages" ? (
         <Hint>{t("notionPane.errors.existingCheckFailed")}</Hint>
       ) : null}
-      {error.code ? <Hint>{error.code}</Hint> : null}
-      {error.retryAt ? (
-        <Hint>
-          {t("notionPane.errors.retryAt", {
-            date: new Date(error.retryAt).toLocaleString("ja-JP"),
-          })}
-        </Hint>
-      ) : null}
+      {codes.length > 0 ? <Hint>{codes.join(" · ")}</Hint> : null}
     </Stack>
   );
 }

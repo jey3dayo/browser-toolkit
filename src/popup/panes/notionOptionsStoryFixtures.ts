@@ -4,6 +4,7 @@ import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
   type NotionDatabaseSchema,
+  type NotionError,
   type NotionForm,
   type NotionRequest,
   NotionRequestSchema,
@@ -234,6 +235,38 @@ export function storyRuntime(
       default:
         return Promise.resolve(Result.fail("Unexpected Notion story request"));
     }
+  }
+  return { ...base, sendMessageToBackground };
+}
+
+type RateLimitedAction =
+  | "notionGetDatabaseSchema"
+  | "notionResolveDestinations";
+
+export function rateLimitedStoryRuntime(
+  action: RateLimitedAction,
+  waitSeconds: number,
+  rateLimitReason: string
+): PopupRuntime {
+  const base = storyRuntime();
+  function sendMessageToBackground<TRequest, TResponse>(
+    request: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    request: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const parsed = safeParse(NotionRequestSchema, request);
+    if (!(parsed.success && parsed.output.action === action)) {
+      return base.sendMessageToBackground(request);
+    }
+    const error: NotionError = {
+      code: "rate_limited",
+      kind: "rate-limited",
+      rateLimitReason,
+      retryAt: new Date(Date.now() + waitSeconds * 1000).toISOString(),
+      status: 429,
+    };
+    return Promise.resolve(Result.succeed(Result.fail(error)));
   }
   return { ...base, sendMessageToBackground };
 }

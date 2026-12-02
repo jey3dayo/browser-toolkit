@@ -8,6 +8,10 @@ import {
 } from "@/background/notion";
 import { initializeDiscoveryDebugMode } from "@/background/notion_destination_diagnostics";
 import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
+import {
+  startNotionRequestClock,
+  stubSessionStorage,
+} from "../helpers/notionRequests";
 
 const TOKEN = "ntn_dummy_test_token";
 const ORIGIN = "https://api.notion.com";
@@ -21,6 +25,7 @@ const FORM = "00000000-0000-4000-8000-000000000006";
 const PAGE_URL = "https://www.notion.so/page-00000000000040008000000000000005";
 const SOURCE_URL = "https://example.test/article";
 const OPTION = { id: "on%2B", name: "Existing" };
+const SEND_INTERVAL_MS = 400;
 const FORM_DATA: NotionForm = {
   clipAction: "bookmark",
   databaseId: DATABASE,
@@ -167,6 +172,8 @@ beforeEach(() => {
   network.mockReset();
   network.mockRejectedValue(new Error("Unexpected mock request"));
   vi.stubGlobal("fetch", network);
+  stubSessionStorage();
+  startNotionRequestClock();
 });
 
 afterEach(() => {
@@ -209,6 +216,10 @@ function captureDiscoveryLogs(
         addListener: (listener: (typeof listeners)[number]) => {
           listeners.push(listener);
         },
+      },
+      session: {
+        get: () => Promise.resolve({}),
+        set: () => Promise.resolve(),
       },
     },
   });
@@ -360,7 +371,7 @@ describe("Notion destination discovery diagnostics", () => {
     network.mockReturnValueOnce(response.promise);
 
     const discovery = listNotionDatabases(TOKEN);
-    expect(network).toHaveBeenCalled();
+    await vi.waitFor(() => expect(network).toHaveBeenCalled());
     initialMode.resolve({ debugMode: true });
     response.resolve(Response.json({}));
 
@@ -1849,7 +1860,7 @@ describe("Notion API", () => {
   });
 
   it("aborts the create request at 25 seconds and returns an unknown outcome", async () => {
-    vi.useFakeTimers();
+    vi.setTimerTickMode("manual");
     network
       .mockResolvedValueOnce(Response.json(source()))
       .mockImplementationOnce(
@@ -1861,6 +1872,7 @@ describe("Notion API", () => {
           })
       );
     const result = createNotionPage(TOKEN, FORM_DATA, INPUT);
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS);
     await vi.advanceTimersByTimeAsync(24_999);
     expect(network.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);

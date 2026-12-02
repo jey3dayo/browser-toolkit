@@ -9,6 +9,12 @@ import {
   resolveNotionDestinations,
   testNotionConnection,
 } from "@/background/notion";
+import {
+  cacheDestinations,
+  destinationCacheKey,
+  readCachedDestinations,
+} from "@/background/notion_destination_cache";
+import { notionDigest } from "@/background/notion_digest";
 import type {
   NotionAction,
   NotionResponse,
@@ -107,33 +113,35 @@ async function withToken<T>(
   return Result.isSuccess(token) ? execute(token.value) : token;
 }
 
-async function notionConnectionId(
+function notionConnectionId(
   token: string,
   { databaseId, dataSourceId }: NotionDatabaseDestination
 ): Promise<string> {
-  const input = new TextEncoder().encode(
-    JSON.stringify(["notion-destination", token, databaseId, dataSourceId])
-  );
-  const digest = await crypto.subtle.digest("SHA-256", input);
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+  return notionDigest(["notion-destination", token, databaseId, dataSourceId]);
 }
 
 async function resolveDestinationsForConnection(
   token: string,
-  destinations: NotionDatabaseDestination[]
+  { destinations, refresh }: RequestFor<"notionResolveDestinations">
 ): Promise<NotionResponse<"notionResolveDestinations">> {
+  const cacheKey = await destinationCacheKey(token, destinations);
+  const cached = refresh ? undefined : await readCachedDestinations(cacheKey);
+  if (cached) {
+    return Result.succeed(cached);
+  }
   const resolved = await resolveNotionDestinations(token, destinations);
   if (Result.isFailure(resolved)) {
     return resolved;
   }
   const options = await Promise.all(
-    resolved.value.map(async (option) => ({
+    resolved.value.options.map(async (option) => ({
       ...option,
       connectionId: await notionConnectionId(token, option),
     }))
   );
+  if (!resolved.value.incomplete) {
+    await cacheDestinations(cacheKey, options);
+  }
   return Result.succeed(options);
 }
 
@@ -307,9 +315,7 @@ const notionRuntimeHandlers: {
     ),
   notionResolveDestinations: (request, sendResponse) =>
     sendNotionResponse(
-      withToken((token) =>
-        resolveDestinationsForConnection(token, request.destinations)
-      ),
+      withToken((token) => resolveDestinationsForConnection(token, request)),
       sendResponse,
       { kind: "network" }
     ),

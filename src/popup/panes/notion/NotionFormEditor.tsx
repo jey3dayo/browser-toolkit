@@ -24,6 +24,7 @@ import {
   type NotionClipAction,
   type NotionError,
 } from "@/schemas/notion";
+import { canRetryNotionError } from "@/utils/notion_rate_limit";
 
 export function NotionFormEditor(
   props: NotionFormEditorProps
@@ -313,11 +314,13 @@ function NotionSchemaFeedback({
       {schema.status === "error" ? (
         <>
           <NotionErrorNotice error={schema.error} />
-          <ButtonRow>
-            <Button onClick={onRetry} type="button" variant="outline">
-              {t("notionPane.retry")}
-            </Button>
-          </ButtonRow>
+          {canRetryNotionError(schema.error) ? (
+            <ButtonRow>
+              <Button onClick={onRetry} type="button" variant="outline">
+                {t("notionPane.retry")}
+              </Button>
+            </ButtonRow>
+          ) : null}
         </>
       ) : null}
     </>

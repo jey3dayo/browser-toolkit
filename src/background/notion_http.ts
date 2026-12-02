@@ -10,9 +10,23 @@ import {
   type NotionConnection,
   type NotionError,
 } from "@/schemas/notion";
+import type { NotionRatePause } from "@/schemas/notion_session";
+import { debugLogSilently } from "@/utils/ignore_rejection";
+import { isNotionAccessBlocked } from "@/utils/notion_rate_limit";
+import {
+  resetNotionRequestLanes,
+  runInNotionLane,
+  type WaitBudget,
+} from "./notion_request_lane";
 
 const NOTION_VERSION = "2026-03-11";
 const NOTION_TIMEOUT_MS = 25_000;
+const READ_ATTEMPTS = 3;
+const AUTO_WAIT_LIMIT_MS = 8000;
+const BACKOFF_BASE_MS = 1000;
+const JITTER_MS = 250;
+const UUID_IN_PATH =
+  /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/giu;
 export const NOTION_MAX_BODY_BYTES = 500_000;
 const HTTP_SECONDS = /^\d+$/u;
 const HTTP_DATE = /^[a-z]{3}, \d{2} [a-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/iu;
@@ -36,17 +50,20 @@ export type ApiResponse = {
   response: Response;
 };
 
-export async function requestNotion(
-  token: string,
-  path: NotionPath,
-  body?: string,
-  method?: "PATCH"
-): Promise<NotionResult<ApiResponse>> {
-  const url = `${NOTION_API_ORIGIN}${path}`;
-  if (!isAllowedApiOrigin(url)) {
-    return Result.fail({ kind: "invalid-request" });
-  }
+type NotionCall = {
+  body?: string;
+  method: "GET" | "POST" | "PATCH";
+  path: NotionPath;
+  token: string;
+  url: string;
+};
 
+async function fetchNotion({
+  body,
+  method,
+  token,
+  url,
+}: NotionCall): Promise<NotionResult<ApiResponse>> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), NOTION_TIMEOUT_MS);
   try {
@@ -62,7 +79,7 @@ export async function requestNotion(
       cache: "no-store",
       credentials: "omit",
       headers,
-      method: method ?? (body === undefined ? "GET" : "POST"),
+      method,
       redirect: "error",
       signal: controller.signal,
     });
@@ -75,15 +92,13 @@ export async function requestNotion(
   }
 }
 
-function getRetryAt(value: string | null): string | undefined {
+function getRetryTime(value: string | null): number | undefined {
   if (value === null) {
     return undefined;
   }
   if (HTTP_SECONDS.test(value)) {
-    const retryDate = new Date(Date.now() + Number(value) * 1000);
-    return Number.isNaN(retryDate.getTime())
-      ? undefined
-      : retryDate.toISOString();
+    const retryTime = Date.now() + Number(value) * 1000;
+    return Number.isNaN(new Date(retryTime).getTime()) ? undefined : retryTime;
   }
   if (HTTP_DATE.test(value)) {
     const retryDate = new Date(value);
@@ -91,10 +106,148 @@ function getRetryAt(value: string | null): string | undefined {
       !Number.isNaN(retryDate.getTime()) &&
       retryDate.toUTCString() === value
     ) {
-      return retryDate.toISOString();
+      return retryDate.getTime();
     }
   }
   return undefined;
+}
+
+function parseApiError({ json, response }: ApiResponse) {
+  const parsed = safeParse(NotionApiErrorSchema, json);
+  return parsed.success && parsed.output.status === response.status
+    ? parsed.output
+    : undefined;
+}
+
+function getRatePause(
+  answer: ApiResponse,
+  attempt: number
+): NotionRatePause | undefined {
+  const { status } = answer.response;
+  if (!(status === 429 || status === 529)) {
+    return undefined;
+  }
+  const now = Date.now();
+  const backoffEnd = now + BACKOFF_BASE_MS * 2 ** (attempt - 1);
+  const retryTime = getRetryTime(answer.response.headers.get("Retry-After"));
+  const reason =
+    status === 429
+      ? parseApiError(answer)?.additional_data?.rate_limit_reason
+      : undefined;
+  return {
+    resumeAt: Math.ceil(
+      Math.max(retryTime ?? now, backoffEnd) + Math.random() * JITTER_MS
+    ),
+    status,
+    ...(reason && { reason }),
+  };
+}
+
+function refusedByPause({
+  reason,
+  resumeAt,
+  status,
+}: NotionRatePause): NotionError {
+  return {
+    kind: status === 429 ? "rate-limited" : "overloaded",
+    retryAt: new Date(resumeAt).toISOString(),
+    status,
+    ...(reason && { rateLimitReason: reason }),
+  };
+}
+
+async function sendNotion(
+  call: NotionCall,
+  attempts: number,
+  budget: WaitBudget,
+  attempt = 1,
+  lastAnswer?: ApiResponse
+): Promise<NotionResult<ApiResponse>> {
+  const outcome = await runInNotionLane(call.token, budget, async () => {
+    const result = await fetchNotion(call);
+    const pause = Result.isSuccess(result)
+      ? getRatePause(result.value, attempt)
+      : undefined;
+    if (pause) {
+      debugLogSilently(
+        "notion",
+        "rate limited",
+        {
+          attempt,
+          endpoint: `${call.method} ${call.path.replaceAll(UUID_IN_PATH, ":id")}`,
+          reason: pause.reason,
+          status: pause.status,
+          waitMs: pause.resumeAt - Date.now(),
+        },
+        "info"
+      );
+    }
+    return { pause, value: result };
+  });
+  if ("refused" in outcome) {
+    return lastAnswer
+      ? Result.succeed(lastAnswer)
+      : Result.fail(refusedByPause(outcome.refused));
+  }
+  const { pause, value: result } = outcome;
+  if (
+    Result.isFailure(result) ||
+    !pause ||
+    attempt >= attempts ||
+    isNotionAccessBlocked(pause.reason)
+  ) {
+    return result;
+  }
+  return sendNotion(call, attempts, budget, attempt + 1, result.value);
+}
+
+function isReadCall({ method, path }: NotionCall): boolean {
+  return (
+    method === "GET" ||
+    (method === "POST" &&
+      (path === "/v1/search" ||
+        (path.startsWith("/v1/data_sources/") && path.endsWith("/query"))))
+  );
+}
+
+const readsInFlight = new Map<string, Promise<NotionResult<ApiResponse>>>();
+
+export function resetNotionRequestState(): void {
+  readsInFlight.clear();
+  resetNotionRequestLanes();
+}
+
+export function requestNotion(
+  token: string,
+  path: NotionPath,
+  body?: string,
+  method?: "PATCH"
+): Promise<NotionResult<ApiResponse>> {
+  const url = `${NOTION_API_ORIGIN}${path}`;
+  if (!isAllowedApiOrigin(url)) {
+    return Promise.resolve(Result.fail({ kind: "invalid-request" }));
+  }
+  const call: NotionCall = {
+    body,
+    method: method ?? (body === undefined ? "GET" : "POST"),
+    path,
+    token,
+    url,
+  };
+  const budget = { remainingMs: AUTO_WAIT_LIMIT_MS };
+  if (!isReadCall(call)) {
+    return sendNotion(call, 1, budget);
+  }
+  const key = JSON.stringify([token, call.method, path, body]);
+  const shared = readsInFlight.get(key);
+  if (shared) {
+    return shared;
+  }
+  const pending = sendNotion(call, READ_ATTEMPTS, budget).finally(() => {
+    readsInFlight.delete(key);
+  });
+  readsInFlight.set(key, pending);
+  return pending;
 }
 
 function redactMessage(
@@ -129,23 +282,22 @@ const HTTP_ERROR_KIND: Readonly<Partial<Record<number, NotionError["kind"]>>> =
   };
 
 export function classifyHttpError(
-  { json, response }: ApiResponse,
+  answer: ApiResponse,
   token: string,
   privateValues: readonly string[] = []
 ): NotionError {
+  const { response } = answer;
   const { status } = response;
-  const parsed = safeParse(NotionApiErrorSchema, json);
-  const apiError =
-    parsed.success && parsed.output.status === status
-      ? parsed.output
-      : undefined;
+  const apiError = parseApiError(answer);
   const code = apiError?.code;
   const message =
     apiError && redactMessage(apiError.message, [token, ...privateValues]);
-  const retryAt =
+  const retryTime =
     status === 429 || status === 529
-      ? getRetryAt(response.headers.get("Retry-After"))
+      ? getRetryTime(response.headers.get("Retry-After"))
       : undefined;
+  const rateLimitReason =
+    status === 429 ? apiError?.additional_data?.rate_limit_reason : undefined;
   const kind =
     HTTP_ERROR_KIND[status] ??
     (code === "validation_error" ? "validation" : "http");
@@ -154,7 +306,10 @@ export function classifyHttpError(
     status,
     ...(code && redactMessage(code, [token]) === code && { code }),
     ...(message && { message }),
-    ...(retryAt && { retryAt }),
+    ...(rateLimitReason && { rateLimitReason }),
+    ...(retryTime !== undefined && {
+      retryAt: new Date(retryTime).toISOString(),
+    }),
   };
 }
 
