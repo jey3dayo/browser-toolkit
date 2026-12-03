@@ -66,13 +66,14 @@ export function directClipForm(
 }
 
 export function directClipStep({
+  candidatePending,
   candidates,
   comparisons,
   destinations,
-  extraLoading,
   local,
   siteKnown,
 }: {
+  candidatePending: boolean;
   candidates: readonly NotionForm[];
   comparisons: ReadonlyMap<string, NotionFormComparison>;
   destinations: {
@@ -80,7 +81,6 @@ export function directClipStep({
     loading: boolean;
     options?: ReadonlyMap<string, unknown>;
   };
-  extraLoading: boolean;
   local: LocalClipState;
   siteKnown: boolean;
 }): DirectClipStep {
@@ -101,7 +101,7 @@ export function directClipStep({
   if (isSelectableForm(first, destinations.options, comparisons)) {
     return "clip";
   }
-  if (extraLoading) {
+  if (candidatePending) {
     return "wait";
   }
   return directClipForm(candidates, destinations.options, comparisons)

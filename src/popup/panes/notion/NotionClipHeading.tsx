@@ -84,7 +84,7 @@ export function NotionClipHeading({
   headingRef: React.Ref<HTMLHeadingElement>;
   visuallyHidden?: boolean;
 }): React.JSX.Element {
-  const hidden = visuallyHidden ? "notion-visually-hidden" : undefined;
+  const hidden = visuallyHidden ? "mbu-visually-hidden" : undefined;
   return (
     <div
       className="notion-clip-destination"

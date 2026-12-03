@@ -102,6 +102,8 @@ describe("stored site forms", () => {
     "b..test",
     "b.test.",
     "b test",
+    "999.999.999.999",
+    "0x7f.1",
   ])("rejects %j so the whole record reads as empty", (host) => {
     expect(parse(host)).toBe(false);
   });

@@ -116,6 +116,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_D),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("読書ログ");
     expect(rowNames()).toEqual(["読書ログ", "メモ", "記事一覧", "その他"]);
@@ -130,6 +131,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_D, "other.example.test"),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("別の保存先");
     expect(chipNames().slice(0, 3)).toEqual(["別の保存先", "記事一覧", "メモ"]);
@@ -143,6 +145,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_C),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("メモ");
     expect(pressedChip()).toEqual(["メモ"]);
@@ -156,6 +159,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_GONE),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("別の保存先");
     expect(pressedChip()).toEqual(["別の保存先"]);
@@ -175,6 +179,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_C, "extensions"),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").isConnected).toBe(true);
 
     expect(heading()).toBe("別の保存先");
   });
@@ -190,6 +195,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_C),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("別の保存先");
     expect(rowNames()).not.toContain("メモ");
@@ -203,6 +209,7 @@ describe("Notion destination chips", () => {
       siteForms: visit(FORM_A),
     });
     await renderDirect(runtime);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("記事一覧");
     expect(chipGroup()).toBeNull();
@@ -351,6 +358,10 @@ describe("Notion destination chips", () => {
     );
     expect(titles.every((title) => title?.startsWith("記事一覧"))).toBe(true);
     expect(new Set(titles).size).toBe(2);
+    for (const title of titles) {
+      const parts = title?.split(" · ") ?? [];
+      expect(new Set(parts).size).toBe(parts.length);
+    }
   });
 
   it("reads only the clip tab itself, not a second time for a site memory, when no site has been remembered", async () => {
@@ -441,11 +452,11 @@ describe("Notion destination chips: what is shown", () => {
 
     const title = dom.window.document.querySelector("h2");
     expect(title?.textContent).toBe("記事一覧");
-    expect(title?.classList.contains("notion-visually-hidden")).toBe(true);
+    expect(title?.classList.contains("mbu-visually-hidden")).toBe(true);
     expect(
       dom.window.document
         .querySelector(".notion-clip-destination .hint")
-        ?.classList.contains("notion-visually-hidden")
+        ?.classList.contains("mbu-visually-hidden")
     ).toBe(true);
     expect(() => getButton("保存先を切り替え")).toThrow();
     expect(getButton("このフォームを編集")).toBeTruthy();
@@ -459,9 +470,41 @@ describe("Notion destination chips: what is shown", () => {
     await renderDirect(runtime);
 
     const title = dom.window.document.querySelector("h2");
-    expect(title?.classList.contains("notion-visually-hidden")).toBe(false);
+    expect(title?.classList.contains("mbu-visually-hidden")).toBe(false);
     expect(getButton("保存先を切り替え")).toBeTruthy();
     expect(getButton("このフォームを編集")).toBeTruthy();
+  });
+});
+
+describe("Notion destination chips: memory that appears while open", () => {
+  it("keeps the chips on screen when the first site memory is saved while the screen is open", async () => {
+    const { runtime } = testRuntime({
+      forms: FORMS,
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+    const names = rowNames();
+    const counts: number[] = [];
+    const observer = new dom.window.MutationObserver(() => {
+      counts.push(rowNames().length);
+    });
+    observer.observe(dom.window.document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    await act(async () => {
+      await runtime.storageLocalSet({ notionSiteForms: visit(FORM_A) });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: FORMS } }, "local");
+      }
+      await flush(dom.window);
+    });
+    observer.disconnect();
+
+    expect(counts).not.toContain(0);
+    expect(rowNames()).toEqual(names);
   });
 });
 
@@ -538,6 +581,129 @@ describe("Notion destination chips: page and form changes", () => {
     await renderDirect(runtime);
 
     expect(heading()).toBe("メモ");
+  });
+
+  it("opens the form of the page the tab is heading to, not the last used form of the page it is leaving", async () => {
+    const leaving = { ...tabOn(SITE_A), pendingUrl: `https://${SITE_B}/page` };
+    const getActive = vi
+      .fn<PopupRuntime["getActiveTab"]>()
+      .mockResolvedValueOnce(Result.succeed(leaving))
+      .mockResolvedValue(Result.succeed(tabOn(SITE_B)));
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getActive,
+      getTab: async () => Result.succeed(tabOn(SITE_B)),
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+      siteForms: sites,
+    });
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("別の保存先");
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([
+      { formId: FORM_B, sourceUrl: `https://${SITE_B}/page` },
+    ]);
+  });
+
+  it("opens the last used form even when a form with the same summary in another database cannot be read", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        pairs.some(({ dataSourceId }) => dataSourceId === SOURCE_B)
+          ? Result.fail({ kind: "network" })
+          : resolveNames(pairs),
+    });
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("記事一覧");
+    expect(saveButton().disabled).toBe(false);
+    expect(rowNames()).not.toContain("別の保存先");
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([{ formId: FORM_A }]);
+  });
+
+  it("stops after three loads when the tab keeps changing, and decides again from the page it is on when asked to pick again", async () => {
+    const current = { host: SITE_A };
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getActive: async () => Result.succeed(tabOn(current.host)),
+      getTab: async () => Result.succeed(tabOn(SITE_B)),
+      lastFormId: FORM_C,
+      resolveDestinations: resolveNames,
+      siteForms: sites,
+    });
+    await renderDirect(runtime);
+
+    expect(dom.window.document.body.textContent).toContain(
+      "対象を選び直してください"
+    );
+    expect(runtime.getTab).toHaveBeenCalledTimes(3);
+
+    current.host = SITE_B;
+    await click("対象を選び直す");
+
+    expect(heading()).toBe("別の保存先");
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([
+      { formId: FORM_B, sourceUrl: `https://${SITE_B}/page` },
+    ]);
+  });
+
+  it("opens the fallback form that resolves without waiting for a chip-only destination", async () => {
+    const slow = deferred<NotionDatabaseOption[]>();
+    const chipOnly: NotionForm = { ...FORM, clipAction: "webpage-content" };
+    const { runtime } = testRuntime({
+      forms: [chipOnly, SECOND_FORM, THIRD_FORM],
+      lastFormId: FORM_B,
+      resolveDestinations: (pairs) => {
+        if (pairs.some(({ dataSourceId }) => dataSourceId === SOURCE_A)) {
+          return slow.promise;
+        }
+        return resolveNames(
+          pairs.filter(({ dataSourceId }) => dataSourceId !== SOURCE_C)
+        );
+      },
+      siteForms: visit(FORM_C),
+    });
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("別の保存先");
+    expect(saveButton().disabled).toBe(false);
+    expect(rowNames()).not.toContain("記事一覧");
+
+    await act(async () => {
+      slow.complete(
+        resolveNames([{ databaseId: DATABASE, dataSourceId: SOURCE_A }])
+      );
+      await flush(dom.window);
+    });
+    expect(rowNames()).toContain("記事一覧");
+  });
+
+  it("tells destinations that look the same apart in the visible chip text", async () => {
+    const archive: NotionForm = {
+      ...FORM,
+      dataSourceId: SOURCE_B,
+      id: FORM_B,
+    };
+    const { runtime } = testRuntime({
+      forms: [FORM, archive],
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        pairs.map((pair) => ({
+          ...pair,
+          label: "Inbox",
+          parentLabel: pair.dataSourceId === SOURCE_B ? "Archive" : "Projects",
+        })),
+    });
+    await renderDirect(runtime);
+
+    const [first, second] = chipNames();
+    expect(first).not.toBe(second);
+    expect(first).toContain("Projects");
+    expect(second).toContain("Archive");
   });
 
   it("still opens the form that resolves when another chip's destination cannot be read", async () => {

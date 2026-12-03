@@ -41,6 +41,7 @@ import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
 import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
+import { useHeldCardHeight } from "@/popup/panes/notion/useHeldCardHeight";
 import {
   type EditingClip,
   type LocalClipState,
@@ -498,18 +499,27 @@ export function NotionPane({
     [confirm, dirty, editTarget, form, goToOptions, onEditForm]
   );
   const editFromHeading = useCallback(() => editForm(), [editForm]);
+  const card = useHeldCardHeight(view.screen === "loading");
+  const holdCardHeight = card.hold;
+  const switchTo = useCallback(
+    (selected: NotionForm) => {
+      holdCardHeight();
+      chooseForm(selected);
+    },
+    [chooseForm, holdCardHeight]
+  );
   const selectChip = useCallback(
     (selected: NotionForm) => {
       if (selected.id === form?.id) {
         return;
       }
       if (dirty) {
-        confirm(() => chooseForm(selected));
+        confirm(() => switchTo(selected));
       } else {
-        chooseForm(selected);
+        switchTo(selected);
       }
     },
-    [chooseForm, confirm, dirty, form?.id]
+    [confirm, dirty, form?.id, switchTo]
   );
   const { reselect, retrySelection } = clip;
   const reselectTarget = useCallback(() => {
@@ -609,7 +619,7 @@ export function NotionPane({
   }
 
   return (
-    <PaneCard>
+    <PaneCard ref={card.ref} style={card.style}>
       <NotionClipDestinationBlock
         assignment={saveTarget?.assignment}
         chips={clip.chips}

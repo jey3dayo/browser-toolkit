@@ -36,6 +36,8 @@ const LONG_NAME =
 
 type Destination = { id: string; label: string };
 
+const schemaGate = { delayMs: 0 };
+
 function destination(index: number, label: string): Destination {
   return {
     id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -119,7 +121,12 @@ function createChipRuntime({
           dataSourceId: request.output.dataSourceId,
           properties: [{ id: "title", name: "名前", type: "title" }],
         };
-        return Promise.resolve(Result.succeed(Result.succeed(schema)));
+        return new Promise((resolve) => {
+          setTimeout(
+            () => resolve(Result.succeed(Result.succeed(schema))),
+            schemaGate.delayMs
+          );
+        });
       }
       default:
         return Promise.resolve(Result.fail("Unexpected Notion story request"));
@@ -261,6 +268,41 @@ export const Switching: Story = {
   },
 };
 
+export const HoldsHeightWhileSwitching: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: THREE,
+      lastFormIndex: 0,
+      siteFormIndex: 1,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    const card = group.closest<HTMLElement>(".pane-surface");
+    const before = card?.getBoundingClientRect().height ?? 0;
+    schemaGate.delayMs = 600;
+    try {
+      await userEvent.click(
+        within(group).getByRole("button", { name: WEB_CLIPS_CHIP })
+      );
+      await expect(
+        within(group).getByRole("button", { name: WEB_CLIPS_CHIP })
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(card?.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+        before
+      );
+    } finally {
+      schemaGate.delayMs = 0;
+    }
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("heading", { name: "Web Clips" })
+      ).toBeInTheDocument()
+    );
+  },
+};
+
 export const Keyboard: Story = {
   args: storyArgs(
     createChipRuntime({
@@ -318,6 +360,49 @@ export const LongNames: Story = {
     await expect(
       chips.every((chip) => chip.getBoundingClientRect().right <= rowRight)
     ).toBe(true);
+
+    const first = chips[0].getBoundingClientRect();
+    const gear = canvas
+      .getByRole("button", { name: "このフォームを編集" })
+      .getBoundingClientRect();
+    const other = canvas
+      .getByRole("button", { name: OTHER })
+      .getBoundingClientRect();
+    await expect(other.top).toBeGreaterThanOrEqual(first.bottom);
+    await expect(gear.top).toBeLessThan(first.bottom);
+    await expect(gear.bottom).toBeGreaterThan(first.top);
+    await expect(gear.right).toBeLessThanOrEqual(rowRight);
+  },
+};
+
+export const Dark: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: THREE,
+      lastFormIndex: 0,
+      siteFormIndex: 1,
+    })
+  ),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    const [selected, unselected] = within(group).getAllByRole("button");
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    const rest = getComputedStyle(unselected);
+    await expect(rest.borderColor).not.toBe(rest.backgroundColor);
+    const restBorder = rest.borderColor;
+    const restBackground = rest.backgroundImage;
+    if (!("__vitest_browser__" in globalThis)) {
+      return;
+    }
+    const { userEvent: pointer } = await import("vitest/browser");
+    await pointer.hover(unselected);
+    await waitFor(() => {
+      const hovered = getComputedStyle(unselected);
+      expect(hovered.borderColor).not.toBe(restBorder);
+      expect(hovered.backgroundImage).not.toBe(restBackground);
+    });
   },
 };
 

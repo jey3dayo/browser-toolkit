@@ -1,6 +1,8 @@
 import {
+  destinationDetails,
   displayDestinationLabel,
-  formDestinationLabel,
+  formDestinationSummaryWithoutClipAction,
+  formMappingSummary,
   sharedDestinationDetail,
 } from "@/popup/panes/notion/destinationLabel";
 import {
@@ -10,11 +12,15 @@ import {
 } from "@/popup/panes/notion/notionDirectClip";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
-import { notionDestinationId } from "@/utils/notion_destination";
+import {
+  normalizeNotionDestinationText,
+  notionDestinationId,
+} from "@/utils/notion_destination";
 
 export type DestinationChip = {
   form: NotionForm;
   label: string;
+  name: string;
   title: string;
 };
 
@@ -76,26 +82,54 @@ export function destinationChips(
     sharing: ReadonlySet<string>;
   }
 ): DestinationChip[] {
-  return forms.flatMap((form) => {
+  const named = forms.flatMap((form) => {
     const destination = options?.get(notionDestinationId(form));
-    if (!destination) {
-      return [];
-    }
-    const name = displayDestinationLabel(destination.label);
-    const label = sharing.has(form.id)
-      ? `${name} · ${sharedDestinationDetail(form)}`
-      : name;
-    const full = formDestinationLabel(
-      destination,
+    return destination
+      ? [
+          {
+            destination,
+            form,
+            name: displayDestinationLabel(destination.label),
+          },
+        ]
+      : [];
+  });
+  const destinationsByName = new Map<string, Set<string>>();
+  for (const { destination, name } of named) {
+    const key = normalizeNotionDestinationText(name);
+    const known = destinationsByName.get(key) ?? new Set<string>();
+    known.add(notionDestinationId(destination));
+    destinationsByName.set(key, known);
+  }
+  return named.map(({ destination, form, name }) => {
+    const clashes =
+      (destinationsByName.get(normalizeNotionDestinationText(name))?.size ??
+        0) > 1;
+    const details = clashes ? destinationDetails(destination) : "";
+    const shared = sharing.has(form.id);
+    const label = [name, details, shared && sharedDestinationDetail(form)]
+      .filter(Boolean)
+      .join(" · ");
+    const comparison = comparisons.get(form.id)?.text;
+    const rest = shared
+      ? formDestinationSummaryWithoutClipAction(
+          clashes ? undefined : destination,
+          form,
+          comparison
+        )
+      : [
+          clashes ? "" : destinationDetails(destination),
+          formMappingSummary(form),
+          comparison,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+    const accessibleName = [label, rest].filter(Boolean).join(" · ");
+    return {
       form,
-      comparisons.get(form.id)?.text
-    );
-    return [
-      {
-        form,
-        label,
-        title: `${label}${full.startsWith(name) ? full.slice(name.length) : ` · ${full}`}`,
-      },
-    ];
+      label,
+      name: accessibleName,
+      title: shared || clashes ? accessibleName : label,
+    };
   });
 }

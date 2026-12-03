@@ -13,8 +13,9 @@ export function notionSiteHost(url: string | undefined): string | undefined {
   }
   try {
     const { hostname, protocol } = new URL(url);
-    return WEB_PROTOCOLS.has(protocol) && is(NotionSiteHostSchema, hostname)
-      ? hostname
+    const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
+    return WEB_PROTOCOLS.has(protocol) && is(NotionSiteHostSchema, host)
+      ? host
       : undefined;
   } catch {
     return undefined;

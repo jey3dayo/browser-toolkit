@@ -27,7 +27,10 @@ function formsComparedWithAny(
   return forms.filter(({ id }) => matched.has(id));
 }
 
-type ClipSite = { host: string | null; target: ClipTarget | undefined };
+export type ClipSite = {
+  host: string | null;
+  target: ClipTarget | undefined;
+};
 
 function useClipSite(
   runtime: PopupRuntime,
@@ -93,7 +96,8 @@ export function useNotionClipChoices({
   );
   const hostReady =
     !chipsEnabled ||
-    (ready !== undefined && (!hasSiteMemory || site !== undefined));
+    (ready !== undefined &&
+      (!(deciding && hasSiteMemory) || site !== undefined));
   const forms = ready?.forms ?? null;
   const lastFormId = ready?.lastFormId;
   const siteFormId = ready
@@ -145,9 +149,10 @@ export function useNotionClipChoices({
     chipSeeds,
     chipsEnabled,
     extraForms,
+    head: chipsEnabled ? judged : undefined,
     hostReady,
     rereadSite,
     resolved,
-    siteTarget: site?.target,
+    site,
   };
 }

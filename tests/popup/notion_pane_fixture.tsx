@@ -280,7 +280,7 @@ export function testRuntime({
     ...base,
     getActiveTab: vi.fn(getActive),
     getRecentWebTab: vi.fn(getRecent ?? getActive),
-    getTab: vi.fn(getTab ?? base.getTab),
+    getTab: vi.fn(getTab ?? (() => getActive())),
     isExtensionPage: true,
     openUrl: vi.fn<(url: string) => void>(),
     readNotionArticle: vi.fn(readArticle ?? base.readNotionArticle),

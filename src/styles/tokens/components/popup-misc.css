@@ -1165,17 +1165,28 @@ input[type="checkbox"] {
   min-width: 0;
 }
 
-.notion-destination-chips > .notion-clip-heading-actions {
-  margin-inline-start: auto;
+.notion-destination-chips {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: flex-start;
+  min-width: 0;
 }
 
-.notion-destination-chips,
-.notion-destination-chip-group {
+.notion-destination-chips > .notion-clip-heading-actions {
+  flex: none;
+}
+
+.notion-destination-chip-list {
   display: flex;
+  flex: 1 1 0;
   flex-wrap: wrap;
   gap: var(--spacing-sm);
   align-items: center;
   min-width: 0;
+}
+
+.notion-destination-chip-group {
+  display: contents;
 }
 
 .notion-destination-chip {
@@ -1193,7 +1204,7 @@ input[type="checkbox"] {
   cursor: pointer;
   user-select: none;
   background: var(--color-surface-2);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--color-border-ui);
   border-radius: var(--radius-pill);
   transition:
     background var(--motion-duration-fast) ease,
@@ -1227,6 +1238,7 @@ input[type="checkbox"] {
       var(--color-surface-hover),
       var(--color-surface-hover)
     );
+    border-color: var(--color-text-muted);
   }
 }
 
@@ -1241,15 +1253,6 @@ input[type="checkbox"] {
 .notion-clip-destination[data-visually-hidden],
 .notion-clip-destination[data-visually-hidden] .notion-clip-heading {
   display: contents;
-}
-
-.notion-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
 }
 
 .notion-clip-heading {

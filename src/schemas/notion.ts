@@ -420,10 +420,18 @@ export const NotionLastFormIdSchema = UuidSchema;
 export const NOTION_SITE_FORMS_LIMIT = 50;
 export const NOTION_SITE_HOST_MAX_LENGTH = 253;
 const NOTION_SITE_HOST = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u;
+function isCanonicalHostname(host: string): boolean {
+  try {
+    return new URL(`http://${host}/`).hostname === host;
+  } catch {
+    return false;
+  }
+}
 export const NotionSiteHostSchema = pipe(
   string(),
   maxLength(NOTION_SITE_HOST_MAX_LENGTH),
-  regex(NOTION_SITE_HOST)
+  regex(NOTION_SITE_HOST),
+  check(isCanonicalHostname)
 );
 export const NotionSiteFormSchema = strictObject({
   formId: UuidSchema,

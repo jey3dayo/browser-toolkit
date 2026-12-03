@@ -8,17 +8,20 @@ import { notionDestinationId } from "@/utils/notion_destination";
 
 const NO_FORMS: readonly NotionForm[] = [];
 
+type Answers = {
+  answered: ReadonlySet<string>;
+  connection: string | null;
+  forms: readonly NotionForm[];
+  options: ReadonlyMap<string, NotionResolvedDestination>;
+  runtime: PopupRuntime;
+};
+
 function useSeparatelyResolvedDestinations(
   runtime: PopupRuntime,
   forms: readonly NotionForm[],
   connection: string | null
 ) {
-  const [loaded, setLoaded] = useState<{
-    connection: typeof connection;
-    forms: typeof forms;
-    options: ReadonlyMap<string, NotionResolvedDestination>;
-    runtime: PopupRuntime;
-  } | null>(null);
+  const [loaded, setLoaded] = useState<Answers | null>(null);
   useEffect(() => {
     if (!connection || forms.length === 0) {
       return;
@@ -30,30 +33,40 @@ function useSeparatelyResolvedDestinations(
         return [notionDestinationId(pair), pair];
       })
     );
-    Promise.all(
-      [...pairs].map(async ([id, pair]) => {
-        const result = await sendNotionRequest(runtime, {
-          action: "notionResolveDestinations",
-          destinations: [pair],
-        });
+    for (const [id, pair] of pairs) {
+      sendNotionRequest(runtime, {
+        action: "notionResolveDestinations",
+        destinations: [pair],
+      }).then((result) => {
+        if (!active) {
+          return;
+        }
         const option = Result.isSuccess(result)
           ? result.value.find(
               (candidate) =>
                 candidate.label && notionDestinationId(candidate) === id
             )
           : undefined;
-        return option ? ([id, option] as const) : undefined;
-      })
-    ).then((entries) => {
-      if (active) {
-        setLoaded({
-          connection,
-          forms,
-          options: new Map(entries.filter((entry) => entry !== undefined)),
-          runtime,
+        setLoaded((previous) => {
+          const base =
+            previous?.forms === forms &&
+            previous.connection === connection &&
+            previous.runtime === runtime
+              ? previous
+              : undefined;
+          return {
+            answered: new Set([...(base?.answered ?? []), id]),
+            connection,
+            forms,
+            options: new Map([
+              ...(base?.options ?? []),
+              ...(option ? [[id, option] as const] : []),
+            ]),
+            runtime,
+          };
         });
-      }
-    });
+      });
+    }
     return () => {
       active = false;
     };
@@ -61,28 +74,72 @@ function useSeparatelyResolvedDestinations(
   const current =
     loaded?.forms === forms &&
     loaded.connection === connection &&
-    loaded.runtime === runtime;
-  return {
-    loading: Boolean(connection && forms.length > 0 && !current),
-    options: current ? loaded.options : undefined,
-  };
+    loaded.runtime === runtime
+      ? loaded
+      : undefined;
+  const pending = useMemo(
+    () =>
+      new Set(
+        connection
+          ? forms
+              .map(notionDestinationId)
+              .filter((id) => !current?.answered.has(id))
+          : []
+      ),
+    [connection, current, forms]
+  );
+  return { options: current?.options, pending };
 }
 
 export function useNotionClipDestinations(
   runtime: PopupRuntime,
-  resolved: readonly NotionForm[] | null,
-  extraForms: readonly NotionForm[],
-  connection: string | null
+  {
+    candidates,
+    connection,
+    extraForms,
+    head,
+    resolved,
+  }: {
+    candidates: readonly NotionForm[];
+    connection: string | null;
+    extraForms: readonly NotionForm[];
+    head: NotionForm | undefined;
+    resolved: readonly NotionForm[] | null;
+  }
 ) {
-  const main = useNotionDestinations(runtime, resolved, connection);
+  const bundled = useNotionDestinations(runtime, resolved, connection);
+  const headOnly = useMemo(
+    () => (bundled.error && head ? [head] : NO_FORMS),
+    [bundled.error, head]
+  );
+  const fallback = useSeparatelyResolvedDestinations(
+    runtime,
+    headOnly,
+    connection
+  );
+  const fallbackAnswered =
+    fallback.options !== undefined && fallback.pending.size === 0;
+  const recovered = Boolean(fallback.options?.size) && fallbackAnswered;
+  const main = useMemo(
+    () => ({
+      ...bundled,
+      error:
+        bundled.error && fallbackAnswered && !recovered
+          ? bundled.error
+          : undefined,
+      loading: bundled.loading || (headOnly.length > 0 && !fallbackAnswered),
+      options: recovered ? fallback.options : bundled.options,
+    }),
+    [bundled, fallback.options, fallbackAnswered, headOnly, recovered]
+  );
   const unresolved = useMemo(
     () =>
-      main.options && !main.error
+      main.options && !main.error && !main.loading
         ? extraForms.filter(
             (form) => !main.options?.has(notionDestinationId(form))
           )
         : NO_FORMS,
-    [extraForms, main.error, main.options]
+    [extraForms, main.error, main.loading, main.options]
   );
   const extra = useSeparatelyResolvedDestinations(
     runtime,
@@ -96,5 +153,8 @@ export function useNotionClipDestinations(
         : main.options,
     [extra.options, main.options]
   );
-  return { destinations: { ...main, options }, extraLoading: extra.loading };
+  const candidatesPending = candidates.some((form) =>
+    extra.pending.has(notionDestinationId(form))
+  );
+  return { candidatesPending, destinations: { ...main, options } };
 }

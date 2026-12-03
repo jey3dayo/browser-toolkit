@@ -59,36 +59,38 @@ export function NotionDestinationChips({
   );
   return (
     <div className="notion-destination-chips">
-      <ToggleGroup
-        aria-label={t("notionPane.destinationChips")}
-        disabled={disabled}
-        onValueChange={select}
-        value={selectedId ? [selectedId] : []}
-        className="notion-destination-chip-group"
-      >
-        {items.map(({ form, label, title }) => (
-          <Toggle
-            aria-label={title}
-            key={form.id}
-            title={title}
-            value={form.id}
-            className="notion-destination-chip"
-          >
-            <span className="notion-destination-chip-label">{label}</span>
-          </Toggle>
-        ))}
-      </ToggleGroup>
-      <Button
-        className="notion-destination-chip"
-        disabled={disabled}
-        onClick={onOther}
-        type="button"
-      >
-        <Icon aria-hidden="true" name="plus" size={14} />
-        <span className="notion-destination-chip-label">
-          {t("notionPane.otherDestinations")}
-        </span>
-      </Button>
+      <div className="notion-destination-chip-list">
+        <ToggleGroup
+          aria-label={t("notionPane.destinationChips")}
+          disabled={disabled}
+          onValueChange={select}
+          value={selectedId ? [selectedId] : []}
+          className="notion-destination-chip-group"
+        >
+          {items.map(({ form, label, name, title }) => (
+            <Toggle
+              aria-label={name}
+              key={form.id}
+              title={title}
+              value={form.id}
+              className="notion-destination-chip"
+            >
+              <span className="notion-destination-chip-label">{label}</span>
+            </Toggle>
+          ))}
+        </ToggleGroup>
+        <Button
+          className="notion-destination-chip"
+          disabled={disabled}
+          onClick={onOther}
+          type="button"
+        >
+          <Icon aria-hidden="true" name="plus" size={14} />
+          <span className="notion-destination-chip-label">
+            {t("notionPane.otherDestinations")}
+          </span>
+        </Button>
+      </div>
       {children}
     </div>
   );
