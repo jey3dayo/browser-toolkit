@@ -56,21 +56,26 @@ const sakeArgs = {
   surface: "popup" as const,
 };
 
-async function optionNames(
+async function expectOptions(
   page: ReturnType<typeof within>,
-  combobox: HTMLElement
-): Promise<string[]> {
+  combobox: HTMLElement,
+  expected: string[]
+): Promise<void> {
   combobox.focus();
   await userEvent.keyboard("{ArrowDown}");
-  const list = await page.findByRole("listbox");
-  const names = within(list)
-    .getAllByRole("option")
-    .map((option) => option.textContent?.replace("✓", "").trim() ?? "");
+  await waitFor(() =>
+    expect(
+      page
+        .queryAllByRole("option")
+        .map((option: HTMLElement) =>
+          option.textContent?.replace("✓", "").trim()
+        )
+    ).toEqual(expected)
+  );
   await userEvent.keyboard("{Escape}");
   await waitFor(() =>
     expect(page.queryByRole("listbox")).not.toBeInTheDocument()
   );
-  return names;
 }
 
 async function openClip(canvas: ReturnType<typeof within>) {
@@ -88,18 +93,10 @@ export const SakeColumns: Story = {
     const page = within(canvasElement.ownerDocument.body);
     await openClip(canvas);
     const comboboxOf = (name: string) => canvas.getByRole("combobox", { name });
-    await expect(await optionNames(page, comboboxOf("rank"))).toEqual(
-      RANK_LABELS
-    );
-    await expect(await optionNames(page, comboboxOf("カテゴリ"))).toEqual(
-      CATEGORY_LABELS
-    );
-    await expect(await optionNames(page, comboboxOf("タグ"))).toEqual(
-      TAG_LABELS
-    );
-    await expect(await optionNames(page, comboboxOf("ステータス"))).toEqual(
-      STATUS_LABELS
-    );
+    await expectOptions(page, comboboxOf("rank"), RANK_LABELS);
+    await expectOptions(page, comboboxOf("カテゴリ"), CATEGORY_LABELS);
+    await expectOptions(page, comboboxOf("タグ"), TAG_LABELS);
+    await expectOptions(page, comboboxOf("ステータス"), STATUS_LABELS);
     await expect(
       canvas.queryByText(
         "ページから値を取得できませんでした。空欄のまま保存できます。"
@@ -119,10 +116,11 @@ export const SakeSavesChosenValues: Story = {
     rank.focus();
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.click(await page.findByRole("option", { name: "A-" }));
-    await expect(rank).toHaveValue("A-");
+    await waitFor(() => expect(rank).toHaveValue("A-"));
     const tags = canvas.getByRole("combobox", { name: "タグ" });
     await userEvent.type(tags, "大吟醸");
     await userEvent.keyboard("{Enter}");
+    await canvas.findByRole("button", { name: "「大吟醸」を解除" });
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await canvas.findByRole("heading", { name: "Notion に保存しました" });
     const [created] = createdPages(requests);

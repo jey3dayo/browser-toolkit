@@ -6,7 +6,7 @@ import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { NotionForm } from "@/schemas/notion";
 import { sakeProperties } from "./notionChooseAtSaveStoryFixtures";
 import { fixedChoiceForm, storyRuntime } from "./notionOptionsStoryFixtures";
@@ -45,35 +45,48 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const optionLabels = (page: ReturnType<typeof within>) =>
-  page.getAllByRole("option").map((option: HTMLElement) => ({
+  page.queryAllByRole("option").map((option: HTMLElement) => ({
     disabled: option.getAttribute("aria-disabled") === "true",
     label: option.textContent?.replace("✓", "").trim(),
   }));
+
+async function openSourceSelect(
+  canvas: ReturnType<typeof within>,
+  name: string
+) {
+  await userEvent.click(
+    await canvas.findByRole("button", { name: `「${name}」の値の編集` })
+  );
+  await userEvent.click(
+    await canvas.findByLabelText(`「${name}」の値の取得元`)
+  );
+}
 
 export const SourceChoices: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
     await openEditor(canvas);
-    await userEvent.click(
-      await canvas.findByRole("button", { name: "「rank」の値の編集" })
+    await openSourceSelect(canvas, "rank");
+    await waitFor(() =>
+      expect(optionLabels(page)).toEqual([
+        { disabled: false, label: "なし" },
+        { disabled: false, label: "固定値" },
+        { disabled: false, label: "保存時に選択する" },
+      ])
     );
-    await userEvent.click(canvas.getByLabelText("「rank」の値の取得元"));
-    await expect(optionLabels(page)).toEqual([
-      { disabled: false, label: "なし" },
-      { disabled: false, label: "固定値" },
-      { disabled: false, label: "保存時に選択する" },
-    ]);
     await userEvent.click(
-      page.getByRole("option", { name: "保存時に選択する" })
+      await page.findByRole("option", { name: "保存時に選択する" })
     );
-    await expect(
-      canvas.getByLabelText("「rank」の値の取得元")
-    ).toHaveTextContent("保存時に選択する");
+    await waitFor(() =>
+      expect(canvas.getByLabelText("「rank」の値の取得元")).toHaveTextContent(
+        "保存時に選択する"
+      )
+    );
     await userEvent.click(
-      canvas.getByRole("button", { name: "「rank」の編集欄" })
+      await canvas.findByRole("button", { name: "「rank」の編集欄" })
     );
-    await expect(canvas.getByText("保存時に選択")).toBeVisible();
+    await expect(await canvas.findByText("保存時に選択")).toBeVisible();
   },
 };
 
@@ -82,13 +95,12 @@ export const HiddenColumnCannotChoose: Story = {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
     await openEditor(canvas);
-    await userEvent.click(
-      await canvas.findByRole("button", { name: "「カテゴリ」の値の編集" })
+    await openSourceSelect(canvas, "カテゴリ");
+    await waitFor(() =>
+      expect(optionLabels(page).at(-1)).toEqual({
+        disabled: true,
+        label: "保存時に選択する",
+      })
     );
-    await userEvent.click(canvas.getByLabelText("「カテゴリ」の値の取得元"));
-    await expect(optionLabels(page).at(-1)).toEqual({
-      disabled: true,
-      label: "保存時に選択する",
-    });
   },
 };
