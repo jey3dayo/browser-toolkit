@@ -643,7 +643,13 @@ describe("Notion clip pane", () => {
             images: { "main-image": "https://cdn.example.com/new.jpg" },
           })
         ),
-      watchTab: () => ({ changed: () => changed, reloads: () => 0, stop }),
+      watchTab: () => ({
+        changed: () => changed,
+        expired: () => new Promise<void>(() => undefined),
+        reloads: () => 0,
+        settled: () => Promise.resolve(),
+        stop,
+      }),
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
@@ -743,6 +749,219 @@ describe("Notion clip pane", () => {
     expect(getInput("Title").value).toBe("旧タイトル");
   });
 
+  it("takes the title of a tab that is still loading only after it settles", async () => {
+    const settled = deferred<void>();
+    const { requests, runtime } = testRuntime({
+      getActive: vi
+        .fn<PopupRuntime["getActiveTab"]>()
+        .mockResolvedValueOnce(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "読み込み途中",
+          })
+        )
+        .mockResolvedValue(
+          Result.succeed({ ...INITIAL_TAB, title: "読み込み後のタイトル" })
+        ),
+      watchTab: () =>
+        reloadWatch(
+          () => 0,
+          () => settled.promise
+        ),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const editorBeforeSettled =
+      dom.window.document.querySelector(".notion-editor");
+    await act(async () => {
+      settled.complete();
+      await flush(dom.window);
+    });
+    expect(getInput("Title").value).toBe("読み込み後のタイトル");
+    expect(editorBeforeSettled).toBeNull();
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([
+      { title: "読み込み後のタイトル" },
+    ]);
+  });
+
+  it("takes the title and cover of a tab that is still loading after it settles", async () => {
+    const settled = deferred<void>();
+    let loaded = false;
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: async () =>
+        Result.succeed(
+          loaded
+            ? { ...INITIAL_TAB, title: "読み込み後のタイトル" }
+            : { ...INITIAL_TAB, loading: true, title: "読み込み途中" }
+        ),
+      readArticle: async () =>
+        Result.succeed({
+          images: {
+            "main-image": loaded
+              ? "https://cdn.example.com/loaded.jpg"
+              : "https://cdn.example.com/partial.jpg",
+          },
+        }),
+      watchTab: () =>
+        reloadWatch(
+          () => 0,
+          () => settled.promise
+        ),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const editorBeforeSettled =
+      dom.window.document.querySelector(".notion-editor");
+    await act(async () => {
+      loaded = true;
+      settled.complete();
+      await flush(dom.window);
+    });
+    expect(getInput("Title").value).toBe("読み込み後のタイトル");
+    expect(getInput("表紙").value).toBe("https://cdn.example.com/loaded.jpg");
+    expect(editorBeforeSettled).toBeNull();
+  });
+
+  it("does not read the tab again after a reload until the tab settles", async () => {
+    const settledAgain = deferred<void>();
+    const settled = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockReturnValueOnce(settledAgain.promise);
+    const { runtime } = testRuntime({
+      getActive: reloadedTabs("旧タイトル", "新タイトル"),
+      watchTab: () => reloadWatch(() => 1, settled),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(runtime.getActiveTab).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      settledAgain.complete();
+      await flush(dom.window);
+    });
+    expect(runtime.getActiveTab).toHaveBeenCalledTimes(2);
+    expect(getInput("Title").value).toBe("新タイトル");
+  });
+
+  it("opens the clip with the current title when the tab is still loading after the wait limit", async () => {
+    const { runtime } = testRuntime({
+      getActive: vi
+        .fn<PopupRuntime["getActiveTab"]>()
+        .mockResolvedValueOnce(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "読み込み途中",
+          })
+        )
+        .mockResolvedValue(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "上限時点のタイトル",
+          })
+        ),
+      watchTab: () => reloadWatch(() => 0),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(dom.window.document.body.textContent).not.toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(getInput("Title").value).toBe("上限時点のタイトル");
+  });
+
+  it("opens the clip without the cover when the article read does not return by the wait limit", async () => {
+    const expired = deferred<void>();
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: vi
+        .fn<PopupRuntime["getActiveTab"]>()
+        .mockResolvedValueOnce(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "読み込み途中",
+          })
+        )
+        .mockResolvedValue(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "上限時点のタイトル",
+          })
+        ),
+      readArticle: () => new Promise(() => undefined),
+      watchTab: () =>
+        reloadWatch(
+          () => 0,
+          () => Promise.resolve(),
+          () => expired.promise
+        ),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const editorBeforeLimit =
+      dom.window.document.querySelector(".notion-editor");
+    await act(async () => {
+      expired.complete();
+      await flush(dom.window);
+    });
+    expect(dom.window.document.body.textContent).not.toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(getInput("Title").value).toBe("上限時点のタイトル");
+    expect(getInput("表紙").value).toBe("");
+    expect(editorBeforeLimit).toBeNull();
+  });
+
+  it("opens the clip with the first title when the article read of a settled tab does not return by the wait limit", async () => {
+    const expired = deferred<void>();
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      readArticle: () => new Promise(() => undefined),
+      watchTab: () =>
+        reloadWatch(
+          () => 0,
+          () => Promise.resolve(),
+          () => expired.promise
+        ),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const editorBeforeLimit =
+      dom.window.document.querySelector(".notion-editor");
+    await act(async () => {
+      expired.complete();
+      await flush(dom.window);
+    });
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+    expect(getInput("表紙").value).toBe("");
+    expect(editorBeforeLimit).toBeNull();
+  });
+
+  it("stops when a reload of the same URL has not replaced the page by the wait limit", async () => {
+    const { requests, runtime } = testRuntime({
+      getActive: async () =>
+        Result.succeed({
+          ...INITIAL_TAB,
+          loading: true,
+          pendingUrl: INITIAL_TAB.url,
+        }),
+      watchTab: () => reloadWatch(() => 0),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(dom.window.document.body.textContent).toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+    expect(pageCreates(requests)).toHaveLength(0);
+  });
+
   it.each([
     ["URL", { url: "https://example.test/other" }],
     ["pending URL", { pendingUrl: "https://example.test/other" }],
@@ -813,7 +1032,9 @@ describe("Notion clip pane", () => {
       readArticle,
       watchTab: () => ({
         changed: () => false,
+        expired: () => new Promise<void>(() => undefined),
         reloads: () => reloads,
+        settled: () => Promise.resolve(),
         stop: vi.fn(),
       }),
     });
@@ -875,7 +1096,9 @@ describe("Notion clip pane", () => {
       readArticle,
       watchTab: () => ({
         changed: () => changed,
+        expired: () => new Promise<void>(() => undefined),
         reloads: () => reloads,
+        settled: () => Promise.resolve(),
         stop: vi.fn(),
       }),
     });

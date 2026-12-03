@@ -61,6 +61,7 @@ export type ChatGptSignOutResponse = Result.Result<
 
 export type ActiveTabInfo = {
   id: number;
+  loading?: boolean;
   pendingUrl?: string;
   title?: string;
   url?: string;
@@ -96,7 +97,9 @@ export type PopupRuntime = {
   getTab: (tabId: number) => Result.ResultAsync<ActiveTabInfo | null, string>;
   watchNotionTab: (tab: { id: number; url: string }) => {
     changed: () => boolean;
+    expired: () => Promise<void>;
     reloads: () => number;
+    settled: () => Promise<void>;
     stop: () => void;
   };
   readNotionArticle: (tab: {

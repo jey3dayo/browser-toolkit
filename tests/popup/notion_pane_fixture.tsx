@@ -531,8 +531,12 @@ export function reloadedTabs(firstTitle: string, laterTitle: string) {
     .mockResolvedValue(Result.succeed({ ...INITIAL_TAB, title: laterTitle }));
 }
 
-export function reloadWatch(reloads: () => number) {
-  return { changed: () => false, reloads, stop: vi.fn() };
+export function reloadWatch(
+  reloads: () => number,
+  settled: () => Promise<void> = () => Promise.resolve(),
+  expired: () => Promise<void> = () => new Promise<void>(() => undefined)
+) {
+  return { changed: () => false, expired, reloads, settled, stop: vi.fn() };
 }
 
 export const realSetTimeout = globalThis.setTimeout;

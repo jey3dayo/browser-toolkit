@@ -278,7 +278,9 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
     },
     watchNotionTab: () => ({
       changed: () => false,
+      expired: () => new Promise<void>(() => undefined),
       reloads: () => 0,
+      settled: () => Promise.resolve(),
       stop: () => undefined,
     }),
   };
