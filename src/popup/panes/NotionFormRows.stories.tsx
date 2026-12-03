@@ -253,6 +253,13 @@ export const ClosedRowsPopupSize: Story = {
         footer.getBoundingClientRect().top
       )
     );
+
+    const scroller = required(document.scrollingElement, "scroller");
+    const fade = () => getComputedStyle(footer, "::before").opacity;
+    scroller.scrollTo(0, 0);
+    await waitFor(() => expect(fade()).toBe("1"));
+    scroller.scrollTo(0, scroller.scrollHeight);
+    await waitFor(() => expect(fade()).toBe("0"));
   },
 };
 

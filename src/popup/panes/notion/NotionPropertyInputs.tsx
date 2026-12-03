@@ -40,6 +40,7 @@ export type TextFieldProps = {
   hint?: string;
   icon?: IconName;
   inputRef?: React.Ref<HTMLInputElement>;
+  labelHidden?: boolean;
   marked?: boolean;
   supplement?: React.ReactNode;
 };
@@ -67,6 +68,7 @@ export function NotionTextField({
   hint,
   icon,
   inputRef,
+  labelHidden,
   marked,
   supplement,
 }: TextFieldProps): React.JSX.Element {
@@ -79,6 +81,7 @@ export function NotionTextField({
     <Field
       htmlFor={id}
       label={<NotionFieldLabel icon={icon} marked={marked} name={label} />}
+      labelHidden={labelHidden}
     >
       <Input
         aria-describedby={descriptions || undefined}
@@ -111,6 +114,7 @@ export type AdditionalFieldProps = {
   entry: NotionPropertyValue | undefined;
   unselectedLabel?: string;
   label?: string;
+  labelHidden?: boolean;
   onChange: (value: NotionPropertyValue) => void;
   onCreateOption?: (
     property: NotionProperty,
@@ -133,6 +137,7 @@ export function AdditionalNotionField({
   required = false,
   unselectedLabel = t("notionPane.noSelection"),
   label = property.name,
+  labelHidden,
   showTypeIcon = false,
   supplement,
 }: AdditionalFieldProps): React.JSX.Element | null {
@@ -228,6 +233,7 @@ export function AdditionalNotionField({
           icon={icon}
           id={id}
           label={property.name}
+          labelHidden={labelHidden}
           marked={marked}
           onChange={changeText}
           required={marked}
@@ -248,6 +254,7 @@ export function AdditionalNotionField({
           icon={icon}
           id={id}
           label={property.name}
+          labelHidden={labelHidden}
           marked={marked}
           onChange={changeText}
           required={marked}
@@ -260,6 +267,7 @@ export function AdditionalNotionField({
         <Field
           htmlFor={id}
           label={<NotionFieldLabel icon={icon} marked={marked} name={label} />}
+          labelHidden={labelHidden}
         >
           <Textarea
             {...validation}
@@ -287,6 +295,7 @@ export function AdditionalNotionField({
           error={error}
           icon={icon}
           id={id}
+          labelHidden={labelHidden}
           multiple
           onCreateOption={creatable}
           onSelect={changeMultiple}
@@ -304,6 +313,7 @@ export function AdditionalNotionField({
           error={error}
           icon={icon}
           id={id}
+          labelHidden={labelHidden}
           onCreateOption={creatable}
           onSelect={changeText}
           property={property}
@@ -320,6 +330,7 @@ export function AdditionalNotionField({
           error={error}
           icon={icon}
           id={id}
+          labelHidden={labelHidden}
           onSelect={changeText}
           property={property}
           required={marked}

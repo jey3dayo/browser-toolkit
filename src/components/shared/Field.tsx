@@ -3,6 +3,7 @@ export type FieldProps = {
   htmlFor?: string;
   label: React.ReactNode;
   labelAccessory?: React.ReactNode;
+  labelHidden?: boolean;
   labelId?: string;
 };
 
@@ -11,14 +12,18 @@ export function Field({
   htmlFor,
   label,
   labelAccessory,
+  labelHidden = false,
   labelId,
 }: FieldProps): React.JSX.Element {
+  const labelClassName = labelHidden
+    ? "field-name mbu-visually-hidden"
+    : "field-name";
   const labelName = htmlFor ? (
-    <label className="field-name" htmlFor={htmlFor} id={labelId}>
+    <label className={labelClassName} htmlFor={htmlFor} id={labelId}>
       {label}
     </label>
   ) : (
-    <span className="field-name" id={labelId}>
+    <span className={labelClassName} id={labelId}>
       {label}
     </span>
   );

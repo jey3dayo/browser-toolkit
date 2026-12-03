@@ -256,6 +256,7 @@ function NotionFormEditorHeading({
       </PaneTitle>
       {onTryClip ? (
         <Button
+          className="notion-try-clip"
           disabled={tryClipDisabled}
           onClick={onTryClip}
           size="small"

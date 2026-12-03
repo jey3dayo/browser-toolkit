@@ -94,7 +94,7 @@
   width: 18px;
   height: 18px;
   background: color-mix(in oklab, var(--color-text) 4%, transparent);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-text-muted);
   border-radius: var(--radius-pill);
 }
 
@@ -124,7 +124,7 @@
     var(--color-primary) var(--accent-mix-14),
     transparent
   );
-  border-color: color-mix(in oklab, var(--color-primary) 35%, var(--line));
+  border-color: var(--color-primary);
 }
 
 .mbu-radio-root[data-checked] .mbu-radio-indicator,

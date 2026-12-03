@@ -529,8 +529,27 @@ input[type="checkbox"] {
   z-index: 1;
   justify-content: flex-end;
   padding-block: var(--spacing-sm);
+  container-type: scroll-state;
   background: var(--color-bg);
   border-top: 1px solid var(--line);
+}
+
+.notion-form-footer::before {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 1px);
+  height: var(--spacing-xl);
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(to top, var(--color-bg), transparent);
+  opacity: 0;
+  transition: opacity var(--motion-duration) ease-out;
+}
+
+@container scroll-state(stuck: bottom) {
+  .notion-form-footer::before {
+    opacity: 1;
+  }
 }
 
 .notion-form-editor > .mbu-fieldset {
@@ -809,7 +828,7 @@ input[type="checkbox"] {
   display: flex;
   flex: none;
   gap: var(--spacing-xs);
-  margin-inline-start: auto;
+  margin-inline: auto var(--spacing-xs);
   white-space: nowrap;
 }
 
@@ -840,6 +859,10 @@ input[type="checkbox"] {
   .notion-row-chips {
     padding-block: var(--spacing-xs);
   }
+
+  .notion-row-badges {
+    margin-inline-end: 0;
+  }
 }
 
 .notion-row-button {
@@ -849,6 +872,23 @@ input[type="checkbox"] {
   width: var(--notion-row-button-size);
   height: var(--notion-row-button-size);
   padding: 0;
+  color: var(--color-text-muted);
+  transition:
+    transform var(--motion-duration-fast) ease,
+    filter var(--motion-duration-fast) ease,
+    background var(--motion-duration) ease,
+    color var(--motion-duration-fast) ease;
+}
+
+.notion-row-button[aria-expanded="true"],
+.notion-row-button:focus-visible {
+  color: var(--color-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-row-button:hover:not(:disabled) {
+    color: var(--color-text);
+  }
 }
 
 .notion-row-spacer {
@@ -1033,6 +1073,12 @@ input[type="checkbox"] {
   border-inline-width: 0;
 }
 
+.notion-destination-actions a.btn,
+.notion-try-clip {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 @container (max-width: 520px) {
   .notion-setting-list .notion-setting-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1105,6 +1151,10 @@ input[type="checkbox"] {
 .notion-form-select:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
+}
+
+.notion-form-delete {
+  color: color-mix(in oklab, var(--color-danger) 72%, var(--color-text));
 }
 
 .notion-clip-destination {
