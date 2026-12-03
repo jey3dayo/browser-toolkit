@@ -146,10 +146,29 @@ describe("popup bootstrap with a Notion clip launch", () => {
   });
 
   it("opens the usual home when the launch has expired", async () => {
+    const activeTab = {
+      id: 8,
+      title: "表示中の記事",
+      url: "https://example.test/active",
+    };
+    chromeStub.tabs.query.mockImplementation(
+      (_query: unknown, respond?: (tabs: unknown[]) => void) => {
+        respond?.([activeTab]);
+        return Promise.resolve([activeTab]);
+      }
+    );
+
     await bootstrapWithLaunch(Date.now() - NOTION_CLIP_LAUNCH_MAX_AGE_MS - 1);
 
     expect(homeElement("h2")?.textContent).toBe("記事一覧");
     expect(dom.window.document.activeElement).not.toBe(homeElement("h2"));
-    expect(chromeStub.tabs.get).not.toHaveBeenCalled();
+    expect(chromeStub.tabs.get).not.toHaveBeenCalledWith(LAUNCHED_TAB.id);
+    const inputValues = [...dom.window.document.querySelectorAll("input")].map(
+      (input) => input.value
+    );
+    expect(inputValues).toEqual(
+      expect.arrayContaining([activeTab.title, activeTab.url])
+    );
+    expect(inputValues).not.toContain(LAUNCHED_TAB.title);
   });
 });

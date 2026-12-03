@@ -24,6 +24,7 @@ import {
 
 export type NotionTabInput = {
   id?: number;
+  loading?: boolean;
   navigating?: boolean;
   reloading?: boolean;
   title?: string;
@@ -65,7 +66,7 @@ export async function readNotionTab(
     if (Result.isFailure(result)) {
       return { hint: "readFailed" };
     }
-    const { id, url, title, pendingUrl } = result.value ?? {};
+    const { id, url, title, pendingUrl, loading } = result.value ?? {};
     if (pendingUrl && pendingUrl !== url) {
       return { navigating: true };
     }
@@ -75,6 +76,7 @@ export async function readNotionTab(
     return {
       hint: surface === "options" ? "fallback" : undefined,
       id,
+      ...(loading && { loading: true }),
       ...(pendingUrl && { reloading: true }),
       title: title?.trim() || undefined,
       url,

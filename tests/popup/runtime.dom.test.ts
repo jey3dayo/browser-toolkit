@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NOTION_TAB_LOAD_WAIT_MS } from "@/constants/timeouts";
 import { createPopupRuntime } from "@/popup/runtime";
 import {
   createPopupChromeStub,
@@ -525,6 +526,40 @@ describe("createPopupRuntime", () => {
       );
     });
 
+    it("marks a tab that is still loading", async () => {
+      chromeStub.tabs.get.mockImplementation(async (tabId: number) => ({
+        id: tabId,
+        status: "loading",
+        title: "https://example.com/slow",
+        url: "https://example.com/slow",
+      }));
+      const result = await createPopupRuntime().getTab(42);
+
+      expect(result).toEqual(
+        Result.succeed({
+          id: 42,
+          loading: true,
+          title: "https://example.com/slow",
+          url: "https://example.com/slow",
+        })
+      );
+    });
+
+    it("does not mark a tab that finished loading", async () => {
+      chromeStub.tabs.get.mockImplementation(async (tabId: number) => ({
+        id: tabId,
+        status: "complete",
+        title: "Slow",
+        url: "https://example.com/slow",
+      }));
+      const result = await createPopupRuntime().getTab(42);
+
+      expect(Result.isSuccess(result)).toBe(true);
+      if (Result.isSuccess(result)) {
+        expect(result.value).not.toHaveProperty("loading");
+      }
+    });
+
     it("returns a failure when the clip target tab is gone", async () => {
       const runtime = createPopupRuntime();
 
@@ -626,18 +661,213 @@ describe("createPopupRuntime", () => {
         };
       }
 
-      function watchWithTabEvents() {
+      function watchWithTabEvents(
+        getCurrent?: () => Promise<{ status?: string }>
+      ) {
         const onUpdated =
           createTabEvent<[number, { url?: string; status?: string }]>();
         const onRemoved = createTabEvent<[number]>();
         const onReplaced = createTabEvent<[number, number]>();
         vi.stubGlobal("chrome", {
           ...chromeStub,
-          tabs: { ...chromeStub.tabs, onRemoved, onReplaced, onUpdated },
+          tabs: {
+            ...chromeStub.tabs,
+            ...(getCurrent && { get: vi.fn(getCurrent) }),
+            onRemoved,
+            onReplaced,
+            onUpdated,
+          },
         });
         const watch = createPopupRuntime().watchNotionTab(tab);
         return { onRemoved, onReplaced, onUpdated, watch };
       }
+
+      function trackSettled(settled: () => Promise<void>) {
+        const state = { done: false };
+        settled().then(() => {
+          state.done = true;
+        });
+        return state;
+      }
+
+      async function drainMicrotasks() {
+        await Array.from({ length: 10 }).reduce<Promise<void>>(
+          (previous) => previous.then(() => undefined),
+          Promise.resolve()
+        );
+      }
+
+      const completeTab = async () => ({ status: "complete" });
+      const loadingTab = async () => ({ status: "loading" });
+
+      it("settles without waiting when the tab has finished loading", async () => {
+        const { watch } = watchWithTabEvents(completeTab);
+
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+        expect(watch.reloads()).toBe(0);
+      });
+
+      it("waits for a tab that was already loading when the watch started", async () => {
+        const { onUpdated, watch } = watchWithTabEvents(loadingTab);
+
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+        expect(settled.done).toBe(false);
+
+        onUpdated.emit(tab.id, { status: "complete" });
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+        expect(watch.reloads()).toBeGreaterThan(0);
+      });
+
+      it("waits again when the tab starts loading after the watch started", async () => {
+        const { onUpdated, watch } = watchWithTabEvents(completeTab);
+        const first = trackSettled(watch.settled);
+        await drainMicrotasks();
+        expect(first.done).toBe(true);
+
+        onUpdated.emit(tab.id, { status: "loading" });
+        const second = trackSettled(watch.settled);
+        await drainMicrotasks();
+        expect(second.done).toBe(false);
+
+        onUpdated.emit(tab.id, { status: "complete" });
+        await drainMicrotasks();
+
+        expect(second.done).toBe(true);
+      });
+
+      it.each([
+        [
+          "the tab is closed",
+          ({ onRemoved }: ReturnType<typeof watchWithTabEvents>) =>
+            onRemoved.emit(tab.id),
+        ],
+        [
+          "the tab is replaced",
+          ({ onReplaced }: ReturnType<typeof watchWithTabEvents>) =>
+            onReplaced.emit(99, tab.id),
+        ],
+        [
+          "the tab navigates to another URL",
+          ({ onUpdated }: ReturnType<typeof watchWithTabEvents>) =>
+            onUpdated.emit(tab.id, { url: "https://news.example.com/other" }),
+        ],
+        [
+          "the watch is stopped",
+          ({ watch }: ReturnType<typeof watchWithTabEvents>) => watch.stop(),
+        ],
+      ])("stops waiting for the load when %s", async (_name, interrupt) => {
+        const events = watchWithTabEvents(loadingTab);
+        const settled = trackSettled(events.watch.settled);
+        await drainMicrotasks();
+        expect(settled.done).toBe(false);
+
+        interrupt(events);
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+      });
+
+      it("stops waiting after the load wait limit and does not wait again", async () => {
+        vi.useFakeTimers();
+        try {
+          const { watch } = watchWithTabEvents(loadingTab);
+          const first = trackSettled(watch.settled);
+          await drainMicrotasks();
+
+          vi.advanceTimersByTime(NOTION_TAB_LOAD_WAIT_MS - 1);
+          await drainMicrotasks();
+          expect(first.done).toBe(false);
+
+          vi.advanceTimersByTime(1);
+          await drainMicrotasks();
+          expect(first.done).toBe(true);
+
+          const second = trackSettled(watch.settled);
+          await drainMicrotasks();
+          expect(second.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("treats a tab it cannot read as not loading", async () => {
+        const { watch } = watchWithTabEvents(() =>
+          Promise.reject(new Error("No tab with id: 10"))
+        );
+
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+        expect(watch.changed()).toBe(false);
+        expect(watch.reloads()).toBe(0);
+      });
+
+      it("prefers a status notification that arrives before the first read answers", async () => {
+        let answer: (current: { status?: string }) => void = () => undefined;
+        const { onUpdated, watch } = watchWithTabEvents(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            })
+        );
+
+        onUpdated.emit(tab.id, { status: "loading" });
+        answer({ status: "complete" });
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+        expect(settled.done).toBe(false);
+
+        onUpdated.emit(tab.id, { status: "complete" });
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+      });
+
+      it("does not wait when the load finished before a stale first read answers", async () => {
+        let answer: (current: { status?: string }) => void = () => undefined;
+        const { onUpdated, watch } = watchWithTabEvents(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            })
+        );
+
+        onUpdated.emit(tab.id, { status: "complete" });
+        answer({ status: "loading" });
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+        expect(watch.reloads()).toBe(0);
+      });
+
+      it("keeps a loading notification when the first read fails afterwards", async () => {
+        let fail: (reason: Error) => void = () => undefined;
+        const { onUpdated, watch } = watchWithTabEvents(
+          () =>
+            new Promise((_resolve, reject) => {
+              fail = reject;
+            })
+        );
+
+        onUpdated.emit(tab.id, { status: "loading" });
+        fail(new Error("No tab with id: 10"));
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+        expect(settled.done).toBe(false);
+
+        onUpdated.emit(tab.id, { status: "complete" });
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+      });
 
       it("keeps the target when the same URL reloads", () => {
         const { onUpdated, watch } = watchWithTabEvents();

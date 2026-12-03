@@ -183,6 +183,7 @@ async function rereadPageAfterReload(
   first: NotionTabInput,
   watch: NotionTabWatch
 ): Promise<Result.Result<PageSnapshot, NotionError>> {
+  await watch.settled();
   const reloadsBefore = watch.reloads();
   const article = await readNotionArticleFor(runtime, form, first);
   const tab = await readNotionTab(runtime, surface, clipTabId);
@@ -208,11 +209,12 @@ async function readPageSnapshot(
   tab: NotionTabInput,
   watch: NotionTabWatch | undefined
 ): Promise<Result.Result<PageSnapshot, NotionError>> {
+  await watch?.settled();
   const article = await readNotionArticleFor(runtime, form, tab);
   if (watch?.changed() || articleTabChanged(article)) {
     return Result.fail({ kind: "tab-changed" });
   }
-  if (watch && watch.reloads() > 0) {
+  if (watch && (tab.loading || watch.reloads() > 0)) {
     return rereadPageAfterReload(runtime, surface, form, clipTabId, tab, watch);
   }
   return Result.succeed({ article, tab });

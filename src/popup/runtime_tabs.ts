@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { NOTION_TAB_LOAD_WAIT_MS } from "@/constants/timeouts";
 import {
   captureNotionArticle,
   type NotionArticleMetadata,
@@ -63,8 +64,14 @@ function isWebPageUrl(url: string | undefined): url is string {
 }
 
 function tabInfo(tab: chrome.tabs.Tab, id: number): ActiveTabInfo {
-  const { pendingUrl, title, url } = tab;
-  return { id, ...(pendingUrl && { pendingUrl }), title, url };
+  const { pendingUrl, status, title, url } = tab;
+  return {
+    id,
+    ...(status === "loading" && { loading: true }),
+    ...(pendingUrl && { pendingUrl }),
+    title,
+    url,
+  };
 }
 
 export type PopupTabsRuntime = Pick<
@@ -193,11 +200,27 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
 
   const watchNotionTab: PopupRuntime["watchNotionTab"] = (tab) => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
-      return { changed: () => false, reloads: () => 0, stop: () => undefined };
+      return {
+        changed: () => false,
+        reloads: () => 0,
+        settled: () => Promise.resolve(),
+        stop: () => undefined,
+      };
     }
     let gone = false;
+    let stopped = false;
+    let loading = false;
+    let statusNotified = false;
+    let loadWaitExpired = false;
     let currentUrl = tab.url;
     let reloads = 0;
+    const changed = () => gone || currentUrl !== tab.url;
+    const waiters = new Set<() => void>();
+    const notifyWaiters = () => {
+      for (const check of [...waiters]) {
+        check();
+      }
+    };
     const onUpdated = (
       id: number,
       update: { url?: string; status?: string }
@@ -209,25 +232,71 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
         currentUrl = update.url;
       }
       if (update.status === "loading") {
+        statusNotified = true;
+        loading = true;
         reloads += 1;
+      } else if (update.status === "complete") {
+        statusNotified = true;
+        loading = false;
       }
+      notifyWaiters();
     };
     const onRemoved = (id: number) => {
       if (id === tab.id) {
         gone = true;
+        notifyWaiters();
       }
     };
     chrome.tabs.onUpdated?.addListener(onUpdated);
     chrome.tabs.onRemoved?.addListener(onRemoved);
     const onReplaced = (_added: number, removed: number) => onRemoved(removed);
     chrome.tabs.onReplaced?.addListener(onReplaced);
+    const isLoadingNow = async () => {
+      try {
+        return (await chrome.tabs.get(tab.id)).status === "loading";
+      } catch {
+        return false;
+      }
+    };
+    const initialRead = isLoadingNow().then((loadingNow) => {
+      if (!statusNotified && loadingNow) {
+        loading = true;
+        reloads += 1;
+      }
+    });
+    const loadFinished = () => !loading || changed() || stopped;
     return {
-      changed: () => gone || currentUrl !== tab.url,
+      changed,
       reloads: () => reloads,
+      settled: async () => {
+        await initialRead;
+        if (loadFinished() || loadWaitExpired) {
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          const release = () => {
+            clearTimeout(timer);
+            waiters.delete(check);
+            resolve();
+          };
+          const check = () => {
+            if (loadFinished()) {
+              release();
+            }
+          };
+          const timer = setTimeout(() => {
+            loadWaitExpired = true;
+            release();
+          }, NOTION_TAB_LOAD_WAIT_MS);
+          waiters.add(check);
+        });
+      },
       stop: () => {
+        stopped = true;
         chrome.tabs.onUpdated?.removeListener(onUpdated);
         chrome.tabs.onRemoved?.removeListener(onRemoved);
         chrome.tabs.onReplaced?.removeListener(onReplaced);
+        notifyWaiters();
       },
     };
   };
