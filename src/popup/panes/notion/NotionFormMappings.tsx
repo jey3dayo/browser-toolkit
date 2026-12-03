@@ -242,9 +242,12 @@ export function NotionFormMappings({
   const titleSource = title
     ? (sources.get(title.id) ?? "page-title")
     : "page-title";
-  const urlColumnName = properties.find(
-    ({ id: propertyId }) => propertyId === urlPropertyId
-  )?.name;
+  const urlName = urlRowName({
+    columnName: properties.find(
+      ({ id: propertyId }) => propertyId === urlPropertyId
+    )?.name,
+    needsColumn: needsUrlColumn,
+  });
 
   const attempted = submitAttempt !== seenAttempt;
   const forced = [
@@ -388,11 +391,8 @@ export function NotionFormMappings({
         <NotionFieldRow
           expanded={open.has(URL_KEY)}
           icon="link"
-          label={t("notionPane.url")}
-          name={urlRowName({
-            columnName: urlColumnName,
-            needsColumn: needsUrlColumn,
-          })}
+          label={needsUrlColumn ? t("notionPane.url") : urlName}
+          name={urlName}
           nameEditor={urlColumn}
           onEdit={editUrl}
           onToggle={toggleUrl}

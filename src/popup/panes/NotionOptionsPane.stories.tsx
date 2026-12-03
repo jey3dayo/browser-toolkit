@@ -427,7 +427,7 @@ export const FieldRows: Story = {
     await expect(rowOf(canvas, "Pinned").getByText("オン")).toBeVisible();
     await expect(rowOf(canvas, "Name").getByText("必須")).toBeVisible();
     await expect(
-      rowOf(canvas, "元ページの URL").getByText("ページ URL")
+      rowOf(canvas, "Original URL").getByText("ページ URL")
     ).toBeVisible();
     await expect(rowOf(canvas, "表紙").getByText("メイン画像")).toBeVisible();
   },
@@ -807,7 +807,7 @@ export const NotionForms: Story = {
     );
     await userEvent.click(
       await canvas.findByRole("button", {
-        name: "「元ページの URL」の値の編集",
+        name: "「タイトルのリンク」の値の編集",
       })
     );
     await userEvent.click(
@@ -858,7 +858,7 @@ export const NotionForms: Story = {
     await userEvent.click(edit);
     await userEvent.click(
       await canvas.findByRole("button", {
-        name: "「元ページの URL」の値の編集",
+        name: "「タイトルのリンク」の値の編集",
       })
     );
     await expect(

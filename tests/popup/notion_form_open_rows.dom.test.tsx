@@ -92,6 +92,18 @@ async function type(label: string, value: string) {
   });
 }
 
+async function chooseSource(name: string, option: string) {
+  const trigger = dom.window.document.querySelector<HTMLElement>(
+    `[aria-label="「${name}」の値の取得元"]`
+  );
+  if (!trigger) {
+    throw new Error(`Source select not found: ${name}`);
+  }
+  await act(async () => {
+    await selectBaseUiOption(dom.window, trigger, option);
+  });
+}
+
 async function renderRows(
   form: NotionForm = rowsForm,
   properties: NotionDatabaseSchema["properties"] = columns
@@ -131,13 +143,13 @@ describe("Notion form rows: opening and focus", () => {
 
   it("keeps the URL row open and moves focus to the column select when its value button is pressed again", async () => {
     await renderRows();
-    await click("「元ページの URL」の値の編集");
-    expect(expanded("元ページの URL")).toBe("true");
+    await click("「元の URL」の値の編集");
+    expect(expanded("元の URL")).toBe("true");
     expect(labelOf(active())).toBe("元ページの URL を入れる列");
 
     getButton("「項目A」の編集欄").focus();
-    await click("「元ページの URL」の値の編集");
-    expect(expanded("元ページの URL")).toBe("true");
+    await click("「元の URL」の値の編集");
+    expect(expanded("元の URL")).toBe("true");
     expect(labelOf(active())).toBe("元ページの URL を入れる列");
   });
 
@@ -152,8 +164,8 @@ describe("Notion form rows: opening and focus", () => {
       },
       columns.filter((column) => column.type !== "url")
     );
-    await click("「元ページの URL」の値の編集");
-    expect(expanded("元ページの URL")).toBe("true");
+    await click("「タイトルのリンク」の値の編集");
+    expect(expanded("タイトルのリンク")).toBe("true");
     expect(
       dom.window.document.querySelector(
         '[aria-label="元ページの URL を入れる列"]'
@@ -209,16 +221,26 @@ describe("Notion form rows: fallback value", () => {
     expect(hasButton(SET_FALLBACK)).toBe(true);
   });
 
+  it("keeps the input when the source is switched away and back while the row stays open", async () => {
+    await renderRows();
+    await click("「メモ」の値の編集");
+    await type(FILLED_MEMO_FALLBACK_LABEL, "");
+    await chooseSource("メモ", "固定値");
+    await chooseSource("メモ", "ページタイトル");
+    expect(textControl(FILLED_MEMO_FALLBACK_LABEL).value).toBe("");
+    expect(hasButton(SET_FALLBACK)).toBe(false);
+  });
+
   it("covers the original URL row too", async () => {
     await renderRows();
-    await click("「元ページの URL」の値の編集");
+    await click("「元の URL」の値の編集");
     expect(textControl(URL_FALLBACK_LABEL).value).toBe(
       "https://example.test/default"
     );
     await type(URL_FALLBACK_LABEL, "");
     expect(hasButton(SET_FALLBACK)).toBe(false);
-    await click("「元ページの URL」の編集欄");
-    await click("「元ページの URL」の編集欄");
+    await click("「元の URL」の編集欄");
+    await click("「元の URL」の編集欄");
     expect(hasButton(SET_FALLBACK)).toBe(true);
   });
 

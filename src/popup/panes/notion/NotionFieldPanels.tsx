@@ -91,24 +91,34 @@ export function FieldSourceSelect({
   );
 }
 
-function OptionalFallback({
-  children,
-  disabled,
-  failed,
-  filled,
-}: {
-  children: React.ReactNode;
-  disabled: boolean;
-  failed: boolean;
-  filled: boolean;
-}): React.JSX.Element {
+type FallbackLatch = { reveal: () => void; shown: boolean };
+
+function useFallbackLatch(
+  applies: boolean,
+  filled: boolean,
+  failed: boolean
+): FallbackLatch {
   const [latched, setLatched] = useState(false);
-  const [focusRequested, setFocusRequested] = useState(false);
-  const region = useRef<HTMLDivElement>(null);
-  const shown = latched || filled || failed;
+  const shown = applies && (latched || filled || failed);
   if (shown && !latched) {
     setLatched(true);
   }
+  const reveal = useCallback(() => setLatched(true), []);
+  return { reveal, shown };
+}
+
+function OptionalFallback({
+  children,
+  disabled,
+  latch,
+}: {
+  children: React.ReactNode;
+  disabled: boolean;
+  latch: FallbackLatch;
+}): React.JSX.Element {
+  const [focusRequested, setFocusRequested] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
+  const { reveal: latchReveal, shown } = latch;
   useEffect(() => {
     if (focusRequested) {
       region.current?.querySelector<HTMLElement>("input, textarea")?.focus();
@@ -116,9 +126,9 @@ function OptionalFallback({
     }
   }, [focusRequested]);
   const reveal = useCallback(() => {
-    setLatched(true);
+    latchReveal();
     setFocusRequested(true);
-  }, []);
+  }, [latchReveal]);
   if (!shown) {
     return (
       <div>
@@ -154,6 +164,12 @@ export function FieldPanel({
   property: NotionProperty;
   source: NotionFieldSource;
 }): React.JSX.Element | null {
+  const hasFallback = property.type === "rich_text" && source === "page-title";
+  const latch = useFallbackLatch(
+    hasFallback,
+    typeof entry?.value === "string" && entry.value !== "",
+    Boolean(error)
+  );
   if (source === "fixed") {
     return (
       <AdditionalNotionField
@@ -167,13 +183,9 @@ export function FieldPanel({
       />
     );
   }
-  if (property.type === "rich_text" && source === "page-title") {
+  if (hasFallback) {
     return (
-      <OptionalFallback
-        disabled={disabled}
-        failed={Boolean(error)}
-        filled={typeof entry?.value === "string" && entry.value !== ""}
-      >
+      <OptionalFallback disabled={disabled} latch={latch}>
         <AdditionalNotionField
           disabled={disabled}
           entry={entry}
@@ -206,6 +218,11 @@ export function TitlePanel({
   source: NotionFieldSource;
   value: string;
 }): React.JSX.Element | null {
+  const latch = useFallbackLatch(
+    source === "page-title",
+    value !== "",
+    Boolean(error)
+  );
   if (source === "fixed") {
     return (
       <NotionTextField
@@ -220,11 +237,7 @@ export function TitlePanel({
   }
   if (source === "page-title") {
     return (
-      <OptionalFallback
-        disabled={disabled}
-        failed={Boolean(error)}
-        filled={value !== ""}
-      >
+      <OptionalFallback disabled={disabled} latch={latch}>
         <NotionTextField
           disabled={disabled}
           error={error}
@@ -254,14 +267,11 @@ export function UrlPanel({
   onChange: (value: string) => void;
   value: string;
 }): React.JSX.Element {
+  const latch = useFallbackLatch(true, value !== "", Boolean(error));
   return (
     <Stack spacing="small">
       {notice}
-      <OptionalFallback
-        disabled={disabled}
-        failed={Boolean(error)}
-        filled={value !== ""}
-      >
+      <OptionalFallback disabled={disabled} latch={latch}>
         <NotionTextField
           disabled={disabled}
           error={error}

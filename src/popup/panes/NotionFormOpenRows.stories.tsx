@@ -178,12 +178,12 @@ async function expectCoverEditor(fields: HTMLElement): Promise<void> {
 }
 
 async function expectUrlRowStaysOpen(fields: HTMLElement): Promise<void> {
-  const closed = rowOf(fields, "元ページの URL");
+  const closed = rowOf(fields, "Original URL");
   const nameLeft = round(
     part(closed, "notion-row-name").getBoundingClientRect().left
   );
-  await userEvent.click(valueButtonOf(closed, "元ページの URL"));
-  const open = rowOf(fields, "元ページの URL");
+  await userEvent.click(valueButtonOf(closed, "Original URL"));
+  const open = rowOf(fields, "Original URL");
   const select = within(open).getByLabelText("元ページの URL を入れる列");
   await expect(select).toHaveFocus();
   await expect(
@@ -194,9 +194,9 @@ async function expectUrlRowStaysOpen(fields: HTMLElement): Promise<void> {
     round(firstPanelControl(open).getBoundingClientRect().left)
   ).toBe(round(part(open, "notion-row-chips").getBoundingClientRect().left));
 
-  toggleOf(open, "元ページの URL").focus();
-  await userEvent.click(valueButtonOf(open, "元ページの URL"));
-  await expect(toggleOf(open, "元ページの URL")).toHaveAttribute(
+  toggleOf(open, "Original URL").focus();
+  await userEvent.click(valueButtonOf(open, "Original URL"));
+  await expect(toggleOf(open, "Original URL")).toHaveAttribute(
     "aria-expanded",
     "true"
   );
@@ -380,8 +380,8 @@ export const FallbackValues: Story = {
       titlePanel.getByLabelText("取得できない場合のタイトル")
     ).toHaveFocus();
 
-    const url = rowOf(fields, "元ページの URL");
-    await userEvent.click(valueButtonOf(url, "元ページの URL"));
+    const url = rowOf(fields, "Original URL");
+    await userEvent.click(valueButtonOf(url, "Original URL"));
     await expect(
       within(
         required(url.closest<HTMLElement>(".notion-row"), "url row")
@@ -568,7 +568,7 @@ export const OpenRowsPopupSize: Story = {
     const canvas = within(canvasElement);
     await openEditor(canvas);
     const fields = canvas.getByRole("group", { name: "フィールド" });
-    await openByValueButtons(fields, ["Status", "Memo", "元ページの URL"]);
+    await openByValueButtons(fields, ["Status", "Memo", "Original URL"]);
     await expectEditorsInsideRows(fields);
 
     const footer = required(
@@ -594,7 +594,7 @@ export const OpenRowsNarrow: Story = {
     const canvas = within(canvasElement);
     await openEditor(canvas);
     const fields = canvas.getByRole("group", { name: "フィールド" });
-    await openByValueButtons(fields, ["Status", "Memo", "元ページの URL"]);
+    await openByValueButtons(fields, ["Status", "Memo", "Original URL"]);
     await expectEditorsInsideRows(fields);
     const statusRow = rowOf(fields, "Status");
     await expect(
