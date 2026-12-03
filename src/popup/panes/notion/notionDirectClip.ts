@@ -13,9 +13,8 @@ export function preferredForms(
   forms: readonly NotionForm[],
   { lastFormId, siteFormId }: FormPreference
 ): NotionForm[] {
-  const ids = new Set(forms.map(({ id }) => id));
   return [...new Set([siteFormId, lastFormId])].flatMap((id) =>
-    id && ids.has(id) ? forms.filter((form) => form.id === id) : []
+    id ? forms.filter((form) => form.id === id) : []
   );
 }
 
@@ -70,6 +69,7 @@ export function directClipStep({
   candidates,
   comparisons,
   destinations,
+  extraLoading,
   local,
   siteKnown,
 }: {
@@ -80,6 +80,7 @@ export function directClipStep({
     loading: boolean;
     options?: ReadonlyMap<string, unknown>;
   };
+  extraLoading: boolean;
   local: LocalClipState;
   siteKnown: boolean;
 }): DirectClipStep {
@@ -94,6 +95,13 @@ export function directClipStep({
     destinations.error ||
     candidates.some(({ id }) => comparisons.get(id)?.loading)
   ) {
+    return "wait";
+  }
+  const [first] = candidates;
+  if (isSelectableForm(first, destinations.options, comparisons)) {
+    return "clip";
+  }
+  if (extraLoading) {
     return "wait";
   }
   return directClipForm(candidates, destinations.options, comparisons)

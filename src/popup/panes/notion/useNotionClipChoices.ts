@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PaneSurface } from "@/popup/panes";
 import { destinationChipForms } from "@/popup/panes/notion/notionChipForms";
 import { readNotionTab } from "@/popup/panes/notion/notionClipInput";
-import type { LocalClipState } from "@/popup/panes/notion/notionClipState";
+import {
+  type ClipTarget,
+  type LocalClipState,
+  tabTarget,
+} from "@/popup/panes/notion/notionClipState";
 import {
   directClipCandidates,
   formsComparedWith,
@@ -23,13 +27,16 @@ function formsComparedWithAny(
   return forms.filter(({ id }) => matched.has(id));
 }
 
-function useClipSiteHost(
+type ClipSite = { host: string | null; target: ClipTarget | undefined };
+
+function useClipSite(
   runtime: PopupRuntime,
   surface: PaneSurface,
   clipTabId: number | null,
   enabled: boolean
-): string | null | undefined {
-  const [host, setHost] = useState<string | null>();
+) {
+  const [site, setSite] = useState<ClipSite | undefined>(undefined);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     if (!enabled) {
       return;
@@ -37,14 +44,21 @@ function useClipSiteHost(
     let active = true;
     readNotionTab(runtime, surface, clipTabId).then((tab) => {
       if (active) {
-        setHost(notionSiteHost(tab.url) ?? null);
+        setSite({
+          host: notionSiteHost(tab.url) ?? null,
+          target: tabTarget(tab),
+        });
       }
     });
     return () => {
       active = false;
     };
-  }, [clipTabId, enabled, runtime, surface]);
-  return host;
+  }, [clipTabId, enabled, round, runtime, surface]);
+  const reread = useCallback(() => {
+    setSite(undefined);
+    setRound((previous) => previous + 1);
+  }, []);
+  return { reread, site };
 }
 
 export function useNotionClipChoices({
@@ -71,7 +85,7 @@ export function useNotionClipChoices({
   const chipsEnabled = surface === "popup" && direct;
   const ready = local.status === "ready" ? local : undefined;
   const hasSiteMemory = Boolean(ready?.siteForms.length);
-  const siteHost = useClipSiteHost(
+  const { reread: rereadSite, site } = useClipSite(
     runtime,
     surface,
     clipTabId,
@@ -79,23 +93,24 @@ export function useNotionClipChoices({
   );
   const hostReady =
     !chipsEnabled ||
-    (ready !== undefined && (!hasSiteMemory || siteHost !== undefined));
+    (ready !== undefined && (!hasSiteMemory || site !== undefined));
   const forms = ready?.forms ?? null;
   const lastFormId = ready?.lastFormId;
   const siteFormId = ready
-    ? notionSiteFormId(ready.siteForms, siteHost)
+    ? notionSiteFormId(ready.siteForms, site?.host)
     : undefined;
   const preference = useMemo(
     () => ({ lastFormId, siteFormId }),
     [lastFormId, siteFormId]
   );
-  const candidates = useMemo(
+  const headCandidates = useMemo(
     () =>
-      deciding && forms && ready?.token
+      forms && ready?.token
         ? directClipCandidates(forms, preference)
         : NO_FORMS,
-    [deciding, forms, preference, ready?.token]
+    [forms, preference, ready?.token]
   );
+  const candidates = deciding ? headCandidates : NO_FORMS;
   const chipSeeds = useMemo(
     () =>
       chipsEnabled && forms
@@ -104,7 +119,7 @@ export function useNotionClipChoices({
     [chipsEnabled, forms, preference]
   );
   const judged = chipsEnabled
-    ? undefined
+    ? (headCandidates[0] ?? initialForm)
     : (form ?? candidates[0] ?? initialForm);
   const resolved = useMemo(() => {
     if (!forms || resolvesAll) {
@@ -113,8 +128,26 @@ export function useNotionClipChoices({
     if (!hostReady) {
       return null;
     }
-    const seeds = judged ? [judged] : chipSeeds;
-    return seeds.length > 0 ? formsComparedWithAny(forms, seeds) : forms;
-  }, [chipSeeds, forms, hostReady, judged, resolvesAll]);
-  return { candidates, chipSeeds, chipsEnabled, hostReady, resolved };
+    return judged ? formsComparedWith(forms, judged) : forms;
+  }, [forms, hostReady, judged, resolvesAll]);
+  const extraForms = useMemo(
+    () =>
+      forms && chipsEnabled
+        ? formsComparedWithAny(forms, [
+            ...headCandidates.slice(1),
+            ...chipSeeds,
+          ])
+        : NO_FORMS,
+    [chipsEnabled, chipSeeds, forms, headCandidates]
+  );
+  return {
+    candidates,
+    chipSeeds,
+    chipsEnabled,
+    extraForms,
+    hostReady,
+    rereadSite,
+    resolved,
+    siteTarget: site?.target,
+  };
 }

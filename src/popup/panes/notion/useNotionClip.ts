@@ -47,7 +47,7 @@ import {
   useNotionClipChoices,
 } from "@/popup/panes/notion/useNotionClipChoices";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
-import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
+import { useNotionClipDestinations } from "@/popup/panes/notion/useNotionClipDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
@@ -349,6 +349,63 @@ async function resolveClipSave(
   );
 }
 
+const MAX_SITE_REDECISIONS = 2;
+
+function expectedTarget({
+  decidedOn,
+  held,
+  pickAgain,
+  remembered,
+}: {
+  decidedOn: ClipTarget | undefined;
+  held: ClipTarget | undefined;
+  pickAgain: boolean;
+  remembered: ClipTarget | undefined;
+}): ClipTarget | undefined {
+  if (remembered) {
+    return remembered;
+  }
+  return pickAgain ? undefined : (held ?? decidedOn);
+}
+
+function pageMoved(failure: ClipLoadFailure): boolean {
+  return (
+    failure.error.kind === "target-lost" || failure.error.kind === "tab-changed"
+  );
+}
+
+function useSiteRedecision({
+  remembered,
+  rereadSite,
+  setDeciding,
+  setView,
+}: {
+  remembered: React.RefObject<ClipTarget | undefined>;
+  rereadSite: () => void;
+  setDeciding: (deciding: boolean) => void;
+  setView: (view: ClipView) => void;
+}) {
+  const count = useRef(0);
+  return useCallback(
+    (failure: ClipLoadFailure, decidedOn: ClipTarget | undefined): boolean => {
+      if (
+        !decidedOn ||
+        remembered.current ||
+        !pageMoved(failure) ||
+        count.current >= MAX_SITE_REDECISIONS
+      ) {
+        return false;
+      }
+      count.current += 1;
+      setView({ screen: "list" });
+      setDeciding(true);
+      rereadSite();
+      return true;
+    },
+    [remembered, rereadSite, setDeciding, setView]
+  );
+}
+
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -374,21 +431,30 @@ export function useNotionClip(
   } = useNotionClipContent(runtime, view, serial, busy);
   const form = selectedForm(view);
   const forms = local.status === "ready" ? local.forms : null;
-  const { candidates, chipSeeds, chipsEnabled, hostReady, resolved } =
-    useNotionClipChoices({
-      clipTabId,
-      deciding,
-      direct,
-      form,
-      initialForm,
-      local,
-      resolvesAll,
-      runtime,
-      surface,
-    });
-  const destinations = useNotionDestinations(
+  const {
+    candidates,
+    chipSeeds,
+    chipsEnabled,
+    extraForms,
+    hostReady,
+    rereadSite,
+    resolved,
+    siteTarget,
+  } = useNotionClipChoices({
+    clipTabId,
+    deciding,
+    direct,
+    form,
+    initialForm,
+    local,
+    resolvesAll,
+    runtime,
+    surface,
+  });
+  const { destinations, extraLoading } = useNotionClipDestinations(
     runtime,
     resolved,
+    extraForms,
     local.status === "ready" ? local.token : null
   );
   const { comparisons, failed: comparisonFailed } = useNotionFormComparisons(
@@ -401,6 +467,7 @@ export function useNotionClip(
         candidates,
         comparisons,
         destinations,
+        extraLoading,
         local,
         siteKnown: hostReady,
       })
@@ -409,15 +476,20 @@ export function useNotionClip(
     step === "clip"
       ? directClipForm(candidates, destinations.options, comparisons)
       : undefined;
-  const chips =
-    chipsEnabled && hostReady && destinations.options && !destinations.error
-      ? visibleChipForms({
-          chips: chipSeeds,
-          comparisons,
-          options: destinations.options,
-          selected: form,
-        })
-      : NO_FORMS;
+  const chips = visibleChipForms({
+    chips: chipSeeds,
+    comparisons,
+    enabled: chipsEnabled && hostReady,
+    forms: forms ?? NO_FORMS,
+    options: destinations.options,
+    selected: form,
+  });
+  const redecide = useSiteRedecision({
+    remembered,
+    rereadSite,
+    setDeciding,
+    setView,
+  });
   const destination = form
     ? destinations.options?.get(notionDestinationId(form))
     : undefined;
@@ -450,10 +522,16 @@ export function useNotionClip(
     async (
       selected: NotionForm,
       {
+        decidedOn,
         held,
         pickAgain = false,
         quiet = false,
-      }: { held?: ClipTarget; pickAgain?: boolean; quiet?: boolean } = {}
+      }: {
+        decidedOn?: ClipTarget;
+        held?: ClipTarget;
+        pickAgain?: boolean;
+        quiet?: boolean;
+      } = {}
     ) => {
       if (busy.current) {
         return;
@@ -473,12 +551,20 @@ export function useNotionClip(
         selected,
         clipTabId,
         isCurrent,
-        remembered.current ?? (pickAgain ? undefined : held)
+        expectedTarget({
+          decidedOn,
+          held,
+          pickAgain,
+          remembered: remembered.current,
+        })
       );
       if (!(isCurrent() && result)) {
         return;
       }
       if (Result.isFailure(result)) {
+        if (redecide(result.error, decidedOn)) {
+          return;
+        }
         const failed = clipViewAfterLoadFailure(
           selected,
           result.error,
@@ -497,18 +583,18 @@ export function useNotionClip(
       const draft = result.value;
       setView({ draft, initialInput: draft.input, screen: "editing" });
     },
-    [clipTabId, guardToken, runtime, surface]
+    [clipTabId, guardToken, redecide, runtime, surface]
   );
 
   useEffect(() => {
     if (step === "clip" && candidate) {
       setDeciding(false);
-      loadSelection(candidate, { quiet: true });
+      loadSelection(candidate, { decidedOn: siteTarget, quiet: true });
     } else if (step === "choose") {
       setDeciding(false);
       setResolvesAll(true);
     }
-  }, [candidate, loadSelection, step]);
+  }, [candidate, loadSelection, siteTarget, step]);
 
   const restart = useCallback(() => {
     if (form) {

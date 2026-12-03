@@ -1,7 +1,8 @@
+import { is } from "valibot";
 import type { NotionSiteForm } from "@/schemas/notion";
 import {
   NOTION_SITE_FORMS_LIMIT,
-  NOTION_SITE_HOST_MAX_LENGTH,
+  NotionSiteHostSchema,
 } from "@/schemas/notion";
 
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
@@ -12,9 +13,7 @@ export function notionSiteHost(url: string | undefined): string | undefined {
   }
   try {
     const { hostname, protocol } = new URL(url);
-    return WEB_PROTOCOLS.has(protocol) &&
-      hostname &&
-      hostname.length <= NOTION_SITE_HOST_MAX_LENGTH
+    return WEB_PROTOCOLS.has(protocol) && is(NotionSiteHostSchema, hostname)
       ? hostname
       : undefined;
   } catch {
@@ -38,7 +37,5 @@ export function recordNotionSiteForm(
   return [
     { formId, host, usedAt },
     ...entries.filter((entry) => entry.host !== host),
-  ]
-    .sort((first, second) => second.usedAt - first.usedAt)
-    .slice(0, NOTION_SITE_FORMS_LIMIT);
+  ].slice(0, NOTION_SITE_FORMS_LIMIT);
 }

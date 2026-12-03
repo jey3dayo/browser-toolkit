@@ -29,6 +29,8 @@ const CHIP_GROUP = "保存先の切り替え";
 const OTHER = "その他";
 const WEB_CLIPS_CHIP = /^Web Clips/u;
 const LIQUOR_CHIP = /^種類（酒）/u;
+const READING_LOG_ROW = /^「読書ログ/u;
+const READING_LOG_CHIP = /^読書ログ/u;
 const LONG_NAME =
   "記事を読んだあとに書き残しておく感想とメモをためておく保存先";
 
@@ -205,9 +207,23 @@ export const Default: Story = {
     ]);
     await expect(chips[0]).toHaveAttribute("aria-pressed", "true");
     await expect(chips[1]).toHaveAttribute("aria-pressed", "false");
-    await expect(canvas.getByRole("button", { name: OTHER })).toBeVisible();
+    const other = canvas.getByRole("button", { name: OTHER });
+    await expect(other).toBeVisible();
+    const heights = new Set(
+      [...chips, other].map((chip) => chip.getBoundingClientRect().height)
+    );
+    await expect(heights.size).toBe(1);
+
+    const heading = await canvas.findByRole("heading", { name: "種類（酒）" });
+    await expect(heading.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    await expect(canvas.getByText("保存先").getBoundingClientRect().width).toBe(
+      1
+    );
     await expect(
-      await canvas.findByRole("heading", { name: "種類（酒）" })
+      canvas.queryByRole("button", { name: "保存先を切り替え" })
+    ).not.toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "このフォームを編集" })
     ).toBeVisible();
 
     const selected = getComputedStyle(chips[0]);
@@ -294,6 +310,8 @@ export const LongNames: Story = {
       "title",
       expect.stringContaining(LONG_NAME)
     );
+    const label = chips[0].querySelector(".notion-destination-chip-label");
+    await expect(label?.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
     const root = canvasElement.ownerDocument.documentElement;
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
     const rowRight = (row?.getBoundingClientRect().right ?? 0) + 1;
@@ -331,6 +349,21 @@ export const MoreFormsThanChips: Story = {
     await expect(
       canvasElement.querySelectorAll(".notion-form-row")
     ).toHaveLength(5);
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: READING_LOG_ROW })
+    );
+    const next = await canvas.findByRole("group", { name: CHIP_GROUP });
+    await waitFor(() =>
+      expect(
+        within(next)
+          .getAllByRole("button")
+          .map((chip) => chip.textContent)
+      ).toEqual(["レシピ", "メモ", "読書ログ"])
+    );
+    await expect(
+      within(next).getByRole("button", { name: READING_LOG_CHIP })
+    ).toHaveAttribute("aria-pressed", "true");
   },
 };
 
@@ -352,5 +385,11 @@ export const SingleForm: Story = {
     await expect(
       canvas.queryByRole("button", { name: OTHER })
     ).not.toBeInTheDocument();
+    await expect(
+      canvas.getByText("保存先").getBoundingClientRect().width
+    ).toBeGreaterThan(1);
+    await expect(
+      canvas.getByRole("button", { name: "保存先を切り替え" })
+    ).toBeVisible();
   },
 };

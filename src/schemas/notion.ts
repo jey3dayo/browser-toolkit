@@ -419,9 +419,15 @@ export const NotionFormsSchema = pipe(
 export const NotionLastFormIdSchema = UuidSchema;
 export const NOTION_SITE_FORMS_LIMIT = 50;
 export const NOTION_SITE_HOST_MAX_LENGTH = 253;
-const NotionSiteFormSchema = strictObject({
+const NOTION_SITE_HOST = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u;
+export const NotionSiteHostSchema = pipe(
+  string(),
+  maxLength(NOTION_SITE_HOST_MAX_LENGTH),
+  regex(NOTION_SITE_HOST)
+);
+export const NotionSiteFormSchema = strictObject({
   formId: UuidSchema,
-  host: pipe(string(), nonEmpty(), maxLength(NOTION_SITE_HOST_MAX_LENGTH)),
+  host: NotionSiteHostSchema,
   usedAt: pipe(number(), safeInteger(), minValue(0)),
 });
 export const NotionSiteFormsSchema = pipe(

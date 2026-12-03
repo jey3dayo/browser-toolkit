@@ -25,11 +25,7 @@ import {
   formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
-import {
-  NotionClipHeading,
-  NotionClipHeadingActions,
-} from "@/popup/panes/notion/NotionClipHeading";
-import { NotionDestinationChips } from "@/popup/panes/notion/NotionDestinationChips";
+import { NotionClipDestinationBlock } from "@/popup/panes/notion/NotionClipHeading";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
@@ -43,10 +39,7 @@ import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
-import {
-  awaitsRememberedTarget,
-  type ClipTarget,
-} from "@/popup/panes/notion/notionClipState";
+import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import {
   type EditingClip,
@@ -617,33 +610,24 @@ export function NotionPane({
 
   return (
     <PaneCard>
-      <NotionDestinationChips
+      <NotionClipDestinationBlock
+        assignment={saveTarget?.assignment}
         chips={clip.chips}
         comparisons={clip.comparisons}
+        destinationName={destinationName}
+        details={details}
+        editDisabled={view.screen === "loading"}
         forms={local.status === "ready" ? local.forms : null}
+        headingId={headingId}
+        headingRef={headingRef}
+        onEdit={editFromHeading}
         onOther={handleBack}
         onSelect={selectChip}
         options={destinations.options}
         selectedId={form?.id}
+        toOptionsList={Boolean(onBack)}
         view={view}
       />
-      <NotionClipHeading
-        assignment={saveTarget?.assignment}
-        destinationName={destinationName}
-        details={details}
-        headingId={headingId}
-        headingRef={headingRef}
-      >
-        {awaitsRememberedTarget(view) ? null : (
-          <NotionClipHeadingActions
-            disabled={view.screen === "editing" && Boolean(view.busy)}
-            editDisabled={view.screen === "loading"}
-            onEdit={editFromHeading}
-            onSwitch={handleBack}
-            toOptionsList={Boolean(onBack)}
-          />
-        )}
-      </NotionClipHeading>
       <NotionClipActionControl
         content={clip.content}
         onEdit={editForm}

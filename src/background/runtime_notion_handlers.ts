@@ -29,6 +29,8 @@ import {
   type NotionForm,
   NotionFormsSchema,
   type NotionRequest,
+  type NotionSiteForm,
+  NotionSiteFormSchema,
   NotionSiteFormsSchema,
 } from "@/schemas/notion";
 import type { LocalStorageData } from "@/storage/types";
@@ -202,15 +204,14 @@ async function rememberLastForm(formId: string): Promise<void> {
 
 let siteFormWrites: Promise<unknown> = Promise.resolve();
 
-async function writeSiteForm(formId: string, host: string): Promise<void> {
+async function writeSiteForm(entry: NotionSiteForm): Promise<void> {
   const { notionSiteForms } = await storageLocalGetTyped(["notionSiteForms"]);
   const stored = safeParse(NotionSiteFormsSchema, notionSiteForms ?? []);
   await storageLocalSet({
-    notionSiteForms: recordNotionSiteForm(stored.success ? stored.output : [], {
-      formId,
-      host,
-      usedAt: Date.now(),
-    }),
+    notionSiteForms: recordNotionSiteForm(
+      stored.success ? stored.output : [],
+      entry
+    ),
   });
 }
 
@@ -218,11 +219,15 @@ function rememberSiteForm(
   formId: string,
   sourceUrl: string | undefined
 ): Promise<void> {
-  const host = notionSiteHost(sourceUrl);
-  if (!host) {
+  const entry = safeParse(NotionSiteFormSchema, {
+    formId,
+    host: notionSiteHost(sourceUrl),
+    usedAt: Date.now(),
+  });
+  if (!entry.success) {
     return Promise.resolve();
   }
-  const write = siteFormWrites.then(() => writeSiteForm(formId, host));
+  const write = siteFormWrites.then(() => writeSiteForm(entry.output));
   siteFormWrites = write.catch(() => undefined);
   return write.catch((error: unknown) =>
     debugLog(

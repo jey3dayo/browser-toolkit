@@ -842,6 +842,34 @@ describe("Notion runtime listener", () => {
       warn.mockRestore();
     });
 
+    it("replaces a stored record whose host holds a whole URL instead of a hostname", async () => {
+      const connectionId = await prepare();
+      persisted.notionSiteForms = [
+        {
+          formId: SECOND_FORM,
+          host: "https://b.test/private?token=demo",
+          usedAt: 1,
+        },
+      ];
+      await savePage({ ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL });
+      expect(persisted.notionSiteForms).toEqual([
+        expect.objectContaining({ formId: FORM, host: "shop.example.test" }),
+      ]);
+      expect(JSON.stringify(persisted.notionSiteForms)).not.toContain("token");
+    });
+
+    it("records no site for a page whose host is an IPv6 literal", async () => {
+      const connectionId = await prepare();
+      expect(
+        await savePage({
+          ...CREATE_PAGE,
+          connectionId,
+          sourceUrl: "http://[::1]:8080/page",
+        })
+      ).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      expect(persisted.notionSiteForms).toBeUndefined();
+    });
+
     it("treats a corrupt record as empty and replaces it", async () => {
       const connectionId = await prepare();
       persisted.notionSiteForms = [{ host: 1 }];

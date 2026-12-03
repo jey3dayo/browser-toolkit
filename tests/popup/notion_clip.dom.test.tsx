@@ -1839,13 +1839,13 @@ describe("Notion direct clip", () => {
         [
           { databaseId: DATABASE, dataSourceId: SOURCE_A },
           { databaseId: DATABASE, dataSourceId: SOURCE_B },
-          { databaseId: DATABASE, dataSourceId: SOURCE_C },
         ],
       ],
+      [[{ databaseId: DATABASE, dataSourceId: SOURCE_C }]],
     ]);
     expect(notify.error).not.toHaveBeenCalled();
 
-    await click("保存先を切り替え");
+    await click("その他");
     expect(heading()).toBe("保存先を選択");
     expect(resolveDestinations).toHaveBeenLastCalledWith([
       { databaseId: DATABASE, dataSourceId: SOURCE_A },

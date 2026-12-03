@@ -4,34 +4,25 @@ import { Button } from "@/components/shared/Button";
 import { Toggle, ToggleGroup } from "@/components/shared/Toggle";
 import { t } from "@/i18n";
 import { formsSharingDestination } from "@/popup/panes/notion/destinationLabel";
-import { destinationChips } from "@/popup/panes/notion/notionChipForms";
 import {
-  awaitsRememberedTarget,
-  type ClipView,
-} from "@/popup/panes/notion/notionClipState";
+  type DestinationChip,
+  destinationChips,
+} from "@/popup/panes/notion/notionChipForms";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 
-export function NotionDestinationChips({
+export function useDestinationChipItems({
   chips,
   comparisons,
   forms,
-  onOther,
-  onSelect,
   options,
-  selectedId,
-  view,
 }: {
   chips: readonly NotionForm[];
   comparisons: ReadonlyMap<string, NotionFormComparison>;
   forms: readonly NotionForm[] | null;
-  onOther: () => void;
-  onSelect: (form: NotionForm) => void;
   options: ReadonlyMap<string, NotionDatabaseOption> | undefined;
-  selectedId: string | undefined;
-  view: ClipView;
-}): React.JSX.Element | null {
-  const items = useMemo(
+}): DestinationChip[] {
+  return useMemo(
     () =>
       destinationChips(chips, {
         comparisons,
@@ -40,6 +31,23 @@ export function NotionDestinationChips({
       }),
     [chips, comparisons, forms, options]
   );
+}
+
+export function NotionDestinationChips({
+  children,
+  disabled,
+  items,
+  onOther,
+  onSelect,
+  selectedId,
+}: {
+  children?: React.ReactNode;
+  disabled: boolean;
+  items: readonly DestinationChip[];
+  onOther: () => void;
+  onSelect: (form: NotionForm) => void;
+  selectedId: string | undefined;
+}): React.JSX.Element {
   const select = useCallback(
     (pressed: string[]) => {
       const form = items.find(({ form: item }) => item.id === pressed[0])?.form;
@@ -49,10 +57,6 @@ export function NotionDestinationChips({
     },
     [items, onSelect]
   );
-  if (items.length === 0 || awaitsRememberedTarget(view)) {
-    return null;
-  }
-  const disabled = view.screen === "editing" && Boolean(view.busy);
   return (
     <div className="notion-destination-chips">
       <ToggleGroup
@@ -85,6 +89,7 @@ export function NotionDestinationChips({
           {t("notionPane.otherDestinations")}
         </span>
       </Button>
+      {children}
     </div>
   );
 }

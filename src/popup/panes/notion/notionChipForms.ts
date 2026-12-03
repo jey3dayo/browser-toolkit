@@ -38,24 +38,30 @@ export function destinationChipForms(
 export function visibleChipForms({
   chips,
   comparisons,
+  enabled,
+  forms,
   options,
   selected,
 }: {
   chips: readonly NotionForm[];
   comparisons: ReadonlyMap<string, NotionFormComparison>;
+  enabled: boolean;
+  forms: readonly NotionForm[];
   options: ReadonlyMap<string, unknown> | undefined;
   selected: NotionForm | undefined;
 }): NotionForm[] {
-  if (chips.length === 0) {
+  if (!enabled || chips.length === 0) {
     return [];
   }
+  const current = forms.find(({ id }) => id === selected?.id);
   const shown = chips.filter(
     (form) =>
-      form.id === selected?.id || isSelectableForm(form, options, comparisons)
+      form.id === current?.id || isSelectableForm(form, options, comparisons)
   );
-  return selected && !shown.some(({ id }) => id === selected.id)
-    ? [...shown, selected]
-    : shown;
+  if (!current || shown.some(({ id }) => id === current.id)) {
+    return shown;
+  }
+  return [...shown.slice(0, NOTION_DESTINATION_CHIP_LIMIT - 1), current];
 }
 
 export function destinationChips(
@@ -75,18 +81,20 @@ export function destinationChips(
     if (!destination) {
       return [];
     }
-    const label = displayDestinationLabel(destination.label);
+    const name = displayDestinationLabel(destination.label);
+    const label = sharing.has(form.id)
+      ? `${name} · ${sharedDestinationDetail(form)}`
+      : name;
+    const full = formDestinationLabel(
+      destination,
+      form,
+      comparisons.get(form.id)?.text
+    );
     return [
       {
         form,
-        label: sharing.has(form.id)
-          ? `${label} · ${sharedDestinationDetail(form)}`
-          : label,
-        title: formDestinationLabel(
-          destination,
-          form,
-          comparisons.get(form.id)?.text
-        ),
+        label,
+        title: `${label}${full.startsWith(name) ? full.slice(name.length) : ` · ${full}`}`,
       },
     ];
   });

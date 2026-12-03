@@ -1,7 +1,12 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
-import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
+import { describe, expect, it, vi } from "vitest";
+import type { PopupRuntime } from "@/popup/runtime";
+import type {
+  NotionDatabaseOption,
+  NotionForm,
+  NotionSiteForm,
+} from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import {
   click,
@@ -27,6 +32,7 @@ import {
   SOURCE_B,
   SOURCE_C,
   saveButton,
+  storageChangeListeners,
   testRuntime,
 } from "./notion_pane_fixture";
 
@@ -35,6 +41,7 @@ registerNotionPaneFixture();
 const FORM_D = "3b1f0c52-6f0a-4a77-8d2b-0f4f1d3e9a11";
 const SOURCE_D = "9d6e1b0e-4b1f-4f0c-9d9b-7a9d8a1c2e33";
 const FORM_GONE = "aa1f0c52-6f0a-4a77-8d2b-0f4f1d3e9a99";
+const READING_LOG_ROW = /^「読書ログ · .*」を選択$/u;
 const THIS_HOST = new URL(INITIAL_TAB.url).hostname;
 
 const NAMES: Record<string, string> = {
@@ -72,7 +79,7 @@ function chipNames(): string[] {
 function rowNames(): string[] {
   return [
     ...(dom.window.document.querySelectorAll(
-      ".notion-destination-chips button"
+      ".notion-destination-chips .notion-destination-chip"
     ) ?? []),
   ].map((button) => button.textContent?.trim() ?? "");
 }
@@ -354,5 +361,249 @@ describe("Notion destination chips", () => {
     });
     await renderDirect(runtime);
     expect(runtime.getActiveTab).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Notion destination chips: what is shown", () => {
+  it("waits for the site of the tab before choosing a form, so the site's form opens and destinations are resolved once", async () => {
+    const siteRead =
+      deferred<
+        Result.Result<{ id: number; title: string; url: string }, never>
+      >();
+    const resolveDestinations = vi.fn(resolveNames);
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getActive: () => siteRead.promise,
+      getTab: async () => Result.succeed(INITIAL_TAB),
+      lastFormId: FORM_A,
+      resolveDestinations,
+      siteForms: visit(FORM_C),
+    });
+    await renderDirect(runtime);
+
+    expect(chipGroup()).toBeNull();
+    expect(resolveDestinations).not.toHaveBeenCalled();
+
+    await act(async () => {
+      siteRead.complete(Result.succeed(INITIAL_TAB));
+      await flush(dom.window);
+    });
+
+    expect(heading()).toBe("メモ");
+    expect(resolveDestinations).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves forms that cannot be told apart out of the chips", async () => {
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        pairs.map((pair) => ({
+          ...pair,
+          label: pair.dataSourceId === SOURCE_A ? "記事一覧" : "メモ",
+        })),
+    });
+    await renderDirect(runtime);
+
+    expect(rowNames()).toEqual(["記事一覧", "その他"]);
+  });
+
+  it("keeps the visible text of a chip at the start of its accessible name", async () => {
+    const sharing: NotionForm = {
+      ...FORM,
+      clipAction: "webpage-content",
+      id: FORM_D,
+    };
+    const { runtime } = testRuntime({
+      forms: [FORM, sharing, THIRD_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+
+    const chips = [
+      ...(chipGroup()?.querySelectorAll<HTMLElement>("button") ?? []),
+    ];
+    expect(chips.length).toBeGreaterThan(1);
+    for (const chip of chips) {
+      const visible = chip.textContent?.trim() ?? "";
+      expect(chip.getAttribute("aria-label")?.startsWith(visible)).toBe(true);
+    }
+  });
+
+  it("replaces the destination block with the chips, keeping the heading for assistive technology and the edit button", async () => {
+    const { runtime } = testRuntime({
+      forms: FORMS,
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+
+    const title = dom.window.document.querySelector("h2");
+    expect(title?.textContent).toBe("記事一覧");
+    expect(title?.classList.contains("notion-visually-hidden")).toBe(true);
+    expect(
+      dom.window.document
+        .querySelector(".notion-clip-destination .hint")
+        ?.classList.contains("notion-visually-hidden")
+    ).toBe(true);
+    expect(() => getButton("保存先を切り替え")).toThrow();
+    expect(getButton("このフォームを編集")).toBeTruthy();
+  });
+
+  it("keeps the destination block as it was when there are no chips", async () => {
+    const { runtime } = testRuntime({
+      forms: [FORM],
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+
+    const title = dom.window.document.querySelector("h2");
+    expect(title?.classList.contains("notion-visually-hidden")).toBe(false);
+    expect(getButton("保存先を切り替え")).toBeTruthy();
+    expect(getButton("このフォームを編集")).toBeTruthy();
+  });
+});
+
+describe("Notion destination chips: page and form changes", () => {
+  const SITE_A = "a.example.test";
+  const SITE_B = "b.example.test";
+  const sites: NotionSiteForm[] = [
+    { formId: FORM_A, host: SITE_A, usedAt: 2 },
+    { formId: FORM_B, host: SITE_B, usedAt: 1 },
+  ];
+  const tabOn = (host: string) => ({
+    id: 1,
+    title: host,
+    url: `https://${host}/page`,
+  });
+
+  it("opens the form of the site the tab is on now when the tab moves to another site right after the site was read", async () => {
+    const getActive = vi
+      .fn<PopupRuntime["getActiveTab"]>()
+      .mockResolvedValueOnce(Result.succeed(tabOn(SITE_A)))
+      .mockResolvedValue(Result.succeed(tabOn(SITE_B)));
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getActive,
+      getTab: async () => Result.succeed(tabOn(SITE_B)),
+      lastFormId: FORM_C,
+      resolveDestinations: resolveNames,
+      siteForms: sites,
+    });
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("別の保存先");
+    expect(pressedChip()).toEqual(["別の保存先"]);
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([
+      { formId: FORM_B, sourceUrl: `https://${SITE_B}/page` },
+    ]);
+  });
+
+  it("does the same for a tab given by id, as when launched from a shortcut", async () => {
+    const getTab = vi
+      .fn<PopupRuntime["getTab"]>()
+      .mockResolvedValueOnce(Result.succeed(tabOn(SITE_A)))
+      .mockResolvedValue(Result.succeed(tabOn(SITE_B)));
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getTab,
+      lastFormId: FORM_C,
+      resolveDestinations: resolveNames,
+      siteForms: sites,
+    });
+    await renderDirect(runtime, null, 1);
+
+    expect(heading()).toBe("別の保存先");
+    await clickSave();
+    expect(pageCreates(requests)).toMatchObject([
+      { formId: FORM_B, sourceUrl: `https://${SITE_B}/page` },
+    ]);
+  });
+
+  it("opens the last used form, not the other site's form, when the tab moves to a site without memory", async () => {
+    const getActive = vi
+      .fn<PopupRuntime["getActiveTab"]>()
+      .mockResolvedValueOnce(Result.succeed(tabOn(SITE_A)))
+      .mockResolvedValue(Result.succeed(tabOn("c.example.test")));
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getActive,
+      getTab: async () => Result.succeed(tabOn("c.example.test")),
+      lastFormId: FORM_C,
+      resolveDestinations: resolveNames,
+      siteForms: sites,
+    });
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("メモ");
+  });
+
+  it("still opens the form that resolves when another chip's destination cannot be read", async () => {
+    const unreadable: NotionForm = {
+      ...SECOND_FORM,
+      clipAction: "webpage-content",
+    };
+    const { runtime } = testRuntime({
+      forms: [FORM, unreadable, THIRD_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        pairs.some(({ dataSourceId }) => dataSourceId === SOURCE_B)
+          ? Result.fail({ kind: "network" })
+          : resolveNames(pairs),
+    });
+    await renderDirect(runtime);
+
+    expect(heading()).toBe("記事一覧");
+    expect(saveButton().disabled).toBe(false);
+    expect(rowNames()).toContain("記事一覧");
+    expect(rowNames()).toContain("メモ");
+    expect(rowNames()).not.toContain("別の保存先");
+    expect(rowNames().at(-1)).toBe("その他");
+  });
+
+  it("never shows more chips than the limit after choosing a form from 'その他'", async () => {
+    const { runtime } = testRuntime({
+      forms: FORMS,
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+    expect(rowNames()).toHaveLength(4);
+
+    await click("その他");
+    await click(READING_LOG_ROW);
+
+    expect(heading()).toBe("読書ログ");
+    expect(pressedChip()).toEqual(["読書ログ"]);
+    expect(chipNames()).toHaveLength(3);
+    expect(rowNames().at(-1)).toBe("その他");
+  });
+
+  it("does not show a chip for the open form once it was deleted", async () => {
+    const sibling: NotionForm = {
+      ...FORM,
+      clipAction: "webpage-content",
+      id: FORM_D,
+    };
+    const { runtime } = testRuntime({
+      forms: [FORM, sibling, THIRD_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+    expect(pressedChip()).toHaveLength(1);
+
+    await act(async () => {
+      await runtime.storageLocalSet({ notionForms: [sibling, THIRD_FORM] });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: [sibling, THIRD_FORM] } }, "local");
+      }
+      await flush(dom.window);
+    });
+
+    expect(chipNames()).toEqual(["記事一覧", "メモ"]);
+    expect(pressedChip()).toEqual([]);
   });
 });

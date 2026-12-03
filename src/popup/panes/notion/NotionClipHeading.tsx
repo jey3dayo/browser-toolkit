@@ -3,39 +3,53 @@ import { Button } from "@/components/shared/Button";
 import { Tooltip } from "@/components/shared/Tooltip";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import {
+  NotionDestinationChips,
+  useDestinationChipItems,
+} from "@/popup/panes/notion/NotionDestinationChips";
+import {
+  awaitsRememberedTarget,
+  type ClipView,
+} from "@/popup/panes/notion/notionClipState";
+import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
+import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 
 export function NotionClipHeadingActions({
   disabled,
   editDisabled,
   onEdit,
   onSwitch,
+  switchHidden = false,
   toOptionsList,
 }: {
   disabled: boolean;
   editDisabled: boolean;
   onEdit: () => void;
   onSwitch: () => void;
+  switchHidden?: boolean;
   toOptionsList: boolean;
 }): React.JSX.Element {
   const editLabel = t("notionPane.editThisForm");
   return (
     <div className="notion-clip-heading-actions">
-      <Button
-        aria-label={
-          toOptionsList ? undefined : t("notionPane.switchDestination")
-        }
-        disabled={disabled}
-        onClick={onSwitch}
-        size="small"
-        type="button"
-        variant="ghost"
-      >
-        {t(
-          toOptionsList
-            ? "notionPane.back"
-            : "notionPane.switchDestinationShort"
-        )}
-      </Button>
+      {switchHidden ? null : (
+        <Button
+          aria-label={
+            toOptionsList ? undefined : t("notionPane.switchDestination")
+          }
+          disabled={disabled}
+          onClick={onSwitch}
+          size="small"
+          type="button"
+          variant="ghost"
+        >
+          {t(
+            toOptionsList
+              ? "notionPane.back"
+              : "notionPane.switchDestinationShort"
+          )}
+        </Button>
+      )}
       <Tooltip content={editLabel}>
         <Button
           aria-label={editLabel}
@@ -60,6 +74,7 @@ export function NotionClipHeading({
   details,
   headingId,
   headingRef,
+  visuallyHidden = false,
 }: {
   assignment?: string;
   children?: React.ReactNode;
@@ -67,12 +82,22 @@ export function NotionClipHeading({
   details: string;
   headingId: string;
   headingRef: React.Ref<HTMLHeadingElement>;
+  visuallyHidden?: boolean;
 }): React.JSX.Element {
+  const hidden = visuallyHidden ? "notion-visually-hidden" : undefined;
   return (
-    <div className="notion-clip-destination">
-      <Hint>{t("notionPane.destinationCaption")}</Hint>
+    <div
+      className="notion-clip-destination"
+      data-visually-hidden={visuallyHidden || undefined}
+    >
+      <Hint className={hidden}>{t("notionPane.destinationCaption")}</Hint>
       <div className="notion-clip-heading">
-        <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
+        <PaneTitle
+          className={hidden}
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+        >
           {destinationName}
         </PaneTitle>
         {children}
@@ -80,5 +105,81 @@ export function NotionClipHeading({
       {details ? <Hint>{details}</Hint> : null}
       {assignment ? <Hint>{assignment}</Hint> : null}
     </div>
+  );
+}
+
+export function NotionClipDestinationBlock({
+  assignment,
+  chips,
+  comparisons,
+  destinationName,
+  details,
+  editDisabled,
+  forms,
+  headingId,
+  headingRef,
+  onEdit,
+  onOther,
+  onSelect,
+  options,
+  selectedId,
+  toOptionsList,
+  view,
+}: {
+  assignment?: string;
+  chips: readonly NotionForm[];
+  comparisons: ReadonlyMap<string, NotionFormComparison>;
+  destinationName: string;
+  details: string;
+  editDisabled: boolean;
+  forms: readonly NotionForm[] | null;
+  headingId: string;
+  headingRef: React.Ref<HTMLHeadingElement>;
+  onEdit: () => void;
+  onOther: () => void;
+  onSelect: (form: NotionForm) => void;
+  options: ReadonlyMap<string, NotionDatabaseOption> | undefined;
+  selectedId: string | undefined;
+  toOptionsList: boolean;
+  view: ClipView;
+}): React.JSX.Element {
+  const items = useDestinationChipItems({ chips, comparisons, forms, options });
+  const awaiting = awaitsRememberedTarget(view);
+  const chipRow = items.length > 0 && !awaiting;
+  const disabled = view.screen === "editing" && Boolean(view.busy);
+  const actions = awaiting ? null : (
+    <NotionClipHeadingActions
+      disabled={disabled}
+      editDisabled={editDisabled}
+      onEdit={onEdit}
+      onSwitch={onOther}
+      switchHidden={chipRow}
+      toOptionsList={toOptionsList}
+    />
+  );
+  return (
+    <>
+      {chipRow ? (
+        <NotionDestinationChips
+          disabled={disabled}
+          items={items}
+          onOther={onOther}
+          onSelect={onSelect}
+          selectedId={selectedId}
+        >
+          {actions}
+        </NotionDestinationChips>
+      ) : null}
+      <NotionClipHeading
+        assignment={assignment}
+        destinationName={destinationName}
+        details={details}
+        headingId={headingId}
+        headingRef={headingRef}
+        visuallyHidden={chipRow}
+      >
+        {chipRow ? null : actions}
+      </NotionClipHeading>
+    </>
   );
 }

@@ -1165,6 +1165,10 @@ input[type="checkbox"] {
   min-width: 0;
 }
 
+.notion-destination-chips > .notion-clip-heading-actions {
+  margin-inline-start: auto;
+}
+
 .notion-destination-chips,
 .notion-destination-chip-group {
   display: flex;
@@ -1183,17 +1187,23 @@ input[type="checkbox"] {
   padding: var(--spacing-xs) var(--spacing-md);
   font: inherit;
   font-size: var(--font-size-sm);
+  line-height: 1.4;
   color: var(--color-text);
   appearance: none;
   cursor: pointer;
   user-select: none;
   background: var(--color-surface-2);
-  border: 1px solid transparent;
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-pill);
   transition:
     background var(--motion-duration-fast) ease,
     border-color var(--motion-duration-fast) ease,
-    color var(--motion-duration-fast) ease;
+    color var(--motion-duration-fast) ease,
+    transform var(--motion-duration-fast) ease-out;
+}
+
+.notion-destination-chip:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .notion-destination-chip[data-pressed] {
@@ -1213,19 +1223,33 @@ input[type="checkbox"] {
 
 @media (hover: hover) and (pointer: fine) {
   .notion-destination-chip:hover:not(:disabled, [data-pressed]) {
-    background: color-mix(
-      in oklab,
-      var(--color-surface-2),
-      var(--color-text) 8%
+    background-image: linear-gradient(
+      var(--color-surface-hover),
+      var(--color-surface-hover)
     );
   }
 }
 
 .notion-destination-chip-label {
   min-width: 0;
+  max-width: 16em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.notion-clip-destination[data-visually-hidden],
+.notion-clip-destination[data-visually-hidden] .notion-clip-heading {
+  display: contents;
+}
+
+.notion-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
 .notion-clip-heading {
