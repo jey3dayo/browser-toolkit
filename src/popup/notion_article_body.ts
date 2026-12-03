@@ -37,9 +37,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
     "dialog",
   ]);
   const EXCLUDED_ROLES = new Set(["navigation", "complementary"]);
-  const SECTIONING =
-    "article, main, section, aside, nav, blockquote, figure, li, td, th";
-  const HEADER_META = "time, address, a[rel~='author']";
   const LANGUAGE_PREFIXES = ["language-", "lang-"];
 
   type WalkAction = "descend" | "skip" | "stop";
@@ -282,41 +279,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return undefined;
   };
 
-  const solidLength = (text: string): number => {
-    let length = 0;
-    for (const char of text) {
-      length += char.trim() === "" ? 0 : char.length;
-    }
-    return length;
-  };
-
-  const headerMetaLength = (header: Element): number => {
-    const title = header.querySelector("h1");
-    const meta = [
-      ...(title ? [title] : []),
-      ...Array.from(header.querySelectorAll(HEADER_META)),
-    ];
-    let length = 0;
-    for (const element of meta) {
-      if (!meta.some((other) => other !== element && other.contains(element))) {
-        length += solidLength(element.textContent ?? "");
-      }
-    }
-    return length;
-  };
-
-  const isMetaHeader = (header: Element): boolean => {
-    const owner = header.parentElement?.closest(SECTIONING);
-    return (
-      (owner?.localName === "article" || owner?.localName === "main") &&
-      header.querySelector("time") !== null &&
-      Array.from(header.querySelectorAll("img"))
-        .filter(isImage)
-        .every(isTinyImage) &&
-      solidLength(header.textContent ?? "") <= headerMetaLength(header)
-    );
-  };
-
   const preNodeAction = (node: Node, depth: number): WalkAction => {
     if (stopped) {
       return "stop";
@@ -384,10 +346,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
     element: Element,
     depth: number
   ): NotionArticleBodyNode | undefined => {
-    if (
-      isExcluded(element) ||
-      (element.localName === "header" && isMetaHeader(element))
-    ) {
+    if (isExcluded(element)) {
       return undefined;
     }
     if (depth > MAX_DEPTH) {
