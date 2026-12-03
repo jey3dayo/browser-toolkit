@@ -391,23 +391,25 @@ export function useNotionClip(
     resolved,
     local.status === "ready" ? local.token : null
   );
+  const { comparisons, failed: comparisonFailed } = useNotionFormComparisons(
+    runtime,
+    forms,
+    destinations.options
+  );
   const chipView = useNotionChips({
+    baseComparisons: comparisons,
     baseOptions: destinations.options,
     clipTabId,
     deciding,
     direct,
     form,
+    loading: view.screen === "loading",
     local,
     requested: resolved,
     resolvesAll,
     runtime,
     surface,
   });
-  const { comparisons, failed: comparisonFailed } = useNotionFormComparisons(
-    runtime,
-    forms,
-    destinations.options
-  );
   const step = deciding
     ? directClipStep({
         candidate,

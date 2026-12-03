@@ -9,7 +9,10 @@ import { readNotionTab } from "@/popup/panes/notion/notionClipInput";
 import type { LocalClipState } from "@/popup/panes/notion/notionClipState";
 import { formsComparedWith } from "@/popup/panes/notion/notionDirectClip";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
-import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
+import {
+  type NotionFormComparison,
+  useNotionFormComparisons,
+} from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
 import type { NotionForm, NotionResolvedDestination } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
@@ -112,12 +115,15 @@ function useChipAnswers({
     const wanted = new Map(
       forms
         .filter((form) => !known.current.has(notionDestinationId(form)))
-        .map((form) => [notionDestinationId(form), form])
+        .map((form) => [
+          notionDestinationId(form),
+          { databaseId: form.databaseId, dataSourceId: form.dataSourceId },
+        ])
     );
-    for (const { databaseId, dataSourceId } of wanted.values()) {
+    if (wanted.size > 0) {
       sendNotionRequest(runtime, {
         action: "notionResolveDestinations",
-        destinations: [{ databaseId, dataSourceId }],
+        destinations: [...wanted.values()],
       }).then((result) => {
         if (active && Result.isSuccess(result)) {
           setAnswers((previous) =>
@@ -157,22 +163,26 @@ function mergedOptions({
 }
 
 export function useNotionChips({
+  baseComparisons,
   baseOptions,
   clipTabId,
   deciding,
   direct,
   form,
+  loading,
   local,
   requested,
   resolvesAll,
   runtime,
   surface,
 }: {
+  baseComparisons: ReadonlyMap<string, NotionFormComparison>;
   baseOptions: ReadonlyMap<string, NotionResolvedDestination> | undefined;
   clipTabId: number | null;
   deciding: boolean;
   direct: boolean;
   form: NotionForm | undefined;
+  loading: boolean;
   local: LocalClipState;
   requested: readonly NotionForm[] | null;
   resolvesAll: boolean;
@@ -200,12 +210,19 @@ export function useNotionChips({
         : NO_FORMS,
     [enabled, forms, lastFormId, siteFormId]
   );
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!(deciding || loading)) {
+      setOpened(true);
+    }
+  }, [deciding, loading]);
+  const active = enabled && opened;
   const wanted = useMemo(
     () =>
-      forms && !deciding && !resolvesAll
+      forms && active && !resolvesAll
         ? formsComparedWithAny(forms, seeds)
         : NO_FORMS,
-    [deciding, forms, resolvesAll, seeds]
+    [active, forms, resolvesAll, seeds]
   );
   const answered = useChipAnswers({
     base: baseOptions,
@@ -215,12 +232,17 @@ export function useNotionChips({
   });
   const options = useMemo(
     () =>
-      deciding
-        ? undefined
-        : mergedOptions({ answered, base: baseOptions, requested }),
-    [answered, baseOptions, deciding, requested]
+      active
+        ? mergedOptions({ answered, base: baseOptions, requested })
+        : undefined,
+    [active, answered, baseOptions, requested]
   );
-  const { comparisons } = useNotionFormComparisons(runtime, forms, options);
+  const { comparisons: chipComparisons } = useNotionFormComparisons(
+    runtime,
+    forms,
+    resolvesAll ? undefined : options
+  );
+  const comparisons = resolvesAll ? baseComparisons : chipComparisons;
   const chips = visibleChipForms({
     chips: seeds,
     comparisons,

@@ -27,7 +27,9 @@ import {
   PAGE,
   pageCreates,
   registerNotionPaneFixture,
+  render,
   renderDirect,
+  replaceToken,
   SECOND_FORM,
   SOURCE_A,
   SOURCE_B,
@@ -951,6 +953,57 @@ describe("Notion destination chips: looking up chip-only destinations", () => {
     expect(heading()).toBe("記事一覧");
     expect(rowNames()).toEqual(["記事一覧", "別の保存先", "その他"]);
   });
+
+  it("looks up chip-only destinations in one request, after the form to open has loaded", async () => {
+    const resolveDestinations = vi.fn(resolveNames);
+    const { requests, runtime } = testRuntime({
+      forms: [...forms, { ...FOURTH_FORM, defaults: NOTED_FORM.defaults }],
+      lastFormId: FORM_A,
+      resolveDestinations,
+    });
+    await renderDirect(runtime);
+
+    const chipLookups = resolveDestinations.mock.calls.filter(
+      ([pairs]) => !pairs.some(({ dataSourceId }) => dataSourceId === SOURCE_A)
+    );
+    expect(chipLookups).toHaveLength(1);
+    expect(chipLookups[0]?.[0]).toHaveLength(2);
+    const schemaOrder = requests.mock.invocationCallOrder[0] ?? 0;
+    const lookupOrder =
+      resolveDestinations.mock.invocationCallOrder.at(-1) ?? 0;
+    expect(schemaOrder).toBeLessThan(lookupOrder);
+  });
+
+  it("does not show a chip-only destination answered for the previous token", async () => {
+    const first = deferred<NotionDatabaseOption[]>();
+    let lookups = 0;
+    const { runtime } = testRuntime({
+      forms,
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) => {
+        if (onlyNoted(pairs)) {
+          lookups += 1;
+          if (lookups === 1) {
+            return first.promise;
+          }
+        }
+        return resolveNames(
+          pairs.filter(({ dataSourceId }) => dataSourceId !== SOURCE_C)
+        );
+      },
+    });
+    await renderDirect(runtime);
+    await replaceToken(runtime, "ntn_replaced_for_test");
+
+    await act(async () => {
+      first.complete(
+        resolveNames([{ databaseId: DATABASE, dataSourceId: SOURCE_C }])
+      );
+      await flush(dom.window);
+    });
+
+    expect(rowNames()).not.toContain("メモ");
+  });
 });
 
 describe("Notion destination chips: while switching", () => {
@@ -991,5 +1044,24 @@ describe("Notion destination chips: while switching", () => {
     expect(dom.window.document.querySelector(".notion-clip-held")).toBeNull();
     expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+  });
+});
+
+describe("Notion destination chips: surfaces without chips", () => {
+  it("asks for the mapping schema of a shared destination once in the popup list, as without the chips", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: STATUS_FORMS,
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(request.dataSourceId, STATUS_COLUMNS))
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+
+    expect(
+      requests.mock.calls.filter(
+        ([request]) => request.action === "notionGetDatabaseSchema"
+      )
+    ).toHaveLength(1);
   });
 });
