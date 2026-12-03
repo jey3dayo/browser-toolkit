@@ -323,7 +323,11 @@ export const SourceOptionGroups: Story = {
     await expect(memo.select).toHaveTextContent("固定値");
 
     const status = await openSourceSelect(fields, "Status");
-    await expect(optionTexts(status.popup)).toEqual(["固定値", "なし"]);
+    await expect(optionTexts(status.popup)).toEqual([
+      "なし",
+      "固定値",
+      "保存時に選択する",
+    ]);
     await expect(
       status.popup.querySelector(".mbu-select-group-label")
     ).toBeNull();

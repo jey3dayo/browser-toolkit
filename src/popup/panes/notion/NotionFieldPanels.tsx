@@ -26,14 +26,18 @@ export type SourceChange = (
   source: NotionFieldSource | undefined
 ) => void;
 
-type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
+type OwnSource = "fixed" | "none" | "at-save";
+type PageSource = Exclude<NotionFieldSource, OwnSource>;
 
+const isOwnSource = (source: NotionFieldSource): source is OwnSource =>
+  source === "fixed" || source === "none" || source === "at-save";
 const isPageSource = (source: NotionFieldSource): source is PageSource =>
-  source !== "fixed" && source !== "none";
+  !isOwnSource(source);
 
 function valueSourceOptions(
   pageSources: readonly PageSource[],
-  rest: readonly ("fixed" | "none")[]
+  rest: readonly OwnSource[],
+  unavailable: readonly OwnSource[] = []
 ): (SelectOption | SelectOptionGroup)[] {
   const pageOptions = pageSources.map((value) => ({
     label: t(`notionPane.source.${value}`),
@@ -44,6 +48,7 @@ function valueSourceOptions(
       ? [{ label: t("settings.notion.valueSource.page"), options: pageOptions }]
       : []),
     ...rest.map((value) => ({
+      disabled: unavailable.includes(value),
       label: t(`settings.notion.valueSource.${value}`),
       value,
     })),
@@ -52,11 +57,13 @@ function valueSourceOptions(
 
 export function FieldSourceSelect({
   disabled,
+  hidden = false,
   onChange,
   property,
   source,
 }: {
   disabled: boolean;
+  hidden?: boolean;
   onChange: SourceChange;
   property: NotionProperty;
   source: NotionFieldSource;
@@ -79,10 +86,8 @@ export function FieldSourceSelect({
       onValueChange={choose}
       options={valueSourceOptions(
         sources.filter(isPageSource),
-        sources.filter(
-          (candidate): candidate is "fixed" | "none" =>
-            candidate === "fixed" || candidate === "none"
-        )
+        sources.filter(isOwnSource),
+        hidden ? ["at-save"] : []
       )}
       popupWidth="content"
       value={source}

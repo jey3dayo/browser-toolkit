@@ -244,7 +244,11 @@ function readSourcedProperties(
   const missing: NotionClipDraft["missing"] = new Map();
   const values = new Map(defaults.map((entry) => [entry.propertyId, entry]));
   for (const { propertyId, source, type } of form.fieldSources ?? []) {
-    if (type === "title" || review.get(propertyId)?.kind === "column") {
+    if (
+      type === "title" ||
+      source === "at-save" ||
+      review.get(propertyId)?.kind === "column"
+    ) {
       continue;
     }
     const raw = sourcedValue(source, tab, metadata ?? {});

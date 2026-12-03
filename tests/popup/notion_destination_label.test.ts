@@ -158,6 +158,21 @@ describe("form summaries", () => {
     );
   });
 
+  it("counts the columns chosen at save time only when there are some", () => {
+    expect(formMappingSummary(form)).not.toContain("保存時に選択");
+    const choosing = createForm({
+      ...form,
+      fieldSources: [
+        { propertyId: "rank", source: "at-save", type: "select" },
+        { propertyId: "tags", source: "at-save", type: "multi_select" },
+        { propertyId: "memo", source: "fixed", type: "rich_text" },
+      ],
+    });
+    expect(formMappingSummary(choosing)).toBe(
+      "リンクのみ · タイトルに元 URL · 固定値 1 件 · 保存時に選択 2 件"
+    );
+  });
+
   it("keeps the full summary for a form that does not share its destination", () => {
     expect(formDestinationSummary(destination, form, "比較")).toBe(
       "記事 · リンクのみ · タイトルに元 URL · 固定値 1 件 · 比較"

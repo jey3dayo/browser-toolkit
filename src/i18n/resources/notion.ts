@@ -1,5 +1,6 @@
 export const notionPane = {
   ambiguousForm: "保存先を区別できません。再取得してから削除してください。",
+  atSaveFields: "保存時に選択 {{count}} 件",
   back: "一覧に戻る",
   block: {
     after: "本文の後に{{block}}",
@@ -190,6 +191,7 @@ export const notionPane = {
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
   source: {
+    "at-save": "保存時に選択する",
     author: "著者",
     "author-avatar": "著者アバター",
     fixed: "固定値を設定",

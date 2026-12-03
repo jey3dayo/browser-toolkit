@@ -7,7 +7,7 @@ import type {
   NotionPropertyValue,
 } from "@/schemas/notion";
 
-type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
+type PageSource = Exclude<NotionFieldSource, "fixed" | "none" | "at-save">;
 
 export type NotionRowValue =
   | { fallback?: string; icon: IconName; kind: "page"; label: string }
@@ -99,6 +99,8 @@ function sourceValue(
   switch (source) {
     case "none":
       return { kind: "none", label: t("settings.notion.summary.none") };
+    case "at-save":
+      return { kind: "none", label: t("settings.notion.summary.atSave") };
     case "fixed":
       return fixedValue(fixed);
     case "page-title":

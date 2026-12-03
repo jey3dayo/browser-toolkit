@@ -339,6 +339,7 @@ export const settings = {
     setFallback: "取得できないときの値を設定",
     showAllDestinations: "すべての保存先を表示",
     summary: {
+      atSave: "保存時に選択",
       coverNone: "なし",
       fallback: "なければ「{{value}}」",
       fixed: "固定値: {{value}}",
@@ -367,6 +368,7 @@ export const settings = {
     urlFallback: "取得できない場合の URL",
     urlProperty: "元ページの URL を入れる列",
     valueSource: {
+      "at-save": "保存時に選択する",
       fixed: "固定値",
       none: "なし",
       page: "ページから取得",

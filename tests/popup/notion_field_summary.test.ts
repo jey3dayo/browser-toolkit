@@ -45,6 +45,13 @@ describe("closed row values", () => {
     );
   });
 
+  it("shows a column chosen at save time as such, without a page source chip", () => {
+    expect(fieldRowValue("at-save", tags, undefined)).toEqual({
+      kind: "none",
+      label: "保存時に選択",
+    });
+  });
+
   it("shows fixed values as the values themselves, by choice name", () => {
     expect(
       fieldRowValue("fixed", tags, {
