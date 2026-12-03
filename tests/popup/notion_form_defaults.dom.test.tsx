@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import type {
@@ -8,6 +8,7 @@ import type {
   NotionRequest,
 } from "@/schemas/notion";
 import { flush } from "../helpers/async";
+import { inputValue, selectBaseUiOption } from "../helpers/forms";
 import {
   acceptDestinationChange,
   chooseMenuItem,
@@ -31,6 +32,46 @@ import {
   testRuntime,
 } from "./notion_pane_fixture";
 
+type SortableItem = { id: string };
+
+const sortable = vi.hoisted(() => ({
+  lists: new Map<
+    string,
+    { items: SortableItem[]; reorder: (items: SortableItem[]) => undefined }
+  >(),
+}));
+
+vi.mock("@/components/SortableList", async () => {
+  const { createElement } = await import("react");
+  return {
+    SortableList: ({
+      children,
+      items,
+      leadingItems = [],
+      onReorder,
+    }: {
+      children: (item: SortableItem) => ReactNode;
+      items: SortableItem[];
+      leadingItems?: { content: ReactNode; id: string }[];
+      onReorder: (items: SortableItem[]) => undefined;
+    }) => {
+      for (const { id } of items) {
+        sortable.lists.set(id, { items, reorder: onReorder });
+      }
+      return createElement(
+        "ul",
+        null,
+        ...leadingItems.map(({ content, id }) =>
+          createElement("li", { key: id }, content)
+        ),
+        ...items.map((item) =>
+          createElement("li", { key: item.id }, children(item))
+        )
+      );
+    },
+  };
+});
+
 registerNotionPaneFixture();
 
 type Properties = NotionDatabaseSchema["properties"];
@@ -47,6 +88,13 @@ const tags = {
   name: "タグ",
   options: [{ id: "tech", name: "技術" }],
   type: "multi_select",
+} as const;
+const memo = { id: "memo", name: "メモ", type: "rich_text" } as const;
+const category = {
+  id: "cat",
+  name: "カテゴリ",
+  options: [{ id: "news", name: "ニュース" }],
+  type: "select",
 } as const;
 const pinned = { id: "pin", name: "ピン留め", type: "checkbox" } as const;
 
@@ -78,6 +126,20 @@ const rowNames = () =>
   [...dom.window.document.querySelectorAll(".notion-row-name")].map(
     (element) => element.textContent
   );
+const recommendedRowNames = () =>
+  rowNames().filter((name) => name === "状態" || name === "タグ");
+const rowBadges = (name: string) =>
+  [...dom.window.document.querySelectorAll(".notion-row")]
+    .find((row) => row.querySelector(".notion-row-name")?.textContent === name)
+    ?.querySelector(".notion-row-badges")?.textContent ?? "";
+const hasUnsetChip = (name: string) =>
+  Boolean(
+    [...dom.window.document.querySelectorAll(".notion-row")]
+      .find(
+        (row) => row.querySelector(".notion-row-name")?.textContent === name
+      )
+      ?.querySelector(".notion-row-chip--unset")
+  );
 const rowSummary = (name: string) =>
   [...dom.window.document.querySelectorAll(".notion-row")]
     .find((row) => row.querySelector(".notion-row-name")?.textContent === name)
@@ -89,6 +151,24 @@ async function chooseDestination(label: string) {
     [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')]
       .find((option) => option.textContent?.includes(label))
       ?.click();
+    await flush(dom.window);
+  });
+}
+
+async function moveRowAbove(id: string, target: string) {
+  const list = sortable.lists.get(id);
+  const moved = list?.items.find((item) => item.id === id);
+  if (!(list && moved)) {
+    throw new Error(`Row not found: ${id}`);
+  }
+  const ordered = list.items.filter((item) => item.id !== id);
+  ordered.splice(
+    ordered.findIndex((item) => item.id === target),
+    0,
+    moved
+  );
+  await act(async () => {
+    list.reorder(ordered);
     await flush(dom.window);
   });
 }
@@ -289,6 +369,143 @@ describe("new Notion form defaults", () => {
       detectExistingPages: true,
       urlPropertyId: sourceUrl.id,
     });
+  });
+
+  it("keeps detection off after the destination is switched when the user turned it off", async () => {
+    const requests = await openNewForm([sourceUrl]);
+    await act(async () => {
+      switchOf("既存ページを検出").click();
+      await flush(dom.window);
+    });
+    await chooseDestination("研究資料");
+    await acceptDestinationWarning();
+    expect(switchOf("既存ページを検出").getAttribute("aria-checked")).toBe(
+      "false"
+    );
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      dataSourceId: SOURCE_B,
+      detectExistingPages: false,
+    });
+  });
+
+  it("saves only the added column when another value is edited on a form with unselected recommended rows", async () => {
+    const requests = await openNewForm([sourceUrl, status, tags, memo]);
+    await click("フィールドを追加");
+    await chooseMenuItem("メモ");
+    const source = dom.window.document.querySelector<HTMLElement>(
+      '[aria-label="「メモ」の値の取得元"]'
+    );
+    if (!source) {
+      throw new Error("Source select not found: メモ");
+    }
+    await act(async () => {
+      await selectBaseUiOption(dom.window, source, "固定値");
+    });
+    const field = [...dom.window.document.querySelectorAll(".notion-row")]
+      .find(
+        (row) => row.querySelector(".notion-row-name")?.textContent === "メモ"
+      )
+      ?.querySelector("textarea");
+    if (!field) {
+      throw new Error("Fixed value field not found: メモ");
+    }
+    await act(async () => {
+      inputValue(dom.window, field, "固定の本文");
+      await flush(dom.window);
+    });
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources?.map(({ propertyId }) => propertyId)).toEqual([
+      "memo",
+    ]);
+  });
+
+  it("lists a removed recommended row again after the destination is switched and chosen back", async () => {
+    await openNewForm([sourceUrl, status, tags]);
+    await click("「状態」の設定");
+    await chooseMenuItem("フィールドを外す");
+    expect(rowNames()).not.toContain("状態");
+    await chooseDestination("研究資料");
+    await acceptDestinationWarning();
+    await chooseDestination("記事一覧");
+    await acceptDestinationWarning();
+    expect(rowNames()).toContain("状態");
+    expect(rowNames()).toContain("タグ");
+  });
+
+  describe("replacing a recommended row with another column", () => {
+    async function replaceStatusWithCategory() {
+      const requests = await openNewForm([sourceUrl, status, tags, category]);
+      await click("「状態」の設定");
+      await chooseMenuItem("別のフィールドに差し替え");
+      await chooseMenuItem("カテゴリ");
+      return requests;
+    }
+
+    it("does not bring the replaced row back as a recommended row", async () => {
+      await replaceStatusWithCategory();
+      expect(rowNames()).toContain("カテゴリ");
+      expect(rowNames()).not.toContain("状態");
+      expect(rowNames()).toContain("タグ");
+    });
+
+    it("starts the replacement as an unselected source and saves it as such", async () => {
+      const requests = await replaceStatusWithCategory();
+      expect(rowSummary("カテゴリ")).toContain("未選択");
+      expect(hasUnsetChip("カテゴリ")).toBe(false);
+      await click("フォームを保存");
+      expect(savedForms(requests)[0].fieldSources).toEqual([
+        { propertyId: "cat", source: "none", type: "select" },
+      ]);
+    });
+  });
+
+  it("saves the order of the recommended rows the user moved", async () => {
+    const requests = await openNewForm([sourceUrl, status, tags]);
+    expect(recommendedRowNames()).toEqual(["状態", "タグ"]);
+    await moveRowAbove("tags", "status");
+    expect(recommendedRowNames()).toEqual(["タグ", "状態"]);
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources).toEqual(
+      expect.arrayContaining([
+        { propertyId: "status", source: "none", type: "status" },
+        { propertyId: "tags", source: "none", type: "multi_select" },
+      ])
+    );
+    expect(form.fieldSettings?.map(({ propertyId }) => propertyId)).toEqual([
+      "tags",
+      "status",
+    ]);
+  });
+
+  it("names the recommended rows that were moved in the destination warning", async () => {
+    await openNewForm([sourceUrl, status, tags]);
+    await moveRowAbove("tags", "status");
+    await chooseDestination("研究資料");
+    expect(destinationWarning()).toContain("状態");
+    expect(destinationWarning()).toContain("タグ");
+  });
+
+  it("saves what the screen shows when a required column comes back with another type", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の設定");
+    await chooseMenuItem("必須");
+    expect(rowBadges("状態")).toContain("必須");
+    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }];
+    await click("保存先を変更");
+    await click("再取得");
+    expect(rowBadges("状態")).toContain("必須");
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "multi_select" },
+    ]);
+    expect(form.fieldSettings).toEqual([
+      { propertyId: "status", required: true },
+    ]);
   });
 
   describe("the warning before switching the destination", () => {

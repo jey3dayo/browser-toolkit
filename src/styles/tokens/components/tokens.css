@@ -6,7 +6,8 @@
 :host {
   /* Buttons */
   --button-radius: var(--radius-md);
-  --button-padding: 10px 14px;
+  --button-padding-inline: 14px;
+  --button-padding: 10px var(--button-padding-inline);
   --button-padding-sm: 8px 12px;
   --button-icon-padding-sm: 6px;
   --button-radius-sm: var(--radius-sm);

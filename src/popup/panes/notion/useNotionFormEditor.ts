@@ -258,7 +258,7 @@ export function useNotionFormEditor({
       selectedUrlId,
     ]
   );
-  const recommendedSources = useMemo(
+  const unassignedRecommended = useMemo(
     () =>
       form
         ? []
@@ -270,26 +270,45 @@ export function useNotionFormEditor({
           }),
     [currentFieldSources, dismissedRecommended, form, input.values, properties]
   );
+  const { operatedSources, recommendedSources } = useMemo(() => {
+    const flagged = new Set(
+      fieldSettings
+        .filter(({ hidden, required }) => hidden || required)
+        .map(({ propertyId }) => propertyId)
+    );
+    return {
+      operatedSources: unassignedRecommended.filter(({ propertyId }) =>
+        flagged.has(propertyId)
+      ),
+      recommendedSources: unassignedRecommended.filter(
+        ({ propertyId }) => !flagged.has(propertyId)
+      ),
+    };
+  }, [fieldSettings, unassignedRecommended]);
+  const savedFieldSources = useMemo(
+    () => [...currentFieldSources, ...operatedSources],
+    [currentFieldSources, operatedSources]
+  );
   const rowFieldSources = useMemo(
-    () => [...currentFieldSources, ...recommendedSources],
-    [currentFieldSources, recommendedSources]
+    () => [...savedFieldSources, ...recommendedSources],
+    [recommendedSources, savedFieldSources]
   );
   const { rows: fieldRows, unassigned: unassignedProperties } = useMemo(
     () =>
       splitFieldProperties({
         fieldSettings,
-        fieldSources: currentFieldSources,
+        fieldSources: savedFieldSources,
         listed: recommendedSources,
         properties,
         urlPropertyId,
         values: input.values,
       }),
     [
-      currentFieldSources,
       fieldSettings,
       input.values,
       properties,
       recommendedSources,
+      savedFieldSources,
       urlPropertyId,
     ]
   );
@@ -390,7 +409,10 @@ export function useNotionFormEditor({
         (entry) => entry.propertyId === propertyId
       );
       if (listed.length > 0) {
-        setFieldSources((current) => [...current, ...listed]);
+        setFieldSources((current) => [
+          ...current.filter((entry) => entry.propertyId !== propertyId),
+          ...listed,
+        ]);
       }
       setFieldSettings(
         setFieldFlag(rowIds, fieldSettings, propertyId, flag, on)
@@ -399,9 +421,25 @@ export function useNotionFormEditor({
     [fieldSettings, recommendedSources, rowIds]
   );
   const reorderFields = useCallback(
-    (orderedIds: string[]) =>
-      setFieldSettings(materializeFieldSettings(orderedIds, fieldSettings)),
-    [fieldSettings]
+    (orderedIds: string[]) => {
+      const moved = new Set(
+        orderedIds.filter((rowId, index) => rowIds[index] !== rowId)
+      );
+      const listed = recommendedSources.filter(({ propertyId }) =>
+        moved.has(propertyId)
+      );
+      if (listed.length > 0) {
+        setFieldSources((current) => [
+          ...current.filter(
+            ({ propertyId }) =>
+              !listed.some((entry) => entry.propertyId === propertyId)
+          ),
+          ...listed,
+        ]);
+      }
+      setFieldSettings(materializeFieldSettings(orderedIds, fieldSettings));
+    },
+    [fieldSettings, recommendedSources, rowIds]
   );
   const addField = useCallback(
     (property: NotionProperty) =>
@@ -529,7 +567,9 @@ export function useNotionFormEditor({
         clearSchema();
         setSelectedUrlId(undefined);
         setDismissedRecommended(new Set());
-        setDetectExistingPages(form ? false : initial.detectExistingPages);
+        if (form) {
+          setDetectExistingPages(false);
+        }
         setInputDraft(EMPTY_NOTION_INPUT);
         setCoverSource(undefined);
         setFieldSources([]);
@@ -551,7 +591,7 @@ export function useNotionFormEditor({
               storedDefaults: destinationForm?.defaults ?? [],
               urlPropertyId,
             }),
-            ...currentFieldSources
+            ...savedFieldSources
               .map(
                 ({ propertyId }) =>
                   properties.find(
@@ -577,16 +617,15 @@ export function useNotionFormEditor({
       clearSchema,
       confirmDestinationChange,
       coverSource,
-      currentFieldSources,
       destinationForm,
       detectExistingPages,
       form,
-      initial.detectExistingPages,
       input,
       keepChosenName,
       knownProperties,
       lostDefaults,
       properties,
+      savedFieldSources,
       selectedUrlId,
       selection,
       urlPropertyId,
@@ -637,7 +676,7 @@ export function useNotionFormEditor({
     setSaveError(null);
     const defaults = toNotionFormDefaults(input, properties, urlPropertyId);
     const assignedIds = new Set(
-      [...currentFieldSources, ...defaults]
+      [...savedFieldSources, ...defaults]
         .filter(({ type }) => type !== "title")
         .map(({ propertyId }) => propertyId)
     );
@@ -652,8 +691,8 @@ export function useNotionFormEditor({
       ...(keptFieldSettings.length > 0 && {
         fieldSettings: keptFieldSettings,
       }),
-      ...(currentFieldSources.length > 0 && {
-        fieldSources: currentFieldSources,
+      ...(savedFieldSources.length > 0 && {
+        fieldSources: savedFieldSources,
       }),
       databaseId: selection.databaseId,
       dataSourceId: selection.dataSourceId,
@@ -683,7 +722,6 @@ export function useNotionFormEditor({
   }, [
     clipAction,
     coverSource,
-    currentFieldSources,
     detectExistingPages,
     editedContent,
     fieldSettings,
@@ -694,6 +732,7 @@ export function useNotionFormEditor({
     onSaved,
     properties,
     runtime,
+    savedFieldSources,
     selection,
     urlPropertyId,
     valid,

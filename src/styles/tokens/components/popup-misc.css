@@ -1407,12 +1407,18 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-save-button {
+  --notion-save-button-label-width: 3.25em;
+
   display: inline-flex;
   flex: 0 1 auto;
   gap: var(--spacing-xs);
   align-items: center;
   justify-content: center;
-  min-width: calc(3.25em + 2 * var(--spacing-lg));
+  min-width: calc(
+    var(--notion-save-button-label-width) +
+    2 *
+    var(--button-padding-inline)
+  );
   max-width: 100%;
   margin-inline-start: auto;
   white-space: nowrap;
