@@ -181,6 +181,12 @@ export const Token: Story = {
     const items = getItems();
     expect(items).toHaveLength(OPTIONS.length);
 
+    const list = popup.querySelector(".mbu-select-list");
+    expect(list && list.scrollHeight <= list.clientHeight).toBe(true);
+    expect(
+      list && getComputedStyle(list).getPropertyValue("--mbu-select-list-fade")
+    ).toBe("0px");
+
     const secondItem = items.find((item) =>
       item.textContent?.includes("GPT-4o mini")
     );

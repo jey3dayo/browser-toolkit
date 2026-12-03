@@ -174,13 +174,7 @@
 .mbu-select-list {
   display: grid;
   gap: 4px;
-  --mbu-select-item-height: 32px;
-  --mbu-select-list-rows: 7.5;
-
-  max-height: min(
-    calc(var(--mbu-select-list-rows) * (var(--mbu-select-item-height) + 4px)),
-    calc(100vh - 160px)
-  );
+  max-height: min(280px, calc(100vh - 160px));
   overflow: auto;
   mask-image: linear-gradient(
     to bottom,
@@ -192,12 +186,25 @@
   animation-range: calc(100% - var(--spacing-xl)) 100%;
 }
 
+.mbu-select-list:has(> .mbu-select-item:nth-child(9)) {
+  --mbu-select-item-height: 32px;
+  --mbu-select-list-rows: 7.6;
+
+  max-height: min(
+    calc(var(--mbu-select-list-rows) * (var(--mbu-select-item-height) + 4px)),
+    calc(100vh - 160px)
+  );
+}
+
+.mbu-select-list:has(> .mbu-select-item:nth-child(9)) > .mbu-select-item {
+  min-height: var(--mbu-select-item-height);
+}
+
 .mbu-select-item {
   display: flex;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  min-height: var(--mbu-select-item-height, auto);
   padding: 8px 10px;
   color: var(--text);
   cursor: pointer;
@@ -378,6 +385,10 @@
 }
 
 .mbu-choice-select-popup .mbu-select-list {
+  max-height: min(280px, calc(var(--available-height) - 12px));
+}
+
+.mbu-choice-select-popup .mbu-select-list:has(> .mbu-select-item:nth-child(9)) {
   max-height: min(
     calc(var(--mbu-select-list-rows) * (var(--mbu-select-item-height) + 4px)),
     calc(var(--available-height) - 12px)
