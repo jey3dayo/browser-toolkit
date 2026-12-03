@@ -1,43 +1,16 @@
 import { formMappingSummary } from "@/popup/panes/notion/destinationLabel";
 import type { LocalClipState } from "@/popup/panes/notion/notionClipState";
-import type { CandidateResolution } from "@/popup/panes/notion/useNotionClipDestinations";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
-import type { NotionForm } from "@/schemas/notion";
+import type { NotionError, NotionForm } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
-export type FormPreference = {
-  lastFormId: string | undefined;
-  siteFormId: string | undefined;
-};
-
-export function preferredForms(
+export function directClipCandidate(
   forms: readonly NotionForm[],
-  { lastFormId, siteFormId }: FormPreference
-): NotionForm[] {
-  return [...new Set([siteFormId, lastFormId])].flatMap((id) =>
-    id ? forms.filter((form) => form.id === id) : []
-  );
-}
-
-export function directClipCandidates(
-  forms: readonly NotionForm[],
-  preference: FormPreference
-): NotionForm[] {
-  const preferred = preferredForms(forms, preference);
-  if (preferred.length > 0) {
-    return preferred;
-  }
-  return forms.length === 1 ? [...forms] : [];
-}
-
-export function isSelectableForm(
-  form: NotionForm,
-  options: ReadonlyMap<string, unknown> | undefined,
-  comparisons: ReadonlyMap<string, NotionFormComparison>
-): boolean {
-  return Boolean(
-    options?.has(notionDestinationId(form)) &&
-      !comparisons.get(form.id)?.blocked
+  lastFormId: string | undefined
+): NotionForm | undefined {
+  return (
+    forms.find(({ id }) => id === lastFormId) ??
+    (forms.length === 1 ? forms[0] : undefined)
   );
 }
 
@@ -56,45 +29,32 @@ export function formsComparedWith(
 
 export type DirectClipStep = "wait" | "choose" | "clip";
 
-export function directClipForm(
-  candidates: readonly NotionForm[],
-  options: ReadonlyMap<string, unknown> | undefined,
-  comparisons: ReadonlyMap<string, NotionFormComparison>
-): NotionForm | undefined {
-  return candidates.find((form) =>
-    isSelectableForm(form, options, comparisons)
-  );
-}
-
 export function directClipStep({
-  candidates,
-  comparisons,
+  candidate,
+  comparison,
   destinations,
   local,
-  resolution,
-  siteKnown,
 }: {
-  candidates: readonly NotionForm[];
-  comparisons: ReadonlyMap<string, NotionFormComparison>;
-  destinations: { options?: ReadonlyMap<string, unknown> };
+  candidate: NotionForm | undefined;
+  comparison: NotionFormComparison | undefined;
+  destinations: {
+    error?: NotionError;
+    loading: boolean;
+    options?: ReadonlyMap<string, unknown>;
+  };
   local: LocalClipState;
-  resolution: CandidateResolution;
-  siteKnown: boolean;
 }): DirectClipStep {
-  if (local.status !== "ready" || !siteKnown) {
+  if (local.status !== "ready") {
     return "wait";
   }
-  if (!(local.token && candidates.length > 0)) {
+  if (!(local.token && candidate)) {
     return "choose";
   }
-  if (
-    resolution.status === "pending" ||
-    resolution.status === "failed" ||
-    candidates.some(({ id }) => comparisons.get(id)?.loading)
-  ) {
+  if (destinations.loading || destinations.error || comparison?.loading) {
     return "wait";
   }
-  return directClipForm(candidates, destinations.options, comparisons)
-    ? "clip"
-    : "choose";
+  const selectable =
+    destinations.options?.has(notionDestinationId(candidate)) &&
+    !comparison?.blocked;
+  return selectable ? "clip" : "choose";
 }

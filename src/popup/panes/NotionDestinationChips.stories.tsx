@@ -213,8 +213,7 @@ export const Default: Story = {
   args: storyArgs(
     createChipRuntime({
       destinations: THREE,
-      lastFormIndex: 0,
-      siteFormIndex: 1,
+      lastFormIndex: 1,
     })
   ),
   play: async ({ canvasElement }) => {
@@ -259,8 +258,7 @@ export const Switching: Story = {
   args: storyArgs(
     createChipRuntime({
       destinations: THREE,
-      lastFormIndex: 0,
-      siteFormIndex: 1,
+      lastFormIndex: 1,
     })
   ),
   play: async ({ canvasElement }) => {
@@ -287,8 +285,7 @@ export const KeepsBodyWhileSwitching: Story = {
   args: storyArgs(
     createChipRuntime({
       destinations: THREE,
-      lastFormIndex: 0,
-      siteFormIndex: 1,
+      lastFormIndex: 1,
     })
   ),
   play: async ({ canvasElement }) => {
@@ -331,8 +328,7 @@ export const Keyboard: Story = {
   args: storyArgs(
     createChipRuntime({
       destinations: THREE,
-      lastFormIndex: 0,
-      siteFormIndex: 1,
+      lastFormIndex: 1,
     })
   ),
   play: async ({ canvasElement }) => {
@@ -403,8 +399,7 @@ export const Dark: Story = {
   args: storyArgs(
     createChipRuntime({
       destinations: THREE,
-      lastFormIndex: 0,
-      siteFormIndex: 1,
+      lastFormIndex: 1,
     })
   ),
   globals: { theme: "dark" },
@@ -454,6 +449,16 @@ export const SameNames: Story = {
       expect.stringMatching(INBOX_LABEL)
     );
     await expect(chips[2]).not.toHaveAttribute("title");
+    const label = chips[0]?.querySelector(".notion-destination-chip-label");
+    const keep = chips[0]?.querySelector(".notion-destination-chip-keep");
+    if (!(label && keep)) {
+      throw new Error("chip parts missing");
+    }
+    await expect(
+      Math.abs(
+        keep.getBoundingClientRect().left - label.getBoundingClientRect().right
+      )
+    ).toBeLessThan(0.5);
   },
 };
 

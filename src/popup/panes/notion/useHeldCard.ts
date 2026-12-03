@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClipView } from "@/popup/panes/notion/notionClipState";
+import {
+  type ClipView,
+  selectedForm,
+} from "@/popup/panes/notion/notionClipState";
+import type { NotionForm, NotionResolvedDestination } from "@/schemas/notion";
+import { notionDestinationId } from "@/utils/notion_destination";
 
 type Held = { height: number | undefined; view: ClipView | undefined };
 
@@ -28,4 +33,22 @@ export function useHeldCard(loading: boolean): {
     ref,
     style: held?.height ? { minHeight: held.height } : undefined,
   };
+}
+
+export function shownSelection(
+  held: ClipView | undefined,
+  current: {
+    destination: NotionResolvedDestination | undefined;
+    form: NotionForm | undefined;
+  },
+  options: ReadonlyMap<string, NotionResolvedDestination> | undefined
+): {
+  destination: NotionResolvedDestination | undefined;
+  form: NotionForm | undefined;
+} {
+  const form = held ? selectedForm(held) : undefined;
+  if (!form) {
+    return current;
+  }
+  return { destination: options?.get(notionDestinationId(form)), form };
 }

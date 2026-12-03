@@ -5,11 +5,6 @@ import {
   formMappingSummary,
   sharedDestinationDetail,
 } from "@/popup/panes/notion/destinationLabel";
-import {
-  type FormPreference,
-  isSelectableForm,
-  preferredForms,
-} from "@/popup/panes/notion/notionDirectClip";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 import {
@@ -25,6 +20,31 @@ export type DestinationChip = {
   name: string;
   title: string | undefined;
 };
+
+export type FormPreference = {
+  lastFormId: string | undefined;
+  siteFormId: string | undefined;
+};
+
+function preferredForms(
+  forms: readonly NotionForm[],
+  { lastFormId, siteFormId }: FormPreference
+): NotionForm[] {
+  return [...new Set([siteFormId, lastFormId])].flatMap((id) =>
+    id ? forms.filter((form) => form.id === id) : []
+  );
+}
+
+function isSelectableForm(
+  form: NotionForm,
+  options: ReadonlyMap<string, unknown> | undefined,
+  comparisons: ReadonlyMap<string, NotionFormComparison>
+): boolean {
+  return Boolean(
+    options?.has(notionDestinationId(form)) &&
+      !comparisons.get(form.id)?.blocked
+  );
+}
 
 export const NOTION_DESTINATION_CHIP_LIMIT = 3;
 

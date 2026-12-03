@@ -113,7 +113,7 @@ export function NotionClipHeading({
         </PaneTitle>
         {children}
       </div>
-      {details ? <Hint>{details}</Hint> : null}
+      {details ? <Hint className={hidden}>{details}</Hint> : null}
       {assignment ? <Hint>{assignment}</Hint> : null}
     </div>
   );

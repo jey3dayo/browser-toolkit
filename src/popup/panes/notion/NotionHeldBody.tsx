@@ -11,11 +11,13 @@ export function NotionHeldBody({
     return <>{children}</>;
   }
   return (
-    <div aria-busy="true" className="card-stack notion-clip-held" inert>
+    <>
       <span className="mbu-visually-hidden" role="status">
         {t("notionPane.loading")}
       </span>
-      {children}
-    </div>
+      <div aria-busy="true" className="card-stack notion-clip-held" inert>
+        {children}
+      </div>
+    </>
   );
 }

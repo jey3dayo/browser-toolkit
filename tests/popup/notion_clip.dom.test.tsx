@@ -1835,8 +1835,12 @@ describe("Notion direct clip", () => {
     expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
     expect(saveButton().textContent).toBe("別の保存先に保存");
     expect(resolveDestinations.mock.calls).toEqual([
-      [[{ databaseId: DATABASE, dataSourceId: SOURCE_B }]],
-      [[{ databaseId: DATABASE, dataSourceId: SOURCE_A }]],
+      [
+        [
+          { databaseId: DATABASE, dataSourceId: SOURCE_A },
+          { databaseId: DATABASE, dataSourceId: SOURCE_B },
+        ],
+      ],
       [[{ databaseId: DATABASE, dataSourceId: SOURCE_C }]],
     ]);
     expect(notify.error).not.toHaveBeenCalled();

@@ -43,9 +43,12 @@ import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
-import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
+import type {
+  ClipTarget,
+  ClipView,
+} from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
-import { useHeldCard } from "@/popup/panes/notion/useHeldCard";
+import { shownSelection, useHeldCard } from "@/popup/panes/notion/useHeldCard";
 import {
   type EditingClip,
   type LocalClipState,
@@ -322,6 +325,14 @@ function NotionClipEditor({
   );
 }
 
+function settledFlags(
+  held: ClipView | undefined,
+  loading: boolean,
+  error: NotionError | undefined
+): [boolean, boolean] {
+  return held ? [false, false] : [loading, Boolean(error)];
+}
+
 export function NotionPane({
   clipIntent = null,
   clipTabId = null,
@@ -420,15 +431,27 @@ export function NotionPane({
   );
   const { back, dirty, form, loadSelection, local, restart, view } = clip;
   const { destination, destinations, destinationLoading, returnFocus } = clip;
+  const card = useHeldCard(view.screen === "loading");
+  const holdCard = card.hold;
+  const shown = card.held ?? view;
+  const { destination: shownDestination, form: shownForm } = shownSelection(
+    card.held,
+    { destination, form },
+    clip.chipView.options
+  );
   const destinationState = clipDestinationState(
     local,
-    destination,
-    destinationLoading,
-    Boolean(destinations.error)
+    shownDestination,
+    ...settledFlags(card.held, destinationLoading, destinations.error)
   );
-  const destinationName = displayDestinationLabel(destination?.label);
-  const details = destinationDetails(destination);
-  const saveTarget = clipSaveTarget(form, destination, local, clip.comparisons);
+  const destinationName = displayDestinationLabel(shownDestination?.label);
+  const details = destinationDetails(shownDestination);
+  const saveTarget = clipSaveTarget(
+    shownForm,
+    shownDestination,
+    local,
+    clip.comparisons
+  );
   const titleRef = useRef<HTMLInputElement | null>(null);
   const titleFocusPending = useRef(direct);
   const [headingFocus, bumpHeadingFocus] = useReducer(
@@ -503,8 +526,6 @@ export function NotionPane({
     [confirm, dirty, editTarget, form, goToOptions, onEditForm]
   );
   const editFromHeading = useCallback(() => editForm(), [editForm]);
-  const card = useHeldCard(view.screen === "loading");
-  const holdCard = card.hold;
   const switchTo = useCallback(
     (selected: NotionForm) => {
       holdCard(view);
@@ -622,13 +643,12 @@ export function NotionPane({
     );
   }
 
-  const shown = card.held ?? view;
   return (
     <PaneCard ref={card.ref} style={card.style}>
       <NotionClipDestinationBlock
         assignment={saveTarget?.assignment}
-        chips={clip.chips}
-        comparisons={clip.comparisons}
+        chips={clip.chipView.chips}
+        comparisons={clip.chipView.comparisons}
         destinationName={destinationName}
         details={details}
         editDisabled={view.screen === "loading"}
@@ -638,7 +658,7 @@ export function NotionPane({
         onEdit={editFromHeading}
         onOther={handleBack}
         onSelect={selectChip}
-        options={destinations.options}
+        options={clip.chipView.options}
         selectedId={form?.id}
         toOptionsList={Boolean(onBack)}
         view={view}
@@ -646,7 +666,7 @@ export function NotionPane({
       <NotionClipActionControl
         content={clip.content}
         onEdit={editForm}
-        view={view}
+        view={shown}
       />
       {card.held ? null : (
         <NotionClipLoadStatus
