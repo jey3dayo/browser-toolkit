@@ -23,7 +23,8 @@ export type RadioFieldsetProps = {
   describedBy?: string;
   disabled?: boolean;
   groups: RadioFieldsetOptionGroup[];
-  legend: React.ReactNode;
+  labelledBy?: string;
+  legend?: React.ReactNode;
   name: string;
   onValueChange: (value: string) => Promise<void> | void;
   radioGroupClassName?: string;
@@ -31,10 +32,8 @@ export type RadioFieldsetProps = {
 };
 
 function RadioOptionItem({
-  disabled,
   option,
 }: {
-  disabled?: boolean;
   option: RadioFieldsetOption;
 }): React.JSX.Element {
   const id = useId();
@@ -43,10 +42,7 @@ function RadioOptionItem({
   if (option.description) {
     return (
       <Field.Item>
-        <Field.Label
-          className="mbu-radio-label mbu-radio-label--described"
-          data-disabled={disabled ? "" : undefined}
-        >
+        <Field.Label className="mbu-radio-label mbu-radio-label--described">
           <Radio.Root
             aria-describedby={descriptionId}
             aria-labelledby={nameId}
@@ -79,9 +75,10 @@ function RadioOptionItem({
 
 export function RadioFieldset(props: RadioFieldsetProps): React.JSX.Element {
   return (
-    <Field.Root name={props.name}>
+    <Field.Root disabled={props.disabled} name={props.name}>
       <Fieldset
         legend={props.legend}
+        {...(props.labelledBy ? { "aria-labelledby": props.labelledBy } : {})}
         render={
           <RadioGroup
             aria-describedby={props.describedBy}
@@ -102,11 +99,7 @@ export function RadioFieldset(props: RadioFieldsetProps): React.JSX.Element {
             key={group.options.map((option) => option.value).join(":")}
           >
             {group.options.map((option) => (
-              <RadioOptionItem
-                disabled={props.disabled}
-                key={option.value}
-                option={option}
-              />
+              <RadioOptionItem key={option.value} option={option} />
             ))}
           </div>
         ))}

@@ -62,16 +62,16 @@
   user-select: none;
 }
 
+.mbu-radio-label[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .mbu-radio-label.mbu-radio-label--described {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0 var(--spacing-sm);
   min-width: 0;
-}
-
-.mbu-radio-label--described[data-disabled] {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .mbu-radio-name {
@@ -98,8 +98,10 @@
   border-radius: var(--radius-pill);
 }
 
-.mbu-radio-root:hover {
-  background: var(--color-surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .mbu-radio-root:hover {
+    background: var(--color-surface-hover);
+  }
 }
 
 .mbu-radio-root:focus-visible {
