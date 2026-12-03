@@ -7,6 +7,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
 
   const MIN_BODY_LENGTH = 200;
   const MIN_PARAGRAPH_LENGTH = 25;
+  const MIN_BODY_COVERAGE = 0.8;
   const MIN_IMAGE_SIDE = 40;
   const MAX_NODES = 5000;
   const MAX_TEXT_LENGTH = 200_000;
@@ -186,16 +187,14 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return longest;
   };
 
-  const densestParagraphParent = (): Element | undefined => {
+  const densestParagraphParent = (scope: Element): Element | undefined => {
     const scores = new Map<Element, number>();
     const addScore = (element: Element | null, score: number) => {
-      if (element) {
+      if (element && scope.contains(element)) {
         scores.set(element, (scores.get(element) ?? 0) + score);
       }
     };
-    for (const paragraph of Array.from(
-      document.body?.querySelectorAll("p") ?? []
-    )) {
+    for (const paragraph of Array.from(scope.querySelectorAll("p"))) {
       const length = lengths.get(paragraph) ?? 0;
       if (length >= MIN_PARAGRAPH_LENGTH) {
         addScore(paragraph.parentElement, length);
@@ -215,11 +214,27 @@ export function captureNotionArticleBody(expectedUrl: string) {
       : undefined;
   };
 
-  const findRoot = (): Element | undefined =>
-    longestCandidate('[itemprop~="articleBody"]') ??
-    longestCandidate("article") ??
-    longestCandidate('main, [role="main"]') ??
-    densestParagraphParent();
+  const narrowToBody = (landmark: Element): Element => {
+    const dense = densestParagraphParent(landmark);
+    const landmarkLength = lengths.get(landmark) ?? 0;
+    return dense &&
+      (lengths.get(dense) ?? 0) >= landmarkLength * MIN_BODY_COVERAGE
+      ? dense
+      : landmark;
+  };
+
+  const findRoot = (): Element | undefined => {
+    const marked = longestCandidate('[itemprop~="articleBody"]');
+    if (marked) {
+      return marked;
+    }
+    const landmark =
+      longestCandidate("article") ?? longestCandidate('main, [role="main"]');
+    if (landmark) {
+      return narrowToBody(landmark);
+    }
+    return document.body ? densestParagraphParent(document.body) : undefined;
+  };
 
   const root = findRoot();
   if (!root) {

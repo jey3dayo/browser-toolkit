@@ -216,7 +216,11 @@ function readTitle(
     sourcedValue(mapping?.source ?? "page-title", tab, article),
     true
   );
-  return is(NotionTitleSchema, title) ? title : fallback;
+  if (is(NotionTitleSchema, title)) {
+    return title;
+  }
+  const urlTitle = fitText(tab.url, true);
+  return fallback || (is(NotionTitleSchema, urlTitle) ? urlTitle : "");
 }
 
 function missingReason(
