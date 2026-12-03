@@ -27,6 +27,12 @@ export function destinationDetails(option?: NotionDatabaseOption): string {
     : "";
 }
 
+function chosenAtSaveCount(form: NotionForm): number {
+  return (
+    form.fieldSources?.filter(({ source }) => source === "at-save").length ?? 0
+  );
+}
+
 function assignmentSummaryParts(
   form: NotionForm,
   skipEmpty = false
@@ -35,8 +41,7 @@ function assignmentSummaryParts(
     ({ propertyId, type }) =>
       type !== "title" && propertyId !== form.urlPropertyId
   ).length;
-  const atSaveCount =
-    form.fieldSources?.filter(({ source }) => source === "at-save").length ?? 0;
+  const atSaveCount = chosenAtSaveCount(form);
   return [
     t(
       form.urlPropertyId
@@ -98,9 +103,11 @@ export function sharedDestinationDetail(
   skipEmpty = false
 ): string {
   const count = assignedFieldCount(form);
+  const atSaveCount = chosenAtSaveCount(form);
   return [
     clipActionLabel(form.clipAction),
     !(skipEmpty && count === 0) && t("notionPane.fieldCount", { count }),
+    atSaveCount > 0 && t("notionPane.atSaveFields", { count: atSaveCount }),
   ]
     .filter(Boolean)
     .join(" · ");

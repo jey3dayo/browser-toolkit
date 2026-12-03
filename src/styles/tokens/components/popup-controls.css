@@ -174,7 +174,13 @@
 .mbu-select-list {
   display: grid;
   gap: 4px;
-  max-height: min(280px, calc(100vh - 160px));
+  --mbu-select-item-height: 32px;
+  --mbu-select-list-rows: 7.5;
+
+  max-height: min(
+    calc(var(--mbu-select-list-rows) * (var(--mbu-select-item-height) + 4px)),
+    calc(100vh - 160px)
+  );
   overflow: auto;
   mask-image: linear-gradient(
     to bottom,
@@ -191,6 +197,7 @@
   gap: 12px;
   align-items: center;
   justify-content: space-between;
+  min-height: var(--mbu-select-item-height, auto);
   padding: 8px 10px;
   color: var(--text);
   cursor: pointer;
@@ -371,7 +378,10 @@
 }
 
 .mbu-choice-select-popup .mbu-select-list {
-  max-height: min(280px, calc(var(--available-height) - 12px));
+  max-height: min(
+    calc(var(--mbu-select-list-rows) * (var(--mbu-select-item-height) + 4px)),
+    calc(var(--available-height) - 12px)
+  );
 }
 
 .pattern-input::placeholder,

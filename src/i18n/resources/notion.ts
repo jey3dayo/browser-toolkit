@@ -180,6 +180,7 @@ export const notionPane = {
   originMapping: "元 URL → {{name}}",
   otherDestinations: "その他",
   reloadForm: "フォームを再読み込み",
+  requiredChoice: "必須のフィールドです。選択してください。",
   requiredField: "必須のフィールドです。値を入力してください。",
   requiredMapping: "{{name}} は必須",
   reselectTab: "対象を選び直す",

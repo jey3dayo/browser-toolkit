@@ -281,7 +281,7 @@ export function useNotionFormEditor({
       currentFieldSources.map(({ propertyId }) => propertyId)
     );
     const retyped = new Map<string, NotionFieldMapping>();
-    for (const { propertyId, type } of fieldSources) {
+    for (const { propertyId, source, type } of fieldSources) {
       const property = properties.find(({ id: rowId }) => rowId === propertyId);
       if (
         property &&
@@ -292,7 +292,11 @@ export function useNotionFormEditor({
       ) {
         retyped.set(propertyId, {
           propertyId,
-          source: "none",
+          source:
+            source === "at-save" &&
+            notionFieldSources(property.type).includes("at-save")
+              ? "at-save"
+              : "none",
           type: property.type,
         });
       }

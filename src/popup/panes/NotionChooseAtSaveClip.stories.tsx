@@ -93,6 +93,13 @@ async function expectListFadesAtEnd(
     expect(
       list && getComputedStyle(list).getPropertyValue("--mbu-select-list-fade")
     ).not.toBe("0px");
+    const bottom = list?.getBoundingClientRect().bottom ?? 0;
+    expect(
+      page.getAllByRole("option").some((option: HTMLElement) => {
+        const rect = option.getBoundingClientRect();
+        return rect.top < bottom && rect.bottom > bottom;
+      })
+    ).toBe(true);
   });
   await userEvent.keyboard("{Escape}");
   await waitFor(() =>
@@ -187,7 +194,7 @@ export const SakeRequiredColumn: Story = {
     await canvas.findByRole("combobox", { name: "カテゴリ *" });
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
-      await canvas.findByText("必須のフィールドです。値を入力してください。")
+      await canvas.findByText("必須のフィールドです。選択してください。")
     ).toBeVisible();
     await expect(createdPages(requests)).toEqual([]);
   },

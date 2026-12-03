@@ -232,7 +232,7 @@ describe("choose-at-save columns on the clip screen", () => {
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(
-      "必須のフィールドです。値を入力してください。"
+      "必須のフィールドです。選択してください。"
     );
     await choose("カテゴリ *", "日本");
     await clickSave();
@@ -328,7 +328,24 @@ describe("reloading a form whose column became choose-at-save", () => {
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(
-      "必須のフィールドです。値を入力してください。"
+      "必須のフィールドです。選択してください。"
+    );
+  });
+
+  it("drops the unselected notice of the previous revision for a column that became choose-at-save", async () => {
+    const { runtime } = sakeRuntime({
+      ...SAKE_FORM,
+      fieldSources: [{ propertyId: "rank", source: "none", type: "select" }],
+    });
+    await openClip(runtime);
+    expect(dom.window.document.body.textContent).toContain(
+      "初期値が設定されていません"
+    );
+    await runtime.storageLocalSet({ notionForms: [chosenAtSave] });
+    await publishForm(chosenAtSave);
+    await click("フォームを再読み込み");
+    expect(dom.window.document.body.textContent).not.toContain(
+      "初期値が設定されていません"
     );
   });
 
@@ -366,7 +383,7 @@ describe("choose-at-save columns when the clip screen opens directly", () => {
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(
-      "必須のフィールドです。値を入力してください。"
+      "必須のフィールドです。選択してください。"
     );
   });
 });

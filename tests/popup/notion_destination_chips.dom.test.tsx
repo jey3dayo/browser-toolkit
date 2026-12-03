@@ -372,6 +372,40 @@ describe("Notion destination chips", () => {
     }
   });
 
+  it("tells forms apart in the chip text when only one of them chooses a column at save", async () => {
+    const rank = { propertyId: "rank", type: "select" } as const;
+    const { runtime } = testRuntime({
+      forms: [
+        { ...FORM, defaults: [], fieldSources: [{ ...rank, source: "none" }] },
+        {
+          ...FORM,
+          defaults: [],
+          fieldSources: [{ ...rank, source: "at-save" }],
+          id: FORM_D,
+        },
+      ],
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+
+    const [first, second] = chipNames();
+    expect(first).toContain("記事一覧");
+    expect(second).toContain("記事一覧");
+    expect(first).not.toBe(second);
+    expect(second).toContain("保存時に選択 1 件");
+    expect(first).not.toContain("保存時に選択");
+    const labels = [...(chipGroup()?.querySelectorAll("button") ?? [])].map(
+      (button) => button.getAttribute("aria-label") ?? ""
+    );
+    expect(labels[0]?.startsWith(first)).toBe(true);
+    expect(labels[1]?.startsWith(second)).toBe(true);
+    for (const label of labels) {
+      const parts = label.split(" · ");
+      expect(new Set(parts).size).toBe(parts.length);
+    }
+  });
+
   it("reads only the clip tab itself, not a second time for a site memory, when no site has been remembered", async () => {
     const { runtime } = testRuntime({
       forms: FORMS,

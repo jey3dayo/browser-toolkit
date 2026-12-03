@@ -105,7 +105,11 @@ export function MenuCheckboxItem({
       {description ? (
         <span className="mbu-menu-body">
           <span>{children}</span>
-          <span className="mbu-menu-description" id={descriptionId}>
+          <span
+            aria-hidden="true"
+            className="mbu-menu-description"
+            id={descriptionId}
+          >
             {description}
           </span>
         </span>

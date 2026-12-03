@@ -324,16 +324,20 @@ export function createNotionClipDraft(
   };
 }
 
+function idsChosenAtSave(form: NotionForm): Set<string> {
+  return new Set(
+    (form.fieldSources ?? [])
+      .filter(({ source }) => source === "at-save")
+      .map(({ propertyId }) => propertyId)
+  );
+}
+
 function withoutStaleInitialValues(
   values: NotionCreatePageInput["values"],
   form: NotionForm,
   previousInitial: NotionCreatePageInput["values"] | undefined
 ): NotionCreatePageInput["values"] {
-  const chosenAtSave = new Set(
-    (form.fieldSources ?? [])
-      .filter(({ source }) => source === "at-save")
-      .map(({ propertyId }) => propertyId)
-  );
+  const chosenAtSave = idsChosenAtSave(form);
   if (!previousInitial || chosenAtSave.size === 0) {
     return values;
   }
@@ -384,6 +388,7 @@ export function updateNotionClipSchema(
   if (title && previousTitle && title.id !== previousTitle.id) {
     review.set(title.id, { kind: "column", name: title.name });
   }
+  const chosenAtSave = idsChosenAtSave(form);
   return {
     ...draft,
     form,
@@ -391,6 +396,9 @@ export function updateNotionClipSchema(
       ...input,
       values: kept.values.filter(({ propertyId }) => !errors.has(propertyId)),
     },
+    missing: new Map(
+      [...draft.missing].filter(([propertyId]) => !chosenAtSave.has(propertyId))
+    ),
     review,
     schema,
   };

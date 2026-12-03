@@ -460,7 +460,7 @@ describe("new Notion form defaults", () => {
     expect(atSave?.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("keeps a row chosen at save as an unselected row when its column comes back with another type", async () => {
+  it("keeps a row chosen at save when its column comes back with another type that can be chosen at save", async () => {
     let columns: Properties = [sourceUrl, status];
     const requests = await openNewForm([], () => columns);
     await click("「状態」の値の編集");
@@ -469,7 +469,20 @@ describe("new Notion form defaults", () => {
     await refreshColumns();
     await click("フォームを保存");
     expect(savedForms(requests)[0].fieldSources).toEqual([
-      { propertyId: "status", source: "none", type: "multi_select" },
+      { propertyId: "status", source: "at-save", type: "multi_select" },
+    ]);
+  });
+
+  it("turns a row chosen at save into an unselected row when its column comes back with a type that cannot be chosen at save", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の値の編集");
+    await chooseFromSelect("「状態」の値の取得元", "保存時に選択する");
+    columns = [sourceUrl, { ...memo, id: "status", name: "状態" }];
+    await refreshColumns();
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "rich_text" },
     ]);
   });
 
