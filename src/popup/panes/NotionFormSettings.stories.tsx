@@ -13,9 +13,11 @@ import {
   createNotionFirstFormRuntime,
   detailedDestination,
   longDestination,
+  longDetailsDestination,
   mediumDestination,
   noUrlColumnForm,
   rateLimitedStoryRuntime,
+  shortDestination,
   storyRuntime,
   veryLongDestination,
 } from "./notionOptionsStoryFixtures";
@@ -376,7 +378,10 @@ export const Narrow: Story = {
     await expect(
       inside(destination, ".notion-destination-actions").getBoundingClientRect()
         .top
-    ).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);
+    ).toBeGreaterThanOrEqual(
+      inside(destination, ".notion-destination-text").getBoundingClientRect()
+        .bottom
+    );
     await expectNear(
       firstLine(
         within(destination).getByRole("link", { name: "Notion で開く" })
@@ -415,15 +420,35 @@ function visibleLines(element: HTMLElement): number {
   );
 }
 
-type ActionsPlacement = "below" | "either";
+type Placement = "below" | "inline" | "either";
+
+interface WrappedDestinationExpectation {
+  actionsPlacement: Placement;
+  clamped: boolean;
+  detailsClamped: boolean;
+  detailsPlacement: Placement;
+  stacked: boolean;
+}
+
+function isBelow(element: HTMLElement, above: HTMLElement): boolean {
+  return (
+    element.getBoundingClientRect().top >=
+    above.getBoundingClientRect().bottom - CLAMP_SLACK
+  );
+}
+
+async function expectPlacement(
+  below: boolean,
+  placement: Placement
+): Promise<void> {
+  await expect(
+    placement === "either" || below === (placement === "below")
+  ).toBe(true);
+}
 
 async function expectWrappedDestination(
   canvasElement: HTMLElement,
-  {
-    actionsPlacement,
-    clamped,
-    stacked,
-  }: { actionsPlacement: ActionsPlacement; clamped: boolean; stacked: boolean }
+  expected: WrappedDestinationExpectation
 ): Promise<void> {
   const canvas = within(canvasElement);
   await openEditor(canvas);
@@ -431,23 +456,25 @@ async function expectWrappedDestination(
   const current = inside(destination, ".notion-destination-current");
   const text = inside(destination, ".notion-destination-text");
   const name = inside(destination, ".notion-destination-name");
-  const details = inside(destination, ".notion-destination-details");
+  const details = canvasElement.querySelector<HTMLElement>(
+    ".notion-destination-details"
+  );
   const icon = inside(destination, ".notion-row-icon");
   const actions = inside(destination, ".notion-destination-actions");
 
   await expect(getComputedStyle(name).paddingBottom).toBe("0px");
   await expect(visibleLines(name)).toBeLessThanOrEqual(MAX_NAME_LINES);
-  await expect(isCut(name)).toBe(clamped);
-  if (!clamped) {
+  await expect(isCut(name)).toBe(expected.clamped);
+  if (expected.clamped) {
+    await expect(visibleLines(name)).toBe(MAX_NAME_LINES);
+  } else {
     await expect(textRects(name).length).toBeLessThanOrEqual(MAX_NAME_LINES);
   }
   await expectTitleOnlyWhenCut(name);
-  await expectTitleOnlyWhenCut(details);
 
   const firstMiddle = middle(firstLine(name));
   await expectNear(middle(icon.getBoundingClientRect()), firstMiddle);
-  await expectNear(middle(firstLine(details)), firstMiddle);
-  if (!stacked) {
+  if (!expected.stacked) {
     await expectNear(middle(firstLine(labelOf(destination))), firstMiddle);
   }
 
@@ -455,30 +482,57 @@ async function expectWrappedDestination(
   const firstButton = required(buttons.at(0), "first action");
   const lastButton = required(buttons.at(-1), "last action");
   const box = actions.getBoundingClientRect();
-  const below = box.top >= text.getBoundingClientRect().bottom;
-  await expect(below || (!stacked && actionsPlacement === "either")).toBe(true);
-  if (!stacked) {
+  const actionsBelow = box.top >= text.getBoundingClientRect().bottom;
+  await expectPlacement(actionsBelow, expected.actionsPlacement);
+  if (!expected.stacked && expected.clamped) {
     await expect(name.getBoundingClientRect().width).toBeGreaterThan(
       lastButton.getBoundingClientRect().right -
         firstButton.getBoundingClientRect().left
     );
   }
 
-  if (below) {
+  let rightEdge = name.getBoundingClientRect().right;
+  if (details) {
+    const detailsBelow = isBelow(details, name);
+    await expectPlacement(detailsBelow, expected.detailsPlacement);
+    await expect(visibleLines(details)).toBeLessThanOrEqual(MAX_NAME_LINES);
+    await expect(isCut(details)).toBe(expected.detailsClamped);
+    if (expected.detailsClamped) {
+      await expect(visibleLines(details)).toBe(MAX_NAME_LINES);
+    }
+    await expectTitleOnlyWhenCut(details);
+    if (detailsBelow) {
+      await expectNear(left(details), left(name));
+      const nameGap =
+        details.getBoundingClientRect().top -
+        name.getBoundingClientRect().bottom;
+      await expect(nameGap).toBeLessThan(
+        Number.parseFloat(getComputedStyle(current).rowGap)
+      );
+      if (actionsBelow) {
+        await expect(nameGap).toBeLessThan(
+          box.top - details.getBoundingClientRect().bottom
+        );
+      }
+    } else {
+      await expectNear(middle(firstLine(details)), firstMiddle);
+      rightEdge = Math.max(rightEdge, details.getBoundingClientRect().right);
+    }
+  } else {
+    await expect(expected.detailsPlacement).toBe("either");
+  }
+
+  if (actionsBelow) {
+    const textBottom = text.getBoundingClientRect().bottom;
     await expectNear(
-      box.top - text.getBoundingClientRect().bottom,
+      box.top - textBottom,
       Number.parseFloat(getComputedStyle(current).rowGap)
     );
     await expectNear(left(icon), firstLine(firstButton).left);
   } else {
     await expectNear(middle(box), firstMiddle);
     await expectNear(box.right, current.getBoundingClientRect().right);
-    await expect(firstLine(firstButton).left).toBeGreaterThanOrEqual(
-      Math.max(
-        name.getBoundingClientRect().right,
-        details.getBoundingClientRect().right
-      )
-    );
+    await expect(firstLine(firstButton).left).toBeGreaterThanOrEqual(rightEdge);
   }
   await expect(
     buttons.filter((action) => {
@@ -492,88 +546,107 @@ async function expectWrappedDestination(
   await expectNoPageScroll(canvasElement);
 }
 
-export const LongDestinationName: Story = {
-  args: {
-    runtime: storyRuntime(
-      closedRowsForm,
-      closedRowsProperties,
-      longDestination
-    ),
-  },
-  play: ({ canvasElement }) =>
-    expectWrappedDestination(canvasElement, {
-      actionsPlacement: "either",
-      clamped: false,
-      stacked: false,
-    }),
-};
+function destinationStory(
+  destination: Parameters<typeof storyRuntime>[2],
+  expected: WrappedDestinationExpectation,
+  viewport?: string
+): Story {
+  return {
+    args: {
+      runtime: storyRuntime(closedRowsForm, closedRowsProperties, destination),
+    },
+    ...(viewport ? { globals: { viewport: { value: viewport } } } : {}),
+    play: ({ canvasElement }) =>
+      expectWrappedDestination(canvasElement, expected),
+  };
+}
 
-export const LongDestinationNameClamped: Story = {
-  args: {
-    runtime: storyRuntime(
-      closedRowsForm,
-      closedRowsProperties,
-      veryLongDestination
-    ),
-  },
-  play: ({ canvasElement }) =>
-    expectWrappedDestination(canvasElement, {
-      actionsPlacement: "below",
-      clamped: true,
-      stacked: false,
-    }),
-};
+export const LongDestinationName = destinationStory(longDestination, {
+  actionsPlacement: "either",
+  clamped: false,
+  detailsClamped: false,
+  detailsPlacement: "either",
+  stacked: false,
+});
 
-export const LongDestinationNamePopupSize: Story = {
-  args: {
-    runtime: storyRuntime(
-      closedRowsForm,
-      closedRowsProperties,
-      longDestination
-    ),
-  },
-  globals: { viewport: { value: "popupSize" } },
-  play: ({ canvasElement }) =>
-    expectWrappedDestination(canvasElement, {
-      actionsPlacement: "below",
-      clamped: false,
-      stacked: false,
-    }),
-};
+export const LongDestinationNameClamped = destinationStory(
+  veryLongDestination,
+  {
+    actionsPlacement: "below",
+    clamped: true,
+    detailsClamped: false,
+    detailsPlacement: "below",
+    stacked: false,
+  }
+);
 
-export const LongDestinationNameNarrow: Story = {
-  args: {
-    runtime: storyRuntime(
-      closedRowsForm,
-      closedRowsProperties,
-      mediumDestination
-    ),
+export const LongDestinationNamePopupSize = destinationStory(
+  longDestination,
+  {
+    actionsPlacement: "below",
+    clamped: false,
+    detailsClamped: false,
+    detailsPlacement: "below",
+    stacked: false,
   },
-  globals: { viewport: { value: "optionsNarrow" } },
-  play: ({ canvasElement }) =>
-    expectWrappedDestination(canvasElement, {
-      actionsPlacement: "below",
-      clamped: false,
-      stacked: true,
-    }),
-};
+  "popupSize"
+);
 
-export const LongDestinationNameNarrowClamped: Story = {
-  args: {
-    runtime: storyRuntime(
-      closedRowsForm,
-      closedRowsProperties,
-      veryLongDestination
-    ),
+export const LongDestinationNameNarrow = destinationStory(
+  mediumDestination,
+  {
+    actionsPlacement: "below",
+    clamped: false,
+    detailsClamped: true,
+    detailsPlacement: "below",
+    stacked: true,
   },
-  globals: { viewport: { value: "optionsNarrow" } },
-  play: ({ canvasElement }) =>
-    expectWrappedDestination(canvasElement, {
-      actionsPlacement: "below",
-      clamped: true,
-      stacked: true,
-    }),
-};
+  "optionsNarrow"
+);
+
+export const LongDestinationNameNarrowClamped = destinationStory(
+  veryLongDestination,
+  {
+    actionsPlacement: "below",
+    clamped: true,
+    detailsClamped: true,
+    detailsPlacement: "below",
+    stacked: true,
+  },
+  "optionsNarrow"
+);
+
+export const LongDestinationDetails = destinationStory(longDetailsDestination, {
+  actionsPlacement: "below",
+  clamped: false,
+  detailsClamped: true,
+  detailsPlacement: "below",
+  stacked: false,
+});
+
+export const LongDestinationDetailsNarrow = destinationStory(
+  longDetailsDestination,
+  {
+    actionsPlacement: "below",
+    clamped: false,
+    detailsClamped: true,
+    detailsPlacement: "below",
+    stacked: true,
+  },
+  "optionsNarrow"
+);
+
+export const ShortDestinationNarrow = destinationStory(
+  shortDestination,
+  {
+    actionsPlacement: "inline",
+    clamped: false,
+    detailsClamped: false,
+    detailsPlacement: "either",
+    stacked: true,
+  },
+  "optionsNarrow"
+);
 
 export const WithoutUrlColumn: Story = {
   args: {

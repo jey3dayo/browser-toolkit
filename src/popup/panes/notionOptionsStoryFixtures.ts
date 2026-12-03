@@ -258,6 +258,17 @@ export const mediumDestination: StoryDestination = {
   label: "読書会で共有する記事と感想のデータベース",
 };
 
+export const shortDestination: StoryDestination = {
+  ...clipsDestination,
+  label: "Clips",
+};
+
+export const longDetailsDestination: StoryDestination = {
+  ...longDestination,
+  label: "読書会",
+  sourceName: `${LONG_DESTINATION_SOURCE}。${LONG_DESTINATION_SOURCE}。${LONG_DESTINATION_SOURCE}。${LONG_DESTINATION_SOURCE}`,
+};
+
 export const veryLongDestination: StoryDestination = {
   ...longDestination,
   label: `${LONG_DESTINATION_NAME}。${LONG_DESTINATION_NAME}。${LONG_DESTINATION_NAME}`,
