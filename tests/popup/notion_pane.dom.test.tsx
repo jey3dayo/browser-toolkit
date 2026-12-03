@@ -2371,11 +2371,11 @@ describe("Notion Options management", () => {
     );
     expect(pageCreates(requests)).toHaveLength(0);
 
-    await edit("タイトル", "手入力の記事");
-    await edit("元ページの URL", "https://example.test/manual");
+    await edit("Title", "手入力の記事");
+    await edit("タイトルのリンク", "https://example.test/manual");
     await click("一覧に戻る");
     await click("編集に戻る");
-    expect(getInput("タイトル").value).toBe("手入力の記事");
+    expect(getInput("Title").value).toBe("手入力の記事");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([
       { title: "手入力の記事", url: "https://example.test/manual" },

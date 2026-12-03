@@ -389,21 +389,62 @@ export function getInput(label: string): HTMLInputElement {
   return control;
 }
 
-export function clipActionTrigger(): HTMLButtonElement {
-  const control = [...dom.window.document.querySelectorAll("label")].find(
-    (label) => label.textContent?.trim() === "保存方法"
-  )?.control;
-  if (!(control instanceof dom.window.HTMLButtonElement)) {
-    throw new Error("Clip action select not found");
-  }
-  return control;
+function textOfLabelledBy(element: Element): string {
+  return (element.getAttribute("aria-labelledby") ?? "")
+    .split(" ")
+    .map((id) => dom.window.document.getElementById(id)?.textContent ?? "")
+    .join(" ")
+    .trim();
 }
 
-export function clipActionDescriptionText(): string | undefined {
-  const id = clipActionTrigger().getAttribute("aria-describedby");
+export function clipActionGroup(): HTMLElement {
+  const group = [
+    ...dom.window.document.querySelectorAll<HTMLElement>('[role="radiogroup"]'),
+  ].find((candidate) => textOfLabelledBy(candidate) === "保存方法");
+  if (!group) {
+    throw new Error("Clip action radio group not found");
+  }
+  return group;
+}
+
+export function clipActionRadio(name: string): HTMLElement {
+  const radio = [
+    ...clipActionGroup().querySelectorAll<HTMLElement>('[role="radio"]'),
+  ].find((candidate) => textOfLabelledBy(candidate) === name);
+  if (!radio) {
+    throw new Error(`Clip action radio not found: ${name}`);
+  }
+  return radio;
+}
+
+export function selectedClipAction(): string {
+  const checked = clipActionGroup().querySelector<HTMLElement>(
+    '[role="radio"][aria-checked="true"]'
+  );
+  if (!checked) {
+    throw new Error("No clip action is selected");
+  }
+  return textOfLabelledBy(checked);
+}
+
+export function clipActionDescriptionText(
+  name: string = selectedClipAction()
+): string | undefined {
+  const id = clipActionRadio(name).getAttribute("aria-describedby");
   return id
     ? (dom.window.document.getElementById(id)?.textContent ?? undefined)
     : undefined;
+}
+
+export function clipActionStatus(): HTMLElement | null {
+  const id = clipActionGroup().getAttribute("aria-describedby");
+  return id ? dom.window.document.getElementById(id) : null;
+}
+
+export async function chooseClipAction(name: string) {
+  await act(() => {
+    clipActionRadio(name).click();
+  });
 }
 
 export function saveButton(): HTMLButtonElement {

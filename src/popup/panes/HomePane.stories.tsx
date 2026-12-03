@@ -154,7 +154,9 @@ export const ManyProperties: Story = {
       await canvas.findByRole("heading", { name: "Web Clips" })
     ).toBeVisible();
     await waitFor(() =>
-      expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveFocus()
+      expect(
+        canvas.getByRole("textbox", { name: "記事タイトル" })
+      ).toHaveFocus()
     );
     await userEvent.click(
       await canvas.findByRole("button", {

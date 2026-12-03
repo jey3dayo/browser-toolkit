@@ -6,12 +6,10 @@ import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { PaneSurface } from "@/popup/panes";
 import type { NotionCreatePageInput, NotionError } from "@/schemas/notion";
-import { NotionClipContentNotice } from "./NotionClipContent";
 import { NotionPropertyFields } from "./NotionPropertyFields";
 import type { AdditionalFieldProps } from "./NotionPropertyInputs";
 import { type DestinationState, NotionRecovery } from "./NotionRecovery";
 import type { NotionTabInput } from "./notionClipInput";
-import type { NotionClipContentView } from "./notionClipPlan";
 import type { EditingClip } from "./useNotionClip";
 
 function NotionClipOrigin({
@@ -125,7 +123,6 @@ export function NotionEditor({
   active,
   blocked,
   changed,
-  content,
   destinationState,
   dirty,
   error,
@@ -144,7 +141,6 @@ export function NotionEditor({
   active: EditingClip;
   blocked: boolean;
   changed: boolean;
-  content: NotionClipContentView;
   destinationState: DestinationState;
   dirty: boolean;
   error?: NotionError;
@@ -201,7 +197,6 @@ export function NotionEditor({
           required
           titleRef={titleRef}
         />
-        <NotionClipContentNotice content={content} />
         <NotionUnavailableFields draft={draft} />
         <div className="notion-editor-footer">
           <div className="notion-editor-status">

@@ -1,9 +1,8 @@
-import { useCallback, useId } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { Button } from "@/components/shared/Button";
-import { Field } from "@/components/shared/Field";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
-import { Select } from "@/components/shared/Select";
+import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Hint } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
 import type {
@@ -17,7 +16,6 @@ import {
 } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   NOTION_CLIP_ACTIONS,
-  type NotionClipAction,
   type NotionFormContent,
   notionFormContent,
 } from "@/schemas/notion";
@@ -28,48 +26,67 @@ const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
   unavailable: "notionPane.content.unavailable",
 };
 
-function NotionClipActionSelect({
-  action,
+function NotionClipActionGroup({
+  content,
   disabled,
   formContent,
-  onChange,
 }: {
-  action: NotionClipAction;
+  content: NotionClipContentView;
   disabled: boolean;
   formContent: NotionFormContent;
-  onChange: (action: NotionClipAction) => void;
 }): React.JSX.Element {
-  const id = useId();
-  const triggerId = `${id}-trigger`;
-  const descriptionId = `${id}-description`;
-  const options = NOTION_CLIP_ACTIONS.map((value) => ({
-    description: clipActionDescription(value, formContent),
-    label: clipActionLabel(value),
-    value,
-  }));
+  const statusId = useId();
+  const { action, changeAction } = content;
+  const container = useRef<HTMLDivElement>(null);
+  const focusSelectedRequested = useRef(false);
   const change = useCallback(
-    (value: string | null) => {
+    (value: string) => {
       const next = NOTION_CLIP_ACTIONS.find((candidate) => candidate === value);
       if (next) {
-        onChange(next);
+        changeAction(next);
       }
     },
-    [onChange]
+    [changeAction]
   );
+  const switchToBookmark = useCallback(() => {
+    focusSelectedRequested.current = !disabled;
+    changeAction("bookmark");
+  }, [changeAction, disabled]);
+  useEffect(() => {
+    if (action === "bookmark" && focusSelectedRequested.current) {
+      focusSelectedRequested.current = false;
+      container.current
+        ?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+        ?.focus();
+    }
+  }, [action]);
   return (
-    <Field htmlFor={triggerId} label={t("settings.notion.clipAction")}>
-      <Select
-        ariaDescribedBy={descriptionId}
+    <div className="notion-clip-action" ref={container}>
+      <RadioFieldset
+        describedBy={action === "bookmark" ? undefined : statusId}
         disabled={disabled}
+        groups={[
+          {
+            className: "notion-clip-action-options",
+            options: NOTION_CLIP_ACTIONS.map((value) => ({
+              description: clipActionDescription(value, formContent),
+              label: clipActionLabel(value),
+              value,
+            })),
+          },
+        ]}
+        legend={t("settings.notion.clipAction")}
+        name="clipAction"
         onValueChange={change}
-        options={options}
-        triggerId={triggerId}
+        radioGroupClassName="mbu-radio-group notion-clip-action-group"
         value={action}
       />
-      <Hint id={descriptionId}>
-        {clipActionDescription(action, formContent)}
-      </Hint>
-    </Field>
+      <NotionClipContentNotice
+        content={content}
+        id={statusId}
+        switchToBookmark={switchToBookmark}
+      />
+    </div>
   );
 }
 
@@ -88,30 +105,29 @@ export function NotionClipActionControl({
     return null;
   }
   return (
-    <NotionClipActionSelect
-      action={content.action}
+    <NotionClipActionGroup
+      content={content}
       disabled={Boolean(view.busy)}
       formContent={notionFormContent(view.draft.form)}
-      onChange={content.changeAction}
     />
   );
 }
 
-export function NotionClipContentNotice({
+function NotionClipContentNotice({
   content,
+  id,
+  switchToBookmark,
 }: {
   content: NotionClipContentView;
+  id: string;
+  switchToBookmark: () => void;
 }): React.JSX.Element | null {
-  const { action, changeAction, plan, reselect, retry, state } = content;
-  const switchToBookmark = useCallback(
-    () => changeAction("bookmark"),
-    [changeAction]
-  );
+  const { action, plan, reselect, retry, state } = content;
   if (action === "bookmark") {
     return null;
   }
   return (
-    <Stack spacing="small">
+    <Stack className="notion-clip-status" id={id} spacing="small">
       {plan.needsBody &&
       (state.status === "idle" || state.status === "loading") ? (
         <ProgressStatus label={t("notionPane.content.loading")} standalone />

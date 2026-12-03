@@ -67,6 +67,27 @@
   opacity: 0.6;
 }
 
+.mbu-radio-label.mbu-radio-label--described {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--spacing-sm);
+  min-width: 0;
+}
+
+.mbu-radio-name {
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.mbu-radio-description {
+  grid-column: 2;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-sub);
+  text-wrap: pretty;
+}
+
 .mbu-radio-root {
   display: grid;
   place-items: center;
