@@ -537,7 +537,7 @@ describe("Notion option creation", () => {
           legacyForm
         );
         await startCreation(runtime);
-        await chooseSource("カテゴリ", "なし");
+        await chooseSource("カテゴリ", "未選択");
         await completeCreation(pending);
         await expectSavedWithoutStaleCategory(requests);
         expect(lastMutation(requests).fieldSources).toContainEqual({
@@ -554,7 +554,7 @@ describe("Notion option creation", () => {
           legacyForm
         );
         await startCreation(runtime);
-        await chooseSource("カテゴリ", "なし");
+        await chooseSource("カテゴリ", "未選択");
         await completeCreation(pending);
         await chooseSource("カテゴリ", "固定値");
         await typeInto("カテゴリ", "新");

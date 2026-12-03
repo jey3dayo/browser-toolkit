@@ -1,7 +1,36 @@
 import { type TranslationKey, t } from "@/i18n";
 import type { NotionEditSection } from "@/popup/panes";
 import { normalizeFormBlock } from "@/popup/panes/notion/notionFormBlocks";
-import type { NotionClipAction, NotionFormContent } from "@/schemas/notion";
+import {
+  type NotionClipAction,
+  type NotionForm,
+  type NotionFormContent,
+  notionFormContent,
+} from "@/schemas/notion";
+
+const NEW_FORM_SETTINGS = {
+  clipAction: "webpage-content",
+  content: { imageSource: "main-image", pageContent: true },
+  detectExistingPages: true,
+} satisfies {
+  clipAction: NotionClipAction;
+  content: NotionFormContent;
+  detectExistingPages: boolean;
+};
+
+export function initialFormSettings(form?: NotionForm): {
+  clipAction: NotionClipAction;
+  content: NotionFormContent;
+  detectExistingPages: boolean;
+} {
+  return form
+    ? {
+        clipAction: form.clipAction,
+        content: notionFormContent(form),
+        detectExistingPages: form.detectExistingPages,
+      }
+    : NEW_FORM_SETTINGS;
+}
 
 const CLIP_ACTION_LABEL: Record<NotionClipAction, TranslationKey> = {
   bookmark: "notionPane.clipAction.bookmark",

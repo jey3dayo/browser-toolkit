@@ -74,7 +74,7 @@ async function expectValueKinds(fields: HTMLElement): Promise<void> {
 
   await expect(
     part(rowNamed(fields, "Category"), "notion-row-chip--unset")
-  ).toHaveTextContent("固定値（未設定）");
+  ).toHaveTextContent("未選択");
 
   const none = rowNamed(fields, "Summary");
   await expect(part(none, "notion-row-empty")).toHaveTextContent(
