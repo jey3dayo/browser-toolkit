@@ -84,6 +84,12 @@ export function NotionFormEditor(
     urlPropertyId,
     urlSelector,
   } = useNotionFormEditor(props);
+  const urlColumn = urlColumnControls({
+    disabled: pending,
+    onChange: changeUrlColumn,
+    reviewId: `${id}-url-property-review`,
+    selector: urlSelector,
+  });
 
   return (
     <Form
@@ -174,16 +180,8 @@ export function NotionFormEditor(
           submitAttempt={submitAttempt}
           unassigned={unassignedProperties}
           urlPropertyId={urlPropertyId}
-          urlColumn={
-            urlSelector ? (
-              <NotionUrlColumnField
-                disabled={pending}
-                id={`${id}-url-property`}
-                onChange={changeUrlColumn}
-                selector={urlSelector}
-              />
-            ) : null
-          }
+          urlColumn={urlColumn.select}
+          urlColumnNotice={urlColumn.notice}
         />
       ) : null}
       {selection ? (
@@ -354,52 +352,80 @@ function NotionSchemaFeedback({
   );
 }
 
-function NotionUrlColumnField({
+type UrlSelector = NonNullable<
+  ReturnType<typeof readFormEditorInput>["urlSelector"]
+>;
+
+function urlColumnControls({
   disabled,
-  id,
   onChange,
+  reviewId,
   selector,
 }: {
   disabled: boolean;
-  id: string;
   onChange: (value: string | null) => void;
-  selector: NonNullable<ReturnType<typeof readFormEditorInput>["urlSelector"]>;
-}): React.JSX.Element | null {
-  const { columns, lostUrlColumn, value } = selector;
-  const reviewId = `${id}-review`;
-  return (
-    <Field htmlFor={id} label={t("settings.notion.urlProperty")}>
-      <Select
-        ariaDescribedBy={lostUrlColumn ? reviewId : undefined}
-        ariaInvalid={lostUrlColumn || undefined}
-        className="notion-select-trigger"
+  reviewId: string;
+  selector: UrlSelector | null | undefined;
+}): { notice: React.ReactNode; select: React.ReactNode } {
+  if (!selector) {
+    return { notice: null, select: null };
+  }
+  return {
+    notice: selector.lostUrlColumn ? (
+      <Hint id={reviewId} role="status">
+        {t("settings.notion.reviewUrlProperty")}
+      </Hint>
+    ) : null,
+    select: (
+      <NotionUrlColumnSelect
         disabled={disabled}
-        onValueChange={onChange}
-        options={[
-          ...(value === null
-            ? [
-                {
-                  disabled: true,
-                  label: t("settings.notion.chooseUrlProperty"),
-                  value: null,
-                },
-              ]
-            : []),
-          ...columns.map(({ name, id: propertyId }) => ({
-            label: name,
-            value: propertyId,
-          })),
-          { label: t("settings.notion.titleLinkDestination"), value: "" },
-        ]}
-        triggerId={id}
-        value={value}
-        variant="pattern"
+        onChange={onChange}
+        reviewId={reviewId}
+        selector={selector}
       />
-      {lostUrlColumn ? (
-        <Hint id={reviewId} role="status">
-          {t("settings.notion.reviewUrlProperty")}
-        </Hint>
-      ) : null}
-    </Field>
+    ),
+  };
+}
+
+function NotionUrlColumnSelect({
+  disabled,
+  onChange,
+  reviewId,
+  selector,
+}: {
+  disabled: boolean;
+  onChange: (value: string | null) => void;
+  reviewId: string;
+  selector: UrlSelector;
+}): React.JSX.Element {
+  const { columns, lostUrlColumn, value } = selector;
+  return (
+    <Select
+      ariaDescribedBy={lostUrlColumn ? reviewId : undefined}
+      ariaInvalid={lostUrlColumn || undefined}
+      ariaLabel={t("settings.notion.urlProperty")}
+      className="notion-select-trigger notion-row-select"
+      disabled={disabled}
+      onValueChange={onChange}
+      options={[
+        ...(value === null
+          ? [
+              {
+                disabled: true,
+                label: t("settings.notion.chooseUrlProperty"),
+                value: null,
+              },
+            ]
+          : []),
+        ...columns.map(({ name, id: propertyId }) => ({
+          label: name,
+          value: propertyId,
+        })),
+        { label: t("settings.notion.titleLinkDestination"), value: "" },
+      ]}
+      popupWidth="content"
+      value={value}
+      variant="pattern"
+    />
   );
 }

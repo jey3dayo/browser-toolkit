@@ -496,7 +496,7 @@ describe("Notion option creation", () => {
         await renderFormEditor(runtime, legacyForm);
         await openRow("タグ");
         await click("「残すタグ」を解除");
-        expect(getButton("「タグ」の値の編集")).toBeDefined();
+        expect(getButton("「タグ」の編集欄")).toBeDefined();
         expect(getInput("タグ").disabled).toBe(false);
         await typeInto("タグ", "残");
         await pressEnter("タグ");
@@ -506,7 +506,7 @@ describe("Notion option creation", () => {
         await click("追加する");
         expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
         await click(`「${NEW_TAG}」を解除`);
-        expect(getButton("「タグ」の値の編集")).toBeDefined();
+        expect(getButton("「タグ」の編集欄")).toBeDefined();
         await click("フォームを保存");
         const saved = lastMutation(requests);
         expect(saved.fieldSources).toEqual([
@@ -537,7 +537,7 @@ describe("Notion option creation", () => {
           legacyForm
         );
         await startCreation(runtime);
-        await chooseSource("カテゴリ", "初期値なし");
+        await chooseSource("カテゴリ", "なし");
         await completeCreation(pending);
         await expectSavedWithoutStaleCategory(requests);
         expect(lastMutation(requests).fieldSources).toContainEqual({
@@ -554,9 +554,9 @@ describe("Notion option creation", () => {
           legacyForm
         );
         await startCreation(runtime);
-        await chooseSource("カテゴリ", "初期値なし");
+        await chooseSource("カテゴリ", "なし");
         await completeCreation(pending);
-        await chooseSource("カテゴリ", "固定値を設定");
+        await chooseSource("カテゴリ", "固定値");
         await typeInto("カテゴリ", "新");
         const candidates = [
           ...dom.window.document.querySelectorAll('[role="option"]'),

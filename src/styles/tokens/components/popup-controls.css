@@ -133,6 +133,28 @@
   backdrop-filter: blur(14px);
 }
 
+.mbu-select-popup--content {
+  width: max-content;
+  min-width: var(--anchor-width);
+  max-width: var(--available-width);
+}
+
+.mbu-select-group {
+  display: grid;
+  gap: inherit;
+}
+
+.mbu-select-group-label {
+  padding: var(--spacing-xs) var(--spacing-md);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-sub);
+}
+
+.mbu-select-separator {
+  border-top: 1px solid var(--line);
+}
+
 .mbu-select-list {
   display: grid;
   gap: 4px;

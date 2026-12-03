@@ -8,8 +8,9 @@ import {
   NotionFieldMenu,
 } from "@/popup/panes/notion/NotionFieldMenu";
 import {
-  CoverPanel,
+  CoverSourceSelect,
   FieldPanel,
+  FieldSourceSelect,
   type SourceChange,
   TitlePanel,
   UrlPanel,
@@ -25,6 +26,7 @@ import {
   urlRowValue,
 } from "@/popup/panes/notion/notionFieldSummary";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
+import { focusRowEditor } from "@/popup/panes/notion/notionRowFocus";
 import type {
   NotionCreatePageInput,
   NotionFieldMapping,
@@ -37,14 +39,13 @@ import type {
 const TITLE_KEY = "fixed:title";
 const URL_KEY = "fixed:url";
 const COVER_KEY = "fixed:cover";
-const FIRST_CONTROL = "button, input, textarea";
 
 const fieldKey = (propertyId: string) => `field:${propertyId}`;
 
 type FocusTarget =
   | { kind: "add" }
   | { kind: "menu"; propertyId: string }
-  | { key: string; kind: "panel" };
+  | { key: string; kind: "editor" };
 
 type NotionFormMappingsProps = {
   coverSource?: NotionForm["coverSource"];
@@ -68,6 +69,7 @@ type NotionFormMappingsProps = {
   submitAttempt: number;
   unassigned: NotionProperty[];
   urlColumn: React.ReactNode;
+  urlColumnNotice: React.ReactNode;
   urlPropertyId?: string;
 };
 
@@ -87,10 +89,8 @@ function focusTargetElement(root: HTMLElement, target: FocusTarget): void {
         target.propertyId
       )?.focus();
       return;
-    case "panel":
-      byAttribute("[data-field-panel]", "data-field-panel", target.key)
-        ?.querySelector<HTMLElement>(FIRST_CONTROL)
-        ?.focus();
+    case "editor":
+      focusRowEditor(root, target.key);
       return;
     default:
       return;
@@ -152,6 +152,7 @@ function SortableFieldRow({
 }): React.JSX.Element {
   const key = fieldKey(property.id);
   const toggle = useCallback(() => onToggle(key), [key, onToggle]);
+  const edit = useCallback(() => onEdit(property), [onEdit, property]);
   return (
     <NotionFieldRow
       expanded={expanded}
@@ -170,11 +171,20 @@ function SortableFieldRow({
         />
       }
       name={property.name}
+      onEdit={edit}
       onToggle={toggle}
       panelId={panelId}
       panelKey={key}
       required={Boolean(setting?.required)}
       value={fieldRowValue(source, property, entry)}
+      valueEditor={
+        <FieldSourceSelect
+          disabled={disabled}
+          onChange={onSourceChange}
+          property={property}
+          source={source}
+        />
+      }
     >
       <FieldPanel
         disabled={disabled}
@@ -182,7 +192,6 @@ function SortableFieldRow({
         error={error}
         onChange={onChange}
         onCreateOption={onCreateOption}
-        onSourceChange={onSourceChange}
         property={property}
         source={source}
       />
@@ -212,6 +221,7 @@ export function NotionFormMappings({
   submitAttempt,
   unassigned,
   urlColumn,
+  urlColumnNotice,
   urlPropertyId,
 }: NotionFormMappingsProps): React.JSX.Element {
   const id = useId();
@@ -268,7 +278,7 @@ export function NotionFormMappings({
   );
   const reveal = useCallback((key: string) => {
     setOpen((current) => new Set([...current, key]));
-    setFocusTarget({ key, kind: "panel" });
+    setFocusTarget({ key, kind: "editor" });
   }, []);
   const editField = useCallback(
     (property: NotionProperty) => reveal(fieldKey(property.id)),
@@ -331,6 +341,9 @@ export function NotionFormMappings({
   const toggleTitle = useCallback(() => toggle(TITLE_KEY), [toggle]);
   const toggleUrl = useCallback(() => toggle(URL_KEY), [toggle]);
   const toggleCover = useCallback(() => toggle(COVER_KEY), [toggle]);
+  const editTitle = useCallback(() => reveal(TITLE_KEY), [reveal]);
+  const editUrl = useCallback(() => reveal(URL_KEY), [reveal]);
+  const editCover = useCallback(() => reveal(COVER_KEY), [reveal]);
   const panelId = (key: string) => `${id}-${key}`;
   const leadingItems = [
     ...(title
@@ -341,19 +354,26 @@ export function NotionFormMappings({
                 expanded={open.has(TITLE_KEY)}
                 icon={notionPropertyIcon("title")}
                 name={title.name}
+                onEdit={editTitle}
                 onToggle={toggleTitle}
                 panelId={panelId(TITLE_KEY)}
                 panelKey={TITLE_KEY}
                 required
                 value={titleRowValue(titleSource, input.title)}
+                valueEditor={
+                  <FieldSourceSelect
+                    disabled={disabled}
+                    onChange={onSourceChange}
+                    property={title}
+                    source={titleSource}
+                  />
+                }
               >
                 <TitlePanel
                   disabled={disabled}
                   error={errors?.title}
                   id={`${id}-title`}
                   onChange={changeTitle}
-                  onSourceChange={onSourceChange}
-                  property={title}
                   source={titleSource}
                   value={input.title}
                 />
@@ -373,6 +393,8 @@ export function NotionFormMappings({
             columnName: urlColumnName,
             needsColumn: needsUrlColumn,
           })}
+          nameEditor={urlColumn}
+          onEdit={editUrl}
           onToggle={toggleUrl}
           panelId={panelId(URL_KEY)}
           panelKey={URL_KEY}
@@ -384,8 +406,8 @@ export function NotionFormMappings({
             disabled={disabled}
             error={errors?.url}
             id={`${id}-fallback-url`}
+            notice={urlColumnNotice}
             onChange={changeUrl}
-            urlColumn={urlColumn}
             value={input.url}
           />
         </NotionFieldRow>
@@ -398,18 +420,20 @@ export function NotionFormMappings({
           expanded={open.has(COVER_KEY)}
           icon="image"
           name={t("notionPane.cover")}
+          onEdit={editCover}
           onToggle={toggleCover}
           panelId={panelId(COVER_KEY)}
           panelKey={COVER_KEY}
           required={false}
           value={coverRowValue(coverSource)}
-        >
-          <CoverPanel
-            coverSource={coverSource}
-            disabled={disabled}
-            onChange={onCoverChange}
-          />
-        </NotionFieldRow>
+          valueEditor={
+            <CoverSourceSelect
+              coverSource={coverSource}
+              disabled={disabled}
+              onChange={onCoverChange}
+            />
+          }
+        />
       ),
       id: COVER_KEY,
     },

@@ -537,12 +537,8 @@ export const FieldPanelNumberEmailPhone: Story = {
     ).toHaveAttribute("inputmode", "decimal");
     await userEvent.click(source);
     await expect(await page.findAllByRole("option")).toHaveLength(2);
-    await expect(
-      page.getByRole("option", { name: "固定値を設定" })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("option", { name: "初期値なし" })
-    ).toBeVisible();
+    await expect(page.getByRole("option", { name: "固定値" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "なし" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(
@@ -585,13 +581,9 @@ export const FieldPanelImageSources: Story = {
     );
     await expect(await page.findAllByRole("option")).toHaveLength(5);
     await Promise.all(
-      [
-        "メイン画像",
-        "著者アバター",
-        "サイトアイコン",
-        "固定値を設定",
-        "初期値なし",
-      ].map((name) => expect(page.getByRole("option", { name })).toBeVisible())
+      ["メイン画像", "著者アバター", "サイトアイコン", "固定値", "なし"].map(
+        (name) => expect(page.getByRole("option", { name })).toBeVisible()
+      )
     );
     await userEvent.keyboard("{Escape}");
 
@@ -602,9 +594,7 @@ export const FieldPanelImageSources: Story = {
       canvas.getByRole("combobox", { name: "「表紙」の値の取得元" })
     );
     await expect(await page.findAllByRole("option")).toHaveLength(4);
-    await expect(
-      page.getByRole("option", { name: "初期値なし" })
-    ).toBeVisible();
+    await expect(page.getByRole("option", { name: "なし" })).toBeVisible();
     await expect(
       page.getByRole("option", { name: "サイトアイコン" })
     ).toBeVisible();
@@ -820,7 +810,9 @@ export const NotionForms: Story = {
         name: "「元ページの URL」の値の編集",
       })
     );
-    await canvas.findByText("この保存先ではタイトルにリンクを付けます。");
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "取得できないときの値を設定" })
+    );
     await userEvent.type(
       canvas.getByRole("textbox", { name: "取得できない場合の URL" }),
       "https://example.test/bookmark"
@@ -837,9 +829,7 @@ export const NotionForms: Story = {
     await userEvent.click(
       canvas.getByRole("combobox", { name: "「メモ」の値の取得元" })
     );
-    await userEvent.click(
-      await page.findByRole("option", { name: "固定値を設定" })
-    );
+    await userEvent.click(await page.findByRole("option", { name: "固定値" }));
     await userEvent.type(
       canvas.getByRole("textbox", { name: "メモ" }),
       "Old note"

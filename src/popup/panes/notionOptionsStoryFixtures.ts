@@ -143,6 +143,40 @@ export const closedRowsForm: NotionForm = {
   ],
 };
 
+export const openRowsProperties: NotionDatabaseSchema["properties"] = [
+  ...closedRowsProperties,
+  { id: "note", name: "Note", type: "rich_text" },
+];
+
+export const openRowsForm: NotionForm = {
+  ...closedRowsForm,
+  fieldSettings: [
+    ...(closedRowsForm.fieldSettings ?? []),
+    { propertyId: "note" },
+  ],
+  fieldSources: [
+    ...(closedRowsForm.fieldSources ?? []),
+    { propertyId: "note", source: "page-title", type: "rich_text" },
+  ],
+};
+
+export const bookmarkBlocksForm: NotionForm = {
+  ...form,
+  clipAction: "bookmark",
+  content: {
+    blocks: [
+      {
+        position: "after",
+        source: "fixed",
+        type: "image",
+        url: "https://images.example.com/a.png",
+      },
+      { position: "after", text: "出典メモ", type: "paragraph" },
+    ],
+    pageContent: true,
+  },
+};
+
 export const contentBlocksForm: NotionForm = {
   ...form,
   clipAction: "webpage-content",
