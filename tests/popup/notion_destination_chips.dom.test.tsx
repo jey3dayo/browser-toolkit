@@ -251,7 +251,6 @@ describe("Notion destination chips", () => {
 
     expect(heading()).toBe("別の保存先");
     expect(pressedChip()).toEqual(["別の保存先"]);
-    expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
     expect(await runtime.storageLocalGet(["notionLastFormId"])).toEqual(
       Result.succeed({ notionLastFormId: FORM_B })
     );
@@ -1024,7 +1023,7 @@ describe("Notion destination chips: while switching", () => {
       },
     });
     await renderDirect(runtime);
-    expect(saveButton().getAttribute("aria-label")).toBe("記事一覧 に保存");
+    expect(heading()).toBe("記事一覧");
     stalled.on = true;
 
     await chooseChip("別の保存先");
@@ -1032,7 +1031,7 @@ describe("Notion destination chips: while switching", () => {
     const held = dom.window.document.querySelector(".notion-clip-held");
     expect(held?.hasAttribute("inert")).toBe(true);
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
-    expect(saveButton().getAttribute("aria-label")).toBe("記事一覧 に保存");
+    expect(heading()).toBe("記事一覧");
     const status = dom.window.document.querySelector('[role="status"]');
     expect(status?.textContent).toBe("読み込み中");
     expect(held?.contains(status ?? null)).toBe(false);
@@ -1042,7 +1041,7 @@ describe("Notion destination chips: while switching", () => {
       await flush(dom.window);
     });
     expect(dom.window.document.querySelector(".notion-clip-held")).toBeNull();
-    expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
+    expect(heading()).toBe("別の保存先");
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
   });
 });

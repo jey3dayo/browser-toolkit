@@ -12,7 +12,7 @@ type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
 export type NotionRowValue =
   | { fallback?: string; icon: IconName; kind: "page"; label: string }
   | { kind: "fixed"; values: string[] }
-  | { kind: "unset" }
+  | { kind: "unset"; label?: string }
   | { kind: "none"; label: string };
 
 const PAGE_SOURCE_ICONS: Record<PageSource, IconName> = {
@@ -50,6 +50,10 @@ export function fixedValue(values: readonly string[]): NotionRowValue {
     : { kind: "unset" };
 }
 
+export function isChoiceProperty({ type }: NotionProperty): boolean {
+  return type === "select" || type === "status" || type === "multi_select";
+}
+
 function choiceNames(
   property: NotionProperty,
   value: NotionPropertyValue["value"]
@@ -82,11 +86,7 @@ function fixedTexts(
   if (value === undefined || typeof value === "boolean") {
     return [];
   }
-  if (
-    property.type === "select" ||
-    property.type === "status" ||
-    property.type === "multi_select"
-  ) {
+  if (isChoiceProperty(property)) {
     return choiceNames(property, value);
   }
   return Array.isArray(value) ? value : [value];
@@ -94,13 +94,21 @@ function fixedTexts(
 
 function sourceValue(
   source: NotionFieldSource,
-  fixed: readonly string[]
+  fixed: readonly string[],
+  choice = false
 ): NotionRowValue {
   switch (source) {
     case "none":
-      return { kind: "none", label: t("settings.notion.summary.none") };
+      return {
+        kind: "none",
+        label: t(
+          choice ? "notionPane.noSelection" : "settings.notion.summary.none"
+        ),
+      };
     case "fixed":
-      return fixedValue(fixed);
+      return choice && filled(fixed).length === 0
+        ? { kind: "unset", label: t("notionPane.noSelection") }
+        : fixedValue(fixed);
     case "page-title":
       return pageValue(source, fixed);
     default:
@@ -113,7 +121,11 @@ export function fieldRowValue(
   property: NotionProperty,
   entry: NotionPropertyValue | undefined
 ): NotionRowValue {
-  return sourceValue(source, fixedTexts(property, entry));
+  return sourceValue(
+    source,
+    fixedTexts(property, entry),
+    isChoiceProperty(property)
+  );
 }
 
 export function titleRowValue(

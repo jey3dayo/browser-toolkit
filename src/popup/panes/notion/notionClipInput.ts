@@ -200,6 +200,14 @@ export function needsNotionArticleMetadata(form: NotionForm): boolean {
   );
 }
 
+function titleFromUrl(url: string | undefined): string {
+  if (!(url && URL.canParse(url))) {
+    return "";
+  }
+  const { origin, pathname } = new URL(url);
+  return `${origin}${pathname}`;
+}
+
 function readTitle(
   form: NotionForm,
   schema: NotionDatabaseSchema,
@@ -216,7 +224,14 @@ function readTitle(
     sourcedValue(mapping?.source ?? "page-title", tab, article),
     true
   );
-  return is(NotionTitleSchema, title) ? title : fallback;
+  if (is(NotionTitleSchema, title)) {
+    return title;
+  }
+  if (is(NotionTitleSchema, fallback)) {
+    return fallback;
+  }
+  const urlTitle = fitText(titleFromUrl(tab.url), true);
+  return is(NotionTitleSchema, urlTitle) ? urlTitle : "";
 }
 
 function missingReason(

@@ -36,6 +36,7 @@ import { expectReadable } from "./notionOptionsStorySurface";
 const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const EDIT_ARTICLES = /^「記事一覧 · .*」を編集$/u;
 const DELETE_ARTICLES = /^「記事一覧 · .*」を削除$/u;
+const FIELD_HANDLE_NAME = /^「.+」をドラッグして並び替え$/u;
 const BOOKMARK_ARTICLES = /^「記事一覧 · リンクのみ · .*」を編集$/u;
 const WEBPAGE_ARTICLES = /^「記事一覧 · Web ページ · .*」を編集$/u;
 const EDIT_READING = /^「読書メモ · .*」を編集$/u;
@@ -651,7 +652,7 @@ export const FieldReorder: Story = {
       "Pinned",
     ]);
     const handles = canvas.getAllByRole("button", {
-      name: "ドラッグして並び替え",
+      name: FIELD_HANDLE_NAME,
     });
     handles[0].focus();
     await userEvent.keyboard("[Space]");

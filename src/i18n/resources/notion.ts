@@ -187,8 +187,6 @@ export const notionPane = {
   sameFormResult: "同じ設定のフォームと保存結果は同じです",
   saved: "Notion に保存しました",
   savedDestination: "保存先 {{name}}",
-  saveTo: "{{name}} に保存",
-  saveToSuffix: "に保存",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
   source: {

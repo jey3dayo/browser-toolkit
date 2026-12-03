@@ -1843,7 +1843,7 @@ describe("Notion form field rows", () => {
     await chooseMenuItem("進行");
     expect(rowText("進行")).toContain("固定値");
     await click("「進行」の編集欄");
-    expect(rowText("進行")).toContain("固定値（未設定）");
+    expect(rowText("進行")).toContain("未選択");
     await click("フォームを保存");
     const saved = updatedForm(requests);
     expect(saved.fieldSources).toEqual([
@@ -2245,7 +2245,13 @@ describe("Notion Options management", () => {
         label: "研究資料",
       };
       const pending = deferred<NotionDatabaseOption[]>();
+      const sameSettingsAsNewForm: NotionForm = {
+        ...FORM,
+        clipAction: "webpage-content",
+        content: { imageSource: "main-image", pageContent: true },
+      };
       const { runtime } = testRuntime({
+        forms: [sameSettingsAsNewForm],
         resolveDestinations: (pairs) =>
           pairs.length > 1
             ? pending.promise
@@ -2263,7 +2269,10 @@ describe("Notion Options management", () => {
               if (request.mutation.operation !== "create") {
                 return Result.fail({ kind: "invalid-request" });
               }
-              const forms = [FORM, { ...request.mutation.form, revision: 1 }];
+              const forms = [
+                sameSettingsAsNewForm,
+                { ...request.mutation.form, revision: 1 },
+              ];
               await runtime.storageLocalSet({ notionForms: forms });
               return Result.succeed(forms);
             }
@@ -2357,7 +2366,7 @@ describe("Notion Options management", () => {
       await flush(dom.window);
     });
     expect(dom.window.document.body.textContent).toContain(
-      "検出には URL 列の割当が必要です。"
+      "URL 列を割り当てると検出が有効になります。"
     );
     await click("フォームを保存");
     expect(pageCreates(requests)).toHaveLength(0);
@@ -2371,6 +2380,7 @@ describe("Notion Options management", () => {
     );
     expect(pageCreates(requests)).toHaveLength(0);
 
+    await click("今回は「リンクのみ」に切り替える");
     await edit("Title", "手入力の記事");
     await edit("タイトルのリンク", "https://example.test/manual");
     await click("一覧に戻る");

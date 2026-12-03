@@ -90,7 +90,7 @@ type NotionPaneProps = PopupPaneBaseProps & {
   surface: PaneSurface;
 };
 
-type NotionSaveTarget = { assignment?: string; destination: string };
+type NotionSaveTarget = { assignment?: string };
 
 type NotionClipEditorProps = {
   active: EditingClip;
@@ -104,7 +104,6 @@ type NotionClipEditorProps = {
   destinationFailure?: NotionError;
   destinationState: DestinationState;
   retryDestination: () => void;
-  saveDestination?: string;
   surface: PaneSurface;
   titleRef: React.Ref<HTMLInputElement>;
   changeInput: (input: NotionCreatePageInput) => void;
@@ -156,7 +155,6 @@ function clipSaveTarget(
     assignment: sharesDestination
       ? formDestinationSummary(undefined, form, comparisons.get(form.id)?.text)
       : undefined,
-    destination: displayDestinationLabel(destination.label),
   };
 }
 
@@ -249,7 +247,6 @@ function NotionClipEditor({
   retryDestination,
   save,
   saveAsNew,
-  saveDestination,
   surface,
   titleRef,
 }: NotionClipEditorProps): React.JSX.Element {
@@ -317,7 +314,6 @@ function NotionClipEditor({
       openTokenSettings={openTokenSettings}
       retry={showRefresh ? retryEditor : undefined}
       saveButton={saveButton}
-      saveDestination={saveDestination}
       submit={submit}
       surface={surface}
       titleRef={titleRef}
@@ -735,7 +731,6 @@ export function NotionPane({
             retryDestination={destinations.refresh}
             save={clip.save}
             saveAsNew={clip.saveAsNew}
-            saveDestination={saveTarget?.destination}
             surface={surface}
             titleRef={titleRef}
           />

@@ -8,7 +8,7 @@ import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Select } from "@/components/shared/Select";
 import { Switch } from "@/components/shared/Switch";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
-import { t } from "@/i18n";
+import { type TranslationKey, t } from "@/i18n";
 import { NotionDestinationPicker } from "@/popup/panes/notion/NotionDestinationPicker";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormContentFields } from "@/popup/panes/notion/NotionFormContentFields";
@@ -50,7 +50,6 @@ export function NotionFormEditor(
     contentRef,
     coverSource,
     createOption,
-    currentFieldSources,
     currentDestination,
     detectExistingPages,
     errors,
@@ -71,6 +70,7 @@ export function NotionFormEditor(
     reorderFields,
     replaceField,
     resolving,
+    rowFieldSources,
     saveError,
     schema,
     selection,
@@ -123,6 +123,7 @@ export function NotionFormEditor(
         detectExistingPages={detectExistingPages}
         disabled={pending || schema.status !== "ready"}
         hasUrlColumn={Boolean(urlPropertyId)}
+        newForm={!form}
         onClipActionChange={setClipAction}
         onDetectChange={setDetectExistingPages}
         showOptions={Boolean(selection)}
@@ -175,7 +176,7 @@ export function NotionFormEditor(
           errors={submitted ? errors : undefined}
           fieldRows={fieldRows}
           fieldSettings={fieldSettings}
-          fieldSources={currentFieldSources}
+          fieldSources={rowFieldSources}
           input={input}
           key={selection?.dataSourceId}
           needsUrlColumn={needsUrlColumn}
@@ -270,12 +271,25 @@ function NotionFormEditorHeading({
   );
 }
 
+function detectionHintKey(
+  hasUrlColumn: boolean,
+  turnsOnWithUrlColumn: boolean
+): TranslationKey {
+  if (hasUrlColumn) {
+    return "settings.notion.detectionHint";
+  }
+  return turnsOnWithUrlColumn
+    ? "settings.notion.detectionTurnsOnWithUrlColumn"
+    : "settings.notion.detectionNeedsUrlColumn";
+}
+
 function NotionFormSettings({
   children,
   clipAction,
   detectExistingPages,
   disabled,
   hasUrlColumn,
+  newForm,
   onClipActionChange,
   onDetectChange,
   showOptions,
@@ -285,6 +299,7 @@ function NotionFormSettings({
   detectExistingPages: boolean;
   disabled: boolean;
   hasUrlColumn: boolean;
+  newForm: boolean;
   onClipActionChange: (action: NotionClipAction) => void;
   onDetectChange: (enabled: boolean) => void;
   showOptions: boolean;
@@ -342,9 +357,10 @@ function NotionFormSettings({
                     id={`${detectionId}-hint`}
                   >
                     {t(
-                      hasUrlColumn
-                        ? "settings.notion.detectionHint"
-                        : "settings.notion.detectionNeedsUrlColumn"
+                      detectionHintKey(
+                        hasUrlColumn,
+                        newForm && detectExistingPages
+                      )
                     )}
                   </Hint>
                 </div>

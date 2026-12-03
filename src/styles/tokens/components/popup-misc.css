@@ -1516,26 +1516,21 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-save-button {
+  --notion-save-button-label-width: 3.25em;
+
   display: inline-flex;
   flex: 0 1 auto;
   gap: var(--spacing-xs);
   align-items: center;
   justify-content: center;
-  min-width: 0;
+  min-width: calc(
+    var(--notion-save-button-label-width) +
+    2 *
+    var(--button-padding-inline)
+  );
   max-width: 100%;
   margin-inline-start: auto;
   white-space: nowrap;
-}
-
-.notion-save-button span {
-  flex: none;
-}
-
-.notion-save-button .notion-save-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .notion-field-label {
