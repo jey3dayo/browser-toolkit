@@ -5,10 +5,14 @@ import "@/styles/layout.css";
 import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
+import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import type { ActiveTabInfo } from "@/popup/runtime";
+import type { ActiveTabInfo, PopupRuntime } from "@/popup/runtime";
+import type { NotionForm } from "@/schemas/notion";
+import { storyBody } from "./notionClipStoryFixtures";
 import {
+  contentBlocksForm,
   editReturnFormId,
   editReturnStoryRuntime,
 } from "./notionOptionsStoryFixtures";
@@ -16,6 +20,7 @@ import {
   expectReadable,
   OptionsSurface,
   optionsViewports,
+  required,
 } from "./notionOptionsStorySurface";
 
 const CLIP_WEB_CLIPS = /^「Web Clips · .*」でクリップ$/u;
@@ -31,6 +36,11 @@ const SAVED_NOTICE =
 const FORM_MISSING =
   "編集するフォームが見つかりません。削除された可能性があります。";
 const UNKNOWN_FORM_ID = "5f0c2b1a-7d3e-4c9a-8b6f-1e2d3c4b5a69";
+const EDIT_CONTENT = "本文の設定を編集";
+const EDIT_FORM = "フォームを編集";
+const SAVE_BODY = "本文を保存";
+const CONTENT_PAUSED =
+  "「リンクのみ」では本文を保存しません。「Web ページ」を選ぶと、この設定で保存します。";
 
 const ARTICLE_TAB: ActiveTabInfo = {
   id: 31,
@@ -117,6 +127,8 @@ async function expectOnlyDestinationAndRecovery(
   await expect(
     canvas.queryByRole("button", { name: EDIT_THIS_FORM })
   ).toBeNull();
+  await expect(canvas.queryByRole("button", { name: EDIT_CONTENT })).toBeNull();
+  await expect(canvas.queryByRole("button", { name: EDIT_FORM })).toBeNull();
   const reselect = canvas.getByRole("button", { name: "対象を選び直す" });
   const back = canvas.getByRole("button", { name: "一覧に戻る" });
   await expect(reselect.getBoundingClientRect().top).toBeGreaterThanOrEqual(
@@ -359,5 +371,176 @@ export const TryClipFromEditor: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: EDIT_WEB_CLIPS })).toHaveFocus()
     );
+  },
+};
+
+function webpageRuntime(
+  storyForm: NotionForm = contentBlocksForm
+): PopupRuntime {
+  return {
+    ...editReturnStoryRuntime(readTarget, storyForm),
+    readNotionArticleContent: async () => Result.succeed(storyBody),
+  };
+}
+
+async function expectArrivedAtContent(
+  canvas: Canvas,
+  canvasElement: HTMLElement
+): Promise<HTMLElement> {
+  await canvas.findByRole("heading", { name: "フォームを編集" });
+  const section = canvas.getByRole("group", { name: "本文" });
+  await canvas.findByRole("group", { name: "フィールド" });
+  await waitFor(() => expect(section).toHaveFocus());
+  const footer = required(
+    canvasElement.querySelector<HTMLElement>(".notion-form-footer"),
+    "footer"
+  );
+  const viewport = canvasElement.ownerDocument.documentElement.clientHeight;
+  await waitFor(() => {
+    const { top } = section.getBoundingClientRect();
+    expect(top).toBeGreaterThan(0);
+    expect(top).toBeLessThan(viewport / 3);
+  });
+  const firstControl = within(section).getByRole("switch", {
+    name: SAVE_BODY,
+  });
+  await expect(firstControl.getBoundingClientRect().bottom).toBeLessThan(
+    footer.getBoundingClientRect().top
+  );
+  await expect(getComputedStyle(section).outlineStyle).toBe("none");
+  await userEvent.tab();
+  await expect(firstControl).toHaveFocus();
+  return section;
+}
+
+export const ContentLinkToSection: Story = {
+  args: { runtime: webpageRuntime() },
+  globals: { viewport: { value: "popupSize" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const view = required(canvasElement.ownerDocument.defaultView, "window");
+    const title = await openClip(canvas);
+    const link = await canvas.findByRole("button", { name: EDIT_CONTENT });
+    await expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(
+      canvasElement.getBoundingClientRect().right
+    );
+    await expectNoHorizontalScroll(canvasElement);
+
+    await userEvent.click(link);
+
+    await expectArrivedAtContent(canvas, canvasElement);
+    await expect(view.scrollY).toBeGreaterThan(0);
+    await expect(canvas.queryByRole("button", { name: TRY_CLIP })).toBeNull();
+    await expectNoHorizontalScroll(canvasElement);
+
+    await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
+
+    await expect(
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue(ARTICLE_TAB.title);
+    await expect(title.isConnected).toBe(false);
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+export const ContentLinkNarrowDarkDiscards: Story = {
+  args: { runtime: webpageRuntime() },
+  globals: { theme: "dark", viewport: { value: "optionsNarrow" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const title = await openClip(canvas);
+    const link = await canvas.findByRole("button", { name: EDIT_CONTENT });
+    await expectReadable([link]);
+    await expectNoHorizontalScroll(canvasElement);
+
+    await userEvent.clear(title);
+    await userEvent.type(title, "書きかけ");
+    await userEvent.click(link);
+    await expect(
+      canvas.queryByRole("heading", { name: "フォームを編集" })
+    ).toBeNull();
+    await userEvent.click(
+      await page.findByRole("button", { name: "破棄して移動" })
+    );
+
+    await expectArrivedAtContent(canvas, canvasElement);
+    await expectNoHorizontalScroll(canvasElement);
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "フォームを保存" })
+    );
+
+    await expect(
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue(ARTICLE_TAB.title);
+    await expect(canvas.queryByText(SAVED_NOTICE)).toBeNull();
+  },
+};
+
+export const ContentLinkDirectEntry: Story = {
+  args: {
+    focusRequest: {
+      formId: editReturnFormId,
+      section: "content",
+      target: "notion-edit-form",
+    },
+    runtime: webpageRuntime(),
+  },
+  globals: { viewport: { value: "popupSize" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expectArrivedAtContent(canvas, canvasElement);
+    await expect(canvas.getByRole("button", { name: TRY_CLIP })).toBeVisible();
+    await expectNoHorizontalScroll(canvasElement);
+
+    await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
+
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: EDIT_WEB_CLIPS })).toHaveFocus()
+    );
+  },
+};
+
+export const FormLinkFromBookmarkClip: Story = {
+  args: {
+    runtime: webpageRuntime({ ...contentBlocksForm, clipAction: "bookmark" }),
+  },
+  globals: { viewport: { value: "popupSize" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const view = required(canvasElement.ownerDocument.defaultView, "window");
+    await openClip(canvas);
+    await expect(canvas.queryByRole("button", { name: EDIT_FORM })).toBeNull();
+    await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
+    const link = await canvas.findByRole("button", { name: EDIT_FORM });
+    await expect(
+      canvas.queryByRole("button", { name: EDIT_CONTENT })
+    ).toBeNull();
+
+    await userEvent.click(link);
+
+    const heading = await canvas.findByRole("heading", {
+      name: "フォームを編集",
+    });
+    await canvas.findByRole("group", { name: "フィールド" });
+    await expect(heading).toHaveFocus();
+    await expect(view.scrollY).toBe(0);
+    await expect(
+      canvas.getByRole("radio", { name: "リンクのみ" })
+    ).toBeChecked();
+    await expect(canvas.getByText(CONTENT_PAUSED)).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("switch", { name: SAVE_BODY })
+    ).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
+
+    await expect(
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue(ARTICLE_TAB.title);
+    await expect(
+      canvas.getByRole("radio", { name: "リンクのみ" })
+    ).toBeChecked();
   },
 };

@@ -541,6 +541,14 @@ input[type="checkbox"] {
   font-weight: 650;
 }
 
+.notion-form-content {
+  scroll-margin-top: var(--spacing-lg);
+}
+
+.notion-form-content[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 .notion-form-editor,
 .notion-fields {
   --notion-row-icon-size: calc(var(--spacing-sm) + var(--spacing-sm));
@@ -1202,6 +1210,27 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-clip-status {
   min-width: 0;
+}
+
+.notion-clip-edit-link {
+  justify-self: start;
+  padding: var(--spacing-xs) 0;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  border: 0;
+  transform-origin: left center;
+  transition:
+    transform var(--motion-duration-fast) ease-out,
+    filter var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-clip-edit-link:hover:not(:disabled) {
+    color: var(--color-text);
+  }
 }
 
 .notion-option-confirm {

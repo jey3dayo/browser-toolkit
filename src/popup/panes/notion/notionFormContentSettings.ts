@@ -1,4 +1,5 @@
 import { type TranslationKey, t } from "@/i18n";
+import type { NotionEditSection } from "@/popup/panes";
 import { normalizeFormBlock } from "@/popup/panes/notion/notionFormBlocks";
 import type { NotionClipAction, NotionFormContent } from "@/schemas/notion";
 
@@ -26,6 +27,15 @@ export function clipActionDescription(
       ? "notionPane.clipAction.description.webpageBlocks"
       : "notionPane.clipAction.description.webpageEmpty"
   );
+}
+
+export function contentEditLink(formAction: NotionClipAction): {
+  label: string;
+  section?: NotionEditSection;
+} {
+  return formAction === "webpage-content"
+    ? { label: t("notionPane.content.editSettings"), section: "content" }
+    : { label: t("notionPane.content.editForm") };
 }
 
 export function storedFormContent(

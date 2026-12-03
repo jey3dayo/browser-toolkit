@@ -1,4 +1,4 @@
-import type { NotionFocusRequest } from "@/popup/panes";
+import type { NotionEditSection, NotionFocusRequest } from "@/popup/panes";
 import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import type { NotionForm } from "@/schemas/notion";
 
@@ -10,6 +10,7 @@ export type EditingView = {
   type: "edit";
   form: NotionForm;
   origin: EditOrigin;
+  section?: NotionEditSection;
 };
 
 export type OptionsView =
@@ -34,7 +35,7 @@ export function findNotionForm(
 }
 
 export function resolveNotionFocusRequest(
-  { formId, target }: NotionFocusRequest,
+  { formId, section, target }: NotionFocusRequest,
   forms: NotionForm[] | null,
   hasToken: boolean
 ): RequestedView {
@@ -47,7 +48,7 @@ export function resolveNotionFocusRequest(
       ? {
           focus: null,
           notice: null,
-          view: { form, origin: { from: "direct" }, type: "edit" },
+          view: { form, origin: { from: "direct" }, section, type: "edit" },
         }
       : {
           focus: "notion-forms",
