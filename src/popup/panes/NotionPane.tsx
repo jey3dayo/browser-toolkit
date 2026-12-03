@@ -300,7 +300,6 @@ function NotionClipEditor({
       active={active}
       blocked={blocked}
       changed={changed}
-      content={content}
       destinationState={destinationState}
       dirty={dirty}
       error={error}

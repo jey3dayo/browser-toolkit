@@ -1,0 +1,247 @@
+import { Result } from "@praha/byethrow";
+import { fn } from "storybook/test";
+import { safeParse } from "valibot";
+import type { PopupRuntime } from "@/popup/runtime";
+import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
+import {
+  type NotionDatabaseSchema,
+  type NotionExistingPages,
+  type NotionForm,
+  type NotionRequest,
+  NotionRequestSchema,
+} from "@/schemas/notion";
+import type { NotionBlock } from "@/schemas/notion_blocks";
+
+export const TITLE_COLUMN = "記事タイトル";
+export const TITLE_LINK = "タイトルのリンク";
+
+export const schema: NotionDatabaseSchema = {
+  databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
+  dataSourceId: "45f3a1c2-76c0-4b39-9cdb-98da2334757b",
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "notes", name: "メモ", type: "rich_text" },
+    { id: "done", name: "確認済み", type: "checkbox" },
+  ],
+};
+
+export const form: NotionForm = {
+  clipAction: "bookmark",
+  databaseId: schema.databaseId,
+  dataSourceId: schema.dataSourceId,
+  defaults: [],
+  defaultUrl: "https://example.test/default",
+  detectExistingPages: false,
+  id: "cab599e2-fed0-4506-84fa-9b00ada50792",
+  revision: 1,
+  schemaVersion: 1,
+};
+
+const CREATED_OPTION_ID = "created-option";
+
+export const savedPage = {
+  pageId: "0ea6f42e-b942-40dc-8392-07b79563c2b0",
+  url: "https://www.notion.so/story-page",
+};
+
+export const storyImages = {
+  "author-avatar": "https://images.example.com/authors/writer.jpg",
+  "main-image": "https://images.example.com/cover.jpg",
+  "site-icon": "https://images.example.com/favicon.ico",
+};
+
+export type Scenario =
+  | "success"
+  | "unconfigured"
+  | "empty"
+  | "forbidden"
+  | "pending"
+  | "optionForbidden"
+  | "lookupFailed"
+  | "unknown";
+
+type StoryDestination = Pick<
+  NotionDatabaseSchema,
+  "databaseId" | "dataSourceId"
+> & { label: string };
+
+export type StoryExtras = {
+  createdPage?: unknown;
+  destinationLabel?: string;
+  destinations?: StoryDestination[];
+  forms?: NotionForm[];
+  existingPages?: NotionExistingPages;
+  onRequest?: (request: NotionRequest) => void;
+  readContent?: PopupRuntime["readNotionArticleContent"];
+};
+
+function createPageResult(
+  scenario: Scenario,
+  { createdPage, existingPages }: StoryExtras,
+  allowDuplicate: boolean
+) {
+  if (existingPages && !allowDuplicate) {
+    return Result.succeed(existingPages);
+  }
+  switch (scenario) {
+    case "forbidden":
+      return Result.fail({ kind: "forbidden", status: 403 });
+    case "unknown":
+      return Result.fail({ kind: "unknown-outcome" });
+    case "lookupFailed":
+      return Result.fail({ kind: "network", step: "existing-pages" });
+    default:
+      return Result.succeed(createdPage ?? savedPage);
+  }
+}
+
+export function createNotionStoryRuntime(
+  scenario: Scenario,
+  schemaOverride: NotionDatabaseSchema = schema,
+  storyForm: NotionForm = form,
+  extras: StoryExtras = {}
+): PopupRuntime {
+  const {
+    destinationLabel = "記事データベース",
+    destinations = [
+      {
+        databaseId: schema.databaseId,
+        dataSourceId: schema.dataSourceId,
+        label: destinationLabel,
+      },
+    ],
+    forms = [storyForm],
+    onRequest = () => undefined,
+  } = extras;
+  const base = createStoryPopupRuntime({
+    activeTab: {
+      id: 17,
+      title: "タブのタイトル",
+      url: "https://example.test/article",
+    },
+    local: {
+      notionApiToken:
+        scenario === "unconfigured" ? undefined : "ntn_story_dummy",
+      notionForms: scenario === "empty" ? [] : forms,
+    },
+  });
+  function sendMessageToBackground<TRequest, TResponse>(
+    message: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    message: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const request = safeParse(NotionRequestSchema, message);
+    if (!request.success) {
+      return base.sendMessageToBackground(message);
+    }
+    onRequest(request.output);
+    if (request.output.action === "notionReadForms") {
+      return Promise.resolve(
+        Result.succeed(Result.succeed(scenario === "empty" ? [] : forms))
+      );
+    }
+    if (request.output.action === "notionResolveDestinations") {
+      return Promise.resolve(
+        Result.succeed(
+          Result.succeed(
+            destinations.map((destination) => ({
+              ...destination,
+              connectionId: "a".repeat(64),
+            }))
+          )
+        )
+      );
+    }
+    if (request.output.action === "notionGetDatabaseSchema") {
+      return Promise.resolve(
+        Result.succeed(
+          Result.succeed({
+            ...schemaOverride,
+            databaseId: request.output.databaseId,
+            dataSourceId: request.output.dataSourceId,
+          })
+        )
+      );
+    }
+    if (request.output.action === "notionCreateOption") {
+      if (scenario === "optionForbidden") {
+        return Promise.resolve(
+          Result.succeed(Result.fail({ kind: "forbidden", status: 403 }))
+        );
+      }
+      const { name, propertyId } = request.output;
+      return Promise.resolve(
+        Result.succeed(
+          Result.succeed({
+            optionId: CREATED_OPTION_ID,
+            properties: schemaOverride.properties.map((property) =>
+              property.id === propertyId && "options" in property
+                ? {
+                    ...property,
+                    options: [
+                      ...property.options,
+                      { id: CREATED_OPTION_ID, name },
+                    ],
+                  }
+                : property
+            ),
+          })
+        )
+      );
+    }
+    if (request.output.action !== "notionCreatePage") {
+      return Promise.resolve(Result.fail("Unexpected Notion story request"));
+    }
+    if (scenario === "pending") {
+      return new Promise(() => undefined);
+    }
+    return Promise.resolve(
+      Result.succeed(
+        createPageResult(
+          scenario,
+          extras,
+          request.output.allowDuplicate === true
+        )
+      )
+    );
+  }
+  return {
+    ...base,
+    openUrl: fn(),
+    readNotionArticleContent:
+      extras.readContent ?? base.readNotionArticleContent,
+    sendMessageToBackground,
+  };
+}
+
+export const webpageForm: NotionForm = {
+  ...form,
+  clipAction: "webpage-content",
+  content: { imageSource: "main-image", pageContent: true },
+};
+
+const storyParagraph = (text: string): NotionBlock => ({
+  paragraph: { rich_text: [{ text: { content: text }, type: "text" }] },
+  type: "paragraph",
+});
+
+export const storyBody = {
+  blocks: [storyParagraph("一段落目"), storyParagraph("二段落目")],
+  truncated: false,
+};
+
+export const storyImageBlock: NotionBlock = {
+  image: { external: { url: storyImages["main-image"] }, type: "external" },
+  type: "image",
+};
+
+export function webpageRuntime(
+  storyForm: NotionForm,
+  extras: StoryExtras
+): PopupRuntime {
+  return {
+    ...createNotionStoryRuntime("success", schema, storyForm, extras),
+    readNotionArticle: async () => Result.succeed({ images: storyImages }),
+  };
+}

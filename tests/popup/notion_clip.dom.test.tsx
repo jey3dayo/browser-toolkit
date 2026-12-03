@@ -13,7 +13,6 @@ import {
   type NotionRequest,
 } from "@/schemas/notion";
 import { flush } from "../helpers/async";
-import { selectBaseUiOption } from "../helpers/forms";
 
 import {
   CHOOSE_ARTICLES,
@@ -21,10 +20,11 @@ import {
   CHOOSE_REFERENCE,
   CHOOSE_UNREAD,
   CONNECTION_ID,
+  chooseClipAction,
   click,
   clickSave,
   clipActionDescriptionText,
-  clipActionTrigger,
+  clipActionGroup,
   DATABASE,
   deferred,
   destinationBlock,
@@ -61,6 +61,7 @@ import {
   STATUS_FORMS,
   saveButton,
   schema,
+  selectedClipAction,
   storageChangeListeners,
   testRuntime,
 } from "./notion_pane_fixture";
@@ -109,7 +110,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("タイトル", "維持するタイトル");
+    await edit("Title", "維持するタイトル");
     lookup = pending.promise;
     await replaceToken(runtime, "ntn_reconnected_for_test");
 
@@ -132,7 +133,7 @@ describe("Notion clip pane", () => {
       await flush(dom.window);
     });
     await attemptSubmit();
-    expect(getInput("タイトル").value).toBe("維持するタイトル");
+    expect(getInput("Title").value).toBe("維持するタイトル");
     expect(getButton("フォームを管理")).toBeDefined();
     lookup = [liveOption];
     await click("再試行");
@@ -175,10 +176,10 @@ describe("Notion clip pane", () => {
       tabResponse.complete(Result.succeed(INITIAL_TAB));
       await flush(dom.window);
     });
-    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
-    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
-    await edit("タイトル", "編集したタイトル");
-    await edit("元ページの URL", "https://example.test/edited");
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+    expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
+    await edit("Title", "編集したタイトル");
+    await edit("タイトルのリンク", "https://example.test/edited");
 
     await act(async () => {
       const button = saveButton();
@@ -189,7 +190,7 @@ describe("Notion clip pane", () => {
     });
     expect(saveButton().textContent).toBe("保存中");
     expect(saveButton().getAttribute("aria-disabled")).toBe("true");
-    expect(getInput("タイトル").value).toBe("編集したタイトル");
+    expect(getInput("Title").value).toBe("編集したタイトル");
     expect(getButton("保存先を切り替え").disabled).toBe(true);
     expect(
       dom.window.document.querySelector('[role="status"]')?.textContent
@@ -223,7 +224,7 @@ describe("Notion clip pane", () => {
     await click("クリップ画面に戻る");
     expect(heading()).toBe("記事一覧");
     expect(dom.window.document.activeElement?.tagName).toBe("H2");
-    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
     await click("保存先を切り替え");
     expect(dom.window.document.activeElement).toBe(getButton(CHOOSE_ARTICLES));
   });
@@ -260,8 +261,8 @@ describe("Notion clip pane", () => {
         ...dom.window.document.querySelectorAll(".notion-editor-inputs label"),
       ].map((label) => label.textContent?.trim());
     expect(fieldLabels()).toEqual([
-      "タイトル",
-      "元ページの URL",
+      "Title",
+      "タイトルのリンク",
       "フィールド1",
       "フィールド2",
       "フィールド3",
@@ -455,15 +456,15 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     await click("保存先を切り替え");
     await click(CHOOSE_OTHER);
-    expect(getInput("タイトル").value).toBe("2番目のタブ");
-    await edit("タイトル", "編集中");
+    expect(getInput("Title").value).toBe("2番目のタブ");
+    await edit("Title", "編集中");
     await act(async () => {
       oldSchema.complete(Result.succeed(schema()));
       oldTab.complete(Result.succeed(INITIAL_TAB));
       await flush(dom.window);
     });
     expect(heading()).toBe("別の保存先");
-    expect(getInput("タイトル").value).toBe("編集中");
+    expect(getInput("Title").value).toBe("編集中");
   });
 
   it("reads configured article values once and keeps edits in the clip", async () => {
@@ -503,7 +504,7 @@ describe("Notion clip pane", () => {
     expect(getInput("公開日").value).toBe("2026-11-30");
     expect(getInput("参考 URL").value).toBe(INITIAL_TAB.url);
     expect(getInput("表紙").value).toBe(coverUrl);
-    await edit("元ページの URL", "https://example.test/revised");
+    await edit("記事 URL", "https://example.test/revised");
     await edit("表紙", "https://cdn.example.com/revised.jpg");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([
@@ -611,14 +612,14 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(getInput("タイトル").value).toBe("");
+    expect(getInput("Title").value).toBe("");
     const { body } = dom.window.document;
     expect(body.textContent).toContain("タイトルを入力してください");
     expect(body.textContent).toContain("ページに値が見つかりませんでした");
     expect(body.textContent).toContain("表紙を省きます");
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
-    await edit("タイトル", "手入力した記事");
+    await edit("Title", "手入力した記事");
     await clickSave();
     const [saved] = pageCreates(requests);
     expect(saved).toMatchObject({ title: "手入力した記事", values: [] });
@@ -677,7 +678,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(getInput("タイトル").value).toBe("新タイトル");
+    expect(getInput("Title").value).toBe("新タイトル");
     expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([
@@ -711,7 +712,7 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(readArticle).toHaveBeenCalledTimes(2);
-    expect(getInput("タイトル").value).toBe("新タイトル");
+    expect(getInput("Title").value).toBe("新タイトル");
     expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
   });
 
@@ -722,7 +723,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(getInput("タイトル").value).toBe("新タイトル");
+    expect(getInput("Title").value).toBe("新タイトル");
     expect(runtime.readNotionArticle).not.toHaveBeenCalled();
   });
 
@@ -739,7 +740,7 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     expect(readArticle).toHaveBeenCalledTimes(1);
     expect(runtime.getActiveTab).toHaveBeenCalledTimes(1);
-    expect(getInput("タイトル").value).toBe("旧タイトル");
+    expect(getInput("Title").value).toBe("旧タイトル");
   });
 
   it.each([
@@ -897,7 +898,7 @@ describe("Notion clip pane", () => {
     expect(dom.window.document.body.textContent).not.toContain(
       "対象タブのページが変わりました"
     );
-    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+    expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
   });
 
   it("stops when the tab is navigating to another URL", async () => {
@@ -923,8 +924,8 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(getInput("タイトル").value).toBe("初期タイトル");
-    expect(getInput("元ページの URL").value).toBe(FORM.defaultUrl);
+    expect(getInput("Title").value).toBe("初期タイトル");
+    expect(getInput("タイトルのリンク").value).toBe(FORM.defaultUrl);
     expect(dom.window.document.body.textContent).toContain(
       "タイトルと URL は手入力できます"
     );
@@ -939,7 +940,7 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     expect(runtime.getRecentWebTab).toHaveBeenCalledWith();
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
-    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+    expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
     expect(dom.window.document.body.textContent).toContain(
       "同じウィンドウの直近の Web タブから入力"
     );
@@ -960,10 +961,10 @@ describe("Notion clip pane", () => {
     });
     await render(runtime, "options");
     await click(CHOOSE_ARTICLES);
-    expect(getInput("タイトル").value).toBe("");
-    expect(getInput("元ページの URL").value).toBe("");
-    await edit("タイトル", "手入力の記事");
-    await edit("元ページの URL", "https://news.example.com/article");
+    expect(getInput("Title").value).toBe("");
+    expect(getInput("タイトルのリンク").value).toBe("");
+    await edit("Title", "手入力の記事");
+    await edit("タイトルのリンク", "https://news.example.com/article");
     await edit("表紙", coverUrl);
     await clickSave();
 
@@ -1009,7 +1010,7 @@ describe("Notion clip pane", () => {
     const { runtime, requests } = testRuntime();
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("タイトル", "トークン変更前の入力");
+    await edit("Title", "トークン変更前の入力");
     await runtime.storageLocalRemove("notionApiToken");
     await clickSave();
     expect(notify.error).toHaveBeenCalledWith(
@@ -1019,7 +1020,7 @@ describe("Notion clip pane", () => {
       })
     );
     expect(pageCreates(requests)).toHaveLength(0);
-    expect(getInput("タイトル").value).toBe("トークン変更前の入力");
+    expect(getInput("Title").value).toBe("トークン変更前の入力");
     await click("設定を開く");
     expect(navigate).not.toHaveBeenCalled();
     await click("破棄して移動");
@@ -1077,6 +1078,42 @@ describe("Notion clip pane", () => {
       surface: "options",
     });
     expect(pageCreates(requests)).toHaveLength(0);
+  });
+
+  describe("title and URL row labels", () => {
+    const rowLabels = () =>
+      [
+        ...dom.window.document.querySelectorAll(".notion-editor-inputs label"),
+      ].map((label) => label.textContent?.trim());
+    const URL_COLUMN = [
+      { id: "url", name: "記事 URL", type: "url" },
+    ] satisfies NotionDatabaseSchema["properties"];
+
+    it("names the rows after the title column and the URL column", async () => {
+      const { runtime } = testRuntime({
+        forms: [{ ...FORM, urlPropertyId: "url" }],
+        respond: () => Result.succeed(schema(SOURCE_A, URL_COLUMN)),
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(rowLabels()).toEqual(["Title", "記事 URL"]);
+    });
+
+    it("calls the URL row the title link when the form has no URL column", async () => {
+      const { runtime } = testRuntime({ forms: [FORM] });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(rowLabels()).toEqual(["Title", "タイトルのリンク"]);
+    });
+
+    it("falls back to the fixed URL label when the URL column is missing from the schema", async () => {
+      const { runtime } = testRuntime({
+        forms: [{ ...FORM, urlPropertyId: "removed" }],
+      });
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(rowLabels()).toEqual(["Title", "元ページの URL"]);
+    });
   });
 
   describe("number, email and phone number fields", () => {
@@ -1311,11 +1348,11 @@ describe("Notion clip pane", () => {
     const { runtime, requests } = testRuntime();
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("タイトル", "");
-    await edit("元ページの URL", "javascript:bad()");
+    await edit("Title", "");
+    await edit("タイトルのリンク", "javascript:bad()");
     await clickSave();
-    expect(getInput("タイトル").getAttribute("aria-invalid")).toBe("true");
-    expect(getInput("元ページの URL").getAttribute("aria-invalid")).toBe(
+    expect(getInput("Title").getAttribute("aria-invalid")).toBe("true");
+    expect(getInput("タイトルのリンク").getAttribute("aria-invalid")).toBe(
       "true"
     );
     expect(pageCreates(requests)).toHaveLength(0);
@@ -1339,7 +1376,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("タイトル", "消えない入力");
+    await edit("Title", "消えない入力");
     await clickSave();
 
     const { body } = dom.window.document;
@@ -1377,7 +1414,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("タイトル", "送信した記事のタイトル");
+    await edit("Title", "送信した記事のタイトル");
     await clickSave();
     options = [];
     await replaceToken(runtime, "ntn_changed_connection_test");
@@ -1414,7 +1451,7 @@ describe("Notion clip pane", () => {
       });
       await render(runtime, "options");
       await click(CHOOSE_ARTICLES);
-      await edit("タイトル", "送信した記事");
+      await edit("Title", "送信した記事");
       await clickSave();
 
       const { body } = dom.window.document;
@@ -1482,14 +1519,14 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(getInput("状態").value).toBe("旧状態");
-    await edit("タイトル", "維持するタイトル");
+    await edit("Title", "維持するタイトル");
     await clickSave();
     expect(getInput("状態").value).toBe("");
     expect(dom.window.document.body.textContent).toContain(
       "入力内容を見直してください"
     );
-    expect(getInput("タイトル").value).toBe("維持するタイトル");
-    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+    expect(getInput("Title").value).toBe("維持するタイトル");
+    expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
     expect(pageCreates(requests)).toHaveLength(1);
   });
 
@@ -1506,7 +1543,7 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    await edit("タイトル", "自分の入力");
+    await edit("Title", "自分の入力");
     await click("さらに1件のフィールド");
     await edit("関連 URL", "https://example.test/related");
     const latest = {
@@ -1524,11 +1561,11 @@ describe("Notion clip pane", () => {
     expect(dom.window.document.body.textContent).toContain(
       "フォームが変更されました"
     );
-    expect(getInput("タイトル").value).toBe("自分の入力");
+    expect(getInput("Title").value).toBe("自分の入力");
     expect(saveButton().getAttribute("aria-disabled")).toBe("true");
     await click("フォームを再読み込み");
     expect(heading()).toBe("別の保存先");
-    expect(getInput("タイトル").value).toBe("自分の入力");
+    expect(getInput("Title").value).toBe("自分の入力");
     expect(getInput("関連 URL").value).toBe("https://example.test/related");
     expect(runtime.getActiveTab).toHaveBeenCalledTimes(1);
     await clickSave();
@@ -1568,8 +1605,8 @@ describe("Notion direct clip", () => {
     await renderDirect(runtime);
 
     expect(heading()).toBe("別の保存先");
-    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
-    expect(dom.window.document.activeElement).toBe(getInput("タイトル"));
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+    expect(dom.window.document.activeElement).toBe(getInput("Title"));
     expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
     expect(saveButton().textContent).toBe("別の保存先に保存");
     expect(resolveDestinations.mock.calls).toEqual([
@@ -1599,7 +1636,7 @@ describe("Notion direct clip", () => {
     const { runtime } = testRuntime();
     await renderDirect(runtime);
     expect(heading()).toBe("記事一覧");
-    expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+    expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
   });
 
   it("asks for a choice instead of switching forms when the recorded form is gone, then records the choice", async () => {
@@ -1698,7 +1735,7 @@ describe("Notion direct clip", () => {
     failure = undefined;
     await click("再試行");
     expect(heading()).toBe("記事一覧");
-    expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
   });
 
   it("offers token settings and a retry when the destination fails to resolve during a clip", async () => {
@@ -1710,7 +1747,7 @@ describe("Notion direct clip", () => {
           : pairs.map((pair) => ({ ...pair, label: "記事一覧" })),
     });
     await renderDirect(runtime);
-    await edit("タイトル", "維持するタイトル");
+    await edit("Title", "維持するタイトル");
     failure = { kind: "unauthorized", status: 401 };
     await replaceToken(runtime, "ntn_revoked_for_test");
 
@@ -1751,7 +1788,7 @@ describe("Notion direct clip", () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     const search = focusSearchStandIn();
     await renderDirect(runtime, { target: "notion-clip" });
-    expect(dom.window.document.activeElement).toBe(getInput("タイトル"));
+    expect(dom.window.document.activeElement).toBe(getInput("Title"));
     search.remove();
   });
 
@@ -1779,8 +1816,8 @@ describe("Notion direct clip", () => {
     await renderDirect(runtime, { target: "notion-clip" }, launched.id);
     expect(runtime.getTab).toHaveBeenCalledWith(launched.id);
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
-    expect(getInput("元ページの URL").value).toBe(launched.url);
-    expect(getInput("タイトル").value).toBe(launched.title);
+    expect(getInput("タイトルのリンク").value).toBe(launched.url);
+    expect(getInput("Title").value).toBe(launched.title);
   });
 });
 
@@ -1837,7 +1874,7 @@ describe("Notion clip hierarchy", () => {
     expect(switchButton.nextElementSibling).toBe(
       getButton("このフォームを編集")
     );
-    expect(top?.contains(clipActionTrigger())).toBe(false);
+    expect(top?.contains(clipActionGroup())).toBe(false);
     expect(
       dom.window.document.querySelector("form")?.getAttribute("aria-labelledby")
     ).toBe(title?.id);
@@ -1867,28 +1904,16 @@ describe("Notion clip hierarchy", () => {
     expect(hints.at(-1)).toContain("状態 = 資料");
   });
 
-  it("describes the chosen save method under the select and in each option", async () => {
+  it("describes each save method under its own radio and keeps the description visible", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    const trigger = clipActionTrigger();
-    expect(trigger.textContent).toBe("リンクのみ▾");
-    expect(clipActionDescriptionText()).toBe(
+    expect(selectedClipAction()).toBe("リンクのみ");
+    expect(clipActionDescriptionText("リンクのみ")).toBe(
       "プロパティだけを保存します。本文は保存しません。"
     );
-    await act(async () => {
-      trigger.click();
-      await flush(dom.window);
-    });
-    expect(
-      [
-        ...dom.window.document.querySelectorAll(
-          ".mbu-select-popup .mbu-select-item-body"
-        ),
-      ].map((item) => item.textContent)
-    ).toEqual([
-      "リンクのみプロパティだけを保存します。本文は保存しません。",
-      "Web ページプロパティに加えて、ページの本文も保存します。",
-    ]);
+    expect(clipActionDescriptionText("Web ページ")).toBe(
+      "プロパティに加えて、ページの本文も保存します。"
+    );
   });
 
   it("warns about closing only while the input differs from where it started", async () => {
@@ -1896,26 +1921,24 @@ describe("Notion clip hierarchy", () => {
     await renderDirect(runtime);
     expect(closeNote()).not.toBeNull();
     expect(closeNote()?.textContent).toBe("");
-    await edit("タイトル", "変更したタイトル");
+    await edit("Title", "変更したタイトル");
     expect(closeNote()?.textContent).toBe(CLOSE_WARNING);
-    await edit("タイトル", INITIAL_TAB.title);
+    await edit("Title", INITIAL_TAB.title);
     expect(closeNote()?.textContent).toBe("");
   });
 
   it("does not warn about closing when only the save method changes", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    await act(async () => {
-      await selectBaseUiOption(dom.window, clipActionTrigger(), "Web ページ");
-    });
-    expect(clipActionTrigger().textContent).toContain("Web ページ");
+    await chooseClipAction("Web ページ");
+    expect(selectedClipAction()).toBe("Web ページ");
     expect(closeNote()?.textContent).toBe("");
   });
 
   it("has no close warning on the options surface", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderOptionsClip(runtime);
-    await edit("タイトル", "変更したタイトル");
+    await edit("Title", "変更したタイトル");
     expect(closeNote()).toBeNull();
     expect(dom.window.document.body.textContent).not.toContain(CLOSE_WARNING);
   });
@@ -1923,7 +1946,7 @@ describe("Notion clip hierarchy", () => {
   it("saves when Enter is pressed in the focused title field", async () => {
     const { requests, runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    const title = getInput("タイトル");
+    const title = getInput("Title");
     expect(dom.window.document.activeElement).toBe(title);
     await pressEnterWithImplicitSubmission(title);
     expect(pageCreates(requests)).toHaveLength(1);
@@ -1932,7 +1955,7 @@ describe("Notion clip hierarchy", () => {
   it("puts the caret at the end of the title when the title takes focus", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    const title = getInput("タイトル");
+    const title = getInput("Title");
     expect(title.selectionStart).toBe(title.value.length);
     expect(title.selectionEnd).toBe(title.value.length);
   });
@@ -1940,11 +1963,9 @@ describe("Notion clip hierarchy", () => {
   it("focuses the title only once and not again when the save method changes", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    await act(async () => {
-      await selectBaseUiOption(dom.window, clipActionTrigger(), "Web ページ");
-    });
+    await chooseClipAction("Web ページ");
     const search = focusSearchStandIn();
-    await edit("タイトル", "変更したタイトル");
+    await edit("Title", "変更したタイトル");
     expect(dom.window.document.activeElement).toBe(search);
     search.remove();
   });
@@ -1968,10 +1989,10 @@ describe("Notion clip hierarchy", () => {
       });
     };
     await renderWith(false);
-    expect(getInput("タイトル")).toBeDefined();
+    expect(getInput("Title")).toBeDefined();
     expect(dom.window.document.activeElement).toBe(search);
     await renderWith(true);
-    expect(dom.window.document.activeElement).toBe(getInput("タイトル"));
+    expect(dom.window.document.activeElement).toBe(getInput("Title"));
     search.remove();
   });
 });
@@ -2045,7 +2066,7 @@ describe("Notion existing page detection", () => {
     const { requests } = await openDetectingClip((request) =>
       Result.succeed(request.allowDuplicate ? PAGE : FOUND)
     );
-    await edit("タイトル", "別件として残す記事");
+    await edit("Title", "別件として残す記事");
 
     await clickSave();
     expect(heading()).not.toBe("Notion に保存しました");
@@ -2064,16 +2085,16 @@ describe("Notion existing page detection", () => {
     const { requests } = await openDetectingClip((request) =>
       Result.succeed(request.url === INITIAL_TAB.url ? FOUND : PAGE)
     );
-    await edit("タイトル", "残す入力");
+    await edit("Title", "残す入力");
     await clickSave();
 
     await click("入力に戻る");
 
     expect(dom.window.document.activeElement?.tagName).toBe("H2");
-    expect(getInput("タイトル").value).toBe("残す入力");
+    expect(getInput("Title").value).toBe("残す入力");
     expect(pageText()).not.toContain(EXISTING_PAGE.title);
 
-    await edit("元ページの URL", "https://example.test/another");
+    await edit("出典", "https://example.test/another");
     await clickSave();
 
     expect(heading()).toBe("Notion に保存しました");
@@ -2109,13 +2130,13 @@ describe("Notion existing page detection", () => {
         ? Result.fail({ kind: "network", step: "existing-pages" })
         : Result.succeed(PAGE);
     });
-    await edit("タイトル", "残す入力");
+    await edit("Title", "残す入力");
 
     await clickSave();
 
     expect(pageText()).toContain("Notion に接続できませんでした。");
     expect(pageText()).toContain(LOOKUP_FAILED);
-    expect(getInput("タイトル").value).toBe("残す入力");
+    expect(getInput("Title").value).toBe("残す入力");
     expect(heading()).toBe("記事一覧");
 
     await clickSave();

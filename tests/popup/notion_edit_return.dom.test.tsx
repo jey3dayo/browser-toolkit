@@ -114,7 +114,7 @@ const hasButton = (label: string) =>
   );
 const hasTitleInput = () =>
   [...dom.window.document.querySelectorAll("label")].some(
-    (label) => label.textContent?.trim() === "タイトル"
+    (label) => label.textContent?.trim() === "Title"
   );
 const editorHeading = () =>
   dom.window.document.querySelector("h2, h3")?.textContent;
@@ -141,7 +141,7 @@ describe("Notion edit round trip (M7)", () => {
     it("asks before discarding an edited draft", async () => {
       const { runtime } = testRuntime({ forms: [FORM] });
       await renderDirect(runtime);
-      await edit("タイトル", "書きかけ");
+      await edit("Title", "書きかけ");
 
       await click(EDIT_THIS_FORM);
       expect(navigate).not.toHaveBeenCalled();
@@ -221,7 +221,7 @@ describe("Notion edit round trip (M7)", () => {
 
       await click(TRY_CLIP);
       expect(heading()).toBe("記事一覧");
-      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+      expect(getInput("Title").value).toBe(INITIAL_TAB.title);
       expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
 
       await click("一覧に戻る");
@@ -265,7 +265,7 @@ describe("Notion edit round trip (M7)", () => {
       const context = optionsRuntime(getTab, readSchema);
       await renderOptions(context.runtime);
       await click(CLIP_ARTICLES);
-      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+      expect(getInput("Title").value).toBe(INITIAL_TAB.title);
       await click(EDIT_THIS_FORM);
       expect(editorHeading()).toBe("フォームを編集");
       return context;
@@ -290,8 +290,8 @@ describe("Notion edit round trip (M7)", () => {
       expect(heading()).toBe("記事一覧");
       expect(runtime.getTab).toHaveBeenCalledWith(INITIAL_TAB.id);
       expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
-      expect(getInput("タイトル").value).toBe("読み直した記事");
-      expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+      expect(getInput("Title").value).toBe("読み直した記事");
+      expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
       expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
     });
 
@@ -299,14 +299,14 @@ describe("Notion edit round trip (M7)", () => {
       const context = optionsRuntime(async () => Result.succeed(INITIAL_TAB));
       await renderOptions(context.runtime);
       await click(CLIP_ARTICLES);
-      await edit("タイトル", "書きかけ");
+      await edit("Title", "書きかけ");
 
       await click(EDIT_THIS_FORM);
       expect(hasTitleInput()).toBe(true);
       await click("破棄して移動");
       await click("キャンセル");
 
-      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+      expect(getInput("Title").value).toBe(INITIAL_TAB.title);
     });
 
     it.each([
@@ -360,8 +360,8 @@ describe("Notion edit round trip (M7)", () => {
 
       await click("対象を選び直す");
 
-      expect(getInput("タイトル").value).toBe(OTHER_TAB.title);
-      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+      expect(getInput("Title").value).toBe(OTHER_TAB.title);
+      expect(getInput("タイトルのリンク").value).toBe(OTHER_TAB.url);
       expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
       expect(hasButton(EDIT_THIS_FORM)).toBe(true);
     });
@@ -393,7 +393,7 @@ describe("Notion edit round trip (M7)", () => {
       await click("キャンセル");
 
       expect(runtime.getTab).toHaveBeenLastCalledWith(OTHER_TAB.id);
-      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+      expect(getInput("タイトルのリンク").value).toBe(OTHER_TAB.url);
     });
 
     it("offers only picking again or the list while the returning clip is read", async () => {
@@ -428,7 +428,7 @@ describe("Notion edit round trip (M7)", () => {
         await flush(dom.window);
       });
 
-      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+      expect(getInput("タイトルのリンク").value).toBe(OTHER_TAB.url);
     });
 
     it("keeps the gear disabled while a newly opened clip is read", async () => {
@@ -471,7 +471,7 @@ describe("Notion edit round trip (M7)", () => {
 
         await click("再試行");
 
-        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
         expect(runtime.getTab).toHaveBeenCalledWith(INITIAL_TAB.id);
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
       });
@@ -485,7 +485,7 @@ describe("Notion edit round trip (M7)", () => {
 
         await click("再試行");
 
-        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
       });
 
@@ -503,7 +503,7 @@ describe("Notion edit round trip (M7)", () => {
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
 
         await click("対象を選び直す");
-        expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+        expect(getInput("タイトルのリンク").value).toBe(OTHER_TAB.url);
       });
 
       it("carries the tab it read into an edit opened from the failed state", async () => {
@@ -514,7 +514,7 @@ describe("Notion edit round trip (M7)", () => {
         await click(EDIT_THIS_FORM);
         await click("キャンセル");
 
-        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
       });
 
@@ -554,7 +554,7 @@ describe("Notion edit round trip (M7)", () => {
 
         await click("再試行");
 
-        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
         expect(runtime.getTab).toHaveBeenCalledTimes(2);
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
       });
@@ -585,7 +585,7 @@ describe("Notion edit round trip (M7)", () => {
         await click(EDIT_THIS_FORM);
         await click("キャンセル");
 
-        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
       });
     });
@@ -609,7 +609,7 @@ describe("Notion edit round trip (M7)", () => {
 
       await click("対象を選び直す");
 
-      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+      expect(getInput("タイトルのリンク").value).toBe(OTHER_TAB.url);
       expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(2);
     });
 
@@ -639,7 +639,7 @@ describe("Notion edit round trip (M7)", () => {
       await click("キャンセル");
 
       expect(heading()).toBe("記事一覧");
-      expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
+      expect(getInput("Title").value).toBe(INITIAL_TAB.title);
     });
 
     it("re-reads without a remembered tab when the clip had no readable target", async () => {

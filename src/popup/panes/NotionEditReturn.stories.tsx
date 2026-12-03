@@ -21,6 +21,7 @@ import {
 const CLIP_WEB_CLIPS = /^「Web Clips · .*」でクリップ$/u;
 const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const EDIT_THIS_FORM = "このフォームを編集";
+const TITLE_COLUMN = "Name";
 const TRY_CLIP = "クリップ画面で試す";
 const SAVE_WEB_CLIPS = "Web Clips に保存";
 const TARGET_LOST =
@@ -75,7 +76,7 @@ async function openClip(canvas: Canvas): Promise<HTMLElement> {
   await userEvent.click(
     await canvas.findByRole("button", { name: CLIP_WEB_CLIPS })
   );
-  return canvas.findByRole("textbox", { name: "タイトル" });
+  return canvas.findByRole("textbox", { name: TITLE_COLUMN });
 }
 
 async function openEditorFromGear(canvas: Canvas): Promise<void> {
@@ -166,7 +167,7 @@ export const TargetLostReselect: Story = {
     );
 
     await expect(
-      await canvas.findByRole("textbox", { name: "タイトル" })
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
     ).toHaveValue(MOVED_TAB.title);
     await expect(
       canvas.getByRole("button", { name: SAVE_WEB_CLIPS })
@@ -190,7 +191,7 @@ export const TargetLostNoWebTab: Story = {
     );
 
     await expect(
-      await canvas.findByRole("textbox", { name: "タイトル" })
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
     ).toHaveValue("");
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expectNoHorizontalScroll(canvasElement);
@@ -235,7 +236,7 @@ export const ReturnReading: Story = {
       canvas.getByRole("button", { name: "対象を選び直す" })
     );
     await expect(
-      await canvas.findByRole("textbox", { name: "タイトル" })
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
     ).toHaveValue(ARTICLE_TAB.title);
     await expect(
       canvas.getByRole("button", { name: EDIT_THIS_FORM })
@@ -275,7 +276,7 @@ export const ReturnToSameTab: Story = {
     );
 
     await expect(
-      await canvas.findByRole("textbox", { name: "タイトル" })
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
     ).toHaveValue(ARTICLE_TAB.title);
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(canvas.queryByText(SAVED_NOTICE)).toBeNull();
@@ -352,7 +353,7 @@ export const TryClipFromEditor: Story = {
     );
 
     await expect(
-      await canvas.findByRole("textbox", { name: "タイトル" })
+      await canvas.findByRole("textbox", { name: TITLE_COLUMN })
     ).toHaveValue(ARTICLE_TAB.title);
     await userEvent.click(canvas.getByRole("button", { name: "一覧に戻る" }));
     await waitFor(() =>

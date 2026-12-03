@@ -36,3 +36,9 @@ export function CheckboxInline({
     </label>
   );
 }
+
+export function Checkbox(
+  props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">
+): React.JSX.Element {
+  return <input {...props} type="checkbox" />;
+}
