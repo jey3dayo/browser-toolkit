@@ -151,6 +151,13 @@ function RowValue({ value }: { value: NotionRowValue }): React.JSX.Element {
           {value.label ?? t("settings.notion.summary.fixedUnset")}
         </Badge>
       );
+    case "choose":
+      return (
+        <Badge className="notion-row-chip" variant="chipNeutral">
+          <Icon aria-hidden="true" name="chevron-down" size={14} />
+          <TruncatedText className="notion-row-chip-text" text={value.label} />
+        </Badge>
+      );
     default:
       return <span className="notion-row-empty">{value.label}</span>;
   }

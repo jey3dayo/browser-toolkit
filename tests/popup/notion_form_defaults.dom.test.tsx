@@ -426,6 +426,66 @@ describe("new Notion form defaults", () => {
     ]);
   });
 
+  it("saves a recommended row chosen at save as an at-save source with no value", async () => {
+    const requests = await openNewForm([sourceUrl, status, tags]);
+    await click("「状態」の値の編集");
+    await chooseFromSelect("「状態」の値の取得元", "保存時に選択する");
+    expect(rowSummary("状態")).toContain("保存時に選択");
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources).toEqual([
+      { propertyId: "status", source: "at-save", type: "status" },
+    ]);
+    expect(form.defaults).toEqual([]);
+  });
+
+  it("does not offer choosing at save for a recommended row that is hidden", async () => {
+    await openNewForm([sourceUrl, status, tags]);
+    await click("「状態」の設定");
+    await chooseMenuItem("クリップ画面で非表示");
+    await click("「状態」の値の編集");
+    const source = dom.window.document.querySelector<HTMLElement>(
+      '[aria-label="「状態」の値の取得元"]'
+    );
+    if (!source) {
+      throw new Error("Source select not found: 状態");
+    }
+    await act(async () => {
+      source.click();
+      await flush(dom.window);
+    });
+    const atSave = [
+      ...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((option) => option.textContent?.includes("保存時に選択する"));
+    expect(atSave?.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("keeps a row chosen at save when its column comes back with another type that can be chosen at save", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の値の編集");
+    await chooseFromSelect("「状態」の値の取得元", "保存時に選択する");
+    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }];
+    await refreshColumns();
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "status", source: "at-save", type: "multi_select" },
+    ]);
+  });
+
+  it("turns a row chosen at save into an unselected row when its column comes back with a type that cannot be chosen at save", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の値の編集");
+    await chooseFromSelect("「状態」の値の取得元", "保存時に選択する");
+    columns = [sourceUrl, { ...memo, id: "status", name: "状態" }];
+    await refreshColumns();
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "rich_text" },
+    ]);
+  });
+
   it("lists a removed recommended row again after the destination is switched and chosen back", async () => {
     await openNewForm([sourceUrl, status, tags]);
     await click("「状態」の設定");

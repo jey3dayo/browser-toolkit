@@ -21,7 +21,10 @@ import {
   NotionTitleSchema,
   NotionWebUrlSchema,
 } from "@/schemas/notion";
-import { missingRequiredPropertyIds } from "@/utils/notion_field_settings";
+import {
+  isEmptyNotionValue,
+  missingRequiredPropertyIds,
+} from "@/utils/notion_field_settings";
 import { getNotionDatabaseSchema } from "./notion_destinations";
 import { findNotionPagesByUrl } from "./notion_existing_pages";
 import {
@@ -159,10 +162,6 @@ function encodeProperty(
   }
 }
 
-function isEmptyPropertyValue(value: NotionPropertyValue["value"]): boolean {
-  return value === "" || (Array.isArray(value) && value.length === 0);
-}
-
 function validateClipDestination(
   propertyById: ReadonlyMap<string, NotionProperty>,
   title: NotionProperty,
@@ -225,7 +224,7 @@ function buildPageBody(
       return Result.fail({ kind: "validation", propertyId });
     }
     seenIds.add(propertyId);
-    if (!isEmptyPropertyValue(value.value)) {
+    if (!isEmptyNotionValue(value.value)) {
       const write = encodeProperty(property, value);
       if (!write) {
         return Result.fail({ kind: "validation", propertyId });

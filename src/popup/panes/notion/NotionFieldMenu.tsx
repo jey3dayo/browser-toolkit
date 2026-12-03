@@ -13,7 +13,11 @@ import {
 import { t } from "@/i18n";
 import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
 import type { FieldFlag } from "@/popup/panes/notion/notionFieldRows";
-import type { NotionFieldSetting, NotionProperty } from "@/schemas/notion";
+import type {
+  NotionFieldSetting,
+  NotionFieldSource,
+  NotionProperty,
+} from "@/schemas/notion";
 
 export function useMenuFocus() {
   const restore = useRef(true);
@@ -52,6 +56,7 @@ export function NotionFieldMenu({
   onReplace,
   property,
   setting,
+  source,
   unassigned,
 }: {
   disabled: boolean;
@@ -61,6 +66,7 @@ export function NotionFieldMenu({
   onReplace: (from: NotionProperty, to: NotionProperty) => void;
   property: NotionProperty;
   setting: NotionFieldSetting | undefined;
+  source: NotionFieldSource;
   unassigned: readonly NotionProperty[];
 }): React.JSX.Element {
   const { finalFocus, keepFocus, onOpenChange } = useMenuFocus();
@@ -113,6 +119,12 @@ export function NotionFieldMenu({
         )}
         <MenuCheckboxItem
           checked={Boolean(setting?.hidden)}
+          description={
+            source === "at-save"
+              ? t("settings.notion.menu.hiddenUnavailable")
+              : undefined
+          }
+          disabled={source === "at-save"}
           onCheckedChange={changeHidden}
         >
           {t("settings.notion.menu.hidden")}

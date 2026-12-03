@@ -259,7 +259,11 @@ function readSourcedProperties(
   const missing: NotionClipDraft["missing"] = new Map();
   const values = new Map(defaults.map((entry) => [entry.propertyId, entry]));
   for (const { propertyId, source, type } of form.fieldSources ?? []) {
-    if (type === "title" || review.get(propertyId)?.kind === "column") {
+    if (
+      type === "title" ||
+      source === "at-save" ||
+      review.get(propertyId)?.kind === "column"
+    ) {
       continue;
     }
     const raw = sourcedValue(source, tab, metadata ?? {});
@@ -320,13 +324,44 @@ export function createNotionClipDraft(
   };
 }
 
+function idsChosenAtSave(form: NotionForm): Set<string> {
+  return new Set(
+    (form.fieldSources ?? [])
+      .filter(({ source }) => source === "at-save")
+      .map(({ propertyId }) => propertyId)
+  );
+}
+
+function withoutStaleInitialValues(
+  values: NotionCreatePageInput["values"],
+  form: NotionForm,
+  previousInitial: NotionCreatePageInput["values"] | undefined
+): NotionCreatePageInput["values"] {
+  const chosenAtSave = idsChosenAtSave(form);
+  if (!previousInitial || chosenAtSave.size === 0) {
+    return values;
+  }
+  return values.filter(
+    (entry) =>
+      !(
+        chosenAtSave.has(entry.propertyId) &&
+        previousInitial.some(
+          (initial) =>
+            initial.propertyId === entry.propertyId &&
+            JSON.stringify(initial.value) === JSON.stringify(entry.value)
+        )
+      )
+  );
+}
+
 export function updateNotionClipSchema(
   draft: NotionClipDraft,
   form: NotionForm,
-  schema: NotionDatabaseSchema
+  schema: NotionDatabaseSchema,
+  previousInitial?: NotionCreatePageInput["values"]
 ): NotionClipDraft {
   const { input: kept } = readNotionPropertyInput(
-    draft.input.values,
+    withoutStaleInitialValues(draft.input.values, form, previousInitial),
     schema.properties,
     form.urlPropertyId
   );
@@ -353,6 +388,7 @@ export function updateNotionClipSchema(
   if (title && previousTitle && title.id !== previousTitle.id) {
     review.set(title.id, { kind: "column", name: title.name });
   }
+  const chosenAtSave = idsChosenAtSave(form);
   return {
     ...draft,
     form,
@@ -360,6 +396,9 @@ export function updateNotionClipSchema(
       ...input,
       values: kept.values.filter(({ propertyId }) => !errors.has(propertyId)),
     },
+    missing: new Map(
+      [...draft.missing].filter(([propertyId]) => !chosenAtSave.has(propertyId))
+    ),
     review,
     schema,
   };

@@ -111,3 +111,27 @@ describe("validateNotionPropertyInput for files", () => {
     ).toBe("公開 HTTPS の URL を2,000文字以内で入力してください。");
   });
 });
+
+describe("validateNotionPropertyInput for required choice columns", () => {
+  const choiceColumns: NotionProperty[] = [
+    { id: "rank", name: "rank", options: [], type: "select" },
+    { id: "tags", name: "タグ", options: [], type: "multi_select" },
+    { id: "state", name: "状態", options: [], type: "status" },
+    { id: "memo", name: "メモ", type: "rich_text" },
+  ];
+
+  it("asks to choose for select, multi-select and status columns and to type for the others", () => {
+    const { properties: errors } = validateNotionPropertyInput(
+      { title: "記事", url: "https://example.test/", values: [] },
+      choiceColumns,
+      true,
+      choiceColumns.map(({ id }) => ({ propertyId: id, required: true }))
+    );
+    for (const id of ["rank", "tags", "state"]) {
+      expect(errors.get(id)).toBe("必須のフィールドです。選択してください。");
+    }
+    expect(errors.get("memo")).toBe(
+      "必須のフィールドです。値を入力してください。"
+    );
+  });
+});

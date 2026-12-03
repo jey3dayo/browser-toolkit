@@ -35,6 +35,8 @@ function assignmentSummaryParts(
     ({ propertyId, type }) =>
       type !== "title" && propertyId !== form.urlPropertyId
   ).length;
+  const atSaveCount =
+    form.fieldSources?.filter(({ source }) => source === "at-save").length ?? 0;
   return [
     t(
       form.urlPropertyId
@@ -43,6 +45,7 @@ function assignmentSummaryParts(
     ),
     !(skipEmpty && fixedCount === 0) &&
       t("notionPane.fixedValues", { count: fixedCount }),
+    atSaveCount > 0 && t("notionPane.atSaveFields", { count: atSaveCount }),
     form.coverSource && t("notionPane.cover"),
     ...(form.clipAction === "webpage-content"
       ? formContentSummary(notionFormContent(form))

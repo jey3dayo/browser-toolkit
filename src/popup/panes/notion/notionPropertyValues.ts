@@ -252,7 +252,15 @@ export function validateNotionPropertyInput(
     fieldSettings
   )) {
     if (!errors.has(propertyId)) {
-      errors.set(propertyId, t("notionPane.requiredField"));
+      const type = byId.get(propertyId)?.type;
+      errors.set(
+        propertyId,
+        t(
+          type === "select" || type === "multi_select" || type === "status"
+            ? "notionPane.requiredChoice"
+            : "notionPane.requiredField"
+        )
+      );
     }
   }
   return {

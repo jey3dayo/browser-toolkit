@@ -184,6 +184,117 @@ describe("image sources in forms", () => {
   });
 });
 
+describe("choose-at-save assignment in forms", () => {
+  const form = {
+    clipAction: "bookmark",
+    databaseId: "00000000-0000-4000-8000-000000000001",
+    dataSourceId: "00000000-0000-4000-8000-000000000002",
+    defaults: [],
+    detectExistingPages: false,
+    id: "00000000-0000-4000-8000-000000000003",
+    revision: 1,
+    schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+  };
+  const parse = (overrides: Record<string, unknown>) =>
+    safeParse(NotionFormsSchema, [{ ...form, ...overrides }]);
+  const atSave = (type: string) => ({
+    fieldSources: [{ propertyId: "p", source: "at-save", type }],
+  });
+
+  it("keeps the schema version at 1 so stored v1 forms read as they are", () => {
+    expect(NOTION_FORM_SCHEMA_VERSION).toBe(1);
+    const stored = {
+      ...form,
+      defaults: [{ propertyId: "rank", type: "select", value: "S" }],
+      fieldSettings: [{ propertyId: "rank", required: true }],
+      fieldSources: [
+        { propertyId: "rank", source: "fixed", type: "select" },
+        { propertyId: "tags", source: "none", type: "multi_select" },
+      ],
+    };
+    for (const schema of [NotionFormsSchema, MigratingNotionFormsSchema]) {
+      const result = safeParse(schema, [stored]);
+      expect(result.success && result.output).toEqual([stored]);
+    }
+  });
+
+  it("round-trips a form that chooses the value at save time", () => {
+    const stored = {
+      ...form,
+      fieldSources: [
+        { propertyId: "rank", source: "at-save", type: "select" },
+        { propertyId: "tags", source: "at-save", type: "multi_select" },
+        { propertyId: "state", source: "at-save", type: "status" },
+      ],
+    };
+    const result = safeParse(
+      MigratingNotionFormsSchema,
+      JSON.parse(JSON.stringify([stored]))
+    );
+    expect(result.success && result.output).toEqual([stored]);
+  });
+
+  it.each(["select", "multi_select", "status"])(
+    "accepts choosing at save for a %s column",
+    (type) => {
+      expect(parse(atSave(type)).success).toBe(true);
+    }
+  );
+
+  it.each([
+    "title",
+    "rich_text",
+    "url",
+    "checkbox",
+    "date",
+    "number",
+    "email",
+    "phone_number",
+    "files",
+  ])("rejects choosing at save for a %s column", (type) => {
+    expect(parse(atSave(type)).success).toBe(false);
+  });
+
+  it("offers choosing at save only for select-like columns, after unselected and fixed", () => {
+    for (const type of ["select", "multi_select", "status"] as const) {
+      expect(notionFieldSources(type)).toEqual(["none", "fixed", "at-save"]);
+    }
+    for (const type of [
+      "rich_text",
+      "url",
+      "date",
+      "files",
+      "checkbox",
+    ] as const) {
+      expect(notionFieldSources(type)).not.toContain("at-save");
+    }
+  });
+
+  it("rejects hiding a column that is chosen at save time", () => {
+    expect(
+      parse({
+        ...atSave("select"),
+        fieldSettings: [{ hidden: true, propertyId: "p" }],
+      }).success
+    ).toBe(false);
+    expect(
+      parse({
+        ...atSave("select"),
+        fieldSettings: [{ propertyId: "p", required: true }],
+      }).success
+    ).toBe(true);
+  });
+
+  it("rejects a fixed value held for a column that is chosen at save time", () => {
+    expect(
+      parse({
+        ...atSave("select"),
+        defaults: [{ propertyId: "p", type: "select", value: "S" }],
+      }).success
+    ).toBe(false);
+  });
+});
+
 describe("NotionExternalFileUrlSchema", () => {
   it.each([
     "https://cdn.example.com/a.png",

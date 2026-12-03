@@ -304,6 +304,11 @@ export const SourceOptionGroups: Story = {
       )
     ).toHaveTextContent(GROUP_LABEL);
     const texts = optionTexts(memo.popup);
+    const list = required(
+      memo.popup.querySelector<HTMLElement>(".mbu-select-list"),
+      "list"
+    );
+    await expect(getComputedStyle(list).maxHeight).toBe("280px");
     await expect(texts.slice(-2)).toEqual(["固定値", "なし"]);
     await expect(
       within(group).queryByRole("option", { name: FIXED_OPTION })
@@ -323,7 +328,21 @@ export const SourceOptionGroups: Story = {
     await expect(memo.select).toHaveTextContent("固定値");
 
     const status = await openSourceSelect(fields, "Status");
-    await expect(optionTexts(status.popup)).toEqual(["固定値", "未選択"]);
+    const statusList = required(
+      status.popup.querySelector<HTMLElement>(".mbu-select-list"),
+      "list"
+    );
+    await expect(statusList.scrollHeight).toBeLessThanOrEqual(
+      statusList.clientHeight
+    );
+    await expect(
+      getComputedStyle(statusList).getPropertyValue("--mbu-select-list-fade")
+    ).toBe("0px");
+    await expect(optionTexts(status.popup)).toEqual([
+      "未選択",
+      "固定値",
+      "保存時に選択する",
+    ]);
     await expect(
       status.popup.querySelector(".mbu-select-group-label")
     ).toBeNull();

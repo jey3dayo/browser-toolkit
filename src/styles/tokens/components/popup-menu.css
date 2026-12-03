@@ -45,6 +45,22 @@
   cursor: not-allowed;
 }
 
+.mbu-menu-item[data-disabled][data-highlighted] {
+  background: transparent;
+}
+
+.mbu-menu-body {
+  display: grid;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.mbu-menu-description {
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-sub);
+}
+
 .mbu-menu-leading,
 .mbu-menu-trailing {
   display: grid;

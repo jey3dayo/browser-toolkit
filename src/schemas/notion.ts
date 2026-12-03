@@ -272,6 +272,7 @@ const NotionFieldSourceSchema = picklist([
   ...NOTION_IMAGE_SOURCES,
   "fixed",
   "none",
+  "at-save",
 ]);
 export type NotionFieldSource = InferOutput<typeof NotionFieldSourceSchema>;
 
@@ -304,6 +305,10 @@ export function notionFieldSources(
       return ["url", "fixed", "none"];
     case "files":
       return [...NOTION_IMAGE_SOURCES, "fixed", "none"];
+    case "select":
+    case "multi_select":
+    case "status":
+      return ["none", "fixed", "at-save"];
     default:
       return ["fixed", "none"];
   }
@@ -383,8 +388,16 @@ function hasValidAssignments({
   const mappings = new Map(
     fieldSources.map((mapping) => [mapping.propertyId, mapping])
   );
+  const chosenAtSave = new Set(
+    fieldSources
+      .filter(({ source }) => source === "at-save")
+      .map(({ propertyId }) => propertyId)
+  );
   return (
     mappings.size === fieldSources.length &&
+    !fieldSettings.some(
+      ({ hidden, propertyId }) => hidden && chosenAtSave.has(propertyId)
+    ) &&
     hasValidFieldSettings(
       fieldSettings,
       [...fieldSources, ...defaults],

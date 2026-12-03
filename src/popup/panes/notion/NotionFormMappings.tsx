@@ -170,6 +170,7 @@ function SortableFieldRow({
           onReplace={onFieldReplace}
           property={property}
           setting={setting}
+          source={source}
           unassigned={unassigned}
         />
       }
@@ -183,6 +184,7 @@ function SortableFieldRow({
       valueEditor={
         <FieldSourceSelect
           disabled={disabled}
+          hidden={Boolean(setting?.hidden)}
           onChange={onSourceChange}
           property={property}
           source={source}

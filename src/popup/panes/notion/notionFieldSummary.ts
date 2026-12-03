@@ -7,13 +7,14 @@ import type {
   NotionPropertyValue,
 } from "@/schemas/notion";
 
-type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
+type PageSource = Exclude<NotionFieldSource, "fixed" | "none" | "at-save">;
 
 export type NotionRowValue =
   | { fallback?: string; icon: IconName; kind: "page"; label: string }
   | { kind: "fixed"; values: string[] }
   | { kind: "unset"; label?: string }
-  | { kind: "none"; label: string };
+  | { kind: "none"; label: string }
+  | { kind: "choose"; label: string };
 
 const PAGE_SOURCE_ICONS: Record<PageSource, IconName> = {
   author: "user",
@@ -105,6 +106,8 @@ function sourceValue(
           choice ? "notionPane.noSelection" : "settings.notion.summary.none"
         ),
       };
+    case "at-save":
+      return { kind: "choose", label: t("settings.notion.summary.atSave") };
     case "fixed":
       return choice && filled(fixed).length === 0
         ? { kind: "unset", label: t("notionPane.noSelection") }

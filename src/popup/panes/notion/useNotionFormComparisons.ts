@@ -59,6 +59,10 @@ function settingsKey(form: NotionForm): string {
         JSON.stringify([propertyId, type, source])
       )
       .sort() ?? [],
+    (form.fieldSettings ?? [])
+      .filter(({ required }) => required)
+      .map(({ propertyId }) => propertyId)
+      .sort(),
     values.sort(),
   ]);
 }
@@ -128,6 +132,15 @@ function describeMappings(
         source: t(`notionPane.source.${source}`),
       })
     );
+  }
+  for (const { propertyId, required } of form.fieldSettings ?? []) {
+    if (required) {
+      mappings.push(
+        t("notionPane.requiredMapping", {
+          name: propertyById.get(propertyId)?.name || unavailable,
+        })
+      );
+    }
   }
   if (form.clipAction === "webpage-content") {
     mappings.push(
