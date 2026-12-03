@@ -623,6 +623,24 @@ describe("Notion clip pane", () => {
     expect(saved).not.toHaveProperty("coverUrl");
   });
 
+  it("does not save while the title is emptied and saves the typed title", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [FORM],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, []))
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "");
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(0);
+    await edit("Title", "手入力した記事");
+    await clickSave();
+    expect(pageCreates(requests)[0]).toMatchObject({ title: "手入力した記事" });
+  });
+
   it("discards metadata when the selected tab navigates during collection", async () => {
     const reading =
       deferred<
