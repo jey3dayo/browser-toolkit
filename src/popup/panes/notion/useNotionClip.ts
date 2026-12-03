@@ -18,6 +18,7 @@ import {
   type ClipView,
   clipFieldErrors,
   clipTarget,
+  clipViewAfterLoadFailure,
   couldBeSchemaChange,
   currentForm,
   type EditingClip,
@@ -27,6 +28,7 @@ import {
   preserveUnknownOutcome,
   sameConnection,
   selectedForm,
+  tabTarget,
 } from "@/popup/panes/notion/notionClipState";
 import {
   directClipCandidate,
@@ -216,22 +218,15 @@ async function readPageSnapshot(
   return Result.succeed({ article, tab });
 }
 
-async function loadClipDraft(
+async function draftFromTab(
   runtime: PopupRuntime,
   surface: PaneSurface,
   form: NotionForm,
-  clipTabId: number | null,
+  tabId: number | null,
   isCurrent: () => boolean,
-  resume?: ClipTarget
-): Promise<Result.Result<NotionClipDraft, ClipLoadFailure> | undefined> {
-  const pendingSchema = readNotionClipSchema(runtime, form);
-  const tab = await readNotionTab(runtime, surface, resume?.id ?? clipTabId);
-  if (!isCurrent()) {
-    return undefined;
-  }
-  if (resume && !(tab.id === resume.id && tab.url === resume.url)) {
-    return Result.fail({ kind: "target-lost" });
-  }
+  tab: NotionTabInput,
+  pendingSchema: ReturnType<typeof readNotionClipSchema>
+): Promise<Result.Result<NotionClipDraft, NotionError> | undefined> {
   if (tab.navigating) {
     return Result.fail({ kind: "tab-changed" });
   }
@@ -254,7 +249,7 @@ async function loadClipDraft(
       runtime,
       surface,
       form,
-      resume?.id ?? clipTabId,
+      tabId,
       tab,
       watch
     );
@@ -273,6 +268,38 @@ async function loadClipDraft(
   } finally {
     watch?.stop();
   }
+}
+
+async function loadClipDraft(
+  runtime: PopupRuntime,
+  surface: PaneSurface,
+  form: NotionForm,
+  clipTabId: number | null,
+  isCurrent: () => boolean,
+  expected?: ClipTarget
+): Promise<Result.Result<NotionClipDraft, ClipLoadFailure> | undefined> {
+  const pendingSchema = readNotionClipSchema(runtime, form);
+  const tabId = expected?.id ?? clipTabId;
+  const tab = await readNotionTab(runtime, surface, tabId);
+  if (!isCurrent()) {
+    return undefined;
+  }
+  if (expected && !(tab.id === expected.id && tab.url === expected.url)) {
+    return Result.fail({ error: { kind: "target-lost" }, target: expected });
+  }
+  const target = expected ?? tabTarget(tab);
+  const draft = await draftFromTab(
+    runtime,
+    surface,
+    form,
+    tabId,
+    isCurrent,
+    tab,
+    pendingSchema
+  );
+  return draft && Result.isFailure(draft)
+    ? Result.fail({ error: draft.error, target })
+    : draft;
 }
 
 async function resolveClipSave(
@@ -394,17 +421,25 @@ export function useNotionClip(
   }, [form]);
 
   const loadSelection = useCallback(
-    async (selected: NotionForm, { quiet = false, pickAgain = false } = {}) => {
+    async (
+      selected: NotionForm,
+      {
+        held,
+        pickAgain = false,
+        quiet = false,
+      }: { held?: ClipTarget; pickAgain?: boolean; quiet?: boolean } = {}
+    ) => {
       if (busy.current) {
         return;
       }
       if (pickAgain) {
         remembered.current = undefined;
       }
+      const resumed = Boolean(remembered.current);
       serial.current += 1;
       const request = serial.current;
       resetContent(selected);
-      setView({ form: selected, screen: "loading" });
+      setView({ form: selected, resumed, screen: "loading" });
       const isCurrent = () => request === serial.current;
       const result = await loadClipDraft(
         runtime,
@@ -412,19 +447,23 @@ export function useNotionClip(
         selected,
         clipTabId,
         isCurrent,
-        remembered.current
+        remembered.current ?? (pickAgain ? undefined : held)
       );
       if (!(isCurrent() && result)) {
         return;
       }
       if (Result.isFailure(result)) {
-        const { error } = result;
-        if (error.kind === "target-lost") {
-          setView({ form: selected, screen: "target-lost" });
-          return;
-        }
-        setView({ error, form: selected, screen: "load-error" });
-        if (error.kind === "token-missing" && !quiet) {
+        const failed = clipViewAfterLoadFailure(
+          selected,
+          result.error,
+          resumed
+        );
+        setView(failed);
+        if (
+          failed.screen === "load-error" &&
+          failed.error.kind === "token-missing" &&
+          !quiet
+        ) {
           guardToken();
         }
         return;
@@ -464,7 +503,10 @@ export function useNotionClip(
 
   const retrySelection = useCallback(() => {
     if (view.screen === "load-error" || view.screen === "target-lost") {
-      loadSelection(latest ?? view.form, { pickAgain: picksTargetAgain(view) });
+      loadSelection(latest ?? view.form, {
+        held: clipTarget(view),
+        pickAgain: picksTargetAgain(view),
+      });
     }
   }, [latest, loadSelection, view]);
 
@@ -761,6 +803,7 @@ export function useNotionClip(
     loadSelection,
     local,
     refreshForm,
+    reselect,
     restart,
     retryLocal,
     retrySave,

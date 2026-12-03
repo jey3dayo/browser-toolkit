@@ -92,7 +92,9 @@ async function loseTarget(
   await openEditorFromGear(canvas);
   target.current = after;
   await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
-  return canvas.findByRole("alert");
+  const alert = await canvas.findByRole("alert");
+  await expect(alert).toHaveTextContent(TARGET_LOST);
+  return alert;
 }
 
 async function expectNoHorizontalScroll(element: HTMLElement): Promise<void> {
@@ -102,9 +104,8 @@ async function expectNoHorizontalScroll(element: HTMLElement): Promise<void> {
 
 async function expectOnlyDestinationAndRecovery(
   canvas: Canvas,
-  alert: HTMLElement
+  notice: HTMLElement
 ): Promise<void> {
-  await expect(alert).toHaveTextContent(TARGET_LOST);
   const heading = canvas.getByRole("heading", { name: "Web Clips" });
   await waitFor(() => expect(heading).toHaveFocus());
   await expect(canvas.queryByRole("textbox")).toBeNull();
@@ -119,7 +120,7 @@ async function expectOnlyDestinationAndRecovery(
   const reselect = canvas.getByRole("button", { name: "対象を選び直す" });
   const back = canvas.getByRole("button", { name: "一覧に戻る" });
   await expect(reselect.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-    alert.getBoundingClientRect().bottom
+    notice.getBoundingClientRect().bottom
   );
   await expect(reselect.getBoundingClientRect().right).toBeLessThanOrEqual(
     back.getBoundingClientRect().left
@@ -210,6 +211,36 @@ export const TargetLostBackToList: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: EDIT_WEB_CLIPS })).toHaveFocus()
     );
+  },
+};
+
+export const ReturnReading: Story = {
+  args: {
+    runtime: {
+      ...editReturnStoryRuntime(readTarget),
+      getTab: () => new Promise<never>(() => undefined),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openClip(canvas);
+    await openEditorFromGear(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
+
+    const reading = await canvas.findByText("読み込み中");
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expectOnlyDestinationAndRecovery(canvas, reading);
+    await expectNoHorizontalScroll(canvasElement);
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "対象を選び直す" })
+    );
+    await expect(
+      await canvas.findByRole("textbox", { name: "タイトル" })
+    ).toHaveValue(ARTICLE_TAB.title);
+    await expect(
+      canvas.getByRole("button", { name: EDIT_THIS_FORM })
+    ).toBeEnabled();
   },
 };
 

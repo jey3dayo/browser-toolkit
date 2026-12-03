@@ -33,7 +33,7 @@ import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPa
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
 import {
   type DestinationState,
-  NotionClipTargetLost,
+  NotionClipLoadStatus,
   NotionDestinationRecovery,
   NotionRecovery,
 } from "@/popup/panes/notion/NotionRecovery";
@@ -41,7 +41,10 @@ import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
-import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
+import {
+  awaitsRememberedTarget,
+  type ClipTarget,
+} from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import {
   type EditingClip,
@@ -488,11 +491,11 @@ export function NotionPane({
       proceed();
     }
   }, [confirm, dirty, editTarget, form, goToOptions, onEditForm]);
-  const { retrySelection } = clip;
+  const { reselect, retrySelection } = clip;
   const reselectTarget = useCallback(() => {
     requestHeadingFocus();
-    retrySelection();
-  }, [requestHeadingFocus, retrySelection]);
+    reselect();
+  }, [requestHeadingFocus, reselect]);
   const formId = form?.id;
   const saved = view.screen === "saved";
   const registerRow = useCallback((id: string, node: HTMLElement | null) => {
@@ -594,7 +597,7 @@ export function NotionPane({
         headingId={headingId}
         headingRef={headingRef}
       >
-        {view.screen === "target-lost" ? null : (
+        {awaitsRememberedTarget(view) ? null : (
           <NotionClipHeadingActions
             disabled={view.screen === "editing" && Boolean(view.busy)}
             editDisabled={view.screen === "loading"}
@@ -605,15 +608,11 @@ export function NotionPane({
         )}
       </NotionClipHeading>
       <NotionClipActionControl content={clip.content} view={view} />
-      {view.screen === "target-lost" ? (
-        <NotionClipTargetLost
-          onBack={onBack ?? back}
-          onReselect={reselectTarget}
-        />
-      ) : null}
-      {view.screen === "loading" ? (
-        <ProgressStatus label={t("notionPane.loading")} standalone />
-      ) : null}
+      <NotionClipLoadStatus
+        onBack={onBack ?? back}
+        onReselect={reselectTarget}
+        view={view}
+      />
       {view.screen === "load-error" ? (
         <NotionRecovery
           error={view.error}

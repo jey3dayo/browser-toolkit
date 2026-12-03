@@ -6,6 +6,7 @@ import type { NotionError } from "@/schemas/notion";
 import { isNotionAuthError } from "@/utils/notion_auth_error";
 import { canRetryNotionError } from "@/utils/notion_rate_limit";
 import { NotionErrorNotice } from "./NotionErrorNotice";
+import { awaitsRememberedTarget, type ClipView } from "./notionClipState";
 
 type RecoveryProps = {
   error: NotionError;
@@ -60,20 +61,30 @@ export function NotionRecovery({
   );
 }
 
-export function NotionClipTargetLost({
+function NotionClipRememberedTarget({
+  lost,
   onBack,
   onReselect,
 }: {
+  lost: boolean;
   onBack: () => void;
   onReselect: () => void;
 }): React.JSX.Element {
   return (
     <Stack spacing="small">
-      <p className="notion-error-message" role="alert">
-        {t("notionPane.targetLost")}
-      </p>
+      {lost ? (
+        <p className="notion-error-message" role="alert">
+          {t("notionPane.targetLost")}
+        </p>
+      ) : (
+        <ProgressStatus label={t("notionPane.loading")} standalone />
+      )}
       <ButtonRow>
-        <Button onClick={onReselect} type="button" variant="primary">
+        <Button
+          onClick={onReselect}
+          type="button"
+          variant={lost ? "primary" : "outline"}
+        >
           {t("notionPane.reselectTab")}
         </Button>
         <Button onClick={onBack} type="button" variant="ghost">
@@ -82,6 +93,29 @@ export function NotionClipTargetLost({
       </ButtonRow>
     </Stack>
   );
+}
+
+export function NotionClipLoadStatus({
+  onBack,
+  onReselect,
+  view,
+}: {
+  onBack: () => void;
+  onReselect: () => void;
+  view: ClipView;
+}): React.JSX.Element | null {
+  if (awaitsRememberedTarget(view)) {
+    return (
+      <NotionClipRememberedTarget
+        lost={view.screen === "target-lost"}
+        onBack={onBack}
+        onReselect={onReselect}
+      />
+    );
+  }
+  return view.screen === "loading" ? (
+    <ProgressStatus label={t("notionPane.loading")} standalone />
+  ) : null;
 }
 
 export type DestinationState =
