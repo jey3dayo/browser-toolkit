@@ -21,7 +21,7 @@ import {
 } from "./notionClipStoryFixtures";
 
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
-const SAVE_ARTICLES = "記事データベース に保存";
+const SAVE_ARTICLES = "保存";
 
 const meta = {
   argTypes: {

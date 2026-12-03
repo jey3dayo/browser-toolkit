@@ -102,7 +102,7 @@ describe("choose-at-save in the form editor", () => {
       await renderFormEditor(runtime, FORM_WITH_ROWS);
       await openSourceMenu(name);
       expect(sourceOptions()).toEqual([
-        { disabled: false, label: "なし" },
+        { disabled: false, label: "未選択" },
         { disabled: false, label: "固定値" },
         { disabled: false, label: "保存時に選択する" },
       ]);

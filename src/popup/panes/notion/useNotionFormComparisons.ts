@@ -167,7 +167,8 @@ export type NotionFormComparison = {
 export function useNotionFormComparisons(
   runtime: PopupRuntime,
   forms: readonly NotionForm[] | null,
-  destinations: ReadonlyMap<string, NotionDatabaseOption> | undefined
+  destinations: ReadonlyMap<string, NotionDatabaseOption> | undefined,
+  background = false
 ) {
   const groups = useMemo(() => groupMatchingSummaries(forms ?? []), [forms]);
   const requests = useMemo(() => {
@@ -193,6 +194,7 @@ export function useNotionFormComparisons(
     for (const [key, { databaseId, dataSourceId }] of requests) {
       sendNotionRequest(runtime, {
         action: "notionGetDatabaseSchema",
+        ...(background && { background }),
         databaseId,
         dataSourceId,
       }).then((result) => {
@@ -217,7 +219,7 @@ export function useNotionFormComparisons(
     return () => {
       active = false;
     };
-  }, [requests, runtime]);
+  }, [background, requests, runtime]);
 
   const current =
     loaded?.requests === requests && loaded.runtime === runtime

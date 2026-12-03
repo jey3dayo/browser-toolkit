@@ -12,6 +12,7 @@ import {
   AdditionalNotionField,
   NotionTextField,
 } from "@/popup/panes/notion/NotionPropertyInputs";
+import { isChoiceProperty } from "@/popup/panes/notion/notionFieldSummary";
 import {
   NOTION_IMAGE_SOURCES,
   type NotionFieldSource,
@@ -37,7 +38,8 @@ const isPageSource = (source: NotionFieldSource): source is PageSource =>
 function valueSourceOptions(
   pageSources: readonly PageSource[],
   rest: readonly OwnSource[],
-  unavailable: readonly OwnSource[] = []
+  unavailable: readonly OwnSource[] = [],
+  choice = false
 ): (SelectOption | SelectOptionGroup)[] {
   const pageOptions = pageSources.map((value) => ({
     label: t(`notionPane.source.${value}`),
@@ -52,7 +54,10 @@ function valueSourceOptions(
         description: t("settings.notion.valueSource.atSaveUnavailable"),
         disabled: true,
       }),
-      label: t(`settings.notion.valueSource.${value}`),
+      label:
+        choice && value === "none"
+          ? t("notionPane.noSelection")
+          : t(`settings.notion.valueSource.${value}`),
       value,
     })),
   ];
@@ -90,7 +95,8 @@ export function FieldSourceSelect({
       options={valueSourceOptions(
         sources.filter(isPageSource),
         sources.filter(isOwnSource),
-        hidden ? ["at-save"] : []
+        hidden ? ["at-save"] : [],
+        isChoiceProperty(property)
       )}
       popupWidth="content"
       value={source}
@@ -188,7 +194,6 @@ export function FieldPanel({
         onChange={onChange}
         onCreateOption={onCreateOption}
         property={property}
-        unselectedLabel={t("settings.notion.noInitialValue")}
       />
     );
   }

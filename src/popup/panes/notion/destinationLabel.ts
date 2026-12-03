@@ -28,7 +28,8 @@ export function destinationDetails(option?: NotionDatabaseOption): string {
 }
 
 function assignmentSummaryParts(
-  form: NotionForm
+  form: NotionForm,
+  skipEmpty = false
 ): (string | false | undefined)[] {
   const fixedCount = form.defaults.filter(
     ({ propertyId, type }) =>
@@ -42,7 +43,8 @@ function assignmentSummaryParts(
         ? "notionPane.urlColumn"
         : "notionPane.titleLinkMapping"
     ),
-    t("notionPane.fixedValues", { count: fixedCount }),
+    !(skipEmpty && fixedCount === 0) &&
+      t("notionPane.fixedValues", { count: fixedCount }),
     atSaveCount > 0 && t("notionPane.atSaveFields", { count: atSaveCount }),
     form.coverSource && t("notionPane.cover"),
     ...(form.clipAction === "webpage-content"
@@ -52,8 +54,14 @@ function assignmentSummaryParts(
   ];
 }
 
-export function formMappingSummary(form: NotionForm): string {
-  return [clipActionLabel(form.clipAction), ...assignmentSummaryParts(form)]
+export function formMappingSummary(
+  form: NotionForm,
+  skipEmpty = false
+): string {
+  return [
+    clipActionLabel(form.clipAction),
+    ...assignmentSummaryParts(form, skipEmpty),
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -85,21 +93,28 @@ export function assignedFieldCount(form: NotionForm): number {
   ).size;
 }
 
-export function sharedDestinationDetail(form: NotionForm): string {
+export function sharedDestinationDetail(
+  form: NotionForm,
+  skipEmpty = false
+): string {
+  const count = assignedFieldCount(form);
   return [
     clipActionLabel(form.clipAction),
-    t("notionPane.fieldCount", { count: assignedFieldCount(form) }),
-  ].join(" · ");
+    !(skipEmpty && count === 0) && t("notionPane.fieldCount", { count }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function formDestinationSummaryWithoutClipAction(
   destination: NotionDatabaseOption | undefined,
   form: NotionForm,
-  comparison?: string
+  comparison?: string,
+  skipEmpty = false
 ): string {
   return [
     destinationDetails(destination),
-    ...assignmentSummaryParts(form),
+    ...assignmentSummaryParts(form, skipEmpty),
     comparison,
   ]
     .filter(Boolean)

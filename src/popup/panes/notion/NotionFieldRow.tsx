@@ -148,7 +148,7 @@ function RowValue({ value }: { value: NotionRowValue }): React.JSX.Element {
           className="notion-row-chip notion-row-chip--unset"
           variant="chipNeutral"
         >
-          {t("settings.notion.summary.fixedUnset")}
+          {value.label ?? t("settings.notion.summary.fixedUnset")}
         </Badge>
       );
     case "choose":

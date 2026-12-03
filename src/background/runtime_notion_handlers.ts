@@ -29,10 +29,17 @@ import {
   type NotionForm,
   NotionFormsSchema,
   type NotionRequest,
+  type NotionSiteForm,
+  NotionSiteFormSchema,
+  NotionSiteFormsSchema,
 } from "@/schemas/notion";
 import type { LocalStorageData } from "@/storage/types";
 import { debugLog } from "@/utils/debug_log";
 import { toErrorMessage } from "@/utils/errors";
+import {
+  notionSiteHost,
+  recordNotionSiteForm,
+} from "@/utils/notion_site_forms";
 
 type NotionRequestByAction = {
   [Action in NotionAction]: Extract<NotionRequest, { action: Action }>;
@@ -170,6 +177,7 @@ async function createPageForForm(
     await rememberLastForm(form.id);
     const { blocks = [] } = request;
     if (blocks.length === 0) {
+      await rememberSiteForm(form.id, request.sourceUrl);
       return created;
     }
     const content = await appendNotionContent(
@@ -177,6 +185,9 @@ async function createPageForForm(
       created.value.pageId,
       blocks
     );
+    if (!content.error) {
+      await rememberSiteForm(form.id, request.sourceUrl);
+    }
     return Result.succeed({ ...created.value, content });
   });
 }
@@ -192,6 +203,43 @@ async function rememberLastForm(formId: string): Promise<void> {
       "warn"
     );
   }
+}
+
+let siteFormWrites: Promise<unknown> = Promise.resolve();
+
+async function writeSiteForm(entry: NotionSiteForm): Promise<void> {
+  const { notionSiteForms } = await storageLocalGetTyped(["notionSiteForms"]);
+  const stored = safeParse(NotionSiteFormsSchema, notionSiteForms ?? []);
+  await storageLocalSet({
+    notionSiteForms: recordNotionSiteForm(
+      stored.success ? stored.output : [],
+      entry
+    ),
+  });
+}
+
+function rememberSiteForm(
+  formId: string,
+  sourceUrl: string | undefined
+): Promise<void> {
+  const entry = safeParse(NotionSiteFormSchema, {
+    formId,
+    host: notionSiteHost(sourceUrl),
+    usedAt: Date.now(),
+  });
+  if (!entry.success) {
+    return Promise.resolve();
+  }
+  const write = siteFormWrites.then(() => writeSiteForm(entry.output));
+  siteFormWrites = write.catch(() => undefined);
+  return write.catch((error: unknown) =>
+    debugLog(
+      "notion",
+      "site form was not recorded",
+      { name: error instanceof Error ? error.name : "unknown" },
+      "warn"
+    )
+  );
 }
 
 function reorderForms(

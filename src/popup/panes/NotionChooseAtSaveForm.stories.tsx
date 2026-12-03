@@ -81,7 +81,7 @@ export const SourceChoices: Story = {
     await openSourceSelect(canvas, "rank");
     await waitFor(() =>
       expect(optionLabels(page)).toEqual([
-        { disabled: false, label: "なし" },
+        { disabled: false, label: "未選択" },
         { disabled: false, label: "固定値" },
         { disabled: false, label: "保存時に選択する" },
       ])

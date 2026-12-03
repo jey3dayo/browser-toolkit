@@ -1165,6 +1165,120 @@ input[type="checkbox"] {
   min-width: 0;
 }
 
+.notion-destination-chips {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.notion-destination-chips > .notion-clip-heading-actions {
+  flex: none;
+}
+
+.notion-destination-chip-list {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: center;
+  min-width: 0;
+}
+
+.notion-destination-chip-group {
+  display: contents;
+}
+
+.notion-destination-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  block-size: var(--notion-chip-height);
+  padding: var(--spacing-xs) var(--spacing-md);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  color: var(--color-text);
+  appearance: none;
+  cursor: pointer;
+  user-select: none;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--radius-pill);
+  transition:
+    background var(--motion-duration-fast) ease,
+    border-color var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease,
+    transform var(--motion-duration-fast) ease-out;
+}
+
+.notion-destination-chip:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.notion-destination-chip[data-pressed] {
+  color: color-mix(in oklab, var(--color-primary) 65%, var(--color-text));
+  border-color: var(--color-primary);
+}
+
+.notion-destination-chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.notion-destination-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-destination-chip:hover:not(:disabled, [data-pressed]) {
+    background-image: linear-gradient(
+      var(--color-surface-hover),
+      var(--color-surface-hover)
+    );
+    border-color: var(--color-text-muted);
+  }
+}
+
+.notion-destination-chip-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notion-destination-chip-keep {
+  flex: none;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.notion-clip-destination[data-visually-hidden],
+.notion-clip-destination[data-visually-hidden] .notion-clip-heading {
+  display: contents;
+}
+
+.notion-clip-body {
+  transition: opacity var(--motion-duration-fast) ease-out;
+}
+
+.notion-clip-body:empty {
+  display: none;
+}
+
+.notion-clip-body[data-held] {
+  opacity: 0.55;
+  transition: opacity var(--motion-duration-fast) ease
+    var(--motion-delay-status);
+}
+
 .notion-clip-heading {
   display: flex;
   gap: var(--spacing-sm);
@@ -1185,9 +1299,14 @@ input[type="checkbox"] {
 }
 
 .notion-clip-edit {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   padding: var(--button-icon-padding-sm);
+}
+
+.notion-destination-chips .notion-clip-edit {
+  block-size: var(--notion-chip-height);
 }
 
 .notion-close-note {
@@ -1407,26 +1526,21 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-save-button {
+  --notion-save-button-label-width: 3.25em;
+
   display: inline-flex;
   flex: 0 1 auto;
   gap: var(--spacing-xs);
   align-items: center;
   justify-content: center;
-  min-width: 0;
+  min-width: calc(
+    var(--notion-save-button-label-width) +
+    2 *
+    var(--button-padding-inline)
+  );
   max-width: 100%;
   margin-inline-start: auto;
   white-space: nowrap;
-}
-
-.notion-save-button span {
-  flex: none;
-}
-
-.notion-save-button .notion-save-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .notion-field-label {

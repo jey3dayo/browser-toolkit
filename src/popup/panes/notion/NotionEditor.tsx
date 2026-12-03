@@ -98,27 +98,6 @@ function NotionUnavailableFields({
   );
 }
 
-function SaveButtonLabel({
-  destination,
-  saving,
-}: {
-  destination?: string;
-  saving: boolean;
-}): React.JSX.Element {
-  if (saving) {
-    return <>{t("notionPane.saving")}</>;
-  }
-  if (!destination) {
-    return <>{t("common.save")}</>;
-  }
-  return (
-    <>
-      <span className="notion-save-name">{destination}</span>
-      <span>{t("notionPane.saveToSuffix")}</span>
-    </>
-  );
-}
-
 export function NotionEditor({
   active,
   blocked,
@@ -133,7 +112,6 @@ export function NotionEditor({
   openTokenSettings,
   retry,
   saveButton,
-  saveDestination,
   submit,
   surface,
   titleRef,
@@ -151,7 +129,6 @@ export function NotionEditor({
   openTokenSettings: () => void;
   retry?: () => void;
   saveButton: React.RefObject<HTMLElement | null>;
-  saveDestination?: string;
   submit: () => void;
   surface: PaneSurface;
   titleRef: React.Ref<HTMLInputElement>;
@@ -216,17 +193,13 @@ export function NotionEditor({
           </div>
           <Button
             aria-disabled={Boolean(busy) || blocked}
-            aria-label={
-              saveDestination && !saving
-                ? t("notionPane.saveTo", { name: saveDestination })
-                : undefined
-            }
+            aria-describedby={headingId}
             className="notion-save-button"
             ref={saveButton}
             type="submit"
             variant="primary"
           >
-            <SaveButtonLabel destination={saveDestination} saving={saving} />
+            {t(saving ? "notionPane.saving" : "common.save")}
           </Button>
         </div>
       </Form>

@@ -324,7 +324,7 @@ export const SourceOptionGroups: Story = {
 
     const status = await openSourceSelect(fields, "Status");
     await expect(optionTexts(status.popup)).toEqual([
-      "なし",
+      "未選択",
       "固定値",
       "保存時に選択する",
     ]);

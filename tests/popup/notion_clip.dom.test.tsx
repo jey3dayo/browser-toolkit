@@ -201,6 +201,7 @@ describe("Notion clip pane", () => {
         connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
+        sourceUrl: INITIAL_TAB.url,
         title: "編集したタイトル",
         titlePropertyId: "title",
         url: "https://example.test/edited",
@@ -589,7 +590,7 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toMatchObject([{ coverUrl: "" }]);
   });
 
-  it("prompts for a missing required value and can omit absent metadata and cover", async () => {
+  it("falls back to the page URL for a missing title and can omit absent metadata and cover", async () => {
     const form: NotionForm = {
       ...FORM,
       coverSource: "main-image",
@@ -612,18 +613,36 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(getInput("Title").value).toBe("");
+    expect(getInput("Title").value).toBe(INITIAL_TAB.url);
     const { body } = dom.window.document;
-    expect(body.textContent).toContain("タイトルを入力してください");
+    expect(body.textContent).not.toContain("タイトルを入力してください");
     expect(body.textContent).toContain("ページに値が見つかりませんでした");
     expect(body.textContent).toContain("表紙を省きます");
+    await clickSave();
+    const [saved] = pageCreates(requests);
+    expect(saved).toMatchObject({ title: INITIAL_TAB.url, values: [] });
+    expect(saved).not.toHaveProperty("coverUrl");
+  });
+
+  it("does not save while the title is emptied and saves the typed title", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [FORM],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, []))
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "");
+    expect(dom.window.document.body.textContent).toContain(
+      "タイトルを入力してください"
+    );
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     await edit("Title", "手入力した記事");
     await clickSave();
-    const [saved] = pageCreates(requests);
-    expect(saved).toMatchObject({ title: "手入力した記事", values: [] });
-    expect(saved).not.toHaveProperty("coverUrl");
+    expect(pageCreates(requests)[0]).toMatchObject({ title: "手入力した記事" });
   });
 
   it("discards metadata when the selected tab navigates during collection", async () => {
@@ -1275,6 +1294,7 @@ describe("Notion clip pane", () => {
         connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
+        sourceUrl: INITIAL_TAB.url,
         title: INITIAL_TAB.title,
         titlePropertyId: "title",
         url: INITIAL_TAB.url,
@@ -1811,7 +1831,7 @@ describe("Notion direct clip", () => {
     id: FORM_C,
   };
 
-  it("opens the last used form with the title focused and resolves only what judging it needs", async () => {
+  it("opens the last used form with the title focused and resolves the forms its chips need", async () => {
     const resolveDestinations = vi.fn(
       (pairs: { databaseId: string; dataSourceId: string }[]) =>
         pairs.map((pair) => ({
@@ -1830,8 +1850,12 @@ describe("Notion direct clip", () => {
     expect(heading()).toBe("別の保存先");
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
     expect(dom.window.document.activeElement).toBe(getInput("Title"));
-    expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
-    expect(saveButton().textContent).toBe("別の保存先に保存");
+    expect(saveButton().textContent).toBe("保存");
+    expect(
+      dom.window.document.getElementById(
+        saveButton().getAttribute("aria-describedby") ?? ""
+      )?.textContent
+    ).toBe("別の保存先");
     expect(resolveDestinations.mock.calls).toEqual([
       [
         [
@@ -1839,10 +1863,11 @@ describe("Notion direct clip", () => {
           { databaseId: DATABASE, dataSourceId: SOURCE_B },
         ],
       ],
+      [[{ databaseId: DATABASE, dataSourceId: SOURCE_C }]],
     ]);
     expect(notify.error).not.toHaveBeenCalled();
 
-    await click("保存先を切り替え");
+    await click("その他");
     expect(heading()).toBe("保存先を選択");
     expect(resolveDestinations).toHaveBeenLastCalledWith([
       { databaseId: DATABASE, dataSourceId: SOURCE_A },
@@ -1874,7 +1899,9 @@ describe("Notion direct clip", () => {
 
     await click(CHOOSE_OTHER);
     expect(heading()).toBe("別の保存先");
-    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(
+      dom.window.document.activeElement?.getAttribute("aria-pressed")
+    ).toBe("true");
     expect(await runtime.storageLocalGet(["notionLastFormId"])).toEqual(
       Result.succeed({ notionLastFormId: FORM_B })
     );
@@ -2000,7 +2027,7 @@ describe("Notion direct clip", () => {
           : Result.succeed(PAGE),
     });
     await renderDirect(runtime);
-    expect(saveButton().getAttribute("aria-label")).toBe("記事一覧 に保存");
+    expect(saveButton().textContent).toBe("保存");
     expect(destinationBlock()).toContain("状態 = 資料");
     expect(
       dom.window.document.querySelector(".notion-editor-footer")?.textContent
@@ -2015,15 +2042,19 @@ describe("Notion direct clip", () => {
     search.remove();
   });
 
-  it("leaves focus alone when a clip-intent launch shows the list, then focuses the heading after a choice", async () => {
+  it("leaves focus alone when a clip-intent launch shows the list, then focuses the selected chip after a choice", async () => {
     const { runtime } = testRuntime({ forms: [FORM, SECOND_FORM] });
     const search = focusSearchStandIn();
     await renderDirect(runtime, { target: "notion-clip" });
     expect(heading()).toBe("保存先を選択");
     expect(dom.window.document.activeElement).toBe(search);
     await click(CHOOSE_ARTICLES);
-    expect(dom.window.document.activeElement?.tagName).toBe("H2");
-    expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
+    expect(
+      dom.window.document.activeElement?.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(dom.window.document.activeElement?.textContent).toContain(
+      "記事一覧"
+    );
     search.remove();
   });
 

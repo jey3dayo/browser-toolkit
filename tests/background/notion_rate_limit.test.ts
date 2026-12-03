@@ -638,6 +638,48 @@ describe("Notion destination discovery requests", () => {
 });
 
 describe("Notion request priority", () => {
+  it("sends a request the user is waiting on before a destination lookup made in the background", async () => {
+    const first = Promise.withResolvers<Response>();
+    network.mockImplementation((url, init) => {
+      sentAt.push(Date.now());
+      const request = `${init?.method} ${String(url).replace(ORIGIN, "")}`;
+      if (request === "GET /v1/users/me") {
+        return first.promise;
+      }
+      if (request === `GET /v1/data_sources/${SOURCE}`) {
+        return Promise.resolve(sourceSchema());
+      }
+      if (request === `GET /v1/databases/${DATABASE}`) {
+        return Promise.resolve(
+          childDatabase(DATABASE, SOURCE, { type: "workspace" })()
+        );
+      }
+      return Promise.reject(new Error(`Unexpected mock request: ${request}`));
+    });
+    const connection = testNotionConnection(TOKEN);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const lookup = resolveNotionDestinations(
+      TOKEN,
+      [DESTINATION],
+      "background"
+    );
+    const schema = getNotionDatabaseSchema(TOKEN, DESTINATION);
+    first.resolve(bot());
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(await connection).toMatchObject({ type: "Success" });
+    expect(await schema).toMatchObject({ type: "Success" });
+    expect(await lookup).toMatchObject({
+      options: [{ databaseId: DATABASE }],
+    });
+    expect(requests()).toEqual([
+      "GET /v1/users/me",
+      `GET /v1/data_sources/${SOURCE}`,
+      `GET /v1/databases/${DATABASE}`,
+    ]);
+  });
+
   it("sends a request the user is waiting on before the next search page of a destination search", async () => {
     const nextCursor = "cursor-2";
     answerDiscovery((request, body) => {

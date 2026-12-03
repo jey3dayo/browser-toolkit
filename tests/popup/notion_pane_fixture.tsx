@@ -17,6 +17,7 @@ import {
   type NotionForm,
   type NotionRequest,
   NotionRequestSchema,
+  type NotionSiteForm,
 } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import { inputValue } from "../helpers/forms";
@@ -194,6 +195,7 @@ export function registerNotionPaneFixture() {
 export function testRuntime({
   forms = [FORM],
   lastFormId,
+  siteForms,
   token = "ntn_example_for_test",
   getActive = async () => Result.succeed(INITIAL_TAB),
   resolveDestinations = (pairs) =>
@@ -213,6 +215,7 @@ export function testRuntime({
 }: {
   forms?: NotionForm[];
   lastFormId?: string;
+  siteForms?: NotionSiteForm[];
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
   getRecent?: PopupRuntime["getRecentWebTab"];
@@ -236,9 +239,11 @@ export function testRuntime({
       notionApiToken: token,
       notionForms: forms,
       notionLastFormId: lastFormId,
+      notionSiteForms: siteForms,
     },
   });
   const requests = vi.fn(respond);
+  const lookups = vi.fn<(background: boolean, sources: string[]) => void>();
   function send<TRequest, TResponse>(
     request: TRequest
   ): Promise<Result.Result<TResponse, string>>;
@@ -258,6 +263,10 @@ export function testRuntime({
       );
     }
     if (parsed.output.action === "notionResolveDestinations") {
+      lookups(
+        parsed.output.background === true,
+        parsed.output.destinations.map(({ dataSourceId }) => dataSourceId)
+      );
       const resolved = await resolveDestinations(parsed.output.destinations);
       return Result.succeed(
         Array.isArray(resolved)
@@ -276,7 +285,7 @@ export function testRuntime({
     ...base,
     getActiveTab: vi.fn(getActive),
     getRecentWebTab: vi.fn(getRecent ?? getActive),
-    getTab: vi.fn(getTab ?? base.getTab),
+    getTab: vi.fn(getTab ?? (() => getActive())),
     isExtensionPage: true,
     openUrl: vi.fn<(url: string) => void>(),
     readNotionArticle: vi.fn(readArticle ?? base.readNotionArticle),
@@ -286,7 +295,7 @@ export function testRuntime({
     sendMessageToBackground: send,
     watchNotionTab: watchTab ?? base.watchNotionTab,
   } satisfies PopupRuntime;
-  return { requests, runtime };
+  return { lookups, requests, runtime };
 }
 
 export async function render(

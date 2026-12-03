@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type React from "react";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { Button } from "@/components/shared/Button";
 import { t } from "@/i18n";
 
@@ -25,6 +25,18 @@ const SORTABLE_LIST_CLASS_NAMES = {
   itemContent: "sortable-item-content",
   list: "sortable-list",
 } as const;
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void): () => void {
+  const query = window.matchMedia?.(REDUCED_MOTION_QUERY);
+  query?.addEventListener("change", onChange);
+  return () => query?.removeEventListener("change", onChange);
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
+}
 
 const HANDLE_SPACER_STYLE: React.CSSProperties = { visibility: "hidden" };
 
@@ -36,14 +48,16 @@ interface LeadingItem {
 interface SortableListProps<T extends { id: string }> {
   children: (item: T) => React.ReactNode;
   disabled?: boolean;
+  getHandleLabel?: (item: T) => string;
   items: T[];
   leadingItems?: LeadingItem[];
-  onReorder: (items: T[]) => void;
+  onReorder: (items: T[], activeId?: string) => void;
 }
 
 export function SortableList<T extends { id: string }>({
   children,
   disabled = false,
+  getHandleLabel,
   items,
   leadingItems = [],
   onReorder,
@@ -67,7 +81,7 @@ export function SortableList<T extends { id: string }>({
       const newIndex = items.findIndex((item) => item.id === over.id);
 
       if (oldIndex !== -1 && newIndex !== -1) {
-        onReorder(arrayMove(items, oldIndex, newIndex));
+        onReorder(arrayMove(items, oldIndex, newIndex), String(active.id));
       }
     },
     [items, onReorder]
@@ -100,6 +114,7 @@ export function SortableList<T extends { id: string }>({
           {items.map((item) => (
             <SortableListItem
               disabled={disabled}
+              getHandleLabel={getHandleLabel}
               item={item}
               key={item.id}
               renderContent={children}
@@ -113,19 +128,25 @@ export function SortableList<T extends { id: string }>({
 
 interface SortableListItemProps<T extends { id: string }> {
   disabled: boolean;
+  getHandleLabel?: (item: T) => string;
   item: T;
   renderContent: (item: T) => React.ReactNode;
 }
 
 function SortableListItem<T extends { id: string }>({
   disabled,
+  getHandleLabel,
   item,
   renderContent,
 }: SortableListItemProps<T>) {
   const content = renderContent(item);
 
   return (
-    <SortableItem disabled={disabled} id={item.id}>
+    <SortableItem
+      disabled={disabled}
+      handleLabel={getHandleLabel?.(item)}
+      id={item.id}
+    >
       {content}
     </SortableItem>
   );
@@ -134,10 +155,20 @@ function SortableListItem<T extends { id: string }>({
 interface SortableItemProps {
   children: React.ReactNode;
   disabled: boolean;
+  handleLabel?: string;
   id: string;
 }
 
-function SortableItem({ id, children, disabled }: SortableItemProps) {
+function SortableItem({
+  id,
+  children,
+  disabled,
+  handleLabel,
+}: SortableItemProps) {
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    prefersReducedMotion
+  );
   const {
     attributes,
     listeners,
@@ -145,7 +176,11 @@ function SortableItem({ id, children, disabled }: SortableItemProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ disabled, id });
+  } = useSortable({
+    disabled,
+    id,
+    transition: reducedMotion ? null : undefined,
+  });
 
   const style: React.CSSProperties = {
     opacity: isDragging ? 0.5 : 1,
@@ -164,7 +199,7 @@ function SortableItem({ id, children, disabled }: SortableItemProps) {
           type="button"
           variant="dragHandle"
           {...listeners}
-          aria-label={t("common.dragToReorder")}
+          aria-label={handleLabel ?? t("common.dragToReorder")}
         >
           ⋮⋮
         </Button>

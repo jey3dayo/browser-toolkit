@@ -6,7 +6,8 @@
 :host {
   /* Buttons */
   --button-radius: var(--radius-md);
-  --button-padding: 10px 14px;
+  --button-padding-inline: 14px;
+  --button-padding: 10px var(--button-padding-inline);
   --button-padding-sm: 8px 12px;
   --button-icon-padding-sm: 6px;
   --button-radius-sm: var(--radius-sm);
@@ -23,6 +24,8 @@
   --button-text-ghost: var(--color-text);
   --button-border-ghost: 1px solid transparent;
   --button-border-outline: 1px solid var(--color-border);
+
+  --notion-chip-height: 30px;
 
   /* Inputs */
   --input-padding: 10px 12px;

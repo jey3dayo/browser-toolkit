@@ -430,6 +430,36 @@ export const NotionFormsSchema = pipe(
   check((forms) => new Set(forms.map(({ id }) => id)).size === forms.length)
 );
 export const NotionLastFormIdSchema = UuidSchema;
+export const NOTION_SITE_FORMS_LIMIT = 50;
+export const NOTION_SITE_HOST_MAX_LENGTH = 253;
+const NOTION_SITE_HOST = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u;
+function isCanonicalHostname(host: string): boolean {
+  try {
+    return new URL(`http://${host}/`).hostname === host;
+  } catch {
+    return false;
+  }
+}
+export const NotionSiteHostSchema = pipe(
+  string(),
+  maxLength(NOTION_SITE_HOST_MAX_LENGTH),
+  regex(NOTION_SITE_HOST),
+  check(isCanonicalHostname)
+);
+export const NotionSiteFormSchema = strictObject({
+  formId: UuidSchema,
+  host: NotionSiteHostSchema,
+  usedAt: pipe(number(), safeInteger(), minValue(0)),
+});
+export const NotionSiteFormsSchema = pipe(
+  array(NotionSiteFormSchema),
+  maxLength(NOTION_SITE_FORMS_LIMIT),
+  check(
+    (entries) =>
+      new Set(entries.map(({ host }) => host)).size === entries.length
+  )
+);
+export type NotionSiteForm = InferOutput<typeof NotionSiteFormSchema>;
 const LegacyNotionFormSchema = object({
   ...BookmarkFields,
   destinationLabel: IdSchema,
@@ -505,6 +535,7 @@ const NotionGetDatabaseSchemaRequestSchema = strictObject({
   ...CachedReadFields,
   ...NotionDatabaseDestinationSchema.entries,
   action: literal("notionGetDatabaseSchema"),
+  background: optional(literal(true)),
   includeDatabaseUrl: optional(boolean()),
 });
 const NotionConnectionIdSchema = pipe(string(), regex(NOTION_CONNECTION_ID));
@@ -517,6 +548,7 @@ const NotionCreatePageRequestSchema = strictObject({
   connectionId: NotionConnectionIdSchema,
   formId: UuidSchema,
   revision: RevisionSchema,
+  sourceUrl: optional(NotionWebUrlSchema),
 });
 const NotionMutateFormRequestSchema = strictObject({
   ...VersionedRequestFields,
@@ -546,6 +578,7 @@ const NotionResolveDestinationsRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...CachedReadFields,
   action: literal("notionResolveDestinations"),
+  background: optional(literal(true)),
   destinations: array(NotionDatabaseDestinationSchema),
 });
 const NotionCreateOptionRequestSchema = strictObject({

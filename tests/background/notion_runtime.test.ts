@@ -709,6 +709,7 @@ describe("Notion runtime listener", () => {
       Result.succeed({ pageId: PAGE, url: PAGE_URL })
     );
     expect(persisted.notionLastFormId).toBe(FORM);
+    expect(persisted.notionSiteForms).toBeUndefined();
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     persisted.notionLastFormId = SECOND_FORM;
@@ -720,6 +721,302 @@ describe("Notion runtime listener", () => {
     );
     expect(persisted.notionLastFormId).toBe(SECOND_FORM);
     warn.mockRestore();
+  });
+
+  describe("request priority", () => {
+    const OTHER_DATABASE = "00000000-0000-4000-8000-0000000000a1";
+    const OTHER_SOURCE = "00000000-0000-4000-8000-0000000000a2";
+
+    async function readsInOrder(
+      earlier: Record<string, unknown>,
+      later: Record<string, unknown>
+    ) {
+      persisted.notionApiToken = TOKEN;
+      const first = Promise.withResolvers<Response>();
+      network.mockImplementation((url) => {
+        const target = String(url);
+        if (target.endsWith("/v1/users/me")) {
+          return first.promise;
+        }
+        if (target.endsWith(`/v1/data_sources/${SOURCE}`)) {
+          return Promise.resolve(notionTitleSource());
+        }
+        if (target.endsWith(`/v1/data_sources/${OTHER_SOURCE}`)) {
+          return Promise.resolve(
+            Response.json({
+              id: OTHER_SOURCE,
+              in_trash: false,
+              object: "data_source",
+              parent: { database_id: OTHER_DATABASE, type: "database_id" },
+              properties: {
+                Title: { id: "title", name: "Title", title: {}, type: "title" },
+              },
+            })
+          );
+        }
+        if (target.endsWith(`/v1/databases/${DATABASE}`)) {
+          return Promise.resolve(
+            Response.json({
+              data_sources: [{ id: SOURCE, name: "Articles" }],
+              id: DATABASE,
+              object: "database",
+              title: [{ plain_text: "Bookmarks" }],
+            })
+          );
+        }
+        if (target.endsWith(`/v1/databases/${OTHER_DATABASE}`)) {
+          return Promise.resolve(
+            Response.json({
+              data_sources: [{ id: OTHER_SOURCE, name: "Other" }],
+              id: OTHER_DATABASE,
+              object: "database",
+              title: [{ plain_text: "Other database" }],
+            })
+          );
+        }
+        return Promise.reject(new Error(`Unexpected request: ${target}`));
+      });
+      const connection = send(TEST_CONNECTION);
+      await vi.advanceTimersByTimeAsync(1);
+      const queuedEarlier = send(earlier);
+      const queuedLater = send(later);
+      first.resolve(
+        Response.json({
+          id: PAGE,
+          name: "Dev bot",
+          object: "user",
+          type: "bot",
+        })
+      );
+      await Promise.all([connection, queuedEarlier, queuedLater]);
+      return network.mock.calls.map(([url]) =>
+        String(url).replace("https://api.notion.com", "")
+      );
+    }
+
+    const LOOKUP = {
+      action: "notionResolveDestinations",
+      destinations: [
+        { databaseId: OTHER_DATABASE, dataSourceId: OTHER_SOURCE },
+      ],
+    };
+
+    const SCHEMA = {
+      action: "notionGetDatabaseSchema",
+      databaseId: DATABASE,
+      dataSourceId: SOURCE,
+    };
+
+    it("sends a schema read first when the destination lookup queued before it came from the background", async () => {
+      expect(
+        await readsInOrder({ ...LOOKUP, background: true }, SCHEMA)
+      ).toEqual([
+        "/v1/users/me",
+        `/v1/data_sources/${SOURCE}`,
+        `/v1/databases/${OTHER_DATABASE}`,
+      ]);
+    });
+
+    it("sends a destination lookup first when the schema read queued before it came from the background", async () => {
+      expect(
+        await readsInOrder(
+          {
+            action: "notionGetDatabaseSchema",
+            background: true,
+            databaseId: OTHER_DATABASE,
+            dataSourceId: OTHER_SOURCE,
+          },
+          {
+            ...LOOKUP,
+            destinations: [{ databaseId: DATABASE, dataSourceId: SOURCE }],
+          }
+        )
+      ).toEqual([
+        "/v1/users/me",
+        `/v1/databases/${DATABASE}`,
+        `/v1/data_sources/${OTHER_SOURCE}`,
+      ]);
+    });
+
+    it("sends the destination lookup first when it was not made in the background", async () => {
+      expect(await readsInOrder(LOOKUP, SCHEMA)).toEqual([
+        "/v1/users/me",
+        `/v1/databases/${OTHER_DATABASE}`,
+        `/v1/data_sources/${SOURCE}`,
+      ]);
+    });
+  });
+
+  describe("site form memory", () => {
+    const SOURCE_URL = "https://Shop.Example.test/item/1?ref=a#top";
+    const SECOND_STORED_FORM: NotionForm = { ...STORED_FORM, id: SECOND_FORM };
+
+    async function savePage(request: Record<string, unknown>) {
+      network
+        .mockResolvedValueOnce(notionTitleSource())
+        .mockResolvedValueOnce(
+          Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+        );
+      return await send(request);
+    }
+
+    async function prepare() {
+      persisted.notionApiToken = TOKEN;
+      persisted.notionForms = [STORED_FORM, SECOND_STORED_FORM];
+      return await resolveConnectionId();
+    }
+
+    it("records the host of the clipped tab once the page is created, one entry per host", async () => {
+      const connectionId = await prepare();
+      const request = { ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL };
+      expect(await savePage(request)).toEqual(
+        Result.succeed({ pageId: PAGE, url: PAGE_URL })
+      );
+      expect(persisted.notionSiteForms).toEqual([
+        { formId: FORM, host: "shop.example.test", usedAt: expect.any(Number) },
+      ]);
+
+      await savePage({
+        ...request,
+        formId: SECOND_FORM,
+        sourceUrl: "https://shop.example.test/other",
+      });
+      expect(persisted.notionSiteForms).toEqual([
+        {
+          formId: SECOND_FORM,
+          host: "shop.example.test",
+          usedAt: expect.any(Number),
+        },
+      ]);
+    });
+
+    it("does not record the edited URL column value as the site", async () => {
+      const connectionId = await prepare();
+      await savePage({
+        ...CREATE_PAGE,
+        connectionId,
+        sourceUrl: SOURCE_URL,
+        url: "https://edited.example.test/",
+      });
+      expect(persisted.notionSiteForms).toEqual([
+        expect.objectContaining({ host: "shop.example.test" }),
+      ]);
+    });
+
+    it("records nothing when the save fails or the form is stale", async () => {
+      const connectionId = await prepare();
+      expect(
+        await send({
+          ...CREATE_PAGE,
+          connectionId,
+          revision: 2,
+          sourceUrl: SOURCE_URL,
+        })
+      ).toEqual(failure("stale-form"));
+
+      network
+        .mockResolvedValueOnce(notionTitleSource())
+        .mockResolvedValueOnce(
+          Response.json(
+            { code: "error", message: "failed", object: "error", status: 400 },
+            { status: 400 }
+          )
+        );
+      const failed = await send({
+        ...CREATE_PAGE,
+        connectionId,
+        sourceUrl: SOURCE_URL,
+      });
+      expect(failed).toMatchObject({ type: "Failure" });
+      expect(persisted.notionSiteForms).toBeUndefined();
+    });
+
+    it("rejects a source URL that is not a web page", async () => {
+      const connectionId = await prepare();
+      const rejected = await send(
+        { ...CREATE_PAGE, connectionId, sourceUrl: "chrome://extensions" },
+        POPUP,
+        false
+      );
+      expect(rejected).toEqual(failure("invalid-request"));
+      expect(persisted.notionSiteForms).toBeUndefined();
+    });
+
+    it("keeps the save result when the site cannot be recorded", async () => {
+      const connectionId = await prepare();
+      const warn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+      chromeStub.storage.local.set.mockImplementation(
+        (items: Record<string, unknown>, callback: () => void) => {
+          if (Object.hasOwn(items, "notionSiteForms")) {
+            throw new Error(
+              "write failed for https://shop.example.test/private?token=demo"
+            );
+          }
+          Object.assign(persisted, structuredClone(items));
+          callback();
+        }
+      );
+      expect(
+        await savePage({ ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL })
+      ).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      expect(persisted.notionLastFormId).toBe(FORM);
+      expect(persisted.notionSiteForms).toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("example.test");
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("token=demo");
+      warn.mockRestore();
+    });
+
+    it("replaces a stored record whose host holds a whole URL instead of a hostname", async () => {
+      const connectionId = await prepare();
+      persisted.notionSiteForms = [
+        {
+          formId: SECOND_FORM,
+          host: "https://b.test/private?token=demo",
+          usedAt: 1,
+        },
+      ];
+      await savePage({ ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL });
+      expect(persisted.notionSiteForms).toEqual([
+        expect.objectContaining({ formId: FORM, host: "shop.example.test" }),
+      ]);
+      expect(JSON.stringify(persisted.notionSiteForms)).not.toContain("token");
+    });
+
+    it("records the host of a page whose address ends with a dot without the dot", async () => {
+      const connectionId = await prepare();
+      await savePage({
+        ...CREATE_PAGE,
+        connectionId,
+        sourceUrl: "https://shop.example.test./item/1",
+      });
+      expect(persisted.notionSiteForms).toEqual([
+        { formId: FORM, host: "shop.example.test", usedAt: expect.any(Number) },
+      ]);
+    });
+
+    it("records no site for a page whose host is an IPv6 literal", async () => {
+      const connectionId = await prepare();
+      expect(
+        await savePage({
+          ...CREATE_PAGE,
+          connectionId,
+          sourceUrl: "http://[::1]:8080/page",
+        })
+      ).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      expect(persisted.notionSiteForms).toBeUndefined();
+    });
+
+    it("treats a corrupt record as empty and replaces it", async () => {
+      const connectionId = await prepare();
+      persisted.notionSiteForms = [{ host: 1 }];
+      await savePage({ ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL });
+      expect(persisted.notionSiteForms).toEqual([
+        expect.objectContaining({ formId: FORM, host: "shop.example.test" }),
+      ]);
+    });
   });
 
   it("returns an existing page without creating, appending or recording the form, and creates only on an explicit duplicate save", async () => {
@@ -745,6 +1042,7 @@ describe("Notion runtime listener", () => {
       ...CREATE_PAGE,
       blocks: [paragraph(text("body"))],
       connectionId,
+      sourceUrl: "https://example.test/article",
     };
     const requestLines = () =>
       network.mock.calls.map(
@@ -786,6 +1084,7 @@ describe("Notion runtime listener", () => {
       `POST https://api.notion.com/v1/data_sources/${SOURCE}/query`,
     ]);
     expect(persisted.notionLastFormId).toBeUndefined();
+    expect(persisted.notionSiteForms).toBeUndefined();
 
     network.mockClear();
     network
@@ -803,6 +1102,9 @@ describe("Notion runtime listener", () => {
       `PATCH https://api.notion.com/v1/blocks/${PAGE}/children`,
     ]);
     expect(persisted.notionLastFormId).toBe(FORM);
+    expect(persisted.notionSiteForms).toEqual([
+      expect.objectContaining({ formId: FORM, host: "example.test" }),
+    ]);
   });
 
   it.each([
@@ -1340,6 +1642,64 @@ describe("Notion page content", () => {
     });
     expect(requestLines()).toHaveLength(4);
     expect(persisted.notionLastFormId).toBe(FORM);
+  });
+
+  describe("site form memory with content", () => {
+    const SITE_URL = "https://shop.example.test/item/1";
+
+    it("records the site once the content was appended", async () => {
+      const request = await prepareCreate();
+      createdPage();
+      network.mockResolvedValueOnce(appended());
+
+      await send({ ...request, blocks: blocks(2), sourceUrl: SITE_URL });
+
+      expect(persisted.notionSiteForms).toEqual([
+        { formId: FORM, host: "shop.example.test", usedAt: expect.any(Number) },
+      ]);
+    });
+
+    it.each([
+      {
+        failAppend: () =>
+          network.mockResolvedValueOnce(
+            Response.json(
+              {
+                code: "validation_error",
+                message: "x",
+                object: "error",
+                status: 400,
+              },
+              { status: 400 }
+            )
+          ),
+        name: "is rejected",
+      },
+      {
+        failAppend: () => network.mockRejectedValueOnce(new Error("offline")),
+        name: "has an unknown outcome",
+      },
+    ])(
+      "does not record the site when appending the content $name",
+      async ({ failAppend }) => {
+        const request = await prepareCreate();
+        createdPage();
+        failAppend();
+
+        const result = await send({
+          ...request,
+          blocks: blocks(2),
+          sourceUrl: SITE_URL,
+        });
+
+        expect(result).toMatchObject({
+          type: "Success",
+          value: { content: { error: expect.anything() } },
+        });
+        expect(persisted.notionLastFormId).toBe(FORM);
+        expect(persisted.notionSiteForms).toBeUndefined();
+      }
+    );
   });
 
   it("does not append content when the page was not created", async () => {

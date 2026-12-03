@@ -22,6 +22,7 @@ import {
 } from "@/background/notion_destinations";
 import { notionDigest } from "@/background/notion_digest";
 import type { NotionResult } from "@/background/notion_http";
+import type { NotionRequestPriority } from "@/background/notion_request_lane";
 import type {
   NotionDatabaseDestination,
   NotionDatabaseList,
@@ -315,9 +316,18 @@ async function recordLiveDestinations(
   return unresolved;
 }
 
+function priorityOf(background: boolean | undefined): NotionRequestPriority {
+  return background ? "background" : "foreground";
+}
+
 export async function readNotionDestinations(
   token: string,
-  { allowStale, destinations, refresh }: RequestFor<"notionResolveDestinations">
+  {
+    allowStale,
+    background,
+    destinations,
+    refresh,
+  }: RequestFor<"notionResolveDestinations">
 ): Promise<NotionResult<NotionResolvedDestination[]>> {
   const requested = new Map(
     destinations.map((destination) => [
@@ -341,7 +351,11 @@ export async function readNotionDestinations(
     }
   }
   if (pending.length > 0) {
-    const live = await resolveNotionDestinations(token, pending);
+    const live = await resolveNotionDestinations(
+      token,
+      pending,
+      priorityOf(background)
+    );
     for (const option of live.options) {
       named.set(notionDestinationId(option), option);
     }
@@ -381,6 +395,7 @@ export async function readNotionDatabaseSchema(
     allowStale,
     databaseId,
     dataSourceId,
+    background,
     includeDatabaseUrl,
     refresh,
   }: RequestFor<"notionGetDatabaseSchema">
@@ -422,7 +437,8 @@ export async function readNotionDatabaseSchema(
   const live = await getNotionDatabaseSchema(
     token,
     destination,
-    includeDatabaseUrl
+    includeDatabaseUrl,
+    priorityOf(background)
   );
   if (Result.isSuccess(live)) {
     const { databaseUrl, properties } = live.value;
