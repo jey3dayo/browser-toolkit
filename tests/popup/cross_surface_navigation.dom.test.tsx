@@ -12,6 +12,7 @@ import {
   type PopupChromeStub,
 } from "../helpers/popupChromeStub";
 import { createPopupDom } from "../helpers/popupDom";
+import { CONNECTION_ID, FORM, schema } from "./notion_pane_fixture";
 
 const mocks = vi.hoisted(() => ({
   openOptionsPane: vi.fn(),
@@ -203,6 +204,66 @@ describe("popup cross-surface navigation", () => {
     expect(
       dom.window.document.querySelector('[data-testid="notion-token"]')
     ).not.toBeNull();
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it("opens the form editor at the content section named in the Options hash", async () => {
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+    const scrollIntoView = vi.fn<(this: Element) => void>();
+    dom.window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    chromeStub.storage.local.get.mockImplementation((_keys, callback) => {
+      callback?.({
+        notionApiToken: "ntn_example_for_test",
+        notionForms: [FORM],
+      });
+    });
+    chromeStub.runtime.sendMessage.mockImplementation((message, respond) => {
+      const parsed = safeParse(NotionRequestSchema, message);
+      if (!parsed.success) {
+        respond({ ok: true });
+        return;
+      }
+      switch (parsed.output.action) {
+        case "notionReadForms":
+          respond(Result.succeed([FORM]));
+          return;
+        case "notionResolveDestinations":
+          respond(
+            Result.succeed(
+              parsed.output.destinations.map((destination) => ({
+                ...destination,
+                connectionId: CONNECTION_ID,
+                label: "記事一覧",
+              }))
+            )
+          );
+          return;
+        case "notionGetDatabaseSchema":
+          respond(Result.succeed(schema()));
+          return;
+        default:
+          respond(Result.fail({ kind: "invalid-request" }));
+      }
+    });
+    dom.window.location.hash = `#pane-notion?focus=notion-edit-form&form=${FORM.id}&section=content`;
+    const root = createRoot(rootEl);
+    await act(async () => {
+      root.render(<PopupApp surface="options" />);
+      await flush(dom.window);
+    });
+    const focused = dom.window.document.activeElement;
+    expect(focused?.tagName).toBe("FIELDSET");
+    expect(
+      dom.window.document.getElementById(
+        focused?.getAttribute("aria-labelledby") ?? ""
+      )?.textContent
+    ).toBe("本文");
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(focused);
     act(() => {
       root.unmount();
     });

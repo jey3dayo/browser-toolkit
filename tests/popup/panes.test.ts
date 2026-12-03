@@ -74,21 +74,25 @@ describe("pane hash parsing", () => {
       focus: "token",
       formId: null,
       paneId: "pane-settings",
+      section: null,
     });
     expect(parsePaneHash("#pane-settings")).toEqual({
       focus: null,
       formId: null,
       paneId: "pane-settings",
+      section: null,
     });
     expect(parsePaneHash("#pane-settings?focus=other")).toEqual({
       focus: null,
       formId: null,
       paneId: "pane-settings",
+      section: null,
     });
     expect(parsePaneHash("#pane-home?focus=notion-clip")).toEqual({
       focus: "notion-clip",
       formId: null,
       paneId: "pane-home",
+      section: null,
     });
     expect(parsePaneHash("#pane-settings?focus=notion-token").focus).toBe(
       "notion-token"
@@ -102,7 +106,12 @@ describe("pane hash parsing", () => {
     const formId = "b7c65d60-0c76-4482-b715-2a42e98070fe";
     expect(
       parsePaneHash(`#pane-notion?focus=notion-edit-form&form=${formId}`)
-    ).toEqual({ focus: "notion-edit-form", formId, paneId: "pane-notion" });
+    ).toEqual({
+      focus: "notion-edit-form",
+      formId,
+      paneId: "pane-notion",
+      section: null,
+    });
     expect(
       parsePaneHash(
         `#pane-notion?focus=notion-edit-form&form=${formId.toUpperCase()}`
@@ -114,6 +123,7 @@ describe("pane hash parsing", () => {
       focus: "notion-edit-form",
       formId: null,
       paneId: "pane-notion",
+      section: null,
     });
     expect(
       parsePaneHash("#pane-notion?focus=notion-edit-form").formId
@@ -121,6 +131,47 @@ describe("pane hash parsing", () => {
     expect(
       parsePaneHash(`#pane-notion?focus=notion-forms&form=${formId}`).formId
     ).toBeNull();
+  });
+
+  it("reads the editor section only as a known name beside a valid form id", () => {
+    const formId = "b7c65d60-0c76-4482-b715-2a42e98070fe";
+    const edit = `#pane-notion?focus=notion-edit-form&form=${formId}`;
+    expect(parsePaneHash(`${edit}&section=content`).section).toBe("content");
+    expect(parsePaneHash(`${edit}&section=fields`).section).toBeNull();
+    expect(
+      parsePaneHash(
+        "#pane-notion?focus=notion-edit-form&form=not-an-id&section=content"
+      ).section
+    ).toBeNull();
+    expect(
+      parsePaneHash(
+        `#pane-notion?focus=notion-forms&form=${formId}&section=content`
+      ).section
+    ).toBeNull();
+  });
+
+  it("writes the editor section that the parser reads back", () => {
+    const formId = "b7c65d60-0c76-4482-b715-2a42e98070fe";
+    const query = paneHashQuery({
+      focus: "notion-edit-form",
+      formId,
+      section: "content",
+    });
+    expect(query).toBe(
+      `?focus=notion-edit-form&form=${formId}&section=content`
+    );
+    expect(parsePaneHash(`#pane-notion${query}`)).toEqual({
+      focus: "notion-edit-form",
+      formId,
+      paneId: "pane-notion",
+      section: "content",
+    });
+    expect(
+      paneHashQuery({ focus: "notion-edit-form", section: "content" })
+    ).toBe("?focus=notion-edit-form");
+    expect(
+      paneHashQuery({ focus: "notion-forms", formId, section: "content" })
+    ).toBe("?focus=notion-forms");
   });
 
   it("writes the edit entry that the parser reads back", () => {

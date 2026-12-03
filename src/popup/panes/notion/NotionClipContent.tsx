@@ -5,6 +5,7 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Hint } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
+import type { NotionEditSection } from "@/popup/panes";
 import type {
   NotionClipContentView,
   NotionContentFailure,
@@ -13,12 +14,16 @@ import type { ClipView } from "@/popup/panes/notion/notionClipState";
 import {
   clipActionDescription,
   clipActionLabel,
+  contentEditLink,
 } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   NOTION_CLIP_ACTIONS,
-  type NotionFormContent,
+  type NotionClipAction,
+  type NotionForm,
   notionFormContent,
 } from "@/schemas/notion";
+
+type EditForm = (section?: NotionEditSection) => void;
 
 const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
   empty: "notionPane.content.empty",
@@ -29,13 +34,16 @@ const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
 function NotionClipActionGroup({
   content,
   disabled,
-  formContent,
+  form,
+  onEdit,
 }: {
   content: NotionClipContentView;
   disabled: boolean;
-  formContent: NotionFormContent;
+  form: NotionForm;
+  onEdit: EditForm;
 }): React.JSX.Element {
   const statusId = useId();
+  const formContent = notionFormContent(form);
   const { action, changeAction } = content;
   const container = useRef<HTMLDivElement>(null);
   const focusSelectedRequested = useRef(false);
@@ -83,7 +91,10 @@ function NotionClipActionGroup({
       />
       <NotionClipContentNotice
         content={content}
+        disabled={disabled}
+        formAction={form.clipAction}
         id={statusId}
+        onEdit={onEdit}
         switchToBookmark={switchToBookmark}
       />
     </div>
@@ -92,9 +103,11 @@ function NotionClipActionGroup({
 
 export function NotionClipActionControl({
   content,
+  onEdit,
   view,
 }: {
   content: NotionClipContentView;
+  onEdit: EditForm;
   view: ClipView;
 }): React.JSX.Element | null {
   if (
@@ -108,21 +121,30 @@ export function NotionClipActionControl({
     <NotionClipActionGroup
       content={content}
       disabled={Boolean(view.busy)}
-      formContent={notionFormContent(view.draft.form)}
+      form={view.draft.form}
+      onEdit={onEdit}
     />
   );
 }
 
 function NotionClipContentNotice({
   content,
+  disabled,
+  formAction,
   id,
+  onEdit,
   switchToBookmark,
 }: {
   content: NotionClipContentView;
+  disabled: boolean;
+  formAction: NotionClipAction;
   id: string;
+  onEdit: EditForm;
   switchToBookmark: () => void;
 }): React.JSX.Element | null {
   const { action, plan, reselect, retry, state } = content;
+  const { label, section } = contentEditLink(formAction);
+  const edit = useCallback(() => onEdit(section), [onEdit, section]);
   if (action === "bookmark") {
     return null;
   }
@@ -176,6 +198,16 @@ function NotionClipContentNotice({
           })}
         </Hint>
       ) : null}
+      <Button
+        className="notion-clip-edit-link"
+        disabled={disabled}
+        onClick={edit}
+        size="small"
+        type="button"
+        variant="ghost"
+      >
+        {label}
+      </Button>
     </Stack>
   );
 }

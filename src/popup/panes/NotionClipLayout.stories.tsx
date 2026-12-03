@@ -28,6 +28,7 @@ import {
   form,
   schema,
   storyBody,
+  storyImages,
   TITLE_COLUMN,
   TITLE_LINK,
   webpageForm,
@@ -59,6 +60,10 @@ const LOADING = "本文を読み込んでいます";
 const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const RETRY = "再試行";
 const RESELECT = "対象を選び直す";
+const EDIT_CONTENT = "本文の設定を編集";
+const EDIT_FORM = "フォームを編集";
+const EDIT_THIS_FORM = "このフォームを編集";
+const MIN_TARGET_SIZE = 24;
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
 
 const layoutSchema: NotionDatabaseSchema = {
@@ -225,6 +230,32 @@ function statusOf(group: HTMLElement): HTMLElement {
     "status region"
   );
   return status;
+}
+
+async function expectEditLink(
+  status: HTMLElement,
+  label: string
+): Promise<HTMLElement> {
+  const link = within(status).getByRole("button", { name: label });
+  await expect(status.lastElementChild).toBe(link);
+  await expect(link.closest("label")).toBeNull();
+  const box = link.getBoundingClientRect();
+  const region = status.getBoundingClientRect();
+  await expect(Math.abs(box.left - region.left)).toBeLessThanOrEqual(
+    ALIGNMENT_TOLERANCE
+  );
+  await expect(box.right).toBeLessThanOrEqual(region.right);
+  await expect(box.width).toBeLessThan(region.width / 2);
+  await expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET_SIZE);
+  await expect(box.top).toBeGreaterThanOrEqual(
+    required(
+      link.previousElementSibling,
+      "status above the link"
+    ).getBoundingClientRect().bottom
+  );
+  await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
+  await expect(contrast(link)).toBeGreaterThanOrEqual(CONTRAST_AA);
+  return link;
 }
 
 function fieldsOf(root: HTMLElement): HTMLElement[] {
@@ -619,8 +650,14 @@ async function expectFailureRegion(
     firstField.getBoundingClientRect().top -
       status.getBoundingClientRect().bottom
   );
-  const found = [...status.querySelectorAll("button")];
+  const link = await expectEditLink(status, EDIT_CONTENT);
+  const found = [...status.querySelectorAll("button")].filter(
+    (button) => button !== link
+  );
   await expect(found.map((button) => button.textContent)).toEqual(buttons);
+  await expect(
+    Math.max(...found.map((button) => button.getBoundingClientRect().bottom))
+  ).toBeLessThan(link.getBoundingClientRect().top);
   await expect(found.filter((button) => button.closest("label"))).toEqual([]);
   const note = required(
     canvasElement.querySelector<HTMLElement>(".notion-close-note"),
@@ -638,6 +675,7 @@ async function expectFailureRegion(
   await expect(createdPages(failureRequests[reason])).toHaveLength(0);
   await expect(group.hasAttribute("aria-describedby")).toBe(false);
   await expect(status.isConnected).toBe(false);
+  await expect(canvas.queryByRole("button", { name: EDIT_CONTENT })).toBeNull();
   await expect(note.getBoundingClientRect().height).toBe(noteHeight);
 }
 
@@ -742,7 +780,9 @@ async function expectBodyOff(
     expected.map((text) => expect(within(status).getByText(text)).toBeVisible())
   );
   await expect(status.textContent).not.toContain(LOADING);
-  await expect(status.querySelector("button")).toBeNull();
+  await expect([...status.querySelectorAll("button")]).toEqual([
+    await expectEditLink(status, EDIT_CONTENT),
+  ]);
   await expect(canvasElement.querySelector('[role="alert"]')).toBeNull();
   await expect(offRead).not.toHaveBeenCalled();
 }
@@ -839,6 +879,7 @@ async function expectReadableClip(
   await expect(Math.min(...parts.map(contrast))).toBeGreaterThanOrEqual(
     CONTRAST_AA
   );
+  await expectEditLink(statusOf(group), EDIT_CONTENT);
   await expect(group).toBeVisible();
 }
 
@@ -888,6 +929,10 @@ export const RadioKeyboard: Story = {
       canvas.getByRole("button", { name: SWITCH_TO_BOOKMARK })
     ).toHaveFocus();
     await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: EDIT_CONTENT })
+    ).toHaveFocus();
+    await userEvent.tab();
     await expect(title).toHaveFocus();
     webpage.focus();
     await userEvent.keyboard("{ArrowLeft}");
@@ -914,5 +959,102 @@ export const RadioKeyboard: Story = {
     await expect(
       canvas.getByRole("radio", { name: "Web ページ" })
     ).toBeChecked();
+  },
+};
+
+export const EditLinkWhileLoading: Story = {
+  args: paneArgs(
+    webpageRuntime(webpageForm, {
+      readContent: () => new Promise<never>(() => undefined),
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const status = statusOf(
+      canvas.getByRole("radiogroup", { name: "保存方法" })
+    );
+    await expect(within(status).getByText(LOADING)).toBeVisible();
+    await expectEditLink(status, EDIT_CONTENT);
+    await noHorizontalScroll();
+  },
+};
+
+export const EditLinkOpensContentSettings: Story = {
+  args: paneArgs(
+    webpageRuntime(webpageForm, {
+      readContent: async () => Result.succeed(storyBody),
+    })
+  ),
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await loaded(canvas);
+    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    await canvas.findByText(BODY_READY);
+    const link = await expectEditLink(statusOf(group), EDIT_CONTENT);
+    const gear = canvas.getByRole("button", { name: EDIT_THIS_FORM });
+    await expect(gear.getBoundingClientRect().bottom).toBeLessThan(
+      link.getBoundingClientRect().top
+    );
+    canvas.getByRole("radio", { name: "Web ページ" }).focus();
+    await userEvent.tab();
+    await expect(link).toHaveFocus();
+    await expect(getComputedStyle(link).outlineStyle).not.toBe("none");
+    await userEvent.keyboard("{Enter}");
+    await expect(args.navigate).toHaveBeenLastCalledWith("pane-notion", {
+      focus: "notion-edit-form",
+      formId: webpageForm.id,
+      section: "content",
+      surface: "options",
+    });
+    await expect(title).toHaveValue("タブのタイトル");
+  },
+};
+
+export const EditLinkBookmarkFormDark: Story = {
+  args: paneArgs(createNotionStoryRuntime("success", schema, form)),
+  globals: { theme: "dark" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    await expect(canvas.queryByRole("button", { name: EDIT_FORM })).toBeNull();
+    await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
+    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    await waitFor(() => expect(group).toHaveAttribute("aria-describedby"));
+    const link = await expectEditLink(statusOf(group), EDIT_FORM);
+    await expect(
+      canvas.queryByRole("button", { name: EDIT_CONTENT })
+    ).toBeNull();
+    await noHorizontalScroll();
+    await userEvent.click(link);
+    await expect(args.navigate).toHaveBeenLastCalledWith("pane-notion", {
+      focus: "notion-edit-form",
+      formId: form.id,
+      surface: "options",
+    });
+    await userEvent.click(canvas.getByRole("radio", { name: "リンクのみ" }));
+    await expect(canvas.queryByRole("button", { name: EDIT_FORM })).toBeNull();
+  },
+};
+
+export const EditLinkWhileSaving: Story = {
+  args: paneArgs({
+    ...createNotionStoryRuntime("pending", schema, webpageForm, {
+      readContent: async () => Result.succeed(storyBody),
+    }),
+    readNotionArticle: async () => Result.succeed({ images: storyImages }),
+  }),
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    await canvas.findByText(BODY_READY);
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+    const link = canvas.getByRole("button", { name: EDIT_CONTENT });
+    await waitFor(() => expect(link).toBeDisabled());
+    await expect(
+      canvas.getByRole("button", { name: EDIT_THIS_FORM })
+    ).toBeDisabled();
+    await userEvent.click(link, { pointerEventsCheck: 0 });
+    await expect(args.navigate).not.toHaveBeenCalled();
   },
 };

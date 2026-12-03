@@ -379,6 +379,7 @@ export function NotionOptionsPane({
             editedForm ? `${editedForm.id}-${editedForm.revision}` : newFormKey
           }
           form={editedForm}
+          initialSection={editing?.section}
           knownDestination={destinationFor(editedForm)}
           onCancel={cancelEditing}
           onDirtyChange={setDirty}

@@ -49,6 +49,8 @@ export const notionPane = {
   content: {
     blocksOmitted:
       "追加したブロックのうち {{count}} 件は、画像や URL を取得できないため省きます。",
+    editForm: "フォームを編集",
+    editSettings: "本文の設定を編集",
     empty: "このページから本文を取り出せませんでした。",
     imageOmitted: "本文の先頭に置く画像が見つからないため、画像を省きます。",
     loading: "本文を読み込んでいます",
