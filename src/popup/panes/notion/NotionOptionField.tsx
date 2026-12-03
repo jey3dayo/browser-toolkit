@@ -37,6 +37,7 @@ type OptionFieldProps = {
   id: string;
   onCreateOption?: CreateOption;
   required?: boolean;
+  supplement?: React.ReactNode;
   unselectedLabel: string;
 } & (
   | {
@@ -161,7 +162,8 @@ function OptionCreateConfirm({
 }
 
 export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
-  const { disabled, icon, id, onCreateOption, property, required } = props;
+  const { disabled, icon, id, onCreateOption, property, required, supplement } =
+    props;
   const selectedKey = props.multiple
     ? props.selected.join(",")
     : props.selected;
@@ -252,10 +254,7 @@ export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
     <Field
       htmlFor={id}
       label={
-        <NotionFieldLabel
-          icon={icon}
-          name={required ? `${property.name} *` : property.name}
-        />
+        <NotionFieldLabel icon={icon} marked={required} name={property.name} />
       }
     >
       {props.multiple ? (
@@ -286,6 +285,7 @@ export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
           onCancel={cancelCreation}
         />
       ) : null}
+      {supplement}
       {error ? (
         <Hint className="hint--danger" id={errorId} role="alert">
           {error}

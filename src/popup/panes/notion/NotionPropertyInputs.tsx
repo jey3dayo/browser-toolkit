@@ -7,7 +7,7 @@ import {
   useMemo,
 } from "react";
 import type { IconName } from "@/components/icon";
-import { CheckboxInline } from "@/components/shared/Checkbox";
+import { Checkbox, CheckboxInline } from "@/components/shared/Checkbox";
 import { Field } from "@/components/shared/Field";
 import { Input } from "@/components/shared/Input";
 import { Textarea } from "@/components/shared/Textarea";
@@ -40,6 +40,8 @@ export type TextFieldProps = {
   hint?: string;
   icon?: IconName;
   inputRef?: React.Ref<HTMLInputElement>;
+  marked?: boolean;
+  supplement?: React.ReactNode;
 };
 
 const TEXT_INPUT_ATTRIBUTES = {
@@ -65,6 +67,8 @@ export function NotionTextField({
   hint,
   icon,
   inputRef,
+  marked,
+  supplement,
 }: TextFieldProps): React.JSX.Element {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -72,7 +76,10 @@ export function NotionTextField({
     .filter(Boolean)
     .join(" ");
   return (
-    <Field htmlFor={id} label={<NotionFieldLabel icon={icon} name={label} />}>
+    <Field
+      htmlFor={id}
+      label={<NotionFieldLabel icon={icon} marked={marked} name={label} />}
+    >
       <Input
         aria-describedby={descriptions || undefined}
         aria-invalid={error ? true : undefined}
@@ -89,6 +96,7 @@ export function NotionTextField({
         value={value}
       />
       {hint ? <Hint id={hintId}>{hint}</Hint> : null}
+      {supplement}
       {error ? (
         <Hint className="hint--danger" id={errorId} role="alert">
           {error}
@@ -112,6 +120,7 @@ export type AdditionalFieldProps = {
   error?: string;
   required?: boolean;
   showTypeIcon?: boolean;
+  supplement?: React.ReactNode;
 };
 
 export function AdditionalNotionField({
@@ -125,16 +134,15 @@ export function AdditionalNotionField({
   unselectedLabel = t("notionPane.noSelection"),
   label = property.name,
   showTypeIcon = false,
+  supplement,
 }: AdditionalFieldProps): React.JSX.Element | null {
   const id = useId();
   const { id: propertyId, type } = property;
   const marked = required && type !== "checkbox";
-  const requiredMark = marked ? " *" : "";
   const value = entry?.value;
   const text = typeof value === "string" ? value : "";
   const errorId = error ? `${id}-error` : undefined;
-  const icon =
-    showTypeIcon && type !== "checkbox" ? notionPropertyIcon(type) : undefined;
+  const icon = showTypeIcon ? notionPropertyIcon(type) : undefined;
   const validation = {
     "aria-describedby": errorId,
     "aria-invalid": error ? true : undefined,
@@ -182,6 +190,23 @@ export function AdditionalNotionField({
     case "title":
       return null;
     case "checkbox":
+      if (icon) {
+        return (
+          <Field
+            htmlFor={id}
+            label={<NotionFieldLabel icon={icon} name={property.name} />}
+          >
+            <Checkbox
+              {...validation}
+              checked={value === true}
+              disabled={disabled}
+              id={id}
+              onChange={changeCheckbox}
+            />
+            {supplement}
+          </Field>
+        );
+      }
       return (
         <CheckboxInline
           {...validation}
@@ -202,9 +227,11 @@ export function AdditionalNotionField({
           error={error}
           icon={icon}
           id={id}
-          label={`${property.name}${requiredMark}`}
+          label={property.name}
+          marked={marked}
           onChange={changeText}
           required={marked}
+          supplement={supplement}
           type={property.type === "date" ? "date" : "url"}
           value={text}
         />
@@ -220,9 +247,11 @@ export function AdditionalNotionField({
           error={error}
           icon={icon}
           id={id}
-          label={`${property.name}${requiredMark}`}
+          label={property.name}
+          marked={marked}
           onChange={changeText}
           required={marked}
+          supplement={supplement}
           value={text}
         />
       );
@@ -230,9 +259,7 @@ export function AdditionalNotionField({
       return (
         <Field
           htmlFor={id}
-          label={
-            <NotionFieldLabel icon={icon} name={`${label}${requiredMark}`} />
-          }
+          label={<NotionFieldLabel icon={icon} marked={marked} name={label} />}
         >
           <Textarea
             {...validation}
@@ -245,6 +272,7 @@ export function AdditionalNotionField({
             value={text}
             variant="pattern"
           />
+          {supplement}
           {error ? (
             <Hint className="hint--danger" id={errorId} role="alert">
               {error}
@@ -265,6 +293,7 @@ export function AdditionalNotionField({
           property={property}
           required={marked}
           selected={Array.isArray(value) ? value : []}
+          supplement={supplement}
           unselectedLabel={unselectedLabel}
         />
       );
@@ -280,6 +309,7 @@ export function AdditionalNotionField({
           property={property}
           required={marked}
           selected={text}
+          supplement={supplement}
           unselectedLabel={unselectedLabel}
         />
       );
@@ -294,6 +324,7 @@ export function AdditionalNotionField({
           property={property}
           required={marked}
           selected={text}
+          supplement={supplement}
           unselectedLabel={unselectedLabel}
         />
       );

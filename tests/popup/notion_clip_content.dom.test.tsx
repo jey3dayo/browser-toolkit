@@ -6,15 +6,18 @@ import { NotionPane } from "@/popup/panes/NotionPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import type { NotionForm, NotionRequest } from "@/schemas/notion";
 import { flush } from "../helpers/async";
-import { inputValue, selectBaseUiOption } from "../helpers/forms";
+import { inputValue } from "../helpers/forms";
 
 import {
   CHOOSE_ARTICLES,
+  chooseClipAction,
   chooseFieldFromMenu,
   click,
   clickSave,
   clipActionDescriptionText,
-  clipActionTrigger,
+  clipActionGroup,
+  clipActionRadio,
+  clipActionStatus,
   DATABASE,
   deferred,
   dom,
@@ -41,6 +44,7 @@ import {
   saveButton,
   schema,
   searchResult,
+  selectedClipAction,
   storageChangeListeners,
   testRuntime,
 } from "./notion_pane_fixture";
@@ -86,16 +90,30 @@ describe("Notion Save Webpage clip", () => {
     });
   }
 
-  async function chooseClipAction(name: string) {
-    await act(async () => {
-      await selectBaseUiOption(dom.window, clipActionTrigger(), name);
-    });
-  }
-
-  const clipAction = () => clipActionTrigger().textContent;
+  const clipAction = selectedClipAction;
   const bodyText = () => dom.window.document.body.textContent ?? "";
   const savedBlocks = (requests: ReturnType<typeof testRuntime>["requests"]) =>
     pageCreates(requests).map((request) => request.blocks);
+
+  describe("content status placement", () => {
+    it("puts the status right after the save method radios, outside the form and the radio labels", async () => {
+      const { runtime } = clipRuntime(WEBPAGE_FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      const group = clipActionGroup();
+      const status = clipActionStatus();
+      expect(status?.textContent).toContain(
+        "ページに 3 件のブロックを保存します。"
+      );
+      expect(status?.previousElementSibling?.contains(group)).toBe(true);
+      expect(group.contains(status)).toBe(false);
+      expect(dom.window.document.querySelector("form")?.contains(status)).toBe(
+        false
+      );
+      await chooseClipAction("リンクのみ");
+      expect(clipActionStatus()).toBeNull();
+    });
+  });
 
   describe("added blocks", () => {
     const divider = { divider: {}, type: "divider" };
@@ -362,6 +380,10 @@ describe("Notion Save Webpage clip", () => {
     await click("今回は「リンクのみ」に切り替える");
     expect(pageCreates(requests)).toHaveLength(0);
     expect(clipAction()).toContain("リンクのみ");
+    expect(dom.window.document.activeElement).toBe(
+      clipActionRadio("リンクのみ")
+    );
+    expect(clipActionStatus()).toBeNull();
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(1);
     expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
@@ -495,7 +517,12 @@ describe("Notion Save Webpage clip", () => {
     await chooseClipAction("Web ページ");
     expect(onDirtyChange).not.toHaveBeenLastCalledWith(true);
     await clickSave();
-    expect(clipActionTrigger().disabled).toBe(true);
+    expect(clipActionRadio("Web ページ").getAttribute("aria-disabled")).toBe(
+      "true"
+    );
+    expect(clipActionRadio("リンクのみ").getAttribute("aria-disabled")).toBe(
+      "true"
+    );
     await act(async () => {
       pending.complete(Result.succeed(PAGE));
       await flush(dom.window);

@@ -79,6 +79,7 @@ export function NotionPropertyFields({
   const titleId = properties.find(({ type }) => type === "title")?.id;
   const storedUrlHint = urlPropertyId ? undefined : t("notionPane.titleLink");
   const urlHint = input.url ? storedUrlHint : t("notionPane.manualUrl");
+  const titleMessage = titleId ? messages.get(titleId) : undefined;
   return (
     <Stack className="notion-fields" spacing="small">
       <NotionTextField
@@ -91,11 +92,11 @@ export function NotionPropertyFields({
         label={t("notionPane.title")}
         onChange={changeTitle}
         required={required}
+        supplement={
+          titleMessage ? <Hint role="status">{titleMessage}</Hint> : null
+        }
         value={input.title}
       />
-      {titleId && messages.get(titleId) ? (
-        <Hint role="status">{messages.get(titleId)}</Hint>
-      ) : null}
       <NotionTextField
         disabled={disabled}
         error={errors?.url}
@@ -324,21 +325,26 @@ function NotionPreviewField({
   const { id, type, name } = field.property;
   const omit = useCallback(() => onRemove(id), [id, onRemove]);
   return (
-    <Stack spacing="small">
-      <AdditionalNotionField {...field} showTypeIcon />
-      {type === "checkbox" && field.entry ? (
-        <Button
-          aria-label={t("settings.notion.removeDefault", { name })}
-          disabled={field.disabled}
-          onClick={omit}
-          size="small"
-          type="button"
-          variant="ghost"
-        >
-          {t("notionPane.omitValue")}
-        </Button>
-      ) : null}
-      {message ? <Hint role="status">{message}</Hint> : null}
-    </Stack>
+    <AdditionalNotionField
+      {...field}
+      showTypeIcon
+      supplement={
+        <>
+          {type === "checkbox" && field.entry ? (
+            <Button
+              aria-label={t("settings.notion.removeDefault", { name })}
+              disabled={field.disabled}
+              onClick={omit}
+              size="small"
+              type="button"
+              variant="ghost"
+            >
+              {t("notionPane.omitValue")}
+            </Button>
+          ) : null}
+          {message ? <Hint role="status">{message}</Hint> : null}
+        </>
+      }
+    />
   );
 }

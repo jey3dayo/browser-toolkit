@@ -13,7 +13,6 @@ import {
   type NotionRequest,
 } from "@/schemas/notion";
 import { flush } from "../helpers/async";
-import { selectBaseUiOption } from "../helpers/forms";
 
 import {
   CHOOSE_ARTICLES,
@@ -21,10 +20,11 @@ import {
   CHOOSE_REFERENCE,
   CHOOSE_UNREAD,
   CONNECTION_ID,
+  chooseClipAction,
   click,
   clickSave,
   clipActionDescriptionText,
-  clipActionTrigger,
+  clipActionGroup,
   DATABASE,
   deferred,
   destinationBlock,
@@ -61,6 +61,7 @@ import {
   STATUS_FORMS,
   saveButton,
   schema,
+  selectedClipAction,
   storageChangeListeners,
   testRuntime,
 } from "./notion_pane_fixture";
@@ -1834,7 +1835,7 @@ describe("Notion clip hierarchy", () => {
     const switchButton = getButton("保存先を切り替え");
     expect(switchButton.textContent).toBe("切り替え");
     expect(title?.nextElementSibling).toBe(switchButton);
-    expect(top?.contains(clipActionTrigger())).toBe(false);
+    expect(top?.contains(clipActionGroup())).toBe(false);
     expect(
       dom.window.document.querySelector("form")?.getAttribute("aria-labelledby")
     ).toBe(title?.id);
@@ -1864,28 +1865,16 @@ describe("Notion clip hierarchy", () => {
     expect(hints.at(-1)).toContain("状態 = 資料");
   });
 
-  it("describes the chosen save method under the select and in each option", async () => {
+  it("describes each save method under its own radio and keeps the description visible", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    const trigger = clipActionTrigger();
-    expect(trigger.textContent).toBe("リンクのみ▾");
-    expect(clipActionDescriptionText()).toBe(
+    expect(selectedClipAction()).toBe("リンクのみ");
+    expect(clipActionDescriptionText("リンクのみ")).toBe(
       "プロパティだけを保存します。本文は保存しません。"
     );
-    await act(async () => {
-      trigger.click();
-      await flush(dom.window);
-    });
-    expect(
-      [
-        ...dom.window.document.querySelectorAll(
-          ".mbu-select-popup .mbu-select-item-body"
-        ),
-      ].map((item) => item.textContent)
-    ).toEqual([
-      "リンクのみプロパティだけを保存します。本文は保存しません。",
-      "Web ページプロパティに加えて、ページの本文も保存します。",
-    ]);
+    expect(clipActionDescriptionText("Web ページ")).toBe(
+      "プロパティに加えて、ページの本文も保存します。"
+    );
   });
 
   it("warns about closing only while the input differs from where it started", async () => {
@@ -1902,10 +1891,8 @@ describe("Notion clip hierarchy", () => {
   it("does not warn about closing when only the save method changes", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    await act(async () => {
-      await selectBaseUiOption(dom.window, clipActionTrigger(), "Web ページ");
-    });
-    expect(clipActionTrigger().textContent).toContain("Web ページ");
+    await chooseClipAction("Web ページ");
+    expect(selectedClipAction()).toBe("Web ページ");
     expect(closeNote()?.textContent).toBe("");
   });
 
@@ -1937,9 +1924,7 @@ describe("Notion clip hierarchy", () => {
   it("focuses the title only once and not again when the save method changes", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    await act(async () => {
-      await selectBaseUiOption(dom.window, clipActionTrigger(), "Web ページ");
-    });
+    await chooseClipAction("Web ページ");
     const search = focusSearchStandIn();
     await edit("タイトル", "変更したタイトル");
     expect(dom.window.document.activeElement).toBe(search);

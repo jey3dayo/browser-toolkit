@@ -88,7 +88,7 @@ function FixedValues({ values }: { values: string[] }): React.JSX.Element {
   );
 }
 
-function TruncatedText({
+export function TruncatedText({
   className,
   text,
 }: {

@@ -5,52 +5,33 @@ import "@/styles/tokens/components.css";
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { safeParse } from "valibot";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import type { PopupRuntime } from "@/popup/runtime";
-import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
-import {
-  type NotionDatabaseSchema,
-  type NotionExistingPages,
-  type NotionForm,
-  type NotionRequest,
-  NotionRequestSchema,
+import type {
+  NotionDatabaseSchema,
+  NotionExistingPages,
+  NotionForm,
+  NotionRequest,
 } from "@/schemas/notion";
-import type { NotionBlock } from "@/schemas/notion_blocks";
+import {
+  createNotionStoryRuntime,
+  form,
+  type Scenario,
+  type StoryExtras,
+  savedPage,
+  schema,
+  storyBody,
+  storyImageBlock,
+  storyImages,
+  webpageForm,
+  webpageRuntime,
+} from "./notionClipStoryFixtures";
 
 const CHOOSE_ANY = /を選択$/u;
+const BLOCK_COUNT_NOTICE = /ブロック/u;
 const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 const SAVE_ARTICLES = "記事データベース に保存";
-
-const schema: NotionDatabaseSchema = {
-  databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
-  dataSourceId: "45f3a1c2-76c0-4b39-9cdb-98da2334757b",
-  properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
-    { id: "notes", name: "メモ", type: "rich_text" },
-    { id: "done", name: "確認済み", type: "checkbox" },
-  ],
-};
-
-const form: NotionForm = {
-  clipAction: "bookmark",
-  databaseId: schema.databaseId,
-  dataSourceId: schema.dataSourceId,
-  defaults: [],
-  defaultUrl: "https://example.test/default",
-  detectExistingPages: false,
-  id: "cab599e2-fed0-4506-84fa-9b00ada50792",
-  revision: 1,
-  schemaVersion: 1,
-};
-
-const CREATED_OPTION_ID = "created-option";
-
-const savedPage = {
-  pageId: "0ea6f42e-b942-40dc-8392-07b79563c2b0",
-  url: "https://www.notion.so/story-page",
-};
 
 const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
@@ -142,177 +123,6 @@ const imageForm: NotionForm = {
   ],
 };
 
-const storyImages = {
-  "author-avatar": "https://images.example.com/authors/writer.jpg",
-  "main-image": "https://images.example.com/cover.jpg",
-  "site-icon": "https://images.example.com/favicon.ico",
-};
-
-type Scenario =
-  | "success"
-  | "unconfigured"
-  | "empty"
-  | "forbidden"
-  | "pending"
-  | "optionForbidden"
-  | "lookupFailed"
-  | "unknown";
-
-type StoryDestination = Pick<
-  NotionDatabaseSchema,
-  "databaseId" | "dataSourceId"
-> & { label: string };
-
-type StoryExtras = {
-  createdPage?: unknown;
-  destinationLabel?: string;
-  destinations?: StoryDestination[];
-  forms?: NotionForm[];
-  existingPages?: NotionExistingPages;
-  onRequest?: (request: NotionRequest) => void;
-  readContent?: PopupRuntime["readNotionArticleContent"];
-};
-
-function createPageResult(
-  scenario: Scenario,
-  { createdPage, existingPages }: StoryExtras,
-  allowDuplicate: boolean
-) {
-  if (existingPages && !allowDuplicate) {
-    return Result.succeed(existingPages);
-  }
-  switch (scenario) {
-    case "forbidden":
-      return Result.fail({ kind: "forbidden", status: 403 });
-    case "unknown":
-      return Result.fail({ kind: "unknown-outcome" });
-    case "lookupFailed":
-      return Result.fail({ kind: "network", step: "existing-pages" });
-    default:
-      return Result.succeed(createdPage ?? savedPage);
-  }
-}
-
-function createNotionStoryRuntime(
-  scenario: Scenario,
-  schemaOverride: NotionDatabaseSchema = schema,
-  storyForm: NotionForm = form,
-  extras: StoryExtras = {}
-): PopupRuntime {
-  const {
-    destinationLabel = "記事データベース",
-    destinations = [
-      {
-        databaseId: schema.databaseId,
-        dataSourceId: schema.dataSourceId,
-        label: destinationLabel,
-      },
-    ],
-    forms = [storyForm],
-    onRequest = () => undefined,
-  } = extras;
-  const base = createStoryPopupRuntime({
-    activeTab: {
-      id: 17,
-      title: "タブのタイトル",
-      url: "https://example.test/article",
-    },
-    local: {
-      notionApiToken:
-        scenario === "unconfigured" ? undefined : "ntn_story_dummy",
-      notionForms: scenario === "empty" ? [] : forms,
-    },
-  });
-  function sendMessageToBackground<TRequest, TResponse>(
-    message: TRequest
-  ): Promise<Result.Result<TResponse, string>>;
-  function sendMessageToBackground(
-    message: unknown
-  ): Promise<Result.Result<unknown, string>> {
-    const request = safeParse(NotionRequestSchema, message);
-    if (!request.success) {
-      return base.sendMessageToBackground(message);
-    }
-    onRequest(request.output);
-    if (request.output.action === "notionReadForms") {
-      return Promise.resolve(
-        Result.succeed(Result.succeed(scenario === "empty" ? [] : forms))
-      );
-    }
-    if (request.output.action === "notionResolveDestinations") {
-      return Promise.resolve(
-        Result.succeed(
-          Result.succeed(
-            destinations.map((destination) => ({
-              ...destination,
-              connectionId: "a".repeat(64),
-            }))
-          )
-        )
-      );
-    }
-    if (request.output.action === "notionGetDatabaseSchema") {
-      return Promise.resolve(
-        Result.succeed(
-          Result.succeed({
-            ...schemaOverride,
-            databaseId: request.output.databaseId,
-            dataSourceId: request.output.dataSourceId,
-          })
-        )
-      );
-    }
-    if (request.output.action === "notionCreateOption") {
-      if (scenario === "optionForbidden") {
-        return Promise.resolve(
-          Result.succeed(Result.fail({ kind: "forbidden", status: 403 }))
-        );
-      }
-      const { name, propertyId } = request.output;
-      return Promise.resolve(
-        Result.succeed(
-          Result.succeed({
-            optionId: CREATED_OPTION_ID,
-            properties: schemaOverride.properties.map((property) =>
-              property.id === propertyId && "options" in property
-                ? {
-                    ...property,
-                    options: [
-                      ...property.options,
-                      { id: CREATED_OPTION_ID, name },
-                    ],
-                  }
-                : property
-            ),
-          })
-        )
-      );
-    }
-    if (request.output.action !== "notionCreatePage") {
-      return Promise.resolve(Result.fail("Unexpected Notion story request"));
-    }
-    if (scenario === "pending") {
-      return new Promise(() => undefined);
-    }
-    return Promise.resolve(
-      Result.succeed(
-        createPageResult(
-          scenario,
-          extras,
-          request.output.allowDuplicate === true
-        )
-      )
-    );
-  }
-  return {
-    ...base,
-    openUrl: fn(),
-    readNotionArticleContent:
-      extras.readContent ?? base.readNotionArticleContent,
-    sendMessageToBackground,
-  };
-}
-
 const meta = {
   argTypes: {
     navigate: { control: false },
@@ -360,7 +170,7 @@ export const Saved: Story = {
     ).toHaveFocus();
     await userEvent.tab();
     await expect(
-      canvas.getByRole("combobox", { name: "保存方法" })
+      canvas.getByRole("radio", { name: "リンクのみ" })
     ).toHaveFocus();
     await userEvent.tab();
     const title = canvas.getByRole("textbox", { name: "タイトル" });
@@ -500,7 +310,10 @@ export const ManyFields: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     await expect(
-      canvas.getByText("メモ").querySelector("svg[aria-hidden='true']")
+      canvas
+        .getByText("メモ")
+        .closest(".notion-field-label")
+        ?.querySelector("svg[aria-hidden='true']")
     ).toBeInTheDocument();
     await expect(
       canvas.getByRole("button", { name: "さらに2件のフィールド" })
@@ -530,13 +343,22 @@ export const NumberEmailPhoneFields: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     await expect(
-      canvas.getByText("数量").querySelector("svg.lucide-hash")
+      canvas
+        .getByText("数量")
+        .closest(".notion-field-label")
+        ?.querySelector("svg.lucide-hash")
     ).toBeInTheDocument();
     await expect(
-      canvas.getByText("連絡先メール").querySelector("svg.lucide-at-sign")
+      canvas
+        .getByText("連絡先メール")
+        .closest(".notion-field-label")
+        ?.querySelector("svg.lucide-at-sign")
     ).toBeInTheDocument();
     await expect(
-      canvas.getByText("電話").querySelector("svg.lucide-phone")
+      canvas
+        .getByText("電話")
+        .closest(".notion-field-label")
+        ?.querySelector("svg.lucide-phone")
     ).toBeInTheDocument();
     const count = canvas.getByRole("textbox", { name: "数量" });
     await expect(count).toHaveAttribute("type", "text");
@@ -583,7 +405,10 @@ export const ImageSourceFields: Story = {
       storyImages["author-avatar"]
     );
     await expect(
-      canvas.getByText("アイコン").querySelector("svg.lucide-paperclip")
+      canvas
+        .getByText("アイコン")
+        .closest(".notion-field-label")
+        ?.querySelector("svg.lucide-paperclip")
     ).toBeInTheDocument();
   },
 };
@@ -894,8 +719,6 @@ const SHARED_BOOKMARK = /^「記事データベース · リンクのみ · .*�
 const SHARED_WEBPAGE = /^「記事データベース · Web ページ · .*」を選択$/u;
 const CHOOSE_READING = /^「読書メモ · .*」を選択$/u;
 const FIELD_COUNT = /フィールド/u;
-const WEBPAGE_OPTION = /^Web ページ/u;
-const BOOKMARK_OPTION = /^リンクのみ/u;
 const WEBPAGE_SUMMARY = /^Web ページ · /u;
 
 export const SharedDestinationForms: Story = {
@@ -1027,7 +850,7 @@ export const ExistingPageFound: Story = {
       canvas.getByText("元ページの URL https://example.test/article")
     ).toBeVisible();
     await expect(
-      canvas.queryByRole("combobox", { name: "保存方法" })
+      canvas.queryByRole("radiogroup", { name: "保存方法" })
     ).toBeNull();
     const open = canvas.getByRole("button", { name: "既存ページを開く" });
     const saveNew = canvas.getByRole("button", { name: "新規に保存" });
@@ -1148,37 +971,6 @@ export const ExistingPageLookupFailed: Story = {
   },
 };
 
-const webpageForm: NotionForm = {
-  ...form,
-  clipAction: "webpage-content",
-  content: { imageSource: "main-image", pageContent: true },
-};
-
-const storyParagraph = (text: string): NotionBlock => ({
-  paragraph: { rich_text: [{ text: { content: text }, type: "text" }] },
-  type: "paragraph",
-});
-
-const storyBody = {
-  blocks: [storyParagraph("一段落目"), storyParagraph("二段落目")],
-  truncated: false,
-};
-
-const storyImageBlock: NotionBlock = {
-  image: { external: { url: storyImages["main-image"] }, type: "external" },
-  type: "image",
-};
-
-function webpageRuntime(
-  storyForm: NotionForm,
-  extras: StoryExtras
-): PopupRuntime {
-  return {
-    ...createNotionStoryRuntime("success", schema, storyForm, extras),
-    readNotionArticle: async () => Result.succeed({ images: storyImages }),
-  };
-}
-
 type RequestLog = ReturnType<typeof fn<(request: NotionRequest) => void>>;
 
 const readyRequests: RequestLog = fn();
@@ -1208,8 +1000,8 @@ export const SaveWebpageReady: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     await expect(
-      canvas.getByRole("combobox", { name: "保存方法" })
-    ).toHaveTextContent("Web ページ");
+      canvas.getByRole("radio", { name: "Web ページ" })
+    ).toBeChecked();
     await expect(
       await canvas.findByText("ページに 4 件のブロックを保存します。")
     ).toBeVisible();
@@ -1338,9 +1130,12 @@ export const SaveWebpageEmpty: Story = {
       canvas.getByRole("button", { name: "今回は「リンクのみ」に切り替える" })
     );
     await expect(createdPages(requests)).toHaveLength(0);
+    const bookmark = canvas.getByRole("radio", { name: "リンクのみ" });
+    await expect(bookmark).toBeChecked();
+    await expect(bookmark).toHaveFocus();
     await expect(
-      canvas.getByRole("combobox", { name: "保存方法" })
-    ).toHaveTextContent("リンクのみ");
+      canvas.getByRole("radiogroup", { name: "保存方法" })
+    ).not.toHaveAccessibleDescription(BLOCK_COUNT_NOTICE);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
@@ -1361,16 +1156,13 @@ export const ClipActionSwitch: Story = {
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const page = within(canvasElement.ownerDocument.body);
     const requests = switchRequests;
     await selectForm(canvas);
-    const action = canvas.getByRole("combobox", { name: "保存方法" });
-    await expect(action).toHaveTextContent("リンクのみ");
+    await expect(
+      canvas.getByRole("radio", { name: "リンクのみ" })
+    ).toBeChecked();
     await expect(switchRead).not.toHaveBeenCalled();
-    await userEvent.click(action);
-    await userEvent.click(
-      await page.findByRole("option", { name: WEBPAGE_OPTION })
-    );
+    await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
     await expect(
       await canvas.findByText("ページに 2 件のブロックを保存します。")
     ).toBeVisible();
@@ -1389,8 +1181,8 @@ export const ClipActionSwitch: Story = {
       canvas.getByRole("button", { name: "クリップ画面に戻る" })
     );
     await expect(
-      await canvas.findByRole("combobox", { name: "保存方法" })
-    ).toHaveTextContent("リンクのみ");
+      await canvas.findByRole("radio", { name: "リンクのみ" })
+    ).toBeChecked();
   },
 };
 
@@ -1411,7 +1203,7 @@ export const ClipActionLongDestination: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: CHOOSE_ANY })
     );
-    const action = await canvas.findByRole("combobox", { name: "保存方法" });
+    const action = await canvas.findByRole("radiogroup", { name: "保存方法" });
     const root = canvasElement.getBoundingClientRect();
     const rect = action.getBoundingClientRect();
     await expect(rect.left).toBeGreaterThanOrEqual(root.left);
@@ -1442,12 +1234,13 @@ export const ClipScreen: Story = {
     await expect(heading.getBoundingClientRect().right).toBeLessThanOrEqual(
       switcher.getBoundingClientRect().left
     );
-    const method = canvas.getByRole("combobox", { name: "保存方法" });
+    const method = canvas.getByRole("radiogroup", { name: "保存方法" });
     await expect(method.getBoundingClientRect().top).toBeGreaterThan(
       switcher.getBoundingClientRect().bottom
     );
-    await expect(method).toHaveTextContent("リンクのみ");
-    await expect(method).toHaveAccessibleDescription(
+    const bookmark = canvas.getByRole("radio", { name: "リンクのみ" });
+    await expect(bookmark).toBeChecked();
+    await expect(bookmark).toHaveAccessibleDescription(
       "プロパティだけを保存します。本文は保存しません。"
     );
     await expect(
@@ -1556,22 +1349,19 @@ export const ClipActionOptions: Story = {
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(
-      await canvas.findByRole("combobox", { name: "保存方法" })
+    const bookmark = await canvas.findByRole("radio", { name: "リンクのみ" });
+    const webpage = canvas.getByRole("radio", { name: "Web ページ" });
+    await expect(bookmark).toHaveAccessibleDescription(
+      "プロパティだけを保存します。本文は保存しません。"
+    );
+    await expect(webpage).toHaveAccessibleDescription(
+      "プロパティに加えて、ページの本文も保存します。"
     );
     await expect(
-      await page.findByRole("option", { name: BOOKMARK_OPTION })
+      canvas.getByText("プロパティだけを保存します。本文は保存しません。")
     ).toBeVisible();
     await expect(
-      page.getByText("プロパティだけを保存します。本文は保存しません。", {
-        selector: ".mbu-select-item-description",
-      })
-    ).toBeVisible();
-    await expect(
-      page.getByText("プロパティに加えて、ページの本文も保存します。", {
-        selector: ".mbu-select-item-description",
-      })
+      canvas.getByText("プロパティに加えて、ページの本文も保存します。")
     ).toBeVisible();
   },
 };
