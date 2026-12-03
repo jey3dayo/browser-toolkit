@@ -903,6 +903,36 @@ describe("Notion destination chips: page and form changes", () => {
     expect(tabStops()).toEqual(["読書ログ"]);
   });
 
+  it("goes back to the pressed chip, not the last focused one, when tabbing back from outside the chips", async () => {
+    const { runtime } = testRuntime({
+      forms: FORMS,
+      lastFormId: FORM_B,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+    const buttons = [...(chipGroup()?.querySelectorAll("button") ?? [])];
+    const [pressed, next] = buttons;
+    const tabStops = () => buttons.filter((button) => button.tabIndex === 0);
+
+    await act(async () => {
+      pressed?.focus();
+      await flush(dom.window);
+    });
+    await act(async () => {
+      next?.focus();
+      await flush(dom.window);
+    });
+    expect(tabStops()).toEqual([next]);
+
+    await act(async () => {
+      otherButton().focus();
+      await flush(dom.window);
+    });
+
+    expect(tabStops()).toEqual([pressed]);
+    expect(pressedChip()).toEqual(["別の保存先"]);
+  });
+
   it("does not show a chip for the open form once it was deleted", async () => {
     const sibling: NotionForm = {
       ...FORM,

@@ -1037,11 +1037,8 @@ export async function getNotionDatabaseSchema(
     return schema;
   }
   const databaseUrl = includeDatabaseUrl
-    ? (
-        await fetchNotionDatabase(token, schema.value.databaseId, {
-          priority: "foreground",
-        })
-      )?.url
+    ? (await fetchNotionDatabase(token, schema.value.databaseId, { priority }))
+        ?.url
     : undefined;
   return Result.succeed({
     ...schema.value,

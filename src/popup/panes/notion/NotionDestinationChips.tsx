@@ -102,6 +102,11 @@ export function NotionDestinationChips({
   const tabStopId = [focused, selectedId, items[0]?.form.id].find((id) =>
     items.some(({ form }) => form.id === id)
   );
+  const leave = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setFocused(null);
+    }
+  }, []);
   const select = useCallback(
     (pressed: string[]) => {
       const form = items.find(({ form: item }) => item.id === pressed[0])?.form;
@@ -117,6 +122,7 @@ export function NotionDestinationChips({
         <ToggleGroup
           aria-label={t("notionPane.destinationChips")}
           disabled={disabled}
+          onBlur={leave}
           onValueChange={select}
           value={selectedId ? [selectedId] : []}
           className="notion-destination-chip-group"
