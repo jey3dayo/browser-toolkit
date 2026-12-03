@@ -62,6 +62,11 @@
   user-select: none;
 }
 
+.mbu-radio-label[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .mbu-radio-root {
   display: grid;
   place-items: center;
@@ -72,8 +77,10 @@
   border-radius: var(--radius-pill);
 }
 
-.mbu-radio-root:hover {
-  background: var(--color-surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .mbu-radio-root:hover {
+    background: var(--color-surface-hover);
+  }
 }
 
 .mbu-radio-root:focus-visible {

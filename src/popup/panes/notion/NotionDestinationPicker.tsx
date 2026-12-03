@@ -9,15 +9,15 @@ import {
 } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
-import { Field } from "@/components/shared/Field";
+import { Fieldset } from "@/components/shared/Fieldset";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
-import { ListItemRow } from "@/components/shared/ListItemRow";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { SearchSelect } from "@/components/shared/Select";
-import { Hint, PaneSubtitle } from "@/components/shared/Typography";
+import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import { TruncatedText } from "@/popup/panes/notion/NotionFieldRow";
 import { NotionStaleNotice } from "@/popup/panes/notion/NotionStaleNotice";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import {
@@ -52,6 +52,7 @@ type DestinationLookup =
 type DestinationPickerProps = {
   current: NotionDatabaseOption | null;
   disabled: boolean;
+  notices?: React.ReactNode;
   onChoose: (destination: NotionDatabaseOption) => void;
   onOpenTokenSettings: () => void;
   onRefreshCurrent: () => void;
@@ -97,6 +98,7 @@ type DestinationPickerView = "closed" | "search";
 export function NotionDestinationPicker({
   current,
   disabled,
+  notices,
   onChoose,
   onOpenTokenSettings,
   onRefreshCurrent,
@@ -136,20 +138,20 @@ export function NotionDestinationPicker({
     }
   }, [view]);
 
+  const labelId = `${id}-label`;
+  let body: React.ReactNode;
   if (!current && view !== "search") {
-    return (
+    body = (
       <NotionCreationMethod
         connectRef={trigger}
         disabled={disabled || !savedToken}
         onConnect={openSearch}
       />
     );
-  }
-
-  return (
-    <Stack spacing="small">
-      {current ? (
-        <Field label={t("settings.notion.destination")}>
+  } else {
+    body = (
+      <>
+        {current ? (
           <CurrentNotionDestination
             changeAction={
               <Button
@@ -167,27 +169,39 @@ export function NotionDestinationPicker({
             }
             current={current}
           />
-        </Field>
-      ) : null}
-      {view === "search" ? (
-        <NotionDestinationSearch
-          cancelLabel={t(
-            current
-              ? "notionPane.keepEditing"
-              : "settings.notion.returnToCreation"
-          )}
-          disabled={disabled || !savedToken}
-          id={id}
-          onCancel={close}
-          onChoose={choose}
-          onOpenTokenSettings={onOpenTokenSettings}
-          onRefreshCurrent={onRefreshCurrent}
-          runtime={runtime}
-          savedToken={savedToken}
-          showStaleReason={!current}
-        />
-      ) : null}
-    </Stack>
+        ) : null}
+        {view === "search" ? (
+          <NotionDestinationSearch
+            cancelLabel={t(
+              current
+                ? "notionPane.keepEditing"
+                : "settings.notion.returnToCreation"
+            )}
+            disabled={disabled || !savedToken}
+            id={id}
+            onCancel={close}
+            onChoose={choose}
+            onOpenTokenSettings={onOpenTokenSettings}
+            onRefreshCurrent={onRefreshCurrent}
+            runtime={runtime}
+            savedToken={savedToken}
+            showStaleReason={!current}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Fieldset aria-labelledby={labelId} className="notion-setting-row">
+      <span className="notion-setting-label" id={labelId}>
+        {t("settings.notion.destination")}
+      </span>
+      <div className="notion-setting-control">
+        {body}
+        {notices}
+      </div>
+    </Fieldset>
   );
 }
 
@@ -202,8 +216,7 @@ function NotionCreationMethod({
 }): React.JSX.Element {
   return (
     <Stack spacing="small">
-      <PaneSubtitle>{t("settings.notion.articles")}</PaneSubtitle>
-      <ButtonRow>
+      <ButtonRow className="notion-setting-primary">
         <Button
           disabled={disabled}
           onClick={onConnect}
@@ -227,34 +240,39 @@ function CurrentNotionDestination({
   current: NotionDatabaseOption;
 }): React.JSX.Element {
   const label = displayDestinationLabel(current.label);
+  const details = notionDestinationDetails(
+    label,
+    current.sourceName,
+    current.parentLabel
+  );
   return (
-    <ListItemRow
-      className="notion-current-destination"
-      leading={<Icon aria-hidden="true" name="table" size={16} />}
-      meta={
-        notionDestinationDetails(
-          label,
-          current.sourceName,
-          current.parentLabel
-        ) || undefined
-      }
-      title={label}
-      actions={
-        <ButtonRow>
-          {current.url ? (
-            <a
-              className="btn btn-ghost btn-small"
-              href={current.url}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {t("notionPane.openPage")}
-            </a>
-          ) : null}
-          {changeAction}
-        </ButtonRow>
-      }
-    />
+    <div className="notion-destination-current">
+      <span className="notion-row-icon">
+        <Icon aria-hidden="true" name="table" size={16} />
+      </span>
+      <span className="notion-destination-text">
+        <TruncatedText className="notion-destination-name" text={label} />
+        {details ? (
+          <TruncatedText
+            className="notion-destination-details"
+            text={details}
+          />
+        ) : null}
+      </span>
+      <div className="notion-destination-actions">
+        {current.url ? (
+          <a
+            className="btn btn-ghost btn-small"
+            href={current.url}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {t("notionPane.openPage")}
+          </a>
+        ) : null}
+        {changeAction}
+      </div>
+    </div>
   );
 }
 
