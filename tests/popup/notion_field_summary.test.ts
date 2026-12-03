@@ -45,9 +45,9 @@ describe("closed row values", () => {
     );
   });
 
-  it("shows a column chosen at save time as such, without a page source chip", () => {
+  it("shows a column chosen at save time as a choice, apart from the one typed at clip time", () => {
     expect(fieldRowValue("at-save", tags, undefined)).toEqual({
-      kind: "none",
+      kind: "choose",
       label: "保存時に選択",
     });
   });

@@ -78,6 +78,28 @@ async function expectOptions(
   );
 }
 
+async function expectListFadesAtEnd(
+  page: ReturnType<typeof within>,
+  combobox: HTMLElement
+): Promise<void> {
+  combobox.focus();
+  await userEvent.keyboard("{ArrowDown}");
+  const list = (await page.findAllByRole("option"))[0]?.closest(
+    ".mbu-select-list"
+  );
+  await waitFor(() => {
+    expect(list).not.toBeNull();
+    expect(list && list.scrollHeight > list.clientHeight).toBe(true);
+    expect(
+      list && getComputedStyle(list).getPropertyValue("--mbu-select-list-fade")
+    ).not.toBe("0px");
+  });
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() =>
+    expect(page.queryByRole("listbox")).not.toBeInTheDocument()
+  );
+}
+
 async function openClip(canvas: ReturnType<typeof within>) {
   requests.length = 0;
   await userEvent.click(
@@ -94,6 +116,7 @@ export const SakeColumns: Story = {
     await openClip(canvas);
     const comboboxOf = (name: string) => canvas.getByRole("combobox", { name });
     await expectOptions(page, comboboxOf("rank"), RANK_LABELS);
+    await expectListFadesAtEnd(page, comboboxOf("rank"));
     await expectOptions(page, comboboxOf("カテゴリ"), CATEGORY_LABELS);
     await expectOptions(page, comboboxOf("タグ"), TAG_LABELS);
     await expectOptions(page, comboboxOf("ステータス"), STATUS_LABELS);
@@ -139,5 +162,33 @@ export const SakeSavesWithoutChoosing: Story = {
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await canvas.findByRole("heading", { name: "Notion に保存しました" });
     await expect(createdPages(requests)[0]?.values).toEqual([]);
+  },
+};
+
+const requiredArgs = {
+  ...sakeArgs,
+  runtime: createNotionStoryRuntime(
+    "success",
+    { ...schema, properties: sakeProperties },
+    {
+      ...form,
+      fieldSettings: [{ propertyId: "category", required: true }],
+      fieldSources: chooseAtSaveSources,
+    },
+    { onRequest: (request) => requests.push(request) }
+  ),
+};
+
+export const SakeRequiredColumn: Story = {
+  args: requiredArgs,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openClip(canvas);
+    await canvas.findByRole("combobox", { name: "カテゴリ *" });
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+    await expect(
+      await canvas.findByText("必須のフィールドです。値を入力してください。")
+    ).toBeVisible();
+    await expect(createdPages(requests)).toEqual([]);
   },
 };

@@ -643,11 +643,17 @@ export function useNotionClip(
         return;
       }
       setView({
-        draft: updateNotionClipSchema(draft, selected, schema.value),
+        draft: updateNotionClipSchema(
+          draft,
+          selected,
+          schema.value,
+          view.initialInput.values
+        ),
         initialInput: updateNotionClipSchema(
           { ...draft, input: view.initialInput },
           selected,
-          schema.value
+          schema.value,
+          view.initialInput.values
         ).input,
         screen: "editing",
       });

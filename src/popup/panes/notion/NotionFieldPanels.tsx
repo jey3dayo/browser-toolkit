@@ -48,7 +48,10 @@ function valueSourceOptions(
       ? [{ label: t("settings.notion.valueSource.page"), options: pageOptions }]
       : []),
     ...rest.map((value) => ({
-      disabled: unavailable.includes(value),
+      ...(unavailable.includes(value) && {
+        description: t("settings.notion.valueSource.atSaveUnavailable"),
+        disabled: true,
+      }),
       label: t(`settings.notion.valueSource.${value}`),
       value,
     })),

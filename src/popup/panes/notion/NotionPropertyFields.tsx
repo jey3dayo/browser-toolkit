@@ -19,6 +19,7 @@ import type {
   NotionPropertyValue,
 } from "@/schemas/notion";
 import {
+  isEmptyNotionValue,
   missingRequiredPropertyIds,
   orderNotionProperties,
 } from "@/utils/notion_field_settings";
@@ -237,7 +238,7 @@ function NotionAdditionalFields({
           ...input.values.filter(
             ({ propertyId }) => propertyId !== next.propertyId
           ),
-          next,
+          ...(isEmptyNotionValue(next.value) ? [] : [next]),
         ],
       }),
     [input, onChange]

@@ -5,7 +5,10 @@ import {
   type NotionPropertyValue,
   notionFieldSources,
 } from "@/schemas/notion";
-import { orderNotionProperties } from "@/utils/notion_field_settings";
+import {
+  isEmptyNotionValue,
+  orderNotionProperties,
+} from "@/utils/notion_field_settings";
 
 export type FieldAssignment = {
   fieldSettings: NotionFieldSetting[];
@@ -212,10 +215,6 @@ export function replaceFieldAssignment(
   };
 }
 
-function isEmptyValue(value: NotionPropertyValue["value"]): boolean {
-  return value === "" || (Array.isArray(value) && value.length === 0);
-}
-
 export function fixedSourcesForEmptyRows(
   rows: readonly Pick<NotionProperty, "id" | "type">[],
   fieldSources: readonly NotionFieldMapping[],
@@ -228,7 +227,7 @@ export function fixedSourcesForEmptyRows(
         return false;
       }
       const entry = values.find(({ propertyId }) => propertyId === id);
-      return !entry || isEmptyValue(entry.value);
+      return !entry || isEmptyNotionValue(entry.value);
     })
     .map(({ id, type }) => ({
       propertyId: id,

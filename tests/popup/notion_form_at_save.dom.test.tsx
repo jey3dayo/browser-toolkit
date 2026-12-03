@@ -8,7 +8,6 @@ import {
   dom,
   editorRuntime,
   FORM,
-  getButton,
   menuItems,
   openRow,
   registerNotionPaneFixture,
@@ -44,10 +43,19 @@ const FORM_WITH_ROWS: NotionForm = {
 
 const sourceOptions = () =>
   [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')].map(
-    (option) => ({
-      disabled: option.getAttribute("aria-disabled") === "true",
-      label: option.textContent?.replace("✓", "").trim(),
-    })
+    (option) => {
+      const reason = option
+        .querySelector(".mbu-select-item-description")
+        ?.textContent?.trim();
+      return {
+        disabled: option.getAttribute("aria-disabled") === "true",
+        label: option.textContent
+          ?.replace("✓", "")
+          .replace(reason ?? "", "")
+          .trim(),
+        reason,
+      };
+    }
   );
 
 async function openSourceMenu(name: string) {
@@ -158,6 +166,7 @@ describe("choose-at-save in the form editor", () => {
     expect(sourceOptions()).toContainEqual({
       disabled: true,
       label: "保存時に選択する",
+      reason: "非表示の列では使えません",
     });
   });
 
@@ -166,18 +175,32 @@ describe("choose-at-save in the form editor", () => {
       ...FORM_WITH_ROWS,
       fieldSources: [{ propertyId: "rank", source: "at-save", type: "select" }],
     };
-    const { runtime } = editorRuntime(form, COLUMNS);
+    const { requests, runtime } = editorRuntime(form, COLUMNS);
     await renderFormEditor(runtime, form);
     await click("「rank」の設定");
-    const hidden = menuItems().find(
-      (item) => item.textContent?.trim() === "クリップ画面で非表示"
+    const hidden = menuItems().find((item) =>
+      item.textContent?.trim().startsWith("クリップ画面で非表示")
     );
     expect(hidden?.getAttribute("aria-disabled")).toBe("true");
+    const reasonId = hidden?.getAttribute("aria-describedby");
+    expect(
+      reasonId && dom.window.document.getElementById(reasonId)?.textContent
+    ).toBe("「保存時に選択する」の列は非表示にできません");
     const required = menuItems().find(
       (item) => item.textContent?.trim() === "必須"
     );
     expect(required?.getAttribute("aria-disabled")).not.toBe("true");
     await chooseMenuItem("必須");
-    expect(getButton("フォームを保存")).toBeDefined();
+    await click("フォームを保存");
+    const saved = savedForm(requests);
+    expect(saved.fieldSettings).toContainEqual({
+      propertyId: "rank",
+      required: true,
+    });
+    expect(saved.fieldSources).toContainEqual({
+      propertyId: "rank",
+      source: "at-save",
+      type: "select",
+    });
   });
 });

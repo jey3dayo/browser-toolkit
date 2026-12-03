@@ -301,6 +301,7 @@ export const settings = {
     menu: {
       edit: "値を編集",
       hidden: "クリップ画面で非表示",
+      hiddenUnavailable: "「保存時に選択する」の列は非表示にできません",
       remove: "フィールドを外す",
       removeBlock: "ブロックを外す",
       replace: "別のフィールドに差し替え",
@@ -369,6 +370,7 @@ export const settings = {
     urlProperty: "元ページの URL を入れる列",
     valueSource: {
       "at-save": "保存時に選択する",
+      atSaveUnavailable: "非表示の列では使えません",
       fixed: "固定値",
       none: "なし",
       page: "ページから取得",

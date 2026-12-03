@@ -309,13 +309,40 @@ export function createNotionClipDraft(
   };
 }
 
+function withoutStaleInitialValues(
+  values: NotionCreatePageInput["values"],
+  form: NotionForm,
+  previousInitial: NotionCreatePageInput["values"] | undefined
+): NotionCreatePageInput["values"] {
+  const chosenAtSave = new Set(
+    (form.fieldSources ?? [])
+      .filter(({ source }) => source === "at-save")
+      .map(({ propertyId }) => propertyId)
+  );
+  if (!previousInitial || chosenAtSave.size === 0) {
+    return values;
+  }
+  return values.filter(
+    (entry) =>
+      !(
+        chosenAtSave.has(entry.propertyId) &&
+        previousInitial.some(
+          (initial) =>
+            initial.propertyId === entry.propertyId &&
+            JSON.stringify(initial.value) === JSON.stringify(entry.value)
+        )
+      )
+  );
+}
+
 export function updateNotionClipSchema(
   draft: NotionClipDraft,
   form: NotionForm,
-  schema: NotionDatabaseSchema
+  schema: NotionDatabaseSchema,
+  previousInitial?: NotionCreatePageInput["values"]
 ): NotionClipDraft {
   const { input: kept } = readNotionPropertyInput(
-    draft.input.values,
+    withoutStaleInitialValues(draft.input.values, form, previousInitial),
     schema.properties,
     form.urlPropertyId
   );

@@ -16,14 +16,17 @@ import {
   pageCreates,
   registerNotionPaneFixture,
   render,
+  renderDirect,
   SOURCE_A,
   schema,
+  storageChangeListeners,
   testRuntime,
 } from "./notion_pane_fixture";
 
 registerNotionPaneFixture();
 
 const CHOOSE_RANK_FORM = /rank ← 保存時に選択する.*を選択/u;
+const CHOOSE_REQUIRED_RANK_FORM = /rank は必須.*を選択/u;
 const CHOOSE_CATEGORY_FORM = /カテゴリ ← 保存時に選択する.*を選択/u;
 
 const SAKE_COLUMNS = [
@@ -255,5 +258,150 @@ describe("choose-at-save columns on the clip screen", () => {
     await render(runtime);
     expect(getButton(CHOOSE_RANK_FORM)).toBeDefined();
     expect(getButton(CHOOSE_CATEGORY_FORM)).toBeDefined();
+  });
+
+  it("sends nothing for a column whose choice was cleared", async () => {
+    const { requests, runtime } = sakeRuntime();
+    await openClip(runtime);
+    await choose("rank", "A-");
+    await click("rank の選択を解除");
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageCreates(requests)[0]?.values).toEqual([]);
+  });
+
+  it("sends nothing for a multi-select column whose last choice was removed", async () => {
+    const { requests, runtime } = sakeRuntime();
+    await openClip(runtime);
+    await choose("タグ", "大吟醸");
+    await click("「大吟醸」を解除");
+    await clickSave();
+    expect(pageCreates(requests)[0]?.values).toEqual([]);
+  });
+});
+
+const FIXED_RANK_FORM: NotionForm = {
+  ...SAKE_FORM,
+  defaults: [{ propertyId: "rank", type: "select", value: "rank-S" }],
+  fieldSources: [{ propertyId: "rank", source: "fixed", type: "select" }],
+};
+
+async function publishForm(form: NotionForm) {
+  await act(async () => {
+    for (const listener of storageChangeListeners) {
+      listener({ notionForms: { newValue: [form] } }, "local");
+    }
+    await flush(dom.window);
+  });
+}
+
+describe("reloading a form whose column became choose-at-save", () => {
+  const chosenAtSave: NotionForm = {
+    ...SAKE_FORM,
+    fieldSources: [atSave("rank", "select")],
+    revision: 2,
+  };
+
+  it("drops the fixed value of the previous revision when the column is optional", async () => {
+    const { requests, runtime } = sakeRuntime(FIXED_RANK_FORM);
+    await openClip(runtime);
+    expect(getInput("rank").value).toBe("S");
+    await runtime.storageLocalSet({ notionForms: [chosenAtSave] });
+    await publishForm(chosenAtSave);
+    await click("フォームを再読み込み");
+    expect(getInput("rank").value).toBe("");
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageCreates(requests)[0]?.values).toEqual([]);
+  });
+
+  it("blocks saving a required column until one is chosen after the reload", async () => {
+    const required: NotionForm = {
+      ...chosenAtSave,
+      fieldSettings: [{ propertyId: "rank", required: true }],
+    };
+    const { requests, runtime } = sakeRuntime(FIXED_RANK_FORM);
+    await openClip(runtime);
+    await runtime.storageLocalSet({ notionForms: [required] });
+    await publishForm(required);
+    await click("フォームを再読み込み");
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(0);
+    expect(dom.window.document.body.textContent).toContain(
+      "必須のフィールドです。値を入力してください。"
+    );
+  });
+
+  it("keeps a value the user chose before the reload", async () => {
+    const { requests, runtime } = sakeRuntime(FIXED_RANK_FORM);
+    await openClip(runtime);
+    await choose("rank", "A-");
+    await runtime.storageLocalSet({ notionForms: [chosenAtSave] });
+    await publishForm(chosenAtSave);
+    await click("フォームを再読み込み");
+    await clickSave();
+    expect(pageCreates(requests)[0]?.values).toEqual([
+      { propertyId: "rank", type: "select", value: "rank-A-" },
+    ]);
+  });
+});
+
+describe("choose-at-save columns when the clip screen opens directly", () => {
+  it("creates nothing on opening and blocks saving a required column left unselected", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [
+        {
+          ...SAKE_FORM,
+          fieldSettings: [{ propertyId: "category", required: true }],
+        },
+      ],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, SAKE_COLUMNS))
+          : Result.succeed(PAGE),
+    });
+    await renderDirect(runtime);
+    expect(getInput("カテゴリ *").value).toBe("");
+    expect(pageCreates(requests)).toHaveLength(0);
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(0);
+    expect(dom.window.document.body.textContent).toContain(
+      "必須のフィールドです。値を入力してください。"
+    );
+  });
+});
+
+describe("forms of one destination that differ only by a required choose-at-save column", () => {
+  it("does not call them the same result and names which one is required", async () => {
+    const optional: NotionForm = {
+      ...SAKE_FORM,
+      fieldSources: [atSave("rank", "select")],
+    };
+    const { runtime } = testRuntime({
+      forms: [
+        optional,
+        {
+          ...optional,
+          fieldSettings: [{ propertyId: "rank", required: true }],
+          id: FORM_B,
+        },
+      ],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, SAKE_COLUMNS))
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    const labels = [...dom.window.document.querySelectorAll("button")]
+      .map((button) => button.getAttribute("aria-label") ?? "")
+      .filter((label) => label.endsWith("を選択"));
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      expect(label).not.toContain("同じ設定のフォームと保存結果は同じです");
+    }
+    expect(
+      labels.filter((label) => label.includes("rank は必須"))
+    ).toHaveLength(1);
+    expect(getButton(CHOOSE_REQUIRED_RANK_FORM).disabled).toBe(false);
   });
 });

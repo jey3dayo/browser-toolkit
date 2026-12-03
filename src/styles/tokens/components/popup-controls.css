@@ -155,11 +155,35 @@
   border-top: 1px solid var(--line);
 }
 
+@property --mbu-select-list-fade {
+  inherits: false;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
+@keyframes mbu-select-list-fade {
+  from {
+    --mbu-select-list-fade: var(--spacing-xl);
+  }
+
+  to {
+    --mbu-select-list-fade: 0px;
+  }
+}
+
 .mbu-select-list {
   display: grid;
   gap: 4px;
   max-height: min(280px, calc(100vh - 160px));
   overflow: auto;
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--mbu-select-list-fade)),
+    transparent
+  );
+  animation: mbu-select-list-fade linear both;
+  animation-timeline: scroll(self block);
+  animation-range: calc(100% - var(--spacing-xl)) 100%;
 }
 
 .mbu-select-item {
@@ -189,6 +213,15 @@
 
 .mbu-select-item[data-highlighted] {
   background: var(--color-surface-hover);
+}
+
+.mbu-select-item[data-disabled] {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.mbu-select-item[data-disabled][data-highlighted] {
+  background: transparent;
 }
 
 .mbu-select-item[data-selected] {

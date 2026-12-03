@@ -179,6 +179,7 @@ export const notionPane = {
   originMapping: "元 URL → {{name}}",
   reloadForm: "フォームを再読み込み",
   requiredField: "必須のフィールドです。値を入力してください。",
+  requiredMapping: "{{name}} は必須",
   reselectTab: "対象を選び直す",
   retry: "再試行",
   reviewProperties:

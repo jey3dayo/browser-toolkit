@@ -119,6 +119,11 @@ export function NotionFieldMenu({
         )}
         <MenuCheckboxItem
           checked={Boolean(setting?.hidden)}
+          description={
+            source === "at-save"
+              ? t("settings.notion.menu.hiddenUnavailable")
+              : undefined
+          }
           disabled={source === "at-save"}
           onCheckedChange={changeHidden}
         >

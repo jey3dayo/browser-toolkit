@@ -27,6 +27,12 @@ function isFilledValue(value: NotionPropertyValue["value"]): boolean {
   return Array.isArray(value) ? value.length > 0 : true;
 }
 
+export function isEmptyNotionValue(
+  value: NotionPropertyValue["value"]
+): boolean {
+  return value === "" || (Array.isArray(value) && value.length === 0);
+}
+
 export function missingRequiredPropertyIds(
   properties: readonly NotionProperty[],
   values: readonly NotionPropertyValue[],

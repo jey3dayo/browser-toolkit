@@ -13,7 +13,8 @@ export type NotionRowValue =
   | { fallback?: string; icon: IconName; kind: "page"; label: string }
   | { kind: "fixed"; values: string[] }
   | { kind: "unset" }
-  | { kind: "none"; label: string };
+  | { kind: "none"; label: string }
+  | { kind: "choose"; label: string };
 
 const PAGE_SOURCE_ICONS: Record<PageSource, IconName> = {
   author: "user",
@@ -100,7 +101,7 @@ function sourceValue(
     case "none":
       return { kind: "none", label: t("settings.notion.summary.none") };
     case "at-save":
-      return { kind: "none", label: t("settings.notion.summary.atSave") };
+      return { kind: "choose", label: t("settings.notion.summary.atSave") };
     case "fixed":
       return fixedValue(fixed);
     case "page-title":

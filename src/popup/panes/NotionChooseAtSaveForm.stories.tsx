@@ -17,6 +17,8 @@ import {
   optionsViewports,
 } from "./notionOptionsStorySurface";
 
+const AT_SAVE_OPTION = /^保存時に選択する/u;
+
 const sakeForm: NotionForm = {
   ...fixedChoiceForm,
   defaults: [],
@@ -45,10 +47,19 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const optionLabels = (page: ReturnType<typeof within>) =>
-  page.queryAllByRole("option").map((option: HTMLElement) => ({
-    disabled: option.getAttribute("aria-disabled") === "true",
-    label: option.textContent?.replace("✓", "").trim(),
-  }));
+  page.queryAllByRole("option").map((option: HTMLElement) => {
+    const reason = option
+      .querySelector(".mbu-select-item-description")
+      ?.textContent?.trim();
+    return {
+      disabled: option.getAttribute("aria-disabled") === "true",
+      label: option.textContent
+        ?.replace("✓", "")
+        .replace(reason ?? "", "")
+        .trim(),
+      reason,
+    };
+  });
 
 async function openSourceSelect(
   canvas: ReturnType<typeof within>,
@@ -76,7 +87,7 @@ export const SourceChoices: Story = {
       ])
     );
     await userEvent.click(
-      await page.findByRole("option", { name: "保存時に選択する" })
+      await page.findByRole("option", { name: AT_SAVE_OPTION })
     );
     await waitFor(() =>
       expect(canvas.getByLabelText("「rank」の値の取得元")).toHaveTextContent(
@@ -100,7 +111,17 @@ export const HiddenColumnCannotChoose: Story = {
       expect(optionLabels(page).at(-1)).toEqual({
         disabled: true,
         label: "保存時に選択する",
+        reason: "非表示の列では使えません",
       })
+    );
+    const option = await page.findByRole("option", {
+      name: AT_SAVE_OPTION,
+    });
+    const style = getComputedStyle(option);
+    await expect(style.cursor).toBe("not-allowed");
+    await expect(style.color).not.toBe(
+      getComputedStyle(await page.findByRole("option", { name: "固定値" }))
+        .color
     );
   },
 };
