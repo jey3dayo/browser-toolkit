@@ -31,6 +31,7 @@ import {
   staleStoryRuntime,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
+import { expectReadable } from "./notionOptionsStorySurface";
 
 const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const EDIT_ARTICLES = /^「記事一覧 · .*」を編集$/u;
@@ -890,9 +891,20 @@ export const FormRows: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const [edit] = await canvas.findAllByRole("button", {
+      name: EDIT_ARTICLES,
+    });
     await expect(
-      await canvas.findAllByRole("button", { name: EDIT_ARTICLES })
+      canvas.getAllByRole("button", { name: EDIT_ARTICLES })
     ).toHaveLength(2);
+    const [remove] = canvas.getAllByRole("button", { name: DELETE_ARTICLES });
+    await expect(getComputedStyle(remove).backgroundColor).toBe(
+      getComputedStyle(edit).backgroundColor
+    );
+    await expect(getComputedStyle(remove).color).not.toBe(
+      getComputedStyle(edit).color
+    );
+    await expectReadable([remove]);
   },
 };
 

@@ -1,3 +1,5 @@
+import { type RefObject, useEffect, useState } from "react";
+
 const CONTROL =
   'button, input:not([aria-hidden="true"]):not([type="hidden"]), textarea';
 const REGION = "[data-field-editor], [data-field-panel]";
@@ -25,4 +27,24 @@ export function focusRowEditor(root: HTMLElement, key: string): void {
     .find((control) => control !== null);
   const target = first && !unavailable(first) ? first : rowToggle(root, key);
   target?.focus();
+}
+
+export function useRowPanelReveal(
+  rootRef: RefObject<HTMLElement | null>
+): (key: string) => void {
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => {
+    if (pending === null) {
+      return;
+    }
+    [
+      ...(rootRef.current?.querySelectorAll<HTMLElement>(
+        "[data-field-panel]"
+      ) ?? []),
+    ]
+      .find((panel) => panel.dataset.fieldPanel === pending)
+      ?.scrollIntoView({ block: "nearest" });
+    setPending(null);
+  }, [pending, rootRef]);
+  return setPending;
 }

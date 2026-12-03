@@ -36,6 +36,7 @@ const ANY_TOGGLE = /の編集欄$/u;
 const ANY_ROW_CONTROL = /の値の編集$|の編集欄$/u;
 const FIXED_OPTION = /固定値/u;
 const SETTINGS_BUTTON = /の設定$/u;
+const VISUALLY_HIDDEN_MAX_SIZE = 1;
 
 const meta = {
   args: optionsStoryArgs(storyRuntime(openRowsForm, openRowsProperties)),
@@ -130,6 +131,23 @@ async function expectValueReplacedBySelect(
   ).toBe(round(editor.left));
 }
 
+async function expectFixedValueNamedByRowOnly(
+  fields: HTMLElement,
+  name: string
+): Promise<void> {
+  const panel = required(
+    rowOf(fields, name)
+      .closest(".notion-row")
+      ?.querySelector<HTMLElement>(".notion-row-panel"),
+    "panel"
+  );
+  await expect(within(panel).getByRole("combobox", { name })).toBeVisible();
+  const label = within(panel).getByText(name, { selector: "label" });
+  await expect(label.getBoundingClientRect().height).toBeLessThanOrEqual(
+    VISUALLY_HIDDEN_MAX_SIZE
+  );
+}
+
 async function expectToggleKeepsFocus(
   fields: HTMLElement,
   name: string
@@ -219,6 +237,7 @@ const openRows: Story["play"] = async ({ canvasElement }) => {
   await openEditor(canvas);
   const fields = canvas.getByRole("group", { name: "フィールド" });
   await expectValueReplacedBySelect(fields, "Status");
+  await expectFixedValueNamedByRowOnly(fields, "Status");
   await expectValueReplacedBySelect(fields, "Name");
   await expectToggleKeepsFocus(fields, "Tags");
   await expectMenuEditMovesToEditor(fields, "Summary");

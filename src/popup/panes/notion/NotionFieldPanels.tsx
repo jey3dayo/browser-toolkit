@@ -176,6 +176,7 @@ export function FieldPanel({
         disabled={disabled}
         entry={entry}
         error={error}
+        labelHidden
         onChange={onChange}
         onCreateOption={onCreateOption}
         property={property}

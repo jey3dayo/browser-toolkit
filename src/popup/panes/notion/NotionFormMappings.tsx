@@ -26,7 +26,10 @@ import {
   urlRowValue,
 } from "@/popup/panes/notion/notionFieldSummary";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
-import { focusRowEditor } from "@/popup/panes/notion/notionRowFocus";
+import {
+  focusRowEditor,
+  useRowPanelReveal,
+} from "@/popup/panes/notion/notionRowFocus";
 import type {
   NotionCreatePageInput,
   NotionFieldMapping,
@@ -267,22 +270,29 @@ export function NotionFormMappings({
       setFocusTarget(null);
     }
   }, [focusTarget]);
+  const showPanel = useRowPanelReveal(rootRef);
 
   const toggle = useCallback(
-    (key: string) =>
+    (key: string) => {
       setOpen((current) => {
         const next = new Set(current);
         if (!next.delete(key)) {
           next.add(key);
         }
         return next;
-      }),
-    []
+      });
+      showPanel(key);
+    },
+    [showPanel]
   );
-  const reveal = useCallback((key: string) => {
-    setOpen((current) => new Set([...current, key]));
-    setFocusTarget({ key, kind: "editor" });
-  }, []);
+  const reveal = useCallback(
+    (key: string) => {
+      setOpen((current) => new Set([...current, key]));
+      setFocusTarget({ key, kind: "editor" });
+      showPanel(key);
+    },
+    [showPanel]
+  );
   const editField = useCallback(
     (property: NotionProperty) => reveal(fieldKey(property.id)),
     [reveal]
@@ -299,8 +309,9 @@ export function NotionFormMappings({
       onFieldReplace(from, to);
       setOpen((current) => new Set([...current, fieldKey(to.id)]));
       setFocusTarget({ kind: "menu", propertyId: to.id });
+      showPanel(fieldKey(to.id));
     },
-    [onFieldReplace]
+    [onFieldReplace, showPanel]
   );
   const removeField = useCallback(
     (property: NotionProperty) => {

@@ -38,7 +38,10 @@ import {
   pageContentValue,
   reorderFormBlockRows,
 } from "@/popup/panes/notion/notionFormBlocks";
-import { focusRowEditor } from "@/popup/panes/notion/notionRowFocus";
+import {
+  focusRowEditor,
+  useRowPanelReveal,
+} from "@/popup/panes/notion/notionRowFocus";
 import {
   NOTION_FORM_BLOCK_LIMIT,
   NOTION_FORM_BLOCK_TYPES,
@@ -464,22 +467,29 @@ export function NotionFormContentBlocks({
       setFocusTarget(null);
     }
   }, [focusTarget]);
+  const showPanel = useRowPanelReveal(rootRef);
 
   const toggle = useCallback(
-    (key: string) =>
+    (key: string) => {
       setOpen((current) => {
         const next = new Set(current);
         if (!next.delete(key)) {
           next.add(key);
         }
         return next;
-      }),
-    []
+      });
+      showPanel(key);
+    },
+    [showPanel]
   );
-  const edit = useCallback((key: string) => {
-    setOpen((current) => new Set([...current, key]));
-    setFocusTarget({ id: key, kind: "editor" });
-  }, []);
+  const edit = useCallback(
+    (key: string) => {
+      setOpen((current) => new Set([...current, key]));
+      setFocusTarget({ id: key, kind: "editor" });
+      showPanel(key);
+    },
+    [showPanel]
+  );
   const add = useCallback(
     (type: NotionFormBlock["type"]) => {
       const row = { block: newFormBlock(type), id: crypto.randomUUID() };

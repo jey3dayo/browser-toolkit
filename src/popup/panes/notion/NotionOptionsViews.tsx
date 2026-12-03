@@ -298,11 +298,12 @@ function NotionFormRow({
             aria-describedby={describedBy}
             aria-label={t("settings.notion.deleteForm", { name: label })}
             aria-expanded={activeDeletion}
+            className="notion-form-delete"
             disabled={locked || comparison?.blocked}
             onClick={requestDeletion}
             size="small"
             type="button"
-            variant="danger"
+            variant="ghost"
           >
             {t("common.delete")}
           </Button>
