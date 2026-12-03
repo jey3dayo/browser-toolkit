@@ -37,21 +37,9 @@ export function captureNotionArticleBody(expectedUrl: string) {
     "dialog",
   ]);
   const EXCLUDED_ROLES = new Set(["navigation", "complementary"]);
-  const COMMENT_SECTION_NAMES = new Set([
-    "comments",
-    "commentscontainer",
-    "commentsarea",
-    "commentslist",
-    "disqusthread",
-  ]);
-  const META_SELECTOR = "h1, h2, h3, h4, h5, h6, time, address, a";
   const SECTIONING =
     "article, main, section, aside, nav, blockquote, figure, li, td, th";
-  const HEADER_BODY_BLOCKS = "p, ul, ol, figure, blockquote";
-  const MAX_HEADER_RAW_TEXT = 2000;
-  const MAX_HEADER_LOOSE_TEXT = 40;
-  const MAX_HEADER_TEXT = 300;
-  const NAME_SEPARATORS = /[-_]/gu;
+  const HEADER_META = "time, address, a[rel~='author']";
   const LANGUAGE_PREFIXES = ["language-", "lang-"];
 
   type WalkAction = "descend" | "skip" | "stop";
@@ -241,7 +229,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return { nodes: [], truncated };
   }
 
-  const completeScan = !truncated;
   let nodeCount = 0;
   let textLength = 0;
   let stopped = false;
@@ -295,47 +282,24 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return undefined;
   };
 
-  const hasContentAfter = (element: Element, boundary: Element): boolean => {
-    for (
-      let node: Element | null = element;
-      node && node !== boundary;
-      node = node.parentElement
-    ) {
-      for (
-        let sibling = node.nextSibling;
-        sibling;
-        sibling = sibling.nextSibling
-      ) {
-        const visible = isElement(sibling)
-          ? !isExcluded(sibling) &&
-            ((lengths.get(sibling) ?? 0) > 0 || sibling.querySelector("img"))
-          : (sibling.textContent ?? "").trim() !== "";
-        if (visible) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
-
-  const namesCommentSection = (element: Element): boolean => {
-    const names = [element.id, ...Array.from(element.classList)];
-    return names.some((name) => {
-      const local = name.slice(name.lastIndexOf("_") + 1);
-      return [name, local].some((candidate) =>
-        COMMENT_SECTION_NAMES.has(
-          candidate.replace(NAME_SEPARATORS, "").toLowerCase()
-        )
-      );
-    });
-  };
-
-  const metaTextLength = (header: Element): number => {
+  const solidLength = (text: string): number => {
     let length = 0;
-    for (const element of Array.from(header.querySelectorAll(META_SELECTOR))) {
-      const outer = element.parentElement?.closest(META_SELECTOR);
-      if (!(outer && header.contains(outer))) {
-        length += collapsedLength(element.textContent ?? "");
+    for (const char of text) {
+      length += char.trim() === "" ? 0 : char.length;
+    }
+    return length;
+  };
+
+  const headerMetaLength = (header: Element): number => {
+    const title = header.querySelector("h1");
+    const meta = [
+      ...(title ? [title] : []),
+      ...Array.from(header.querySelectorAll(HEADER_META)),
+    ];
+    let length = 0;
+    for (const element of meta) {
+      if (!meta.some((other) => other !== element && other.contains(element))) {
+        length += solidLength(element.textContent ?? "");
       }
     }
     return length;
@@ -343,31 +307,15 @@ export function captureNotionArticleBody(expectedUrl: string) {
 
   const isMetaHeader = (header: Element): boolean => {
     const owner = header.parentElement?.closest(SECTIONING);
-    const raw = header.textContent ?? "";
-    if (
-      !(owner?.localName === "article" || owner?.localName === "main") ||
-      raw.length > MAX_HEADER_RAW_TEXT ||
-      !header.querySelector("time") ||
-      header.querySelector(HEADER_BODY_BLOCKS)
-    ) {
-      return false;
-    }
-    const total = collapsedLength(raw);
     return (
-      total <= MAX_HEADER_TEXT &&
-      total - metaTextLength(header) <= MAX_HEADER_LOOSE_TEXT &&
-      Array.from(header.querySelectorAll<HTMLImageElement>("img")).every(
-        isTinyImage
-      )
+      (owner?.localName === "article" || owner?.localName === "main") &&
+      header.querySelector("time") !== null &&
+      Array.from(header.querySelectorAll("img"))
+        .filter(isImage)
+        .every(isTinyImage) &&
+      solidLength(header.textContent ?? "") <= headerMetaLength(header)
     );
   };
-
-  const isPageChrome = (element: Element): boolean =>
-    element.localName === "header"
-      ? isMetaHeader(element)
-      : completeScan &&
-        namesCommentSection(element) &&
-        !hasContentAfter(element, root);
 
   const preNodeAction = (node: Node, depth: number): WalkAction => {
     if (stopped) {
@@ -436,7 +384,10 @@ export function captureNotionArticleBody(expectedUrl: string) {
     element: Element,
     depth: number
   ): NotionArticleBodyNode | undefined => {
-    if (isExcluded(element) || isPageChrome(element)) {
+    if (
+      isExcluded(element) ||
+      (element.localName === "header" && isMetaHeader(element))
+    ) {
       return undefined;
     }
     if (depth > MAX_DEPTH) {
