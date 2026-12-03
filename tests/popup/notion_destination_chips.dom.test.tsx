@@ -1089,7 +1089,7 @@ describe("Notion destination chips: final review fixes", () => {
   it("puts the save method inside the held part, and does not carry a choice made during the switch into the next form", async () => {
     const gate = deferred<Result.Result<unknown, never>>();
     const stalled: { on: boolean } = { on: false };
-    const { runtime } = testRuntime({
+    const { requests, runtime } = testRuntime({
       forms: [FORM, SECOND_FORM],
       lastFormId: FORM_A,
       resolveDestinations: resolveNames,
@@ -1120,6 +1120,10 @@ describe("Notion destination chips: final review fixes", () => {
     });
     expect(heading()).toBe("別の保存先");
     expect(selectedClipAction()).toBe("リンクのみ");
+
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
   });
 
   it("asks for chip-only destinations in the background, and for the form to open in the foreground", async () => {
