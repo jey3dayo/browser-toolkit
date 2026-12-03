@@ -35,6 +35,7 @@ const READABLE_VALUE_MIN_WIDTH = 96;
 const LEAD_CHIP_MIN_WIDTH = 72;
 const STACKED_MAX_WIDTH = 520;
 const TIGHT_MARGIN = 20;
+const RESTING_LINE_TOLERANCE = 1;
 
 const meta = {
   args: optionsStoryArgs(storyRuntime(closedRowsForm, closedRowsProperties)),
@@ -260,6 +261,85 @@ export const ClosedRowsPopupSize: Story = {
     await waitFor(() => expect(fade()).toBe("1"));
     scroller.scrollTo(0, scroller.scrollHeight);
     await waitFor(() => expect(fade()).toBe("0"));
+  },
+};
+
+type RestingLine = (footerTop: number, scroller: Element) => number;
+
+const atFooterEdge: RestingLine = (footerTop) => footerTop;
+const atScrollPaddingEdge: RestingLine = (_footerTop, scroller) =>
+  scroller.clientHeight -
+  Number.parseFloat(getComputedStyle(scroller).scrollPaddingBottom);
+
+async function expectOpenedPanelClearsFooter(
+  canvasElement: HTMLElement,
+  { control, group, name }: { control: string; group: string; name: string },
+  restingLine: RestingLine
+): Promise<void> {
+  const summary = rowNamed(
+    within(canvasElement).getByRole("group", { name: group }),
+    name
+  );
+  const footer = required(
+    canvasElement.querySelector(".notion-form-footer"),
+    "footer"
+  );
+  const scroller = required(document.scrollingElement, "scroller");
+  const footerTop = () => footer.getBoundingClientRect().top;
+  const offset = () =>
+    summary.getBoundingClientRect().bottom - restingLine(footerTop(), scroller);
+  scroller.scrollBy(0, offset());
+  await waitFor(() =>
+    expect(Math.abs(offset())).toBeLessThanOrEqual(RESTING_LINE_TOLERANCE)
+  );
+
+  const trigger = within(summary).getByRole("button", { name: control });
+  trigger.focus({ preventScroll: true });
+  trigger.click();
+  const row = required(summary.parentElement, `${name} row`);
+  await waitFor(() =>
+    expect(
+      part(row, "notion-row-panel").getBoundingClientRect().bottom
+    ).toBeLessThanOrEqual(footerTop())
+  );
+  await expect(part(row, "notion-row-panel")).toBeVisible();
+}
+
+export const OpenedRowClearsFooter: Story = {
+  globals: { viewport: { value: "popupSize" } },
+  play: async ({ canvasElement }) => {
+    await openEditor(within(canvasElement));
+    await expectOpenedPanelClearsFooter(
+      canvasElement,
+      { control: "「Status」の編集欄", group: "フィールド", name: "Status" },
+      atFooterEdge
+    );
+    await expectOpenedPanelClearsFooter(
+      canvasElement,
+      {
+        control: "「Category」の値の編集",
+        group: "フィールド",
+        name: "Category",
+      },
+      atScrollPaddingEdge
+    );
+  },
+};
+
+export const OpenedBlockRowClearsFooter: Story = {
+  args: { runtime: storyRuntime(contentRowsForm) },
+  globals: { viewport: { value: "popupSize" } },
+  play: async ({ canvasElement }) => {
+    await openEditor(within(canvasElement));
+    await expectOpenedPanelClearsFooter(
+      canvasElement,
+      {
+        control: "「ブロック 1（画像）」の編集欄",
+        group: "ページに入れるブロック",
+        name: "画像",
+      },
+      atFooterEdge
+    );
   },
 };
 

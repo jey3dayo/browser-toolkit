@@ -11,5 +11,7 @@ export function createPopupDom(
     </body>
   </html>`;
 
-  return new JSDOM(html, { url });
+  const dom = new JSDOM(html, { url });
+  dom.window.Element.prototype.scrollIntoView = () => undefined;
+  return dom;
 }
