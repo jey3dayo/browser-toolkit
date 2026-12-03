@@ -380,6 +380,22 @@ export const OptionsNarrowStacked: Story = {
   },
 };
 
+export const StacksByContainerWidth: Story = {
+  args: paneArgs(layoutRuntime()),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields container"
+    );
+    fields.style.width = `${STACKED_MAX_WIDTH}px`;
+    await expectStacked(canvasElement);
+    fields.style.width = `${STACKED_MAX_WIDTH + 1}px`;
+    await expectTwoColumns(canvasElement);
+  },
+};
+
 export const PopupLongNames: Story = {
   args: paneArgs(layoutRuntime()),
   play: async ({ canvasElement }) => {

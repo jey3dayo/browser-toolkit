@@ -49,9 +49,9 @@ function NotionClipActionGroup({
     [changeAction]
   );
   const switchToBookmark = useCallback(() => {
-    focusSelectedRequested.current = true;
+    focusSelectedRequested.current = !disabled;
     changeAction("bookmark");
-  }, [changeAction]);
+  }, [changeAction, disabled]);
   useEffect(() => {
     if (action === "bookmark" && focusSelectedRequested.current) {
       focusSelectedRequested.current = false;
