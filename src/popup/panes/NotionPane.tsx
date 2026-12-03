@@ -14,6 +14,7 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { t } from "@/i18n";
 import type {
   HomeFocusRequest,
+  NotionEditSection,
   NotionFocusTarget,
   PaneNavigator,
   PaneSurface,
@@ -77,7 +78,11 @@ type NotionPaneProps = PopupPaneBaseProps & {
   isActive?: boolean;
   onBack?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
-  onEditForm?: (form: NotionForm, target: ClipTarget | null) => void;
+  onEditForm?: (
+    form: NotionForm,
+    target: ClipTarget | null,
+    section?: NotionEditSection
+  ) => void;
   navigate: PaneNavigator;
   resumeTarget?: ClipTarget;
   surface: PaneSurface;
@@ -340,13 +345,12 @@ export function NotionPane({
   const dirtyRef = useRef<boolean>(false);
   const { confirm, confirmation } = useNotionConfirmation();
   const goToOptions = useCallback(
-    (focus: NotionFocusTarget, editedFormId?: string) => {
+    (
+      focus: NotionFocusTarget,
+      edited?: { formId: string; section?: NotionEditSection }
+    ) => {
       const proceed = () =>
-        navigate("pane-notion", {
-          focus,
-          formId: editedFormId,
-          surface: "options",
-        });
+        navigate("pane-notion", { focus, ...edited, surface: "options" });
       if (surface === "popup" && dirtyRef.current) {
         confirm(proceed);
       } else {
@@ -475,21 +479,25 @@ export function NotionPane({
     }
   }, [back, confirm, dirty, onBack]);
   const { editTarget } = clip;
-  const editForm = useCallback(() => {
-    if (!form) {
-      return;
-    }
-    if (!onEditForm) {
-      goToOptions("notion-edit-form", form.id);
-      return;
-    }
-    const proceed = () => onEditForm(form, editTarget());
-    if (dirty) {
-      confirm(proceed);
-    } else {
-      proceed();
-    }
-  }, [confirm, dirty, editTarget, form, goToOptions, onEditForm]);
+  const editForm = useCallback(
+    (section?: NotionEditSection) => {
+      if (!form) {
+        return;
+      }
+      if (!onEditForm) {
+        goToOptions("notion-edit-form", { formId: form.id, section });
+        return;
+      }
+      const proceed = () => onEditForm(form, editTarget(), section);
+      if (dirty) {
+        confirm(proceed);
+      } else {
+        proceed();
+      }
+    },
+    [confirm, dirty, editTarget, form, goToOptions, onEditForm]
+  );
+  const editFromHeading = useCallback(() => editForm(), [editForm]);
   const { reselect, retrySelection } = clip;
   const reselectTarget = useCallback(() => {
     requestHeadingFocus();
@@ -600,13 +608,17 @@ export function NotionPane({
           <NotionClipHeadingActions
             disabled={view.screen === "editing" && Boolean(view.busy)}
             editDisabled={view.screen === "loading"}
-            onEdit={editForm}
+            onEdit={editFromHeading}
             onSwitch={handleBack}
             toOptionsList={Boolean(onBack)}
           />
         )}
       </NotionClipHeading>
-      <NotionClipActionControl content={clip.content} view={view} />
+      <NotionClipActionControl
+        content={clip.content}
+        onEdit={editForm}
+        view={view}
+      />
       <NotionClipLoadStatus
         onBack={onBack ?? back}
         onReselect={reselectTarget}

@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import type { NotionEditSection } from "@/popup/panes";
 import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import {
   canTryClipFrom,
@@ -86,11 +87,16 @@ export function useNotionOptionsEditing({
     [creating, editing, leaveEditor, setDirty, setForms, setListNotice, setView]
   );
   const editFromClip = useCallback(
-    (form: NotionForm, target: ClipTarget | null) => {
+    (
+      form: NotionForm,
+      target: ClipTarget | null,
+      section?: NotionEditSection
+    ) => {
       setDirty(false);
       setView({
         form: findNotionForm(forms, form.id) ?? form,
         origin: { from: "clip", target },
+        section,
         type: "edit",
       });
     },

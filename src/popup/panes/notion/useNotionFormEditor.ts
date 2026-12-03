@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { t } from "@/i18n";
+import type { NotionEditSection } from "@/popup/panes";
 import {
   acceptsCreatedOption,
   addFieldAssignment,
@@ -41,6 +42,7 @@ import {
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
+import { useNotionEditorArrival } from "@/popup/panes/notion/useNotionEditorArrival";
 import {
   sameDestination,
   useNotionFormSchema,
@@ -68,6 +70,7 @@ import { notionDestinationId } from "@/utils/notion_destination";
 
 export type NotionFormEditorProps = {
   form?: NotionForm;
+  initialSection?: NotionEditSection;
   knownDestination?: NotionDatabaseOption;
   savedToken: string | null;
   stale: boolean;
@@ -141,6 +144,7 @@ function useNotionEditorDestination(
 export function useNotionFormEditor({
   confirmDestinationChange,
   form,
+  initialSection,
   knownDestination,
   onDirtyChange,
   onSaved,
@@ -150,7 +154,6 @@ export function useNotionFormEditor({
 }: NotionFormEditorProps) {
   const id = useId();
   const headingId = `${id}-heading`;
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const saving = useRef<boolean>(false);
   const [pending, setPending] = useState(false);
   const [formId] = useState(() => form?.id ?? crypto.randomUUID());
@@ -190,10 +193,6 @@ export function useNotionFormEditor({
           }
         : null
   );
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-
   const {
     clearSchema,
     knownProperties,
@@ -213,6 +212,11 @@ export function useNotionFormEditor({
     selection,
     savedToken,
     knownDestination
+  );
+  const { contentRef, headingRef } = useNotionEditorArrival(
+    initialSection,
+    schema.status,
+    resolving
   );
   const refresh = useCallback(() => {
     refreshName();
@@ -640,6 +644,7 @@ export function useNotionFormEditor({
     changeUrlColumn,
     clipAction,
     content,
+    contentRef,
     coverSource,
     createOption,
     currentDestination,

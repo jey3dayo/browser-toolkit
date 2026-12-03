@@ -26,6 +26,7 @@ import {
   coercePaneId,
   getDefaultPane,
   type HomeFocusRequest,
+  type NotionEditSection,
   type NotionFocusRequest,
   type PaneFocusTarget,
   type PaneId,
@@ -62,9 +63,14 @@ type CreateLinkInitialState = {
 
 type FocusRequest = { target: "token" } | NotionFocusRequest | HomeFocusRequest;
 
+type EditedForm = {
+  formId?: string | null;
+  section?: NotionEditSection | null;
+};
+
 function requestFocus(
   target: PaneFocusTarget | null,
-  formId: string | null = null
+  { formId, section }: EditedForm = {}
 ): FocusRequest | null {
   if (target === "token") {
     return { target };
@@ -73,7 +79,7 @@ function requestFocus(
     return { target };
   }
   if (target === "notion-edit-form" && formId) {
-    return { formId, target };
+    return { formId, section: section ?? undefined, target };
   }
   return target ? { target } : null;
 }
@@ -112,7 +118,7 @@ export function PopupApp({
   );
   const [focusRequest, setFocusRequest] = useState(() =>
     initialHash.paneId === tabValue
-      ? requestFocus(initialHash.focus, initialHash.formId)
+      ? requestFocus(initialHash.focus, initialHash)
       : null
   );
 
@@ -126,11 +132,11 @@ export function PopupApp({
     (
       paneId: PaneId,
       focus: PaneFocusTarget | null = null,
-      formId: string | null = null
+      edited: EditedForm = {}
     ) => {
       const proceed = () => {
         setTabValue(paneId);
-        setFocusRequest(requestFocus(focus, formId));
+        setFocusRequest(requestFocus(focus, edited));
       };
       if (tabValue === "pane-notion" && (paneId !== tabValue || focus)) {
         const guard = notionNavigationGuard.current;
@@ -150,7 +156,7 @@ export function PopupApp({
         canSurfaceRender(surface, paneId) &&
         (!options?.surface || options.surface === surface)
       ) {
-        selectPane(paneId, options?.focus, options?.formId);
+        selectPane(paneId, options?.focus, options);
         return;
       }
 
@@ -186,11 +192,8 @@ export function PopupApp({
   );
 
   const syncFromHash = useEffectEvent(() => {
-    const {
-      paneId: hashPaneId,
-      focus,
-      formId,
-    } = parsePaneHash(window.location.hash);
+    const hash = parsePaneHash(window.location.hash);
+    const { paneId: hashPaneId, focus } = hash;
     if (!hashPaneId) {
       return;
     }
@@ -211,7 +214,7 @@ export function PopupApp({
         (paneId === "pane-notion" && surface === "options"
           ? "notion-forms"
           : null),
-      formId
+      hash
     );
   });
 

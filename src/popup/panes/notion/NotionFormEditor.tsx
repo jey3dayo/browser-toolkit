@@ -47,6 +47,7 @@ export function NotionFormEditor(
     changeUrlColumn,
     clipAction,
     content,
+    contentRef,
     coverSource,
     createOption,
     currentFieldSources,
@@ -204,6 +205,7 @@ export function NotionFormEditor(
           disabled={pending || schema.status !== "ready"}
           onBlockRowsChange={setBlockRows}
           onChange={setContent}
+          sectionRef={contentRef}
           submitAttempt={submitAttempt}
           submitted={submitted}
         />

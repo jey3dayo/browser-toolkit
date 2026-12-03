@@ -22,6 +22,7 @@ export function NotionFormContentFields({
   disabled,
   onBlockRowsChange,
   onChange,
+  sectionRef,
   submitAttempt,
   submitted,
 }: {
@@ -32,6 +33,7 @@ export function NotionFormContentFields({
   disabled: boolean;
   onBlockRowsChange: (rows: FormBlockRow[]) => void;
   onChange: (content: NotionFormContent) => void;
+  sectionRef: React.Ref<HTMLElement>;
   submitAttempt: number;
   submitted: boolean;
 }): React.JSX.Element {
@@ -61,7 +63,13 @@ export function NotionFormContentFields({
     [onChange, pageContent]
   );
   return (
-    <Fieldset legend={t("settings.notion.content")} legendVariant="editor">
+    <Fieldset
+      className="notion-form-content"
+      legend={t("settings.notion.content")}
+      legendVariant="editor"
+      ref={sectionRef}
+      tabIndex={-1}
+    >
       <Stack spacing="small">
         <SwitchField
           aria-describedby={paused ? `${id}-paused` : undefined}
