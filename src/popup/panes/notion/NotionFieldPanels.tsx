@@ -93,10 +93,12 @@ export function FieldSourceSelect({
 
 function OptionalFallback({
   children,
+  disabled,
   failed,
   filled,
 }: {
   children: React.ReactNode;
+  disabled: boolean;
   failed: boolean;
   filled: boolean;
 }): React.JSX.Element {
@@ -120,7 +122,13 @@ function OptionalFallback({
   if (!shown) {
     return (
       <div>
-        <Button onClick={reveal} size="small" type="button" variant="outline">
+        <Button
+          disabled={disabled}
+          onClick={reveal}
+          size="small"
+          type="button"
+          variant="outline"
+        >
           {t("settings.notion.setFallback")}
         </Button>
       </div>
@@ -162,6 +170,7 @@ export function FieldPanel({
   if (property.type === "rich_text" && source === "page-title") {
     return (
       <OptionalFallback
+        disabled={disabled}
         failed={Boolean(error)}
         filled={typeof entry?.value === "string" && entry.value !== ""}
       >
@@ -211,7 +220,11 @@ export function TitlePanel({
   }
   if (source === "page-title") {
     return (
-      <OptionalFallback failed={Boolean(error)} filled={value !== ""}>
+      <OptionalFallback
+        disabled={disabled}
+        failed={Boolean(error)}
+        filled={value !== ""}
+      >
         <NotionTextField
           disabled={disabled}
           error={error}
@@ -244,7 +257,11 @@ export function UrlPanel({
   return (
     <Stack spacing="small">
       {notice}
-      <OptionalFallback failed={Boolean(error)} filled={value !== ""}>
+      <OptionalFallback
+        disabled={disabled}
+        failed={Boolean(error)}
+        filled={value !== ""}
+      >
         <NotionTextField
           disabled={disabled}
           error={error}

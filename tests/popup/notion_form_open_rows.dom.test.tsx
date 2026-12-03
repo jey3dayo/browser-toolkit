@@ -92,8 +92,11 @@ async function type(label: string, value: string) {
   });
 }
 
-async function renderRows(form: NotionForm = rowsForm) {
-  const { requests, runtime } = editorRuntime(form, columns);
+async function renderRows(
+  form: NotionForm = rowsForm,
+  properties: NotionDatabaseSchema["properties"] = columns
+) {
+  const { requests, runtime } = editorRuntime(form, properties);
   await renderFormEditor(runtime, form);
   return requests;
 }
@@ -136,6 +139,27 @@ describe("Notion form rows: opening and focus", () => {
     await click("「元ページの URL」の値の編集");
     expect(expanded("元ページの URL")).toBe("true");
     expect(labelOf(active())).toBe("元ページの URL を入れる列");
+  });
+
+  it("opens the URL row on its fallback control when the destination has no URL column to choose", async () => {
+    await renderRows(
+      {
+        ...rowsForm,
+        defaults: rowsForm.defaults.filter(
+          ({ propertyId }) => propertyId !== "source"
+        ),
+        urlPropertyId: undefined,
+      },
+      columns.filter((column) => column.type !== "url")
+    );
+    await click("「元ページの URL」の値の編集");
+    expect(expanded("元ページの URL")).toBe("true");
+    expect(
+      dom.window.document.querySelector(
+        '[aria-label="元ページの URL を入れる列"]'
+      )
+    ).toBeNull();
+    expect(active()).toBe(getButton(SET_FALLBACK));
   });
 
   it("offers no value button or toggle for a row that cannot be opened", async () => {
@@ -217,6 +241,22 @@ describe("Notion form rows: fallback value", () => {
       dom.window.document.querySelector('[role="alert"]')?.textContent
     ).toBe("タイトルを確認してください。");
     expect(hasButton(SET_FALLBACK)).toBe(false);
+  });
+
+  it("disables the button that reveals the input while the panel is disabled", async () => {
+    await act(async () => {
+      root.render(
+        <TitlePanel
+          disabled
+          id="title-fallback"
+          onChange={noop}
+          source="page-title"
+          value=""
+        />
+      );
+      await flush(dom.window);
+    });
+    expect(getButton(SET_FALLBACK).disabled).toBe(true);
   });
 });
 
