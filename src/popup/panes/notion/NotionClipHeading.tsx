@@ -156,7 +156,11 @@ export function NotionClipDestinationBlock({
 }): React.JSX.Element {
   const items = useDestinationChipItems({ chips, comparisons, forms, options });
   const awaiting = awaitsRememberedTarget(view);
-  const chipRow = items.length > 0 && !awaiting;
+  const selectedNamed =
+    !selectedId ||
+    items.some(({ form }) => form.id === selectedId) ||
+    !forms?.some(({ id }) => id === selectedId);
+  const chipRow = items.length > 0 && !awaiting && selectedNamed;
   const disabled = view.screen === "editing" && Boolean(view.busy);
   const actions = awaiting ? null : (
     <NotionClipHeadingActions

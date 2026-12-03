@@ -399,7 +399,7 @@ export function useNotionClip(
   const chipView = useNotionChips({
     baseComparisons: comparisons,
     baseOptions: destinations.options,
-    clipTabId,
+    clipUrl: view.screen === "editing" ? view.draft.tab.url : undefined,
     deciding,
     direct,
     form,

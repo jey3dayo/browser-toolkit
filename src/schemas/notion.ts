@@ -564,6 +564,7 @@ const NotionResolveDestinationsRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...CachedReadFields,
   action: literal("notionResolveDestinations"),
+  background: optional(literal(true)),
   destinations: array(NotionDatabaseDestinationSchema),
 });
 const NotionCreateOptionRequestSchema = strictObject({

@@ -47,6 +47,7 @@ function isSelectableForm(
 }
 
 export const NOTION_DESTINATION_CHIP_LIMIT = 3;
+const NOTION_DESTINATION_CHIP_CANDIDATE_LIMIT = 8;
 
 export function destinationChipForms(
   forms: readonly NotionForm[],
@@ -59,7 +60,7 @@ export function destinationChipForms(
   const ids = new Set(preferred.map(({ id }) => id));
   return [...preferred, ...forms.filter(({ id }) => !ids.has(id))].slice(
     0,
-    NOTION_DESTINATION_CHIP_LIMIT
+    NOTION_DESTINATION_CHIP_CANDIDATE_LIMIT
   );
 }
 
@@ -82,10 +83,12 @@ export function visibleChipForms({
     return [];
   }
   const current = forms.find(({ id }) => id === selected?.id);
-  const shown = chips.filter(
-    (form) =>
-      form.id === current?.id || isSelectableForm(form, options, comparisons)
-  );
+  const shown = chips
+    .filter(
+      (form) =>
+        form.id === current?.id || isSelectableForm(form, options, comparisons)
+    )
+    .slice(0, NOTION_DESTINATION_CHIP_LIMIT);
   if (!current || shown.some(({ id }) => id === current.id)) {
     return shown;
   }

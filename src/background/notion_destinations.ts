@@ -441,7 +441,8 @@ async function resolveNotionOptions(
 
 export async function resolveNotionDestinations(
   token: string,
-  destinations: NotionDatabaseDestination[]
+  destinations: NotionDatabaseDestination[],
+  priority: NotionRequestPriority = "foreground"
 ): Promise<NotionNamedDestinations> {
   const sources = [
     ...new Map(
@@ -456,7 +457,7 @@ export async function resolveNotionDestinations(
     token,
     sources,
     {
-      priority: "foreground",
+      priority,
       reportFailure: (error, databaseId) =>
         failures.push({ databaseId, error }),
     }

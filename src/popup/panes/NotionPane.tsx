@@ -659,11 +659,6 @@ export function NotionPane({
         toOptionsList={Boolean(onBack)}
         view={view}
       />
-      <NotionClipActionControl
-        content={clip.content}
-        onEdit={editForm}
-        view={shown}
-      />
       {card.held ? null : (
         <NotionClipLoadStatus
           onBack={onBack ?? back}
@@ -685,6 +680,11 @@ export function NotionPane({
         />
       ) : null}
       <NotionHeldBody held={Boolean(card.held)}>
+        <NotionClipActionControl
+          content={clip.content}
+          onEdit={editForm}
+          view={shown}
+        />
         {shown.screen === "editing" &&
         shown.error?.kind === "unknown-outcome" ? (
           <NotionUnknownOutcome

@@ -17,10 +17,14 @@ export function useHeldCard(loading: boolean): {
   const ref = useRef<HTMLDivElement | null>(null);
   const [held, setHeld] = useState<Held | undefined>(undefined);
   const hold = useCallback((view: ClipView) => {
-    setHeld({
-      height: ref.current?.getBoundingClientRect().height,
-      view: view.screen === "editing" ? view : undefined,
-    });
+    setHeld((previous) =>
+      view.screen === "editing" || !previous
+        ? {
+            height: ref.current?.getBoundingClientRect().height,
+            view: view.screen === "editing" ? view : undefined,
+          }
+        : previous
+    );
   }, []);
   useEffect(() => {
     if (!loading) {

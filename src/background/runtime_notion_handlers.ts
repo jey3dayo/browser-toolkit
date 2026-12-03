@@ -233,7 +233,7 @@ function rememberSiteForm(
     debugLog(
       "notion",
       "site form was not recorded",
-      { message: toErrorMessage(error, "storage") },
+      { name: error instanceof Error ? error.name : "unknown" },
       "warn"
     )
   );

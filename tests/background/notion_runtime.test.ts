@@ -826,7 +826,9 @@ describe("Notion runtime listener", () => {
       chromeStub.storage.local.set.mockImplementation(
         (items: Record<string, unknown>, callback: () => void) => {
           if (Object.hasOwn(items, "notionSiteForms")) {
-            throw new Error("write failed");
+            throw new Error(
+              "write failed for https://shop.example.test/private?token=demo"
+            );
           }
           Object.assign(persisted, structuredClone(items));
           callback();
@@ -839,6 +841,7 @@ describe("Notion runtime listener", () => {
       expect(persisted.notionSiteForms).toBeUndefined();
       expect(warn).toHaveBeenCalled();
       expect(JSON.stringify(warn.mock.calls)).not.toContain("example.test");
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("token=demo");
       warn.mockRestore();
     });
 

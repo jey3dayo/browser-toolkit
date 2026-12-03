@@ -243,6 +243,7 @@ export function testRuntime({
     },
   });
   const requests = vi.fn(respond);
+  const lookups = vi.fn<(background: boolean, sources: string[]) => void>();
   function send<TRequest, TResponse>(
     request: TRequest
   ): Promise<Result.Result<TResponse, string>>;
@@ -262,6 +263,10 @@ export function testRuntime({
       );
     }
     if (parsed.output.action === "notionResolveDestinations") {
+      lookups(
+        parsed.output.background === true,
+        parsed.output.destinations.map(({ dataSourceId }) => dataSourceId)
+      );
       const resolved = await resolveDestinations(parsed.output.destinations);
       return Result.succeed(
         Array.isArray(resolved)
@@ -290,7 +295,7 @@ export function testRuntime({
     sendMessageToBackground: send,
     watchNotionTab: watchTab ?? base.watchNotionTab,
   } satisfies PopupRuntime;
-  return { requests, runtime };
+  return { lookups, requests, runtime };
 }
 
 export async function render(

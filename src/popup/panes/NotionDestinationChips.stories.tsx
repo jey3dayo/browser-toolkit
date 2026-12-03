@@ -29,7 +29,7 @@ const CHIP_GROUP = "保存先の切り替え";
 const OTHER = "その他";
 const WEB_CLIPS_CHIP = /^Web Clips/u;
 const INBOX_LABEL = /^Inbox/u;
-const HELD_BODY = ".notion-clip-held";
+const HELD_BODY = ".notion-clip-body[data-held]";
 
 function opacityOf(element: Element): number {
   return Number(getComputedStyle(element).opacity);
@@ -293,6 +293,14 @@ export const KeepsBodyWhileSwitching: Story = {
     const group = await canvas.findByRole("group", { name: CHIP_GROUP });
     const card = group.closest<HTMLElement>(".pane-surface");
     const before = card?.getBoundingClientRect().height ?? 0;
+    const chipHeight =
+      within(group).getAllByRole("button")[0]?.getBoundingClientRect().height ??
+      0;
+    const gearHeight =
+      canvasElement
+        .querySelector(".notion-destination-chips .notion-clip-edit")
+        ?.getBoundingClientRect().height ?? 0;
+    await expect(Math.abs(chipHeight - gearHeight)).toBeLessThanOrEqual(1);
     schemaGate.delayMs = 700;
     try {
       await userEvent.click(

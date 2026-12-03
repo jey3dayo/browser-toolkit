@@ -7,15 +7,19 @@ export function NotionHeldBody({
   children: React.ReactNode;
   held: boolean;
 }): React.JSX.Element {
-  if (!held) {
-    return <>{children}</>;
-  }
   return (
     <>
-      <span className="mbu-visually-hidden" role="status">
-        {t("notionPane.loading")}
-      </span>
-      <div aria-busy="true" className="card-stack notion-clip-held" inert>
+      {held ? (
+        <span className="mbu-visually-hidden" role="status">
+          {t("notionPane.loading")}
+        </span>
+      ) : null}
+      <div
+        aria-busy={held || undefined}
+        className="card-stack notion-clip-body"
+        data-held={held || undefined}
+        inert={held}
+      >
         {children}
       </div>
     </>

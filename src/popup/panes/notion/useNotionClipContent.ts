@@ -22,6 +22,7 @@ export function useNotionClipContent(
     action: "bookmark",
     state: IDLE_CONTENT_STATE,
   });
+  const editing = view.screen === "editing";
   const draft = view.screen === "editing" ? view.draft : undefined;
   const form = draft?.form;
   const images = draft?.images;
@@ -66,7 +67,7 @@ export function useNotionClipContent(
 
   const changeAction = useCallback(
     (action: NotionClipAction) => {
-      if (busy.current) {
+      if (busy.current || !editing) {
         return;
       }
       setContent((current) => ({
@@ -77,7 +78,7 @@ export function useNotionClipContent(
             : current.state,
       }));
     },
-    [busy]
+    [busy, editing]
   );
 
   const retry = useCallback(() => {
