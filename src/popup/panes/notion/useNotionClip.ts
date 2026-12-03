@@ -42,6 +42,7 @@ import {
   withCreatedOption,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import { useNotionChips } from "@/popup/panes/notion/useNotionChips";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
@@ -80,6 +81,7 @@ function useLocalClipState(runtime: PopupRuntime) {
             connectionRevision: revision,
             forms: result.forms,
             lastFormId: result.lastFormId,
+            siteForms: result.siteForms,
             status: "ready",
             token: result.token,
           }
@@ -350,6 +352,10 @@ function pendingDirectCandidate(local: LocalClipState, deciding: boolean) {
     : undefined;
 }
 
+function clipPageUrl(view: ClipView): string | null | undefined {
+  return view.screen === "editing" ? (view.draft.tab.url ?? null) : undefined;
+}
+
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -394,6 +400,20 @@ export function useNotionClip(
     forms,
     destinations.options
   );
+  const chipView = useNotionChips({
+    baseComparisons: comparisons,
+    baseOptions: destinations.options,
+    clipUrl: clipPageUrl(view),
+    deciding,
+    direct,
+    form,
+    loading: view.screen === "loading",
+    local,
+    requested: resolved,
+    resolvesAll,
+    runtime,
+    surface,
+  });
   const step = deciding
     ? directClipStep({
         candidate,
@@ -722,6 +742,7 @@ export function useNotionClip(
           connectionId: saveConnection.connectionId,
           formId: draft.form.id,
           revision: draft.form.revision,
+          ...(draft.tab.url && { sourceUrl: draft.tab.url }),
           titlePropertyId: draft.schema.properties.find(
             ({ type }) => type === "title"
           )?.id,
@@ -792,6 +813,7 @@ export function useNotionClip(
     back,
     canSave: Boolean(saveConnection),
     changeInput,
+    chipView,
     comparisonFailed,
     comparisons,
     content: contentView,

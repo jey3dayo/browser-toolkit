@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentProps, ComponentPropsWithoutRef } from "react";
 
 const stackVariants = cva("", {
   defaultVariants: {
@@ -68,7 +68,10 @@ export function PatternInputRow({
   return <div className={cva("pattern-input-row")({ className })} {...props} />;
 }
 
-export function PaneCard({ className, ...props }: DivProps): React.JSX.Element {
+export function PaneCard({
+  className,
+  ...props
+}: ComponentProps<"div">): React.JSX.Element {
   return (
     <div className={cva("pane-surface card-stack")({ className })} {...props} />
   );

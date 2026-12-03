@@ -201,6 +201,7 @@ describe("Notion clip pane", () => {
         connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
+        sourceUrl: INITIAL_TAB.url,
         title: "編集したタイトル",
         titlePropertyId: "title",
         url: "https://example.test/edited",
@@ -1293,6 +1294,7 @@ describe("Notion clip pane", () => {
         connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
+        sourceUrl: INITIAL_TAB.url,
         title: INITIAL_TAB.title,
         titlePropertyId: "title",
         url: INITIAL_TAB.url,
@@ -1829,7 +1831,7 @@ describe("Notion direct clip", () => {
     id: FORM_C,
   };
 
-  it("opens the last used form with the title focused and resolves only what judging it needs", async () => {
+  it("opens the last used form with the title focused and resolves the forms its chips need", async () => {
     const resolveDestinations = vi.fn(
       (pairs: { databaseId: string; dataSourceId: string }[]) =>
         pairs.map((pair) => ({
@@ -1861,10 +1863,11 @@ describe("Notion direct clip", () => {
           { databaseId: DATABASE, dataSourceId: SOURCE_B },
         ],
       ],
+      [[{ databaseId: DATABASE, dataSourceId: SOURCE_C }]],
     ]);
     expect(notify.error).not.toHaveBeenCalled();
 
-    await click("保存先を切り替え");
+    await click("その他");
     expect(heading()).toBe("保存先を選択");
     expect(resolveDestinations).toHaveBeenLastCalledWith([
       { databaseId: DATABASE, dataSourceId: SOURCE_A },
@@ -1896,7 +1899,9 @@ describe("Notion direct clip", () => {
 
     await click(CHOOSE_OTHER);
     expect(heading()).toBe("別の保存先");
-    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(
+      dom.window.document.activeElement?.getAttribute("aria-pressed")
+    ).toBe("true");
     expect(await runtime.storageLocalGet(["notionLastFormId"])).toEqual(
       Result.succeed({ notionLastFormId: FORM_B })
     );
@@ -2037,15 +2042,19 @@ describe("Notion direct clip", () => {
     search.remove();
   });
 
-  it("leaves focus alone when a clip-intent launch shows the list, then focuses the heading after a choice", async () => {
+  it("leaves focus alone when a clip-intent launch shows the list, then focuses the selected chip after a choice", async () => {
     const { runtime } = testRuntime({ forms: [FORM, SECOND_FORM] });
     const search = focusSearchStandIn();
     await renderDirect(runtime, { target: "notion-clip" });
     expect(heading()).toBe("保存先を選択");
     expect(dom.window.document.activeElement).toBe(search);
     await click(CHOOSE_ARTICLES);
-    expect(dom.window.document.activeElement?.tagName).toBe("H2");
-    expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
+    expect(
+      dom.window.document.activeElement?.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(dom.window.document.activeElement?.textContent).toContain(
+      "記事一覧"
+    );
     search.remove();
   });
 

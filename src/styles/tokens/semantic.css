@@ -34,6 +34,7 @@
   /* Motion semantics */
   --motion-duration-fast: 120ms;
   --motion-duration: 200ms;
+  --motion-delay-status: 150ms;
 
   /* Toast insets (override per-surface when needed) */
   --toast-screen-inset: 12px 12px auto auto;
