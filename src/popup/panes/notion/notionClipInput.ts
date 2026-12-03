@@ -220,7 +220,10 @@ function readTitle(
     return title;
   }
   const urlTitle = fitText(tab.url, true);
-  return fallback || (is(NotionTitleSchema, urlTitle) ? urlTitle : "");
+  if (is(NotionTitleSchema, fallback)) {
+    return fallback;
+  }
+  return is(NotionTitleSchema, urlTitle) ? urlTitle : fallback;
 }
 
 function missingReason(

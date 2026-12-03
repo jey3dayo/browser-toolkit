@@ -7,7 +7,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
 
   const MIN_BODY_LENGTH = 200;
   const MIN_PARAGRAPH_LENGTH = 25;
-  const MIN_BODY_COVERAGE = 0.8;
   const MIN_IMAGE_SIDE = 40;
   const MAX_NODES = 5000;
   const MAX_TEXT_LENGTH = 200_000;
@@ -38,6 +37,12 @@ export function captureNotionArticleBody(expectedUrl: string) {
     "dialog",
   ]);
   const EXCLUDED_ROLES = new Set(["navigation", "complementary"]);
+  const COMMENT_WORDS = new Set(["comment", "comments", "disqus"]);
+  const NAME_WORDS = /[A-Z]?[a-z0-9]+/gu;
+  const SECTIONING =
+    "article, main, section, aside, nav, blockquote, figure, li, td, th";
+  const BODY_MARKERS = 'article, main, [itemprop~="articleBody"]';
+  const HEADER_BODY_BLOCKS = "p, ul, ol, figure, blockquote";
   const LANGUAGE_PREFIXES = ["language-", "lang-"];
 
   type WalkAction = "descend" | "skip" | "stop";
@@ -47,6 +52,38 @@ export function captureNotionArticleBody(expectedUrl: string) {
     element.localName === "img";
   const isAnchor = (element: Element): element is HTMLAnchorElement =>
     element.localName === "a";
+
+  let chromeRules = true;
+  let chromeSkipped = false;
+
+  const isArticleHeader = (element: Element): boolean => {
+    if (element.localName !== "header") {
+      return false;
+    }
+    const owner = element.parentElement?.closest(SECTIONING);
+    return (
+      (owner?.localName === "article" || owner?.localName === "main") &&
+      !element.querySelector(HEADER_BODY_BLOCKS)
+    );
+  };
+
+  const isCommentSection = (element: Element): boolean => {
+    const name = `${element.getAttribute("class") ?? ""} ${element.id}`;
+    for (const word of name.match(NAME_WORDS) ?? []) {
+      if (COMMENT_WORDS.has(word.toLowerCase())) {
+        return !(
+          element.matches(BODY_MARKERS) || element.querySelector(BODY_MARKERS)
+        );
+      }
+    }
+    return false;
+  };
+
+  const isPageChrome = (element: Element): boolean => {
+    const chrome = isArticleHeader(element) || isCommentSection(element);
+    chromeSkipped = chromeSkipped || chrome;
+    return chrome;
+  };
 
   const isExcluded = (element: Element): boolean => {
     if (EXCLUDED_TAGS.has(element.localName)) {
@@ -58,6 +95,9 @@ export function captureNotionArticleBody(expectedUrl: string) {
       element.hasAttribute("hidden") ||
       element.getAttribute("aria-hidden") === "true"
     ) {
+      return true;
+    }
+    if (chromeRules && isPageChrome(element)) {
       return true;
     }
     const style = getComputedStyle(element);
@@ -172,7 +212,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
       addLength(parent, lengths.get(element) ?? 0)
     );
   };
-  measureBody();
 
   const longestCandidate = (selector: string): Element | undefined => {
     let longest: Element | undefined;
@@ -187,14 +226,16 @@ export function captureNotionArticleBody(expectedUrl: string) {
     return longest;
   };
 
-  const densestParagraphParent = (scope: Element): Element | undefined => {
+  const densestParagraphParent = (): Element | undefined => {
     const scores = new Map<Element, number>();
     const addScore = (element: Element | null, score: number) => {
-      if (element && scope.contains(element)) {
+      if (element) {
         scores.set(element, (scores.get(element) ?? 0) + score);
       }
     };
-    for (const paragraph of Array.from(scope.querySelectorAll("p"))) {
+    for (const paragraph of Array.from(
+      document.body?.querySelectorAll("p") ?? []
+    )) {
       const length = lengths.get(paragraph) ?? 0;
       if (length >= MIN_PARAGRAPH_LENGTH) {
         addScore(paragraph.parentElement, length);
@@ -214,29 +255,27 @@ export function captureNotionArticleBody(expectedUrl: string) {
       : undefined;
   };
 
-  const narrowToBody = (landmark: Element): Element => {
-    const dense = densestParagraphParent(landmark);
-    const landmarkLength = lengths.get(landmark) ?? 0;
-    return dense &&
-      (lengths.get(dense) ?? 0) >= landmarkLength * MIN_BODY_COVERAGE
-      ? dense
-      : landmark;
+  const findRoot = (): Element | undefined =>
+    longestCandidate('[itemprop~="articleBody"]') ??
+    longestCandidate("article") ??
+    longestCandidate('main, [role="main"]') ??
+    densestParagraphParent();
+
+  const locateRoot = (): Element | undefined => {
+    measureBody();
+    return findRoot();
   };
 
-  const findRoot = (): Element | undefined => {
-    const marked = longestCandidate('[itemprop~="articleBody"]');
-    if (marked) {
-      return marked;
-    }
-    const landmark =
-      longestCandidate("article") ?? longestCandidate('main, [role="main"]');
-    if (landmark) {
-      return narrowToBody(landmark);
-    }
-    return document.body ? densestParagraphParent(document.body) : undefined;
-  };
-
-  const root = findRoot();
+  let root = locateRoot();
+  if (!root && chromeSkipped) {
+    chromeRules = false;
+    chromeSkipped = false;
+    lengths.clear();
+    scannedNodes = 0;
+    scannedText = 0;
+    truncated = false;
+    root = locateRoot();
+  }
   if (!root) {
     return { nodes: [], truncated };
   }
