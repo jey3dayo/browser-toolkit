@@ -25,7 +25,6 @@ import {
   type ApiResponse,
   classifyHttpError,
   type NotionResult,
-  requestNotion,
   requestNotionAs,
 } from "./notion_http";
 import type { NotionRequestPriority } from "./notion_request_lane";
@@ -1009,13 +1008,15 @@ function readNotionSourceSchema(
 
 export async function fetchNotionSourceSchema(
   token: string,
-  destination: NotionDatabaseDestination
+  destination: NotionDatabaseDestination,
+  priority: NotionRequestPriority = "foreground"
 ): Promise<NotionResult<NotionSourceSchema>> {
   const target = safeParse(NotionDatabaseDestinationSchema, destination);
   if (!target.success) {
     return Result.fail({ kind: "invalid-request" });
   }
-  const result = await requestNotion(
+  const result = await requestNotionAs(
+    priority,
     token,
     `/v1/data_sources/${target.output.dataSourceId}`
   );
@@ -1028,9 +1029,10 @@ export async function fetchNotionSourceSchema(
 export async function getNotionDatabaseSchema(
   token: string,
   destination: NotionDatabaseDestination,
-  includeDatabaseUrl = false
+  includeDatabaseUrl = false,
+  priority: NotionRequestPriority = "foreground"
 ): Promise<NotionResult<NotionDatabaseSchema>> {
-  const schema = await fetchNotionSourceSchema(token, destination);
+  const schema = await fetchNotionSourceSchema(token, destination, priority);
   if (Result.isFailure(schema)) {
     return schema;
   }

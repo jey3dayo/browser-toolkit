@@ -54,15 +54,22 @@ function useIsTruncated(ref: React.RefObject<HTMLElement | null>): boolean {
 
 function DestinationToggle({
   item: { form, keep, main, name, title },
+  onFocus,
+  tabStop,
 }: {
   item: DestinationChip;
+  onFocus: (id: string) => void;
+  tabStop: boolean;
 }): React.JSX.Element {
   const mainRef = useRef<HTMLSpanElement>(null);
   const truncated = useIsTruncated(mainRef);
+  const focus = useCallback(() => onFocus(form.id), [form.id, onFocus]);
   return (
     <Toggle
       aria-label={name}
       className="notion-destination-chip"
+      onFocus={focus}
+      tabIndex={tabStop ? 0 : -1}
       title={title ?? (truncated ? name : undefined)}
       value={form.id}
     >
@@ -91,6 +98,10 @@ export function NotionDestinationChips({
   onSelect: (form: NotionForm) => void;
   selectedId: string | undefined;
 }): React.JSX.Element {
+  const [focused, setFocused] = useState<string | null>(null);
+  const tabStopId = [focused, selectedId, items[0]?.form.id].find((id) =>
+    items.some(({ form }) => form.id === id)
+  );
   const select = useCallback(
     (pressed: string[]) => {
       const form = items.find(({ form: item }) => item.id === pressed[0])?.form;
@@ -111,7 +122,12 @@ export function NotionDestinationChips({
           className="notion-destination-chip-group"
         >
           {items.map((item) => (
-            <DestinationToggle item={item} key={item.form.id} />
+            <DestinationToggle
+              item={item}
+              key={item.form.id}
+              onFocus={setFocused}
+              tabStop={item.form.id === tabStopId}
+            />
           ))}
         </ToggleGroup>
         <Button

@@ -731,7 +731,7 @@ describe("Notion destination chips: page and form changes", () => {
     url: `https://${host}/page`,
   });
 
-  it("opens the last used form, not the other site's form, when the tab moves to a site without memory", async () => {
+  it("opens the last used form, not the form the page's site remembers, and orders the chips by the page that was clipped", async () => {
     const getActive = vi
       .fn<PopupRuntime["getActiveTab"]>()
       .mockResolvedValueOnce(Result.succeed(tabOn(SITE_A)))
@@ -747,6 +747,28 @@ describe("Notion destination chips: page and form changes", () => {
     await renderDirect(runtime);
 
     expect(heading()).toBe("メモ");
+    expect(rowNames()).toEqual(["記事一覧", "メモ", "別の保存先", "その他"]);
+  });
+
+  it("drops the previous site from the chip order when the next clip has no page address", async () => {
+    const getActive = vi
+      .fn<PopupRuntime["getActiveTab"]>()
+      .mockResolvedValueOnce(Result.succeed(tabOn(SITE_B)))
+      .mockResolvedValue(Result.succeed({ id: 1, title: "拡張機能" }));
+    const { runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, THIRD_FORM],
+      getActive,
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+      siteForms: sites,
+    });
+    await renderDirect(runtime);
+    expect(rowNames()).toEqual(["別の保存先", "記事一覧", "メモ", "その他"]);
+
+    await chooseChip("メモ");
+
+    expect(heading()).toBe("メモ");
+    expect(rowNames()).toEqual(["記事一覧", "別の保存先", "メモ", "その他"]);
   });
 
   it("opens the fallback form that resolves without waiting for a chip-only destination", async () => {
@@ -859,6 +881,26 @@ describe("Notion destination chips: page and form changes", () => {
     const active = dom.window.document.activeElement;
     expect(active?.getAttribute("aria-pressed")).toBe("true");
     expect(active?.textContent?.trim()).toBe("読書ログ");
+  });
+
+  it("puts the pressed chip in the tab order at the start and after choosing a form from the list", async () => {
+    const { runtime } = testRuntime({
+      forms: FORMS,
+      lastFormId: FORM_B,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+    const tabStops = () =>
+      [...(chipGroup()?.querySelectorAll("button") ?? [])]
+        .filter((button) => button.tabIndex === 0)
+        .map((button) => button.textContent?.trim());
+    expect(tabStops()).toEqual(["別の保存先"]);
+
+    await click("その他");
+    await click(READING_LOG_ROW);
+
+    expect(pressedChip()).toEqual(["読書ログ"]);
+    expect(tabStops()).toEqual(["読書ログ"]);
   });
 
   it("does not show a chip for the open form once it was deleted", async () => {
@@ -1139,6 +1181,34 @@ describe("Notion destination chips: final review fixes", () => {
       .filter(([background]) => !background)
       .flatMap(([, sources]) => sources);
     expect(foreground).not.toContain(SOURCE_C);
+  });
+
+  it("reads the schema that tells chip-only forms of one destination apart in the background", async () => {
+    const twin: NotionForm = {
+      ...NOTED_FORM,
+      defaults: [
+        ...FORM.defaults,
+        { propertyId: "note", type: "rich_text", value: "別の固定値" },
+      ],
+      id: FORM_D,
+    };
+    const { requests, runtime } = testRuntime({
+      forms: [FORM, SECOND_FORM, NOTED_FORM, twin],
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+    });
+    await renderDirect(runtime);
+
+    const chipOnlySchemas = requests.mock.calls.flatMap(([request]) =>
+      request.action === "notionGetDatabaseSchema" &&
+      request.dataSourceId === SOURCE_C
+        ? [request]
+        : []
+    );
+    expect(chipOnlySchemas.length).toBeGreaterThan(0);
+    expect(chipOnlySchemas.every(({ background }) => background === true)).toBe(
+      true
+    );
   });
 
   it("keeps the held form when another chip is pressed during a switch", async () => {

@@ -522,6 +522,7 @@ const NotionGetDatabaseSchemaRequestSchema = strictObject({
   ...CachedReadFields,
   ...NotionDatabaseDestinationSchema.entries,
   action: literal("notionGetDatabaseSchema"),
+  background: optional(literal(true)),
   includeDatabaseUrl: optional(boolean()),
 });
 const NotionConnectionIdSchema = pipe(string(), regex(NOTION_CONNECTION_ID));

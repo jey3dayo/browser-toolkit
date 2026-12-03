@@ -395,6 +395,7 @@ export async function readNotionDatabaseSchema(
     allowStale,
     databaseId,
     dataSourceId,
+    background,
     includeDatabaseUrl,
     refresh,
   }: RequestFor<"notionGetDatabaseSchema">
@@ -436,7 +437,8 @@ export async function readNotionDatabaseSchema(
   const live = await getNotionDatabaseSchema(
     token,
     destination,
-    includeDatabaseUrl
+    includeDatabaseUrl,
+    priorityOf(background)
   );
   if (Result.isSuccess(live)) {
     const { databaseUrl, properties } = live.value;

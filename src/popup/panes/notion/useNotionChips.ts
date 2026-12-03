@@ -85,11 +85,11 @@ function withBaseAnswers(
   };
 }
 
-function useSiteHost(clipUrl: string | undefined): string | null {
+function useSiteHost(clipUrl: string | null | undefined): string | null {
   const [host, setHost] = useState<string | null>(null);
   useEffect(() => {
-    if (clipUrl) {
-      setHost(notionSiteHost(clipUrl) ?? null);
+    if (clipUrl !== undefined) {
+      setHost(notionSiteHost(clipUrl ?? undefined) ?? null);
     }
   }, [clipUrl]);
   return host;
@@ -205,7 +205,7 @@ export function useNotionChips({
 }: {
   baseComparisons: ReadonlyMap<string, NotionFormComparison>;
   baseOptions: ReadonlyMap<string, NotionResolvedDestination> | undefined;
-  clipUrl: string | undefined;
+  clipUrl: string | null | undefined;
   deciding: boolean;
   direct: boolean;
   form: NotionForm | undefined;
@@ -263,7 +263,8 @@ export function useNotionChips({
   const { comparisons: chipComparisons } = useNotionFormComparisons(
     runtime,
     forms,
-    resolvesAll ? undefined : options
+    resolvesAll ? undefined : options,
+    true
   );
   const comparisons = resolvesAll ? baseComparisons : chipComparisons;
   const chips = visibleChipForms({

@@ -175,9 +175,9 @@ async function createPageForForm(
       return created;
     }
     await rememberLastForm(form.id);
-    await rememberSiteForm(form.id, request.sourceUrl);
     const { blocks = [] } = request;
     if (blocks.length === 0) {
+      await rememberSiteForm(form.id, request.sourceUrl);
       return created;
     }
     const content = await appendNotionContent(
@@ -185,6 +185,9 @@ async function createPageForForm(
       created.value.pageId,
       blocks
     );
+    if (!content.error) {
+      await rememberSiteForm(form.id, request.sourceUrl);
+    }
     return Result.succeed({ ...created.value, content });
   });
 }

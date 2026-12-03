@@ -352,6 +352,10 @@ function pendingDirectCandidate(local: LocalClipState, deciding: boolean) {
     : undefined;
 }
 
+function clipPageUrl(view: ClipView): string | null | undefined {
+  return view.screen === "editing" ? (view.draft.tab.url ?? null) : undefined;
+}
+
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -399,7 +403,7 @@ export function useNotionClip(
   const chipView = useNotionChips({
     baseComparisons: comparisons,
     baseOptions: destinations.options,
-    clipUrl: view.screen === "editing" ? view.draft.tab.url : undefined,
+    clipUrl: clipPageUrl(view),
     deciding,
     direct,
     form,
