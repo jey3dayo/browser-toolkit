@@ -18,6 +18,7 @@ import {
   dom,
   editorRuntime,
   FORM,
+  menuItems,
   noop,
   PAGE,
   registerNotionPaneFixture,
@@ -77,6 +78,7 @@ registerNotionPaneFixture();
 type Properties = NotionDatabaseSchema["properties"];
 
 const sourceUrl = { id: "src", name: "元記事", type: "url" } as const;
+const referenceUrl = { id: "ref", name: "参照", type: "url" } as const;
 const status = {
   id: "status",
   name: "状態",
@@ -488,6 +490,124 @@ describe("new Notion form defaults", () => {
     expect(destinationWarning()).toContain("タグ");
   });
 
+  async function chooseFromSelect(label: string, option: string) {
+    const trigger = dom.window.document.querySelector<HTMLElement>(
+      `[aria-label="${label}"]`
+    );
+    if (!trigger) {
+      throw new Error(`Select not found: ${label}`);
+    }
+    await act(async () => {
+      await selectBaseUiOption(dom.window, trigger, option);
+    });
+  }
+
+  async function refreshColumns() {
+    await click("保存先を変更");
+    await click("再取得");
+    await click("編集に戻る");
+  }
+
+  async function openSettings(name: string) {
+    await click(`「${name}」の設定`);
+    if (menuItems().length === 0) {
+      await click(`「${name}」の設定`);
+    }
+  }
+
+  it("keeps detection on after the title link is chosen and the destination is switched", async () => {
+    const requests = await openNewForm([sourceUrl, referenceUrl]);
+    await chooseFromSelect("元ページの URL を入れる列", "元記事");
+    await chooseFromSelect("元ページの URL を入れる列", "タイトルのリンク");
+    await chooseDestination("研究資料");
+    await acceptDestinationWarning();
+    await chooseFromSelect("元ページの URL を入れる列", "元記事");
+    expect(switchOf("既存ページを検出").getAttribute("aria-checked")).toBe(
+      "true"
+    );
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      dataSourceId: SOURCE_B,
+      detectExistingPages: true,
+    });
+  });
+
+  it("does not list the detection setting in the warning when it stays on after the switch", async () => {
+    await openNewForm([sourceUrl, status]);
+    await click("「状態」の設定");
+    await chooseMenuItem("必須");
+    await chooseDestination("研究資料");
+    expect(destinationWarning()).toContain("状態");
+    expect(destinationWarning()).not.toContain("既存ページを検出");
+  });
+
+  it("saves only the dragged row when another row is moved above the recommended rows", async () => {
+    const requests = await openNewForm([sourceUrl, status, tags, memo]);
+    await click("フィールドを追加");
+    await chooseMenuItem("メモ");
+    await moveRowAbove("memo", "status");
+    expect(
+      rowNames().filter((name) => ["メモ", "状態", "タグ"].includes(name))
+    ).toEqual(["メモ", "状態", "タグ"]);
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources?.map(({ propertyId }) => propertyId)).toEqual([
+      "memo",
+    ]);
+  });
+
+  it("keeps the moved rows in the saved form when their column comes back with another type", async () => {
+    let columns: Properties = [sourceUrl, status, tags];
+    const requests = await openNewForm([], () => columns);
+    await moveRowAbove("tags", "status");
+    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }, tags];
+    await refreshColumns();
+    expect(recommendedRowNames()).toEqual(["タグ", "状態"]);
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources).toEqual(
+      expect.arrayContaining([
+        { propertyId: "tags", source: "none", type: "multi_select" },
+        { propertyId: "status", source: "none", type: "multi_select" },
+      ])
+    );
+  });
+
+  it("keeps a row the user operated after its required flag is turned off and its column changes type", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の設定");
+    await chooseMenuItem("必須");
+    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }];
+    await refreshColumns();
+    await openSettings("状態");
+    await chooseMenuItem("必須");
+    expect(rowBadges("状態")).not.toContain("必須");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "multi_select" },
+    ]);
+  });
+
+  it("starts a replacement from the source the screen shows when the replaced column changed type", async () => {
+    let columns: Properties = [sourceUrl, status, category];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の編集欄");
+    await chooseFromSelect("「状態」の値の取得元", "固定値");
+    await click("「状態」の設定");
+    await chooseMenuItem("必須");
+    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }, category];
+    await refreshColumns();
+    expect(rowSummary("状態")).toContain("未選択");
+    await openSettings("状態");
+    await chooseMenuItem("別のフィールドに差し替え");
+    await chooseMenuItem("カテゴリ");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "cat", source: "none", type: "select" },
+    ]);
+  });
+
   it("saves what the screen shows when a required column comes back with another type", async () => {
     let columns: Properties = [sourceUrl, status];
     const requests = await openNewForm([], () => columns);
@@ -589,6 +709,13 @@ describe("saved Notion forms keep their settings", () => {
     });
     expect(form).not.toHaveProperty("content");
     expect(form).not.toHaveProperty("fieldSources");
+  });
+
+  it("keeps the existing-form hint when the URL column of a saved form with detection on is gone", async () => {
+    await renderSaved({ ...LEGACY_FORM, detectExistingPages: true }, [status]);
+    expect(bodyText()).not.toContain(
+      "URL 列を割り当てると検出が有効になります。"
+    );
   });
 
   it("keeps a saved Save Webpage form without content settings on no leading image", async () => {

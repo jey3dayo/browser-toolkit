@@ -123,6 +123,7 @@ export function NotionFormEditor(
         detectExistingPages={detectExistingPages}
         disabled={pending || schema.status !== "ready"}
         hasUrlColumn={Boolean(urlPropertyId)}
+        newForm={!form}
         onClipActionChange={setClipAction}
         onDetectChange={setDetectExistingPages}
         showOptions={Boolean(selection)}
@@ -272,12 +273,12 @@ function NotionFormEditorHeading({
 
 function detectionHintKey(
   hasUrlColumn: boolean,
-  detectExistingPages: boolean
+  turnsOnWithUrlColumn: boolean
 ): TranslationKey {
   if (hasUrlColumn) {
     return "settings.notion.detectionHint";
   }
-  return detectExistingPages
+  return turnsOnWithUrlColumn
     ? "settings.notion.detectionTurnsOnWithUrlColumn"
     : "settings.notion.detectionNeedsUrlColumn";
 }
@@ -288,6 +289,7 @@ function NotionFormSettings({
   detectExistingPages,
   disabled,
   hasUrlColumn,
+  newForm,
   onClipActionChange,
   onDetectChange,
   showOptions,
@@ -297,6 +299,7 @@ function NotionFormSettings({
   detectExistingPages: boolean;
   disabled: boolean;
   hasUrlColumn: boolean;
+  newForm: boolean;
   onClipActionChange: (action: NotionClipAction) => void;
   onDetectChange: (enabled: boolean) => void;
   showOptions: boolean;
@@ -353,7 +356,12 @@ function NotionFormSettings({
                     className="notion-setting-note"
                     id={`${detectionId}-hint`}
                   >
-                    {t(detectionHintKey(hasUrlColumn, detectExistingPages))}
+                    {t(
+                      detectionHintKey(
+                        hasUrlColumn,
+                        newForm && detectExistingPages
+                      )
+                    )}
                   </Hint>
                 </div>
               </div>

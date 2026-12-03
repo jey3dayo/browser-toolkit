@@ -82,6 +82,7 @@ export const common = {
   close: "閉じる",
   copy: "コピー",
   delete: "削除",
+  dragRowToReorder: "「{{name}}」をドラッグして並び替え",
   dragToReorder: "ドラッグして並び替え",
   edit: "編集",
   resetToDefaults: "デフォルトに戻す",

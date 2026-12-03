@@ -331,6 +331,10 @@ export function NotionFormMappings({
       onFieldsReorder(reordered.map(({ id: rowId }) => rowId)),
     [onFieldsReorder]
   );
+  const handleLabel = useCallback(
+    ({ name }: NotionProperty) => t("common.dragRowToReorder", { name }),
+    []
+  );
   const changeValue = useCallback(
     (entry: NotionPropertyValue) =>
       onChange({
@@ -463,6 +467,7 @@ export function NotionFormMappings({
         </div>
         <SortableList
           disabled={disabled}
+          getHandleLabel={handleLabel}
           items={fieldRows}
           leadingItems={leadingItems}
           onReorder={reorder}
