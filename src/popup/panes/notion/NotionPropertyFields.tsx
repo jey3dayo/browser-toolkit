@@ -1,9 +1,10 @@
 import { useCallback, useId, useState } from "react";
-import { Icon } from "@/components/icon";
+import { Icon, type IconName } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Stack } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
 import {
   type AdditionalFieldProps,
   AdditionalNotionField,
@@ -46,6 +47,19 @@ type AdditionalSection = {
   revealedIds: ReadonlySet<string>;
 };
 
+function urlFieldLabel(
+  properties: NotionProperty[],
+  urlPropertyId: string | undefined
+): { icon: IconName; name: string } {
+  if (!urlPropertyId) {
+    return { icon: "link", name: t("settings.notion.titleLinkDestination") };
+  }
+  const column = properties.find(({ id }) => id === urlPropertyId);
+  return column
+    ? { icon: notionPropertyIcon(column.type), name: column.name }
+    : { icon: "link", name: t("notionPane.url") };
+}
+
 export function NotionPropertyFields({
   assignedIds,
   cover,
@@ -76,7 +90,9 @@ export function NotionPropertyFields({
     (coverUrl: string) => onChange({ ...input, coverUrl }),
     [input, onChange]
   );
-  const titleId = properties.find(({ type }) => type === "title")?.id;
+  const titleProperty = properties.find(({ type }) => type === "title");
+  const titleId = titleProperty?.id;
+  const urlLabel = urlFieldLabel(properties, urlPropertyId);
   const storedUrlHint = urlPropertyId ? undefined : t("notionPane.titleLink");
   const urlHint = input.url ? storedUrlHint : t("notionPane.manualUrl");
   const titleMessage = titleId ? messages.get(titleId) : undefined;
@@ -86,10 +102,10 @@ export function NotionPropertyFields({
         disabled={disabled}
         error={errors?.title}
         hint={input.title ? undefined : t("notionPane.manualTitle")}
-        icon="type"
+        icon={notionPropertyIcon("title")}
         id={`${id}-title`}
         inputRef={titleRef}
-        label={t("notionPane.title")}
+        label={titleProperty?.name ?? t("notionPane.title")}
         onChange={changeTitle}
         required={required}
         supplement={
@@ -101,9 +117,9 @@ export function NotionPropertyFields({
         disabled={disabled}
         error={errors?.url}
         hint={urlHint}
-        icon="link"
+        icon={urlLabel.icon}
         id={`${id}-url`}
-        label={t("notionPane.url")}
+        label={urlLabel.name}
         onChange={changeUrl}
         required={required}
         type="url"

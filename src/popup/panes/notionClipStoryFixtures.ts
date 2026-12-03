@@ -12,11 +12,14 @@ import {
 } from "@/schemas/notion";
 import type { NotionBlock } from "@/schemas/notion_blocks";
 
+export const TITLE_COLUMN = "記事タイトル";
+export const TITLE_LINK = "タイトルのリンク";
+
 export const schema: NotionDatabaseSchema = {
   databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
   dataSourceId: "45f3a1c2-76c0-4b39-9cdb-98da2334757b",
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     { id: "notes", name: "メモ", type: "rich_text" },
     { id: "done", name: "確認済み", type: "checkbox" },
   ],

@@ -28,6 +28,8 @@ import {
   form,
   schema,
   storyBody,
+  TITLE_COLUMN,
+  TITLE_LINK,
   webpageForm,
   webpageRuntime,
 } from "./notionClipStoryFixtures";
@@ -62,7 +64,7 @@ const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`
 const layoutSchema: NotionDatabaseSchema = {
   ...schema,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     { id: "notes", name: "メモ", type: "rich_text" },
     {
       id: "tags",
@@ -113,7 +115,7 @@ const layoutForm: NotionForm = {
 const manyFieldsSchema: NotionDatabaseSchema = {
   ...schema,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     ...Array.from({ length: 12 }, (_, index) => ({
       id: `memo-${index}`,
       name: `メモ ${index + 1}`,
@@ -210,7 +212,7 @@ function createdPages(requests: RequestLog) {
 }
 
 async function loaded(canvas: Canvas): Promise<HTMLElement> {
-  const title = await canvas.findByRole("textbox", { name: "タイトル" });
+  const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
   await waitFor(() => expect(title).toHaveFocus());
   return title;
 }
@@ -312,8 +314,8 @@ async function expectStacked(root: HTMLElement): Promise<void> {
 }
 
 async function expectFocusFollowsDomOrder(canvas: Canvas): Promise<void> {
-  const title = canvas.getByRole("textbox", { name: "タイトル" });
-  const url = canvas.getByRole("textbox", { name: "元ページの URL" });
+  const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
+  const url = canvas.getByRole("textbox", { name: TITLE_LINK });
   const cover = canvas.getByRole("textbox", { name: "表紙" });
   await expect(
     [...document.querySelectorAll("input")].filter((input) =>
@@ -341,7 +343,7 @@ export const PopupTwoColumns: Story = {
     await expectTwoColumns(canvasElement);
     await expectFocusFollowsDomOrder(canvas);
     const singleLine = canvas
-      .getByRole("textbox", { name: "タイトル" })
+      .getByRole("textbox", { name: TITLE_COLUMN })
       .getBoundingClientRect().height;
     const offsets = fieldsOf(canvasElement)
       .filter((field) => !field.querySelector(".mbu-choice-select-chips"))
@@ -369,12 +371,60 @@ export const PopupTwoColumns: Story = {
   },
 };
 
+const urlColumnForm: NotionForm = {
+  ...layoutForm,
+  fieldSources: (layoutForm.fieldSources ?? []).filter(
+    ({ propertyId }) => propertyId !== "reference"
+  ),
+  urlPropertyId: "reference",
+};
+
+const FIXED_URL_LABEL = "元ページの URL";
+
+function leadingRowLabels(root: HTMLElement): (string | undefined)[] {
+  return fieldsOf(root)
+    .slice(0, 2)
+    .map((field) => labelOf(field).textContent?.trim());
+}
+
+export const RowLabelsWithUrlColumn: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", layoutSchema, urlColumnForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    await expect(leadingRowLabels(canvasElement)).toEqual([
+      TITLE_COLUMN,
+      "出典",
+    ]);
+    await expect(canvas.queryByText(FIXED_URL_LABEL)).toBeNull();
+    await expect(canvas.getAllByText("出典")).toHaveLength(1);
+    await expect(canvas.getByRole("textbox", { name: "出典" })).toHaveValue(
+      "https://example.test/article"
+    );
+  },
+};
+
+export const RowLabelsWithoutUrlColumn: Story = {
+  args: paneArgs(layoutRuntime()),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    await expect(leadingRowLabels(canvasElement)).toEqual([
+      TITLE_COLUMN,
+      TITLE_LINK,
+    ]);
+    await expect(canvas.queryByText(FIXED_URL_LABEL)).toBeNull();
+  },
+};
+
 export const OptionsNarrowStacked: Story = {
   args: paneArgs(layoutRuntime(), "options"),
   globals: { viewport: { value: "optionsNarrow" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("textbox", { name: "タイトル" });
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     await expectStacked(canvasElement);
     await expectFocusFollowsDomOrder(canvas);
   },
@@ -425,7 +475,7 @@ export const PopupLongNames: Story = {
     );
     const short = required(
       canvas
-        .getByRole("textbox", { name: "タイトル" })
+        .getByRole("textbox", { name: TITLE_COLUMN })
         .closest<HTMLElement>(".field"),
       "title field"
     );
@@ -447,7 +497,7 @@ export const NarrowLongNames: Story = {
   globals: { viewport: { value: "optionsNarrow" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("textbox", { name: "タイトル" });
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     const field = required(
       canvas
         .getByRole("textbox", { name: `${LONG_NAME} *` })
@@ -726,7 +776,7 @@ export const BodyOffLinkOmittedBlocksSave: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expectBodyOff(canvas, canvasElement, OFF_CASES.linkOmitted.expected);
-    const url = canvas.getByRole("textbox", { name: "元ページの URL" });
+    const url = canvas.getByRole("textbox", { name: TITLE_LINK });
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
     const status = statusOf(group);
     await userEvent.clear(url);

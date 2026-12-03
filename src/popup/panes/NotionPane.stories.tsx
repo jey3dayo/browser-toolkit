@@ -23,6 +23,8 @@ import {
   storyBody,
   storyImageBlock,
   storyImages,
+  TITLE_COLUMN,
+  TITLE_LINK,
   webpageForm,
   webpageRuntime,
 } from "./notionClipStoryFixtures";
@@ -37,7 +39,7 @@ const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
   dataSourceId: schema.dataSourceId,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     { id: "notes", name: "メモ", type: "rich_text" },
     { id: "summary", name: "要約", type: "rich_text" },
     { id: "source", name: "出典", type: "rich_text" },
@@ -59,7 +61,7 @@ const fieldSettingsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
   dataSourceId: schema.dataSourceId,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     { id: "notes", name: "メモ", type: "rich_text" },
     { id: "summary", name: "要約", type: "rich_text" },
     { id: "reference", name: "出典", type: "url" },
@@ -88,7 +90,7 @@ const contactSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
   dataSourceId: schema.dataSourceId,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     { id: "count", name: "数量", type: "number" },
     { id: "mail", name: "連絡先メール", type: "email" },
     { id: "tel", name: "電話", type: "phone_number" },
@@ -108,7 +110,7 @@ const imageSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
   dataSourceId: schema.dataSourceId,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     { id: "icon", name: "アイコン", type: "files" },
     { id: "avatar", name: "著者画像", type: "files" },
   ],
@@ -152,7 +154,7 @@ async function selectForm(canvas: ReturnType<typeof within>): Promise<void> {
       name: CHOOSE_ARTICLES,
     })
   );
-  await canvas.findByRole("textbox", { name: "タイトル" });
+  await canvas.findByRole("textbox", { name: TITLE_COLUMN });
 }
 
 export const Saved: Story = {
@@ -173,7 +175,7 @@ export const Saved: Story = {
       canvas.getByRole("radio", { name: "リンクのみ" })
     ).toHaveFocus();
     await userEvent.tab();
-    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
     await expect(title).toHaveFocus();
     await expect(title).toHaveValue("タブのタイトル");
     await userEvent.clear(title);
@@ -202,9 +204,9 @@ export const Saved: Story = {
     await expect(
       await canvas.findByRole("heading", { name: "記事データベース" })
     ).toHaveFocus();
-    await expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveValue(
-      "タブのタイトル"
-    );
+    await expect(
+      canvas.getByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue("タブのタイトル");
     await expect(
       canvas.getByRole("button", { name: SAVE_ARTICLES })
     ).toBeVisible();
@@ -245,7 +247,7 @@ export const Forbidden: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
     await userEvent.clear(title);
     await userEvent.type(title, "残る入力");
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
@@ -266,7 +268,7 @@ export const SavingDark: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
     const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
     const before = save.getBoundingClientRect();
     await userEvent.click(save);
@@ -431,8 +433,8 @@ export const FieldSettings: Story = {
       ...canvasElement.querySelectorAll(".notion-editor-inputs label"),
     ].map((label) => label.textContent?.trim());
     await expect(labels).toEqual([
-      "タイトル",
-      "元ページの URL",
+      TITLE_COLUMN,
+      TITLE_LINK,
       "出典 *",
       "要約",
       "メモ",
@@ -461,7 +463,7 @@ export const FieldSettings: Story = {
 const choiceSchema: NotionDatabaseSchema = {
   ...schema,
   properties: [
-    { id: "title", name: "記事タイトル", type: "title" },
+    { id: "title", name: TITLE_COLUMN, type: "title" },
     {
       id: "tags",
       name: "Tags",
@@ -873,9 +875,9 @@ export const ExistingPageBackToInput: Story = {
     await expect(
       await canvas.findByRole("heading", { name: "記事データベース" })
     ).toHaveFocus();
-    await expect(canvas.getByRole("textbox", { name: "タイトル" })).toHaveValue(
-      "タブのタイトル"
-    );
+    await expect(
+      canvas.getByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue("タブのタイトル");
   },
 };
 
@@ -955,7 +957,7 @@ export const ExistingPageLookupFailed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    const title = canvas.getByRole("textbox", { name: "タイトル" });
+    const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
     await userEvent.clear(title);
     await userEvent.type(title, "残る入力");
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
@@ -1221,7 +1223,7 @@ export const ClipScreen: Story = {
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     await waitFor(() => expect(title).toHaveFocus());
     if (!(title instanceof HTMLInputElement)) {
       throw new Error("Title field is not an input");
@@ -1254,7 +1256,7 @@ export const ClipEnterSaves: Story = {
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     await waitFor(() => expect(title).toHaveFocus());
     await userEvent.keyboard("{Enter}");
     await expect(
@@ -1328,7 +1330,7 @@ export const ClipUnsavedWarning: Story = {
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     await waitFor(() => expect(title).toHaveFocus());
     const note = canvasElement.querySelector(".notion-close-note");
     if (!note) {
@@ -1379,7 +1381,7 @@ export const ClipSharedDestinationAssignment: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: SHARED_WEBPAGE })
     );
-    const title = await canvas.findByRole("textbox", { name: "タイトル" });
+    const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     const top = title
       .closest(".pane-surface")
       ?.querySelector(".notion-clip-destination");

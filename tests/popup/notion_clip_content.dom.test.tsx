@@ -157,13 +157,13 @@ describe("Notion Save Webpage clip", () => {
       });
       await render(runtime);
       await click(CHOOSE_ARTICLES);
-      await edit("元ページの URL", "chrome://extensions");
+      await edit("タイトルのリンク", "chrome://extensions");
       expect(bodyText()).toContain(
         "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
       );
       await clickSave();
       expect(pageCreates(requests)).toEqual([]);
-      await edit("元ページの URL", "https://example.test/edited");
+      await edit("タイトルのリンク", "https://example.test/edited");
       await clickSave();
       expect(savedBlocks(requests)).toEqual([
         [

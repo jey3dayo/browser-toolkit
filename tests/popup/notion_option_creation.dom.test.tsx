@@ -315,7 +315,7 @@ describe("Notion option creation", () => {
       "選択肢を追加しています"
     );
     expect(getButton("追加する").getAttribute("aria-disabled")).toBe("true");
-    await edit("タイトル", "待機中に編集したタイトル");
+    await edit("Title", "待機中に編集したタイトル");
     await act(async () => {
       pending.complete(
         Result.succeed({
@@ -325,7 +325,7 @@ describe("Notion option creation", () => {
       );
       await flush(dom.window);
     });
-    expect(getInput("タイトル").value).toBe("待機中に編集したタイトル");
+    expect(getInput("Title").value).toBe("待機中に編集したタイトル");
     expect(getButton(`「${NEW_TAG}」を解除`)).toBeDefined();
   });
 
