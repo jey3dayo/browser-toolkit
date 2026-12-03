@@ -33,7 +33,7 @@ const CHOOSE_ANY = /を選択$/u;
 const BLOCK_COUNT_NOTICE = /ブロック/u;
 const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
-const SAVE_ARTICLES = "記事データベース に保存";
+const SAVE_ARTICLES = "保存";
 const EDIT_THIS_FORM = "このフォームを編集";
 
 const manyFieldsSchema: NotionDatabaseSchema = {
@@ -1267,7 +1267,7 @@ export const ClipScreen: Story = {
     );
     await expect(
       canvas.getByRole("button", { name: SAVE_ARTICLES })
-    ).toHaveTextContent("記事データベースに保存");
+    ).toHaveTextContent("保存");
   },
 };
 
@@ -1349,24 +1349,13 @@ export const ClipLongDestination: Story = {
       canvasElement.getBoundingClientRect().right
     );
 
-    const save = canvas.getByRole("button", {
-      name: `${LONG_DESTINATION} に保存`,
-    });
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
     const footer = save.closest(".notion-editor-footer");
     if (!footer) {
       throw new Error("Editor footer is missing");
     }
     await expect(save.getBoundingClientRect().right).toBeLessThanOrEqual(
       footer.getBoundingClientRect().right
-    );
-    const name = save.querySelector(".notion-save-name");
-    if (!(name instanceof HTMLElement)) {
-      throw new Error("Save destination name is missing");
-    }
-    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
-    const suffix = within(save).getByText("に保存");
-    await expect(suffix.getBoundingClientRect().right).toBeLessThanOrEqual(
-      save.getBoundingClientRect().right
     );
     await expect(
       canvasElement.ownerDocument.documentElement.scrollWidth

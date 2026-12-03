@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   clipActionDescription,
   clipActionLabel,
+  initialFormSettings,
 } from "@/popup/panes/notion/notionFormContentSettings";
+import type { NotionForm } from "@/schemas/notion";
 
 describe("clip action labels", () => {
   it("names the two methods for people", () => {
@@ -53,5 +55,46 @@ describe("clipActionDescription", () => {
     ).toBe(
       "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。"
     );
+  });
+});
+
+describe("initialFormSettings", () => {
+  const stored: NotionForm = {
+    clipAction: "bookmark",
+    databaseId: "00000000-0000-4000-8000-000000000001",
+    dataSourceId: "00000000-0000-4000-8000-000000000002",
+    defaults: [],
+    detectExistingPages: false,
+    id: "00000000-0000-4000-8000-000000000003",
+    revision: 1,
+    schemaVersion: 1,
+  };
+
+  it("starts a new form on Save Webpage with the body, the main image and detection on", () => {
+    expect(initialFormSettings()).toEqual({
+      clipAction: "webpage-content",
+      content: { imageSource: "main-image", pageContent: true },
+      detectExistingPages: true,
+    });
+  });
+
+  it("gives a saved form its stored settings, with the body kept when it never stored content", () => {
+    expect(initialFormSettings(stored)).toEqual({
+      clipAction: "bookmark",
+      content: { pageContent: true },
+      detectExistingPages: false,
+    });
+    expect(
+      initialFormSettings({
+        ...stored,
+        clipAction: "webpage-content",
+        content: { imageSource: "site-icon", pageContent: false },
+        detectExistingPages: true,
+      })
+    ).toEqual({
+      clipAction: "webpage-content",
+      content: { imageSource: "site-icon", pageContent: false },
+      detectExistingPages: true,
+    });
   });
 });

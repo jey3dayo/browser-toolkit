@@ -749,25 +749,13 @@ describe("Notion form clip action and content settings", () => {
     return requests;
   }
 
-  it("starts a new form on Bookmark with the content settings paused, and saves it without content", async () => {
+  it("starts a new form on Save Webpage with the body and the main image", async () => {
     const requests = await openNewForm();
-    expect(checkedClipAction()).toBe("リンクのみ");
+    expect(checkedClipAction()).toBe("Web ページ");
     expect(bodySwitch().getAttribute("aria-checked")).toBe("true");
-    expect(isDisabled(bodySwitch())).toBe(true);
-    expect(isDisabled(imageSelect())).toBe(true);
-    expect(bodyText()).toContain(BOOKMARK_ONLY);
-    await click("フォームを保存");
-    const [form] = savedForms(requests);
-    expect(form).toMatchObject({ clipAction: "bookmark" });
-    expect(form).not.toHaveProperty("content");
-  });
-
-  it("saves Save Webpage with the chosen image as content", async () => {
-    const requests = await openNewForm();
-    await chooseSavedClipAction("Web ページ");
     expect(isDisabled(bodySwitch())).toBe(false);
+    expect(imageSelect().textContent).toContain("メイン画像");
     expect(bodyText()).not.toContain(BOOKMARK_ONLY);
-    await choose("本文の先頭に置く画像", "メイン画像");
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
@@ -775,9 +763,29 @@ describe("Notion form clip action and content settings", () => {
     });
   });
 
-  it("omits content when Save Webpage keeps the default settings", async () => {
+  it("pauses the content settings when a new form is switched to Bookmark", async () => {
     const requests = await openNewForm();
-    await chooseSavedClipAction("Web ページ");
+    await chooseSavedClipAction("リンクのみ");
+    expect(isDisabled(bodySwitch())).toBe(true);
+    expect(isDisabled(imageSelect())).toBe(true);
+    expect(bodyText()).toContain(BOOKMARK_ONLY);
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({ clipAction: "bookmark" });
+  });
+
+  it("saves Save Webpage with the chosen image as content", async () => {
+    const requests = await openNewForm();
+    await choose("本文の先頭に置く画像", "サイトアイコン");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      clipAction: "webpage-content",
+      content: { imageSource: "site-icon", pageContent: true },
+    });
+  });
+
+  it("saves no leading image when the new form's main image is cleared", async () => {
+    const requests = await openNewForm();
+    await choose("本文の先頭に置く画像", "なし");
     await click("フォームを保存");
     const [form] = savedForms(requests);
     expect(form).toMatchObject({ clipAction: "webpage-content" });
@@ -786,8 +794,9 @@ describe("Notion form clip action and content settings", () => {
 
   it("saves a form without the body and says it matches Bookmark when no image is placed either", async () => {
     const requests = await openNewForm();
-    await chooseSavedClipAction("Web ページ");
     await toggleBody();
+    expect(bodyText()).not.toContain("「リンクのみ」と同じ結果になります");
+    await choose("本文の先頭に置く画像", "なし");
     expect(statuses()).toContain("「リンクのみ」と同じ結果になります");
     await choose("本文の先頭に置く画像", "サイトアイコン");
     expect(bodyText()).not.toContain("「リンクのみ」と同じ結果になります");
@@ -1113,8 +1122,8 @@ describe("Notion form clip action and content settings", () => {
 
     it("does not call a form without body and image the same as Bookmark once it adds a block", async () => {
       await openNewForm();
-      await chooseSavedClipAction("Web ページ");
       await toggleBody();
+      await choose("本文の先頭に置く画像", "なし");
       expect(statuses()).toContain("「リンクのみ」と同じ結果になります");
       await addBlock("区切り線");
       expect(blockSummaries()).toEqual(["保存しない", ""]);

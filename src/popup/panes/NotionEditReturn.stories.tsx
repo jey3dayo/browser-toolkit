@@ -28,7 +28,7 @@ const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
 const EDIT_THIS_FORM = "このフォームを編集";
 const TITLE_COLUMN = "Name";
 const TRY_CLIP = "クリップ画面で試す";
-const SAVE_WEB_CLIPS = "Web Clips に保存";
+const SAVE_WEB_CLIPS = "保存";
 const TARGET_LOST =
   "フォームを編集しているあいだに、対象のページが閉じられたか、別のページに変わりました。対象を選び直してください。";
 const SAVED_NOTICE =

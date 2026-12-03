@@ -4,7 +4,9 @@ import {
   addFieldAssignment,
   type FieldAssignment,
   fixedSourcesForEmptyRows,
+  isRecommendedFieldSource,
   materializeFieldSettings,
+  recommendedFieldSources,
   removeFieldAssignment,
   replaceFieldAssignment,
   sameFieldSettings,
@@ -635,5 +637,36 @@ describe("acceptsCreatedOption", () => {
 
   it("rejects a column that is no longer a row", () => {
     expect(acceptsCreatedOption([{ id: "category" }], [], "tags")).toBe(false);
+  });
+});
+
+describe("recommendedFieldSources", () => {
+  it("recommends the status and multi-select columns, with no source chosen, and nothing else", () => {
+    expect(
+      recommendedFieldSources([title, memo, status, category, tags, pinned])
+    ).toEqual([
+      { propertyId: "status", source: "none", type: "status" },
+      { propertyId: "tags", source: "none", type: "multi_select" },
+    ]);
+  });
+
+  it("recognizes only its own unchosen entries", () => {
+    expect(
+      recommendedFieldSources([status, tags]).every(isRecommendedFieldSource)
+    ).toBe(true);
+    expect(
+      isRecommendedFieldSource({
+        propertyId: "status",
+        source: "fixed",
+        type: "status",
+      })
+    ).toBe(false);
+    expect(
+      isRecommendedFieldSource({
+        propertyId: "memo",
+        source: "none",
+        type: "rich_text",
+      })
+    ).toBe(false);
   });
 });

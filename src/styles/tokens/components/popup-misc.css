@@ -1418,17 +1418,6 @@ body:not(.is-options) .content-body .notion-editor-footer {
   white-space: nowrap;
 }
 
-.notion-save-button span {
-  flex: none;
-}
-
-.notion-save-button .notion-save-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .notion-field-label {
   display: flex;
   align-items: flex-start;

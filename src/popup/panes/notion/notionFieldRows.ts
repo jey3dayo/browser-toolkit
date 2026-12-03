@@ -26,6 +26,26 @@ const CARRIED_VALUE_TYPES: readonly NotionProperty["type"][] = [
   "files",
 ];
 
+const RECOMMENDED_TYPES: readonly NotionProperty["type"][] = [
+  "status",
+  "multi_select",
+];
+
+export function recommendedFieldSources(
+  properties: readonly NotionProperty[]
+): NotionFieldMapping[] {
+  return properties
+    .filter(({ type }) => RECOMMENDED_TYPES.includes(type))
+    .map(({ id, type }) => ({ propertyId: id, source: "none", type }));
+}
+
+export function isRecommendedFieldSource({
+  source,
+  type,
+}: NotionFieldMapping): boolean {
+  return source === "none" && RECOMMENDED_TYPES.includes(type);
+}
+
 function settingOf(
   propertyId: string,
   required: boolean,

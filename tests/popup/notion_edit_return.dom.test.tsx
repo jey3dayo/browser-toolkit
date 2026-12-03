@@ -242,7 +242,7 @@ describe("Notion edit round trip (M7)", () => {
       await click("破棄して移動");
 
       expect(heading()).toBe("記事一覧");
-      expect(saveButton().textContent).toContain("記事一覧");
+      expect(saveButton().textContent).toBe("保存");
     });
 
     it("returns to the list when cancelled", async () => {
