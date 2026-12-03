@@ -38,6 +38,7 @@ import {
   pageContentValue,
   reorderFormBlockRows,
 } from "@/popup/panes/notion/notionFormBlocks";
+import { focusRowEditor } from "@/popup/panes/notion/notionRowFocus";
 import {
   NOTION_FORM_BLOCK_LIMIT,
   NOTION_FORM_BLOCK_TYPES,
@@ -45,12 +46,10 @@ import {
   type NotionFormBlock,
 } from "@/schemas/notion";
 
-const FIRST_CONTROL = "button, input, textarea";
-
 type FocusTarget =
   | { kind: "add" }
   | { id: string; kind: "menu" }
-  | { id: string; kind: "panel" };
+  | { id: string; kind: "editor" };
 
 type BlockChange = (id: string, block: NotionFormBlock) => void;
 
@@ -59,16 +58,13 @@ function focusTargetElement(root: HTMLElement, target: FocusTarget): void {
     root.querySelector<HTMLElement>("[data-block-add]")?.focus();
     return;
   }
-  const attribute =
-    target.kind === "menu" ? "data-block-menu" : "data-field-panel";
-  const element = [
-    ...root.querySelectorAll<HTMLElement>(`[${attribute}]`),
-  ].find((candidate) => candidate.getAttribute(attribute) === target.id);
-  if (target.kind === "menu") {
-    element?.focus();
+  if (target.kind === "editor") {
+    focusRowEditor(root, target.id);
     return;
   }
-  element?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
+  [...root.querySelectorAll<HTMLElement>("[data-block-menu]")]
+    .find((candidate) => candidate.dataset.blockMenu === target.id)
+    ?.focus();
 }
 
 function blockTypeLabel(type: NotionFormBlock["type"]): string {
@@ -300,6 +296,7 @@ function BlockMenu({
 
 function BlockRow({
   disabled,
+  editingPaused,
   error,
   expanded,
   index,
@@ -311,6 +308,7 @@ function BlockRow({
   row,
 }: {
   disabled: boolean;
+  editingPaused: boolean;
   error?: string;
   expanded: boolean;
   index: number;
@@ -326,6 +324,7 @@ function BlockRow({
   const type = blockTypeLabel(block.type);
   const label = t("settings.notion.blockRow", { index, type });
   const toggle = useCallback(() => onToggle(id), [id, onToggle]);
+  const editRow = useCallback(() => onEdit(id), [id, onEdit]);
   const change = useCallback(
     (next: NotionFormBlock) => onChange(id, next),
     [id, onChange]
@@ -346,11 +345,14 @@ function BlockRow({
         />
       }
       name={type}
+      onEdit={editRow}
       onToggle={editable ? toggle : undefined}
       panelId={panelId}
       panelKey={id}
       required={false}
+      toggleDisabled={editingPaused}
       value={formBlockValue(block)}
+      valueDisabled={editingPaused}
     >
       <BlockPanel
         block={block}
@@ -417,6 +419,7 @@ function AddBlockMenu({
 
 export function NotionFormContentBlocks({
   disabled,
+  editingPaused,
   errors,
   onChange,
   pageContent,
@@ -424,6 +427,7 @@ export function NotionFormContentBlocks({
   submitAttempt,
 }: {
   disabled: boolean;
+  editingPaused: boolean;
   errors?: ReadonlyMap<string, string>;
   onChange: (rows: FormBlockRow[]) => void;
   pageContent: boolean;
@@ -474,7 +478,7 @@ export function NotionFormContentBlocks({
   );
   const edit = useCallback((key: string) => {
     setOpen((current) => new Set([...current, key]));
-    setFocusTarget({ id: key, kind: "panel" });
+    setFocusTarget({ id: key, kind: "editor" });
   }, []);
   const add = useCallback(
     (type: NotionFormBlock["type"]) => {
@@ -513,6 +517,7 @@ export function NotionFormContentBlocks({
       row.block ? (
         <BlockRow
           disabled={disabled}
+          editingPaused={editingPaused}
           error={errors?.get(row.id)}
           expanded={open.has(row.id)}
           index={displayedIds.indexOf(row.id) + 1}
@@ -535,6 +540,7 @@ export function NotionFormContentBlocks({
       change,
       disabled,
       edit,
+      editingPaused,
       errors,
       id,
       open,

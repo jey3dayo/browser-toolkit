@@ -1,7 +1,7 @@
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { Select as BaseSelect } from "@base-ui/react/select";
 import { cva, type VariantProps } from "class-variance-authority";
-import { type KeyboardEvent, useCallback } from "react";
+import { Fragment, type KeyboardEvent, useCallback } from "react";
 import { Field } from "@/components/shared/Field";
 
 export type SelectOption = {
@@ -10,6 +10,23 @@ export type SelectOption = {
   label: React.ReactNode;
   value: string | null;
 };
+
+export type SelectOptionGroup = {
+  label: string;
+  options: SelectOption[];
+};
+
+function isGroup(
+  entry: SelectOption | SelectOptionGroup
+): entry is SelectOptionGroup {
+  return "options" in entry;
+}
+
+function flatOptions(
+  entries: (SelectOption | SelectOptionGroup)[]
+): SelectOption[] {
+  return entries.flatMap((entry) => (isGroup(entry) ? entry.options : [entry]));
+}
 
 const selectTriggerVariants = cva("form-control mbu-select-trigger", {
   variants: {
@@ -31,12 +48,73 @@ export type SelectProps = Omit<
     ariaLabelledBy?: string;
     className?: string;
     onValueChange: (value: string | null) => void;
-    options: SelectOption[];
+    options: (SelectOption | SelectOptionGroup)[];
+    popupWidth?: "anchor" | "content";
     positionerSideOffset?: number;
     triggerId?: string;
     triggerTestId?: string;
     value: string | null;
   };
+
+function SelectItem({ option }: { option: SelectOption }): React.JSX.Element {
+  return (
+    <BaseSelect.Item
+      className="mbu-select-item"
+      disabled={option.disabled}
+      value={option.value}
+    >
+      {option.description ? (
+        <span className="mbu-select-item-body">
+          <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+          <span className="mbu-select-item-description">
+            {option.description}
+          </span>
+        </span>
+      ) : (
+        <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+      )}
+      <BaseSelect.ItemIndicator className="mbu-select-indicator">
+        ✓
+      </BaseSelect.ItemIndicator>
+    </BaseSelect.Item>
+  );
+}
+
+const optionKey = (option: SelectOption) =>
+  option.value === null ? "null:" : `string:${option.value}`;
+
+function SelectEntries({
+  entries,
+}: {
+  entries: (SelectOption | SelectOptionGroup)[];
+}): React.JSX.Element[] {
+  return entries.map((entry, index) => {
+    const previous = entries[index - 1];
+    const separated =
+      previous !== undefined && (isGroup(entry) || isGroup(previous));
+    const body = isGroup(entry) ? (
+      <BaseSelect.Group className="mbu-select-group">
+        <BaseSelect.GroupLabel className="mbu-select-group-label">
+          {entry.label}
+        </BaseSelect.GroupLabel>
+        {entry.options.map((option) => (
+          <SelectItem key={optionKey(option)} option={option} />
+        ))}
+      </BaseSelect.Group>
+    ) : (
+      <SelectItem option={entry} />
+    );
+    const key = isGroup(entry) ? `group:${entry.label}` : optionKey(entry);
+    return (
+      <Fragment key={key}>
+        {separated ? (
+          <BaseSelect.Separator className="mbu-select-separator" />
+        ) : null}
+        {body}
+      </Fragment>
+    );
+  });
+}
 
 export function Select({
   ariaDescribedBy,
@@ -46,6 +124,7 @@ export function Select({
   className,
   onValueChange,
   options,
+  popupWidth = "anchor",
   positionerSideOffset = 6,
   triggerId,
   triggerTestId,
@@ -55,7 +134,7 @@ export function Select({
 }: SelectProps): React.JSX.Element {
   return (
     <BaseSelect.Root
-      items={options}
+      items={flatOptions(options)}
       onValueChange={onValueChange}
       value={value}
       {...rootProps}
@@ -83,32 +162,15 @@ export function Select({
           positionMethod="fixed"
           sideOffset={positionerSideOffset}
         >
-          <BaseSelect.Popup className="mbu-select-popup">
+          <BaseSelect.Popup
+            className={
+              popupWidth === "content"
+                ? "mbu-select-popup mbu-select-popup--content"
+                : "mbu-select-popup"
+            }
+          >
             <BaseSelect.List className="mbu-select-list">
-              {options.map((option) => (
-                <BaseSelect.Item
-                  className="mbu-select-item"
-                  disabled={option.disabled}
-                  key={
-                    option.value === null ? "null:" : `string:${option.value}`
-                  }
-                  value={option.value}
-                >
-                  {option.description ? (
-                    <span className="mbu-select-item-body">
-                      <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
-                      <span className="mbu-select-item-description">
-                        {option.description}
-                      </span>
-                    </span>
-                  ) : (
-                    <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
-                  )}
-                  <BaseSelect.ItemIndicator className="mbu-select-indicator">
-                    ✓
-                  </BaseSelect.ItemIndicator>
-                </BaseSelect.Item>
-              ))}
+              <SelectEntries entries={options} />
             </BaseSelect.List>
           </BaseSelect.Popup>
         </BaseSelect.Positioner>

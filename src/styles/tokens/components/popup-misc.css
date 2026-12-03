@@ -671,6 +671,75 @@ input[type="checkbox"] {
   overflow: hidden;
 }
 
+.notion-row-value-button {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: var(--notion-row-height);
+  padding: 0;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  isolation: isolate;
+  transform-origin: left center;
+  transition: transform var(--motion-duration-fast) ease-out;
+}
+
+.notion-row-value-button::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--spacing-xs));
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  border-radius: var(--radius-sm);
+}
+
+.notion-row-value-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-row-value-button:hover:not(:disabled)::before {
+    background: var(--color-surface-hover);
+  }
+}
+
+.notion-row-value-button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.notion-row-value-button:disabled {
+  cursor: default;
+}
+
+.notion-row-editor,
+.notion-row-name-editor {
+  display: flex;
+  min-width: 0;
+}
+
+.notion-row-editor {
+  flex: 1 1 0;
+  max-width: calc(var(--spacing-xl) * 16);
+}
+
+.notion-row-editor .notion-row-select,
+.notion-row-name-editor .notion-row-select {
+  padding-block: calc(var(--spacing-xs) / 2);
+  padding-inline: var(--spacing-sm);
+  line-height: 1.4;
+}
+
 .notion-row-chip {
   flex: 0 1 auto;
   justify-content: center;
@@ -776,6 +845,27 @@ input[type="checkbox"] {
 
 .notion-row-panel {
   padding-block: var(--spacing-xs) var(--spacing-md);
+}
+
+.notion-row-panel:empty {
+  display: none;
+}
+
+.notion-row-panel--aligned {
+  padding-inline-start: calc(
+    var(--notion-row-icon-size) +
+    var(--spacing-sm) +
+    var(--notion-row-name-width) +
+    var(--spacing-sm) +
+    var(--notion-row-icon-size) +
+    var(--spacing-sm)
+  );
+}
+
+@container (max-width: 520px) {
+  .notion-row-panel--aligned {
+    padding-inline-start: 0;
+  }
 }
 
 .notion-row-add {

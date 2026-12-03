@@ -1004,10 +1004,10 @@ describe("Notion form clip action and content settings", () => {
       await addBlock("画像");
       await chooseBlockSource("ブロック 2（画像）", "固定値を設定");
       await edit("URL", "http://images.example.com/a.png");
-      await click("「ブロック 1（テキスト）」の値の編集");
-      await click("「ブロック 2（画像）」の値の編集");
+      await click("「ブロック 1（テキスト）」の編集欄");
+      await click("「ブロック 2（画像）」の編集欄");
       expect(
-        getButton("「ブロック 1（テキスト）」の値の編集").getAttribute(
+        getButton("「ブロック 1（テキスト）」の編集欄").getAttribute(
           "aria-expanded"
         )
       ).toBe("false");

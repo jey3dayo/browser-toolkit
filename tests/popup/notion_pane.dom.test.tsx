@@ -1442,7 +1442,7 @@ describe("Notion form editor", () => {
     const labels = [
       ...dom.window.document.querySelectorAll('[role="option"]'),
     ].map((option) => option.textContent?.trim());
-    expect(labels).toEqual(["公開日", "固定値を設定", "初期値なし✓"]);
+    expect(labels).toEqual(["公開日", "固定値", "なし✓"]);
     await act(async () => {
       const option =
         dom.window.document.querySelector<HTMLElement>('[role="option"]');
@@ -1481,6 +1481,7 @@ describe("Notion form editor", () => {
     ]);
     await renderFormEditor(runtime, form);
     await openRow("見出し");
+    await click("取得できないときの値を設定");
     const label = [...dom.window.document.querySelectorAll("label")].find(
       (item) => item.textContent === "「見出し」のタイトル取得失敗時の固定値"
     );
@@ -1488,6 +1489,7 @@ describe("Notion form editor", () => {
     if (!(control instanceof dom.window.HTMLTextAreaElement)) {
       throw new Error("Page Title fallback field missing");
     }
+    expect(dom.window.document.activeElement).toBe(control);
     await act(async () => {
       inputValue(dom.window, control, "予備の見出し");
       await flush(dom.window);
@@ -1615,9 +1617,9 @@ describe("Notion form editor", () => {
     expect(dom.window.document.body.textContent).toContain(
       "元ページの URL を入れる列を選び直してください。"
     );
-    const trigger = [...dom.window.document.querySelectorAll("label")].find(
-      (label) => label.textContent === "元ページの URL を入れる列"
-    )?.control;
+    const trigger = dom.window.document.querySelector<HTMLElement>(
+      '[aria-label="元ページの URL を入れる列"]'
+    );
     if (!trigger) {
       throw new Error("Missing URL column selector");
     }
@@ -1703,7 +1705,7 @@ describe("Notion form field rows", () => {
 
   const rowText = (name: string) =>
     dom.window.document
-      .querySelector(`[aria-label="「${name}」の値の編集"]`)
+      .querySelector(`[aria-label="「${name}」の編集欄"]`)
       ?.closest(".notion-row")
       ?.querySelector(".notion-row-summary")?.textContent;
 
@@ -1839,6 +1841,8 @@ describe("Notion form field rows", () => {
     await click("「状態」の設定");
     await chooseMenuItem("別のフィールドに差し替え");
     await chooseMenuItem("進行");
+    expect(rowText("進行")).toContain("固定値");
+    await click("「進行」の編集欄");
     expect(rowText("進行")).toContain("固定値（未設定）");
     await click("フォームを保存");
     const saved = updatedForm(requests);
@@ -2013,7 +2017,7 @@ describe("Notion form field rows", () => {
     const open = [
       ...dom.window.document.querySelectorAll('[aria-expanded="true"]'),
     ].map((button) => button.getAttribute("aria-label"));
-    expect(open).toEqual(["「日付」の値の編集"]);
+    expect(open).toEqual(["「日付」の編集欄"]);
     expect(dom.window.document.body.textContent).toContain(
       "有効な日付を入力してください。"
     );
@@ -2025,7 +2029,7 @@ describe("Notion form field rows", () => {
       { id: "new-url", name: "代替URL", type: "url" },
     ]);
     await renderFormEditor(runtime, form);
-    const toggle = getButton("「元ページの URL」の値の編集");
+    const toggle = getButton("「元ページの URL」の編集欄");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(toggle.disabled).toBe(true);
     expect(rowText("元ページの URL")).toContain("URL 列を選択");
@@ -2035,7 +2039,7 @@ describe("Notion form field rows", () => {
     const { runtime } = editorRuntime(rowsForm, columns);
     await renderFormEditor(runtime, rowsForm);
     await chooseFieldFromMenu("「項目A」の設定", "値を編集");
-    expect(getButton("「項目A」の値の編集").getAttribute("aria-expanded")).toBe(
+    expect(getButton("「項目A」の編集欄").getAttribute("aria-expanded")).toBe(
       "true"
     );
     expect(dom.window.document.activeElement?.getAttribute("aria-label")).toBe(
