@@ -259,9 +259,14 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       }
     };
     const initialRead = isLoadingNow().then((loadingNow) => {
-      if (!statusNotified && loadingNow) {
+      if (!loadingNow) {
+        return;
+      }
+      if (reloads === 0) {
+        reloads = 1;
+      }
+      if (!statusNotified) {
         loading = true;
-        reloads += 1;
       }
     });
     const loadFinished = () => !loading || changed() || stopped;

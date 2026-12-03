@@ -873,6 +873,25 @@ describe("Notion clip pane", () => {
     expect(getInput("Title").value).toBe("上限時点のタイトル");
   });
 
+  it("stops when a reload of the same URL has not replaced the page by the wait limit", async () => {
+    const { requests, runtime } = testRuntime({
+      getActive: async () =>
+        Result.succeed({
+          ...INITIAL_TAB,
+          loading: true,
+          pendingUrl: INITIAL_TAB.url,
+        }),
+      watchTab: () => reloadWatch(() => 0),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(dom.window.document.body.textContent).toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(dom.window.document.querySelector(".notion-editor")).toBeNull();
+    expect(pageCreates(requests)).toHaveLength(0);
+  });
+
   it.each([
     ["URL", { url: "https://example.test/other" }],
     ["pending URL", { pendingUrl: "https://example.test/other" }],

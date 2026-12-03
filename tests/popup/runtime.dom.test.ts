@@ -830,7 +830,7 @@ describe("createPopupRuntime", () => {
         expect(settled.done).toBe(true);
       });
 
-      it("does not wait when the load finished before a stale first read answers", async () => {
+      it("counts a load that finished before a stale first read answers without waiting for it", async () => {
         let answer: (current: { status?: string }) => void = () => undefined;
         const { onUpdated, watch } = watchWithTabEvents(
           () =>
@@ -845,7 +845,7 @@ describe("createPopupRuntime", () => {
         await drainMicrotasks();
 
         expect(settled.done).toBe(true);
-        expect(watch.reloads()).toBe(0);
+        expect(watch.reloads()).toBeGreaterThan(0);
       });
 
       it("keeps a loading notification when the first read fails afterwards", async () => {
