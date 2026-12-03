@@ -589,7 +589,7 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toMatchObject([{ coverUrl: "" }]);
   });
 
-  it("prompts for a missing required value and can omit absent metadata and cover", async () => {
+  it("falls back to the page URL for a missing title and can omit absent metadata and cover", async () => {
     const form: NotionForm = {
       ...FORM,
       coverSource: "main-image",
@@ -612,18 +612,36 @@ describe("Notion clip pane", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(getInput("Title").value).toBe("");
+    expect(getInput("Title").value).toBe(INITIAL_TAB.url);
     const { body } = dom.window.document;
-    expect(body.textContent).toContain("タイトルを入力してください");
+    expect(body.textContent).not.toContain("タイトルを入力してください");
     expect(body.textContent).toContain("ページに値が見つかりませんでした");
     expect(body.textContent).toContain("表紙を省きます");
+    await clickSave();
+    const [saved] = pageCreates(requests);
+    expect(saved).toMatchObject({ title: INITIAL_TAB.url, values: [] });
+    expect(saved).not.toHaveProperty("coverUrl");
+  });
+
+  it("does not save while the title is emptied and saves the typed title", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [FORM],
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, []))
+          : Result.succeed(PAGE),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "");
+    expect(dom.window.document.body.textContent).toContain(
+      "タイトルを入力してください"
+    );
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     await edit("Title", "手入力した記事");
     await clickSave();
-    const [saved] = pageCreates(requests);
-    expect(saved).toMatchObject({ title: "手入力した記事", values: [] });
-    expect(saved).not.toHaveProperty("coverUrl");
+    expect(pageCreates(requests)[0]).toMatchObject({ title: "手入力した記事" });
   });
 
   it("discards metadata when the selected tab navigates during collection", async () => {
