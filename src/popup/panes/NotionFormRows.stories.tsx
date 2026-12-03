@@ -73,7 +73,7 @@ async function expectValueKinds(fields: HTMLElement): Promise<void> {
   await expect(memo.getByText("非表示")).toBeVisible();
 
   await expect(
-    part(rowNamed(fields, "Category"), "notion-row-empty")
+    part(rowNamed(fields, "Category"), "notion-row-chip--unset")
   ).toHaveTextContent("未選択");
 
   const none = rowNamed(fields, "Summary");
@@ -194,7 +194,7 @@ async function expectReadableColors(fields: HTMLElement): Promise<void> {
     part(rowNamed(fields, "Name"), "chip-soft"),
     part(rowNamed(fields, "Status"), "chip-neutral"),
     part(rowNamed(fields, "Status"), "badge-neutral"),
-    part(rowNamed(fields, "Category"), "notion-row-empty"),
+    part(rowNamed(fields, "Category"), "notion-row-chip--unset"),
     part(rowNamed(fields, "Summary"), "notion-row-empty"),
     part(rowNamed(fields, "Memo"), "notion-row-fallback"),
     part(rowNamed(fields, "Tags"), "notion-row-more"),

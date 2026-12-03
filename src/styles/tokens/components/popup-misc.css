@@ -1412,7 +1412,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
   gap: var(--spacing-xs);
   align-items: center;
   justify-content: center;
-  min-width: 0;
+  min-width: calc(3.25em + 2 * var(--spacing-lg));
   max-width: 100%;
   margin-inline-start: auto;
   white-space: nowrap;

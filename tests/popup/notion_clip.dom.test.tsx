@@ -1831,6 +1831,11 @@ describe("Notion direct clip", () => {
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
     expect(dom.window.document.activeElement).toBe(getInput("Title"));
     expect(saveButton().textContent).toBe("保存");
+    expect(
+      dom.window.document.getElementById(
+        saveButton().getAttribute("aria-describedby") ?? ""
+      )?.textContent
+    ).toBe("別の保存先");
     expect(resolveDestinations.mock.calls).toEqual([
       [
         [

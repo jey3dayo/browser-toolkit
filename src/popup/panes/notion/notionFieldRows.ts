@@ -31,19 +31,33 @@ const RECOMMENDED_TYPES: readonly NotionProperty["type"][] = [
   "multi_select",
 ];
 
-export function recommendedFieldSources(
-  properties: readonly NotionProperty[]
-): NotionFieldMapping[] {
-  return properties
-    .filter(({ type }) => RECOMMENDED_TYPES.includes(type))
-    .map(({ id, type }) => ({ propertyId: id, source: "none", type }));
+export function isRecommendedProperty({ type }: NotionProperty): boolean {
+  return RECOMMENDED_TYPES.includes(type);
 }
 
-export function isRecommendedFieldSource({
-  source,
-  type,
-}: NotionFieldMapping): boolean {
-  return source === "none" && RECOMMENDED_TYPES.includes(type);
+export function unassignedRecommendedSources({
+  fieldSources,
+  dismissedIds,
+  properties,
+  values,
+}: {
+  fieldSources: readonly NotionFieldMapping[];
+  dismissedIds: ReadonlySet<string>;
+  properties: readonly NotionProperty[];
+  values: readonly NotionPropertyValue[];
+}): NotionFieldMapping[] {
+  const assigned = new Set([
+    ...fieldSources.map(({ propertyId }) => propertyId),
+    ...values.map(({ propertyId }) => propertyId),
+  ]);
+  return properties
+    .filter(
+      (property) =>
+        isRecommendedProperty(property) &&
+        !assigned.has(property.id) &&
+        !dismissedIds.has(property.id)
+    )
+    .map(({ id, type }) => ({ propertyId: id, source: "none", type }));
 }
 
 function settingOf(
@@ -61,12 +75,14 @@ function settingOf(
 export function splitFieldProperties({
   fieldSettings,
   fieldSources,
+  listed = [],
   properties,
   urlPropertyId,
   values,
 }: {
   fieldSettings: readonly NotionFieldSetting[];
   fieldSources: readonly NotionFieldMapping[];
+  listed?: readonly NotionFieldMapping[];
   properties: readonly NotionProperty[];
   urlPropertyId?: string;
   values: readonly NotionPropertyValue[];
@@ -76,6 +92,7 @@ export function splitFieldProperties({
   );
   const assignedIds = new Set([
     ...fieldSources.map(({ propertyId }) => propertyId),
+    ...listed.map(({ propertyId }) => propertyId),
     ...values.map(({ propertyId }) => propertyId),
   ]);
   const assigned = optional.filter(({ id }) => assignedIds.has(id));

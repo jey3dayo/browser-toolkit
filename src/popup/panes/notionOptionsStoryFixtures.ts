@@ -632,7 +632,8 @@ export function createNotionFirstFormRuntime(
   listedDatabases: Result.Result<
     (typeof notionDestination)[],
     NotionError
-  > = Result.succeed([notionDestination])
+  > = Result.succeed([notionDestination]),
+  schemaProperties?: NotionDatabaseSchema["properties"]
 ): PopupRuntime {
   const base = createStoryPopupRuntime({
     local: { notionApiToken: "ntn_story_dummy", notionForms },
@@ -702,14 +703,15 @@ export function createNotionFirstFormRuntime(
           ? [{ id: "notes", name: "メモ", type: "rich_text" }]
           : [];
         firstSchema = false;
+        const columns = schemaProperties ?? [
+          { id: "title", name: "記事タイトル", type: "title" },
+          ...notes,
+        ];
         return Result.succeed(
           Result.succeed({
             databaseId: notionDestination.databaseId,
             dataSourceId: notionDestination.dataSourceId,
-            properties: [
-              { id: "title", name: "記事タイトル", type: "title" },
-              ...notes,
-            ],
+            properties: columns,
           })
         );
       }
@@ -791,4 +793,17 @@ export const orderedForms: NotionForm[] = [
   sharedDestinationForms[0],
   sharedDestinationForms[2],
   sharedDestinationForms[1],
+];
+
+export const newFormProperties: NotionDatabaseSchema["properties"] = [
+  { id: "title", name: "Name", type: "title" },
+  { id: "source", name: "URL", type: "url" },
+  {
+    id: "status",
+    name: "Status",
+    options: [{ id: "inbox", name: "Inbox" }],
+    type: "status",
+  },
+  { id: "tags", name: "Tags", options: tagOptions, type: "multi_select" },
+  { id: "pinned", name: "Pinned", type: "checkbox" },
 ];

@@ -2366,7 +2366,7 @@ describe("Notion Options management", () => {
       await flush(dom.window);
     });
     expect(dom.window.document.body.textContent).toContain(
-      "検出には URL 列の割当が必要です。"
+      "URL 列を割り当てると検出が有効になります。"
     );
     await click("フォームを保存");
     expect(pageCreates(requests)).toHaveLength(0);

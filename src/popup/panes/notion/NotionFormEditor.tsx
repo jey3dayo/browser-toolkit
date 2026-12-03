@@ -8,7 +8,7 @@ import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Select } from "@/components/shared/Select";
 import { Switch } from "@/components/shared/Switch";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
-import { t } from "@/i18n";
+import { type TranslationKey, t } from "@/i18n";
 import { NotionDestinationPicker } from "@/popup/panes/notion/NotionDestinationPicker";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionFormContentFields } from "@/popup/panes/notion/NotionFormContentFields";
@@ -50,7 +50,6 @@ export function NotionFormEditor(
     contentRef,
     coverSource,
     createOption,
-    currentFieldSources,
     currentDestination,
     detectExistingPages,
     errors,
@@ -71,6 +70,7 @@ export function NotionFormEditor(
     reorderFields,
     replaceField,
     resolving,
+    rowFieldSources,
     saveError,
     schema,
     selection,
@@ -175,7 +175,7 @@ export function NotionFormEditor(
           errors={submitted ? errors : undefined}
           fieldRows={fieldRows}
           fieldSettings={fieldSettings}
-          fieldSources={currentFieldSources}
+          fieldSources={rowFieldSources}
           input={input}
           key={selection?.dataSourceId}
           needsUrlColumn={needsUrlColumn}
@@ -270,6 +270,18 @@ function NotionFormEditorHeading({
   );
 }
 
+function detectionHintKey(
+  hasUrlColumn: boolean,
+  detectExistingPages: boolean
+): TranslationKey {
+  if (hasUrlColumn) {
+    return "settings.notion.detectionHint";
+  }
+  return detectExistingPages
+    ? "settings.notion.detectionTurnsOnWithUrlColumn"
+    : "settings.notion.detectionNeedsUrlColumn";
+}
+
 function NotionFormSettings({
   children,
   clipAction,
@@ -341,11 +353,7 @@ function NotionFormSettings({
                     className="notion-setting-note"
                     id={`${detectionId}-hint`}
                   >
-                    {t(
-                      hasUrlColumn
-                        ? "settings.notion.detectionHint"
-                        : "settings.notion.detectionNeedsUrlColumn"
-                    )}
+                    {t(detectionHintKey(hasUrlColumn, detectExistingPages))}
                   </Hint>
                 </div>
               </div>

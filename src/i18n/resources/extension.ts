@@ -278,6 +278,7 @@ export const settings = {
     detectionHint:
       "保存の前に、元ページの URL が同じページを保存先から探します。見つかったときは保存せず、既存ページを示します。",
     detectionNeedsUrlColumn: "検出には URL 列の割当が必要です。",
+    detectionTurnsOnWithUrlColumn: "URL 列を割り当てると検出が有効になります。",
     duplicateTemplateInstructions:
       "配布用テンプレートは準備中です。手元にテンプレートがある場合は、Notion で自分のワークスペースに複製し、複製した DB を連携に共有してください。その後「既存 DB を接続」を選びます。",
     editForm: "「{{name}}」を編集",

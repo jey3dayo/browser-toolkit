@@ -10,8 +10,10 @@ import type {
 import { flush } from "../helpers/async";
 import {
   acceptDestinationChange,
+  chooseMenuItem,
   click,
   DATABASE,
+  deferred,
   dom,
   editorRuntime,
   FORM,
@@ -81,6 +83,31 @@ const rowSummary = (name: string) =>
     .find((row) => row.querySelector(".notion-row-name")?.textContent === name)
     ?.querySelector(".notion-row-summary")?.textContent;
 
+async function chooseDestination(label: string) {
+  await click("保存先を変更");
+  await act(async () => {
+    [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((option) => option.textContent?.includes(label))
+      ?.click();
+    await flush(dom.window);
+  });
+}
+
+async function acceptDestinationWarning() {
+  await act(async () => {
+    [...dom.window.document.querySelectorAll("button")]
+      .filter((button) =>
+        button.closest('[role="alertdialog"], [role="dialog"]')
+      )
+      .find((button) => button.textContent?.trim() === "保存先を変更")
+      ?.click();
+    await flush(dom.window);
+  });
+}
+
+const destinationWarning = () =>
+  bodyText().match(DESTINATION_WARNING)?.[0] ?? "";
+
 function savedForms(requests: ReturnType<typeof testRuntime>["requests"]) {
   return requests.mock.calls.flatMap(([request]) =>
     request.action === "notionMutateForm" &&
@@ -90,7 +117,12 @@ function savedForms(requests: ReturnType<typeof testRuntime>["requests"]) {
   );
 }
 
-async function openNewForm(properties: Properties = []) {
+type SchemaFor = (dataSourceId: string) => Properties | Promise<Properties>;
+
+async function openNewForm(
+  properties: Properties = [],
+  schemaFor: SchemaFor = () => properties
+) {
   const { requests, runtime } = testRuntime({
     forms: [],
     respond: async (request: NotionRequest) => {
@@ -109,7 +141,9 @@ async function openNewForm(properties: Properties = []) {
             },
           ]);
         case "notionGetDatabaseSchema":
-          return Result.succeed(schema(SOURCE_A, properties));
+          return Result.succeed(
+            schema(request.dataSourceId, await schemaFor(request.dataSourceId))
+          );
         case "notionMutateForm": {
           if (request.mutation.operation !== "create") {
             return Result.fail({ kind: "invalid-request" });
@@ -183,7 +217,7 @@ describe("new Notion form defaults", () => {
     });
   });
 
-  it("lists the status and tag columns as unselected and leaves a checkbox out", async () => {
+  it("lists the status and tag columns as unselected without saving them as assignments", async () => {
     const requests = await openNewForm([sourceUrl, status, pinned, tags]);
     expect(rowNames()).toContain("状態");
     expect(rowNames()).toContain("タグ");
@@ -192,28 +226,99 @@ describe("new Notion form defaults", () => {
     expect(rowSummary("タグ")).toContain("未選択");
     await click("フォームを保存");
     const [form] = savedForms(requests);
-    expect(form.fieldSources).toEqual([
-      { propertyId: "status", source: "none", type: "status" },
-      { propertyId: "tags", source: "none", type: "multi_select" },
-    ]);
+    expect(form).not.toHaveProperty("fieldSources");
+    expect(form).not.toHaveProperty("fieldSettings");
     expect(form.defaults).toEqual([]);
   });
 
-  it("keeps the recommended rows out of the discard warning when the destination is switched untouched", async () => {
-    await openNewForm([sourceUrl, status, tags]);
-    await click("保存先を変更");
-    await act(async () => {
-      [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')]
-        .find((option) => option.textContent?.includes("研究資料"))
-        ?.click();
-      await flush(dom.window);
-    });
-    const warning = bodyText().match(DESTINATION_WARNING)?.[0] ?? "";
-    expect(warning).toContain("保存先を変更すると");
-    expect(warning).not.toContain("状態");
-    expect(warning).not.toContain("タグ");
+  it("saves only the recommended row the user changed", async () => {
+    const requests = await openNewForm([sourceUrl, status, tags]);
+    await click("「状態」の設定");
+    await chooseMenuItem("必須");
+    await click("フォームを保存");
+    const [form] = savedForms(requests);
+    expect(form.fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "status" },
+    ]);
+    expect(form.fieldSettings).toEqual([
+      { propertyId: "status", required: true },
+    ]);
+  });
+
+  it("drops a removed recommended row from the rows and offers it again to add", async () => {
+    const requests = await openNewForm([sourceUrl, status, tags]);
+    await click("「状態」の設定");
+    await chooseMenuItem("フィールドを外す");
+    expect(rowNames()).not.toContain("状態");
+    expect(rowNames()).toContain("タグ");
+    await click("フィールドを追加");
+    await chooseMenuItem("状態");
+    expect(rowNames()).toContain("状態");
+    await click("「状態」の設定");
+    await chooseMenuItem("フィールドを外す");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).not.toHaveProperty("fieldSources");
+  });
+
+  it("shows the recommended rows again when the original destination is chosen back before the other one's columns arrive", async () => {
+    const pendingColumns = deferred<Properties>();
+    await openNewForm([sourceUrl, status, tags], (dataSourceId) =>
+      dataSourceId === SOURCE_B
+        ? pendingColumns.promise
+        : [sourceUrl, status, tags]
+    );
+    await chooseDestination("研究資料");
+    await acceptDestinationWarning();
+    await chooseDestination("記事一覧");
+    await acceptDestinationWarning();
     expect(rowNames()).toContain("状態");
     expect(rowNames()).toContain("タグ");
+    pendingColumns.complete([]);
+  });
+
+  it("keeps detection on after the destination is switched to another database with a URL column", async () => {
+    const requests = await openNewForm([sourceUrl]);
+    await chooseDestination("研究資料");
+    await acceptDestinationWarning();
+    expect(switchOf("既存ページを検出").getAttribute("aria-checked")).toBe(
+      "true"
+    );
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({
+      dataSourceId: SOURCE_B,
+      detectExistingPages: true,
+      urlPropertyId: sourceUrl.id,
+    });
+  });
+
+  describe("the warning before switching the destination", () => {
+    it("leaves out the recommended rows the user did not touch", async () => {
+      await openNewForm([sourceUrl, status, tags]);
+      await chooseDestination("研究資料");
+      expect(destinationWarning()).toContain("保存先を変更すると");
+      expect(destinationWarning()).not.toContain("状態");
+      expect(destinationWarning()).not.toContain("タグ");
+    });
+
+    it("names a recommended row once it is marked required", async () => {
+      await openNewForm([sourceUrl, status, tags]);
+      await click("「状態」の設定");
+      await chooseMenuItem("必須");
+      await chooseDestination("研究資料");
+      expect(destinationWarning()).toContain("状態");
+      expect(destinationWarning()).not.toContain("タグ");
+    });
+
+    it("names a recommended row that was removed and added back", async () => {
+      await openNewForm([sourceUrl, status, tags]);
+      await click("「状態」の設定");
+      await chooseMenuItem("フィールドを外す");
+      await click("フィールドを追加");
+      await chooseMenuItem("状態");
+      await chooseDestination("研究資料");
+      expect(destinationWarning()).toContain("状態");
+      expect(destinationWarning()).not.toContain("タグ");
+    });
   });
 
   it("is not dirty until a destination is chosen", async () => {

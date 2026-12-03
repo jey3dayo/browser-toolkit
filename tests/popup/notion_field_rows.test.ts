@@ -4,14 +4,13 @@ import {
   addFieldAssignment,
   type FieldAssignment,
   fixedSourcesForEmptyRows,
-  isRecommendedFieldSource,
   materializeFieldSettings,
-  recommendedFieldSources,
   removeFieldAssignment,
   replaceFieldAssignment,
   sameFieldSettings,
   setFieldFlag,
   splitFieldProperties,
+  unassignedRecommendedSources,
 } from "@/popup/panes/notion/notionFieldRows";
 import type { NotionProperty } from "@/schemas/notion";
 import { orderNotionProperties } from "@/utils/notion_field_settings";
@@ -640,33 +639,60 @@ describe("acceptsCreatedOption", () => {
   });
 });
 
-describe("recommendedFieldSources", () => {
-  it("recommends the status and multi-select columns, with no source chosen, and nothing else", () => {
-    expect(
-      recommendedFieldSources([title, memo, status, category, tags, pinned])
-    ).toEqual([
-      { propertyId: "status", source: "none", type: "status" },
-      { propertyId: "tags", source: "none", type: "multi_select" },
-    ]);
+describe("unassignedRecommendedSources", () => {
+  const none = (id: string, type: NotionProperty["type"]) => ({
+    propertyId: id,
+    source: "none",
+    type,
   });
 
-  it("recognizes only its own unchosen entries", () => {
+  it("recommends the status and multi-select columns with no source chosen, and nothing else", () => {
     expect(
-      recommendedFieldSources([status, tags]).every(isRecommendedFieldSource)
-    ).toBe(true);
-    expect(
-      isRecommendedFieldSource({
-        propertyId: "status",
-        source: "fixed",
-        type: "status",
+      unassignedRecommendedSources({
+        dismissedIds: new Set(),
+        fieldSources: [],
+        properties: [title, memo, status, category, tags, pinned],
+        values: [],
       })
-    ).toBe(false);
+    ).toEqual([none("status", "status"), none("tags", "multi_select")]);
+  });
+
+  it("leaves out the columns already assigned and the ones the user removed", () => {
     expect(
-      isRecommendedFieldSource({
-        propertyId: "memo",
-        source: "none",
-        type: "rich_text",
+      unassignedRecommendedSources({
+        dismissedIds: new Set(["tags"]),
+        fieldSources: [
+          { propertyId: "status", source: "fixed", type: "status" },
+        ],
+        properties: [status, tags],
+        values: [],
       })
-    ).toBe(false);
+    ).toEqual([]);
+    expect(
+      unassignedRecommendedSources({
+        dismissedIds: new Set(),
+        fieldSources: [],
+        properties: [status, tags],
+        values: [{ propertyId: "tags", type: "multi_select", value: ["a"] }],
+      })
+    ).toEqual([none("status", "status")]);
+  });
+
+  it("lists recommended columns as rows through splitFieldProperties without assigning them", () => {
+    const listed = unassignedRecommendedSources({
+      dismissedIds: new Set(),
+      fieldSources: [],
+      properties: [title, memo, status, pinned],
+      values: [],
+    });
+    const { rows, unassigned } = splitFieldProperties({
+      fieldSettings: [],
+      fieldSources: [],
+      listed,
+      properties: [title, memo, status, pinned],
+      values: [],
+    });
+    expect(ids(rows)).toEqual(["status"]);
+    expect(ids(unassigned)).toEqual(["memo", "pin"]);
   });
 });

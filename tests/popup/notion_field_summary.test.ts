@@ -73,7 +73,7 @@ describe("closed row values", () => {
     expect(titleRowValue("fixed", "  ")).toEqual({ kind: "unset" });
   });
 
-  it("calls an unassigned choice column unselected, whether the source is none or an empty fixed value", () => {
+  it("says unselected for a choice column, as plain text without a source and as a neutral chip for an empty fixed value", () => {
     const unselected = { kind: "none", label: "未選択" };
     expect(fieldRowValue("none", tags, undefined)).toEqual(unselected);
     expect(fieldRowValue("none", status, undefined)).toEqual(unselected);
@@ -83,7 +83,7 @@ describe("closed row values", () => {
         type: "multi_select",
         value: [],
       })
-    ).toEqual(unselected);
+    ).toEqual({ kind: "unset", label: "未選択" });
     expect(fieldRowValue("none", memo, undefined)).toEqual({
       kind: "none",
       label: "クリップ時に入力",

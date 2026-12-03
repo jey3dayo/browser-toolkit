@@ -12,7 +12,7 @@ type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
 export type NotionRowValue =
   | { fallback?: string; icon: IconName; kind: "page"; label: string }
   | { kind: "fixed"; values: string[] }
-  | { kind: "unset" }
+  | { kind: "unset"; label?: string }
   | { kind: "none"; label: string };
 
 const PAGE_SOURCE_ICONS: Record<PageSource, IconName> = {
@@ -107,7 +107,7 @@ function sourceValue(
       };
     case "fixed":
       return choice && filled(fixed).length === 0
-        ? { kind: "none", label: t("notionPane.noSelection") }
+        ? { kind: "unset", label: t("notionPane.noSelection") }
         : fixedValue(fixed);
     case "page-title":
       return pageValue(source, fixed);

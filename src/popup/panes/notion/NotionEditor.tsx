@@ -193,6 +193,7 @@ export function NotionEditor({
           </div>
           <Button
             aria-disabled={Boolean(busy) || blocked}
+            aria-describedby={headingId}
             className="notion-save-button"
             ref={saveButton}
             type="submit"

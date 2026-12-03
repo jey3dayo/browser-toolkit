@@ -15,6 +15,7 @@ import {
   longDestination,
   longDetailsDestination,
   mediumDestination,
+  newFormProperties,
   noUrlColumnForm,
   rateLimitedStoryRuntime,
   shortDestination,
@@ -723,6 +724,66 @@ export const NewForm: Story = {
       middle(firstLine(connect))
     );
   },
+};
+
+function rowNamed(fields: HTMLElement, name: string): HTMLElement {
+  return required(
+    insideAll(fields, ".notion-row").find(
+      (row) => row.querySelector(".notion-row-name")?.textContent === name
+    ),
+    name
+  );
+}
+
+const newFormDefaultsPlay: Story["play"] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(
+    await canvas.findByRole("button", { name: "最初のフォームを作成" })
+  );
+  const connect = canvas.getByRole("button", { name: "既存 DB を接続" });
+  await waitFor(() => expect(connect).toBeEnabled());
+  await userEvent.click(connect);
+  await userEvent.click(
+    await canvas.findByRole("option", { name: "記事一覧" })
+  );
+
+  const settings = settingsOf(canvas);
+  await expect(
+    await within(settings).findByRole("radio", { name: "Web ページ" })
+  ).toBeChecked();
+  await expect(
+    within(settings).getByRole("switch", { name: "既存ページを検出" })
+  ).toBeChecked();
+  const content = await canvas.findByRole("group", { name: "本文" });
+  await expect(
+    within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
+  ).toHaveTextContent("メイン画像");
+
+  const fields = await canvas.findByRole("group", { name: "フィールド" });
+  const statusRow = await waitFor(() => rowNamed(fields, "Status"));
+  const tagsRow = rowNamed(fields, "Tags");
+  const statusValue = inside(statusRow, ".notion-row-empty");
+  const tagsValue = inside(tagsRow, ".notion-row-empty");
+  await expect(statusValue).toHaveTextContent("未選択");
+  await expect(tagsValue).toHaveTextContent("未選択");
+  await expect(statusRow.querySelector(".notion-row-chip")).toBeNull();
+  await expect(canvas.queryByText("Pinned")).not.toBeInTheDocument();
+  await expectReadable([statusValue, tagsValue]);
+};
+
+export const NewFormDefaults: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime([], undefined, newFormProperties),
+  },
+  play: newFormDefaultsPlay,
+};
+
+export const NewFormDefaultsDark: Story = {
+  args: {
+    runtime: createNotionFirstFormRuntime([], undefined, newFormProperties),
+  },
+  globals: { theme: "dark" },
+  play: newFormDefaultsPlay,
 };
 
 export const KeyboardOrder: Story = {
