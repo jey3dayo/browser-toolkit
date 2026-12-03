@@ -863,6 +863,57 @@ export const LastFieldAboveFooter: Story = {
   },
 };
 
+const SCROLLABLE_OVERFLOW = /auto|scroll/;
+
+function scrollerOf(element: HTMLElement): Element {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (
+      node.scrollHeight > node.clientHeight &&
+      SCROLLABLE_OVERFLOW.test(getComputedStyle(node).overflowY)
+    ) {
+      return node;
+    }
+  }
+  return required(document.scrollingElement, "scroller");
+}
+
+async function expectFooterFadesWhileStuck(
+  canvas: Canvas,
+  canvasElement: HTMLElement
+): Promise<void> {
+  await canvas.findByRole("textbox", { name: "メモ 12" });
+  const footer = required(
+    canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
+    "footer"
+  );
+  const scroller = scrollerOf(footer);
+  const fade = () => getComputedStyle(footer, "::before").opacity;
+  scroller.scrollTo(0, 0);
+  await waitFor(() => expect(fade()).toBe("1"));
+  scroller.scrollTo(0, scroller.scrollHeight);
+  await waitFor(() => expect(fade()).toBe("0"));
+}
+
+export const FooterFadesWhileStuck: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", manyFieldsSchema, manyFieldsForm)
+  ),
+  play: async ({ canvasElement }) => {
+    await expectFooterFadesWhileStuck(within(canvasElement), canvasElement);
+  },
+};
+
+export const FooterFadesWhileStuckOptions: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", manyFieldsSchema, manyFieldsForm),
+    "options"
+  ),
+  globals: { viewport: { value: "optionsNarrow" } },
+  play: async ({ canvasElement }) => {
+    await expectFooterFadesWhileStuck(within(canvasElement), canvasElement);
+  },
+};
+
 async function expectReadableClip(
   canvas: Canvas,
   canvasElement: HTMLElement

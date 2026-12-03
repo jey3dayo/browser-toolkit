@@ -534,7 +534,8 @@ input[type="checkbox"] {
   border-top: 1px solid var(--line);
 }
 
-.notion-form-footer::before {
+.notion-form-footer::before,
+.notion-editor-footer::before {
   position: absolute;
   inset-inline: 0;
   bottom: calc(100% + 1px);
@@ -547,7 +548,8 @@ input[type="checkbox"] {
 }
 
 @container scroll-state(stuck: bottom) {
-  .notion-form-footer::before {
+  .notion-form-footer::before,
+  .notion-editor-footer::before {
     opacity: 1;
   }
 }
@@ -1206,6 +1208,7 @@ input[type="checkbox"] {
   align-items: center;
   min-width: 0;
   padding-block: var(--spacing-sm);
+  container-type: scroll-state;
   background: var(--color-bg);
   border-top: 1px solid var(--line);
 }
