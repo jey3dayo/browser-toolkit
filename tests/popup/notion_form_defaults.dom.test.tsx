@@ -38,7 +38,10 @@ type SortableItem = { id: string };
 const sortable = vi.hoisted(() => ({
   lists: new Map<
     string,
-    { items: SortableItem[]; reorder: (items: SortableItem[]) => undefined }
+    {
+      items: SortableItem[];
+      reorder: (items: SortableItem[], activeId?: string) => undefined;
+    }
   >(),
 }));
 
@@ -54,7 +57,7 @@ vi.mock("@/components/SortableList", async () => {
       children: (item: SortableItem) => ReactNode;
       items: SortableItem[];
       leadingItems?: { content: ReactNode; id: string }[];
-      onReorder: (items: SortableItem[]) => undefined;
+      onReorder: (items: SortableItem[], activeId?: string) => undefined;
     }) => {
       for (const { id } of items) {
         sortable.lists.set(id, { items, reorder: onReorder });
@@ -170,7 +173,7 @@ async function moveRowAbove(id: string, target: string) {
     moved
   );
   await act(async () => {
-    list.reorder(ordered);
+    list.reorder(ordered, id);
     await flush(dom.window);
   });
 }
@@ -463,31 +466,25 @@ describe("new Notion form defaults", () => {
     });
   });
 
-  it("saves the order of the recommended rows the user moved", async () => {
+  it("saves only the dragged row when two adjacent recommended rows are swapped", async () => {
     const requests = await openNewForm([sourceUrl, status, tags]);
     expect(recommendedRowNames()).toEqual(["状態", "タグ"]);
     await moveRowAbove("tags", "status");
     expect(recommendedRowNames()).toEqual(["タグ", "状態"]);
     await click("フォームを保存");
     const [form] = savedForms(requests);
-    expect(form.fieldSources).toEqual(
-      expect.arrayContaining([
-        { propertyId: "status", source: "none", type: "status" },
-        { propertyId: "tags", source: "none", type: "multi_select" },
-      ])
-    );
-    expect(form.fieldSettings?.map(({ propertyId }) => propertyId)).toEqual([
-      "tags",
-      "status",
+    expect(form.fieldSources).toEqual([
+      { propertyId: "tags", source: "none", type: "multi_select" },
     ]);
+    expect(form.fieldSettings).toEqual([{ propertyId: "tags" }]);
   });
 
-  it("names the recommended rows that were moved in the destination warning", async () => {
+  it("names only the dragged recommended row in the destination warning", async () => {
     await openNewForm([sourceUrl, status, tags]);
     await moveRowAbove("tags", "status");
     await chooseDestination("研究資料");
-    expect(destinationWarning()).toContain("状態");
     expect(destinationWarning()).toContain("タグ");
+    expect(destinationWarning()).not.toContain("状態");
   });
 
   async function chooseFromSelect(label: string, option: string) {
@@ -556,21 +553,47 @@ describe("new Notion form defaults", () => {
     ]);
   });
 
-  it("keeps the moved rows in the saved form when their column comes back with another type", async () => {
+  it("keeps the dragged row in the saved form when its column comes back with another type", async () => {
     let columns: Properties = [sourceUrl, status, tags];
     const requests = await openNewForm([], () => columns);
     await moveRowAbove("tags", "status");
-    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }, tags];
+    columns = [sourceUrl, status, { ...status, id: "tags", name: "タグ" }];
     await refreshColumns();
     expect(recommendedRowNames()).toEqual(["タグ", "状態"]);
     await click("フォームを保存");
-    const [form] = savedForms(requests);
-    expect(form.fieldSources).toEqual(
-      expect.arrayContaining([
-        { propertyId: "tags", source: "none", type: "multi_select" },
-        { propertyId: "status", source: "none", type: "multi_select" },
-      ])
-    );
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "tags", source: "none", type: "status" },
+    ]);
+  });
+
+  it("keeps a row the user operated when its column comes back with a type that is not recommended", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の設定");
+    await chooseMenuItem("必須");
+    await openSettings("状態");
+    await chooseMenuItem("必須");
+    columns = [sourceUrl, { ...category, id: "status", name: "状態" }];
+    await refreshColumns();
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "select" },
+    ]);
+  });
+
+  it("keeps a row that was removed and added back when its column comes back with another type", async () => {
+    let columns: Properties = [sourceUrl, status];
+    const requests = await openNewForm([], () => columns);
+    await click("「状態」の設定");
+    await chooseMenuItem("フィールドを外す");
+    await click("フィールドを追加");
+    await chooseMenuItem("状態");
+    columns = [sourceUrl, { ...tags, id: "status", name: "状態" }];
+    await refreshColumns();
+    await click("フォームを保存");
+    expect(savedForms(requests)[0].fieldSources).toEqual([
+      { propertyId: "status", source: "none", type: "multi_select" },
+    ]);
   });
 
   it("keeps a row the user operated after its required flag is turned off and its column changes type", async () => {

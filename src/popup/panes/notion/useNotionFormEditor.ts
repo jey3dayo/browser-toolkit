@@ -12,7 +12,6 @@ import type { NotionEditSection } from "@/popup/panes";
 import {
   acceptsCreatedOption,
   addFieldAssignment,
-  draggedRowIds,
   type FieldAssignment,
   type FieldFlag,
   fixedSourcesForEmptyRows,
@@ -68,7 +67,10 @@ import type {
   NotionFormInput,
   NotionProperty,
 } from "@/schemas/notion";
-import { NOTION_FORM_SCHEMA_VERSION } from "@/schemas/notion";
+import {
+  NOTION_FORM_SCHEMA_VERSION,
+  notionFieldSources,
+} from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
 export type NotionFormEditorProps = {
@@ -271,17 +273,40 @@ export function useNotionFormEditor({
           }),
     [currentFieldSources, dismissedRecommended, form, input.values, properties]
   );
-  const { operatedSources, recommendedSources } = useMemo(() => {
-    const operated = new Set(fieldSources.map(({ propertyId }) => propertyId));
-    return {
-      operatedSources: unassignedRecommended.filter(({ propertyId }) =>
-        operated.has(propertyId)
+  const operatedSources = useMemo(() => {
+    if (form) {
+      return [];
+    }
+    const kept = new Set(
+      currentFieldSources.map(({ propertyId }) => propertyId)
+    );
+    const retyped = new Map<string, NotionFieldMapping>();
+    for (const { propertyId, type } of fieldSources) {
+      const property = properties.find(({ id: rowId }) => rowId === propertyId);
+      if (
+        property &&
+        property.type !== type &&
+        propertyId !== urlPropertyId &&
+        !kept.has(propertyId) &&
+        notionFieldSources(property.type).includes("none")
+      ) {
+        retyped.set(propertyId, {
+          propertyId,
+          source: "none",
+          type: property.type,
+        });
+      }
+    }
+    return [...retyped.values()];
+  }, [currentFieldSources, fieldSources, form, properties, urlPropertyId]);
+  const recommendedSources = useMemo(
+    () =>
+      unassignedRecommended.filter(
+        ({ propertyId }) =>
+          !operatedSources.some((entry) => entry.propertyId === propertyId)
       ),
-      recommendedSources: unassignedRecommended.filter(
-        ({ propertyId }) => !operated.has(propertyId)
-      ),
-    };
-  }, [fieldSources, unassignedRecommended]);
+    [operatedSources, unassignedRecommended]
+  );
   const savedFieldSources = useMemo(
     () => [...currentFieldSources, ...operatedSources],
     [currentFieldSources, operatedSources]
@@ -418,10 +443,9 @@ export function useNotionFormEditor({
     [fieldSettings, recommendedSources, rowIds]
   );
   const reorderFields = useCallback(
-    (orderedIds: string[]) => {
-      const dragged = draggedRowIds(rowIds, orderedIds);
-      const listed = recommendedSources.filter(({ propertyId }) =>
-        dragged.includes(propertyId)
+    (orderedIds: string[], draggedId?: string) => {
+      const listed = recommendedSources.filter(
+        ({ propertyId }) => propertyId === draggedId
       );
       if (listed.length > 0) {
         setFieldSources((current) => [
@@ -434,7 +458,7 @@ export function useNotionFormEditor({
       }
       setFieldSettings(materializeFieldSettings(orderedIds, fieldSettings));
     },
-    [fieldSettings, recommendedSources, rowIds]
+    [fieldSettings, recommendedSources]
   );
   const addField = useCallback(
     (property: NotionProperty) =>

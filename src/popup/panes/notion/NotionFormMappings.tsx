@@ -66,7 +66,7 @@ type NotionFormMappingsProps = {
   onFieldFlagChange: (propertyId: string, flag: FieldFlag, on: boolean) => void;
   onFieldRemove: (property: NotionProperty) => void;
   onFieldReplace: (from: NotionProperty, to: NotionProperty) => void;
-  onFieldsReorder: (orderedIds: string[]) => void;
+  onFieldsReorder: (orderedIds: string[], draggedId?: string) => void;
   onSourceChange: SourceChange;
   properties: NotionProperty[];
   submitAttempt: number;
@@ -327,8 +327,11 @@ export function NotionFormMappings({
     [fieldRows, onFieldRemove]
   );
   const reorder = useCallback(
-    (reordered: NotionProperty[]) =>
-      onFieldsReorder(reordered.map(({ id: rowId }) => rowId)),
+    (reordered: NotionProperty[], draggedId?: string) =>
+      onFieldsReorder(
+        reordered.map(({ id: rowId }) => rowId),
+        draggedId
+      ),
     [onFieldsReorder]
   );
   const handleLabel = useCallback(

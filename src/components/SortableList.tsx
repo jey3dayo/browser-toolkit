@@ -51,7 +51,7 @@ interface SortableListProps<T extends { id: string }> {
   getHandleLabel?: (item: T) => string;
   items: T[];
   leadingItems?: LeadingItem[];
-  onReorder: (items: T[]) => void;
+  onReorder: (items: T[], activeId?: string) => void;
 }
 
 export function SortableList<T extends { id: string }>({
@@ -81,7 +81,7 @@ export function SortableList<T extends { id: string }>({
       const newIndex = items.findIndex((item) => item.id === over.id);
 
       if (oldIndex !== -1 && newIndex !== -1) {
-        onReorder(arrayMove(items, oldIndex, newIndex));
+        onReorder(arrayMove(items, oldIndex, newIndex), String(active.id));
       }
     },
     [items, onReorder]

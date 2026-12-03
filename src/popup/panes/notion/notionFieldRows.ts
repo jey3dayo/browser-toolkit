@@ -60,18 +60,6 @@ export function unassignedRecommendedSources({
     .map(({ id, type }) => ({ propertyId: id, source: "none", type }));
 }
 
-export function draggedRowIds(
-  before: readonly string[],
-  after: readonly string[]
-): string[] {
-  const without = (ids: readonly string[], skipped: string) =>
-    ids.filter((id) => id !== skipped);
-  return after.filter((candidate) => {
-    const rest = without(before, candidate);
-    return without(after, candidate).every((id, index) => id === rest[index]);
-  });
-}
-
 function settingOf(
   propertyId: string,
   required: boolean,
