@@ -154,19 +154,27 @@ type PageSnapshot = {
   tab: NotionTabInput;
 };
 
-function readNotionArticleFor(
+async function readNotionArticleFor(
   runtime: PopupRuntime,
   form: NotionForm,
-  tab: NotionTabInput
+  tab: NotionTabInput,
+  watch: NotionTabWatch | undefined
 ): Promise<NotionArticleRead | undefined> {
   if (tab.id === undefined || !tab.url || !needsNotionArticleMetadata(form)) {
-    return Promise.resolve(undefined);
+    return undefined;
   }
-  return runtime.readNotionArticle({
+  const reading = runtime.readNotionArticle({
     id: tab.id,
     imageSources: notionImageSources(form),
     url: tab.url,
   });
+  if (!watch) {
+    return reading;
+  }
+  return await Promise.race([
+    reading,
+    watch.expired().then((): NotionArticleRead => Result.fail("unavailable")),
+  ]);
 }
 
 function articleTabChanged(article: NotionArticleRead | undefined) {
@@ -185,7 +193,7 @@ async function rereadPageAfterReload(
 ): Promise<Result.Result<PageSnapshot, NotionError>> {
   await watch.settled();
   const reloadsBefore = watch.reloads();
-  const article = await readNotionArticleFor(runtime, form, first);
+  const article = await readNotionArticleFor(runtime, form, first, watch);
   const tab = await readNotionTab(runtime, surface, clipTabId);
   if (
     watch.reloads() > reloadsBefore ||
@@ -210,7 +218,7 @@ async function readPageSnapshot(
   watch: NotionTabWatch | undefined
 ): Promise<Result.Result<PageSnapshot, NotionError>> {
   await watch?.settled();
-  const article = await readNotionArticleFor(runtime, form, tab);
+  const article = await readNotionArticleFor(runtime, form, tab, watch);
   if (watch?.changed() || articleTabChanged(article)) {
     return Result.fail({ kind: "tab-changed" });
   }

@@ -645,6 +645,7 @@ describe("Notion clip pane", () => {
         ),
       watchTab: () => ({
         changed: () => changed,
+        expired: () => new Promise<void>(() => undefined),
         reloads: () => 0,
         settled: () => Promise.resolve(),
         stop,
@@ -873,6 +874,75 @@ describe("Notion clip pane", () => {
     expect(getInput("Title").value).toBe("上限時点のタイトル");
   });
 
+  it("opens the clip without the cover when the article read does not return by the wait limit", async () => {
+    const expired = deferred<void>();
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      getActive: vi
+        .fn<PopupRuntime["getActiveTab"]>()
+        .mockResolvedValueOnce(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "読み込み途中",
+          })
+        )
+        .mockResolvedValue(
+          Result.succeed({
+            ...INITIAL_TAB,
+            loading: true,
+            title: "上限時点のタイトル",
+          })
+        ),
+      readArticle: () => new Promise(() => undefined),
+      watchTab: () =>
+        reloadWatch(
+          () => 0,
+          () => Promise.resolve(),
+          () => expired.promise
+        ),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const editorBeforeLimit =
+      dom.window.document.querySelector(".notion-editor");
+    await act(async () => {
+      expired.complete();
+      await flush(dom.window);
+    });
+    expect(dom.window.document.body.textContent).not.toContain(
+      "対象タブのページが変わりました"
+    );
+    expect(getInput("Title").value).toBe("上限時点のタイトル");
+    expect(getInput("表紙").value).toBe("");
+    expect(editorBeforeLimit).toBeNull();
+  });
+
+  it("opens the clip with the first title when the article read of a settled tab does not return by the wait limit", async () => {
+    const expired = deferred<void>();
+    const { runtime } = testRuntime({
+      forms: [{ ...FORM, coverSource: "main-image" }],
+      readArticle: () => new Promise(() => undefined),
+      watchTab: () =>
+        reloadWatch(
+          () => 0,
+          () => Promise.resolve(),
+          () => expired.promise
+        ),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const editorBeforeLimit =
+      dom.window.document.querySelector(".notion-editor");
+    await act(async () => {
+      expired.complete();
+      await flush(dom.window);
+    });
+    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+    expect(getInput("表紙").value).toBe("");
+    expect(editorBeforeLimit).toBeNull();
+  });
+
   it("stops when a reload of the same URL has not replaced the page by the wait limit", async () => {
     const { requests, runtime } = testRuntime({
       getActive: async () =>
@@ -962,6 +1032,7 @@ describe("Notion clip pane", () => {
       readArticle,
       watchTab: () => ({
         changed: () => false,
+        expired: () => new Promise<void>(() => undefined),
         reloads: () => reloads,
         settled: () => Promise.resolve(),
         stop: vi.fn(),
@@ -1025,6 +1096,7 @@ describe("Notion clip pane", () => {
       readArticle,
       watchTab: () => ({
         changed: () => changed,
+        expired: () => new Promise<void>(() => undefined),
         reloads: () => reloads,
         settled: () => Promise.resolve(),
         stop: vi.fn(),

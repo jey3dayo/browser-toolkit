@@ -1,7 +1,10 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NOTION_TAB_LOAD_WAIT_MS } from "@/constants/timeouts";
+import {
+  NOTION_TAB_LOAD_POLL_MS,
+  NOTION_TAB_LOAD_WAIT_MS,
+} from "@/constants/timeouts";
 import { createPopupRuntime } from "@/popup/runtime";
 import {
   createPopupChromeStub,
@@ -791,6 +794,145 @@ describe("createPopupRuntime", () => {
           const second = trackSettled(watch.settled);
           await drainMicrotasks();
           expect(second.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("reports the wait limit only after the limit has passed", async () => {
+        vi.useFakeTimers();
+        try {
+          const { watch } = watchWithTabEvents(completeTab);
+          const expired = trackSettled(watch.expired);
+
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_WAIT_MS - 1);
+          expect(expired.done).toBe(false);
+
+          await vi.advanceTimersByTimeAsync(1);
+          expect(expired.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("shares one wait limit between waiting for the load and the limit", async () => {
+        vi.useFakeTimers();
+        try {
+          const waited = 7000;
+          const { watch } = watchWithTabEvents(loadingTab);
+          const settled = trackSettled(watch.settled);
+          await vi.advanceTimersByTimeAsync(waited);
+          const expired = trackSettled(watch.expired);
+
+          await vi.advanceTimersByTimeAsync(
+            NOTION_TAB_LOAD_WAIT_MS - waited - 1
+          );
+          expect(settled.done).toBe(false);
+          expect(expired.done).toBe(false);
+
+          await vi.advanceTimersByTimeAsync(1);
+          expect(settled.done).toBe(true);
+          expect(expired.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("does not start the wait limit for a tab that is not loading", async () => {
+        vi.useFakeTimers();
+        try {
+          const { watch } = watchWithTabEvents(completeTab);
+          const settled = trackSettled(watch.settled);
+          await drainMicrotasks();
+          expect(settled.done).toBe(true);
+
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_WAIT_MS);
+          const expired = trackSettled(watch.expired);
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_WAIT_MS - 1);
+          expect(expired.done).toBe(false);
+
+          await vi.advanceTimersByTimeAsync(1);
+          expect(expired.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("stops waiting when the tab reports it is no longer loading without a notification", async () => {
+        vi.useFakeTimers();
+        try {
+          let status = "loading";
+          const { watch } = watchWithTabEvents(async () => ({ status }));
+          const settled = trackSettled(watch.settled);
+          await drainMicrotasks();
+          expect(settled.done).toBe(false);
+
+          status = "complete";
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_POLL_MS);
+
+          expect(settled.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("stops waiting when the tab status becomes something other than loading", async () => {
+        const { onUpdated, watch } = watchWithTabEvents(loadingTab);
+        const settled = trackSettled(watch.settled);
+        await drainMicrotasks();
+        expect(settled.done).toBe(false);
+
+        onUpdated.emit(tab.id, { status: "unloaded" });
+        await drainMicrotasks();
+
+        expect(settled.done).toBe(true);
+      });
+
+      it("prefers a loading notification that arrives while the tab status is being read again", async () => {
+        vi.useFakeTimers();
+        try {
+          let answer: (current: { status?: string }) => void = () => undefined;
+          const getCurrent = vi
+            .fn<() => Promise<{ status?: string }>>()
+            .mockResolvedValueOnce({ status: "loading" })
+            .mockImplementationOnce(
+              () =>
+                new Promise((resolve) => {
+                  answer = resolve;
+                })
+            );
+          const { onUpdated, watch } = watchWithTabEvents(getCurrent);
+          const settled = trackSettled(watch.settled);
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_POLL_MS);
+
+          onUpdated.emit(tab.id, { status: "loading" });
+          answer({ status: "complete" });
+          await drainMicrotasks();
+          expect(settled.done).toBe(false);
+
+          onUpdated.emit(tab.id, { status: "complete" });
+          await drainMicrotasks();
+          expect(settled.done).toBe(true);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("does not read the tab status again after it is stopped", async () => {
+        vi.useFakeTimers();
+        try {
+          const getCurrent = vi
+            .fn<() => Promise<{ status?: string }>>()
+            .mockResolvedValue({ status: "loading" });
+          const { watch } = watchWithTabEvents(getCurrent);
+          trackSettled(watch.settled);
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_POLL_MS);
+
+          watch.stop();
+          const readsAtStop = getCurrent.mock.calls.length;
+          await vi.advanceTimersByTimeAsync(NOTION_TAB_LOAD_WAIT_MS);
+
+          expect(getCurrent).toHaveBeenCalledTimes(readsAtStop);
         } finally {
           vi.useRealTimers();
         }

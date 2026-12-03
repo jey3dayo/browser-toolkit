@@ -533,9 +533,10 @@ export function reloadedTabs(firstTitle: string, laterTitle: string) {
 
 export function reloadWatch(
   reloads: () => number,
-  settled: () => Promise<void> = () => Promise.resolve()
+  settled: () => Promise<void> = () => Promise.resolve(),
+  expired: () => Promise<void> = () => new Promise<void>(() => undefined)
 ) {
-  return { changed: () => false, reloads, settled, stop: vi.fn() };
+  return { changed: () => false, expired, reloads, settled, stop: vi.fn() };
 }
 
 export const realSetTimeout = globalThis.setTimeout;
