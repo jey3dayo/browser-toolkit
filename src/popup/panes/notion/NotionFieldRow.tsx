@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -155,6 +156,166 @@ function RowValue({ value }: { value: NotionRowValue }): React.JSX.Element {
   }
 }
 
+function RowValueDisplay({
+  disabled,
+  label,
+  onEdit,
+  value,
+}: {
+  disabled: boolean;
+  label: string;
+  onEdit?: () => void;
+  value: NotionRowValue;
+}): React.JSX.Element {
+  const valueId = useId();
+  const chips = (
+    <span className="notion-row-chips" id={onEdit ? valueId : undefined}>
+      <RowValue value={value} />
+    </span>
+  );
+  if (!onEdit) {
+    return chips;
+  }
+  return (
+    <Button
+      aria-describedby={valueId}
+      aria-label={label}
+      className="notion-row-value-button"
+      disabled={disabled}
+      onClick={onEdit}
+      type="button"
+    >
+      {chips}
+    </Button>
+  );
+}
+
+function RowToggle({
+  disabled,
+  expanded,
+  controls,
+  label,
+  onToggle,
+  panelKey,
+  tooltip,
+}: {
+  controls: string | undefined;
+  disabled: boolean;
+  expanded: boolean;
+  label: string;
+  onToggle: () => void;
+  panelKey: string | undefined;
+  tooltip: string;
+}): React.JSX.Element {
+  const toggle = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.currentTarget.focus();
+      onToggle();
+    },
+    [onToggle]
+  );
+  return (
+    <Tooltip content={<span className="notion-row-tooltip">{tooltip}</span>}>
+      <Button
+        aria-controls={expanded ? controls : undefined}
+        aria-expanded={expanded}
+        aria-label={label}
+        className="notion-row-button"
+        data-field-toggle={panelKey}
+        disabled={disabled}
+        onClick={toggle}
+        size="small"
+        type="button"
+        variant="ghost"
+      >
+        <Icon
+          aria-hidden="true"
+          name={expanded ? "chevron-down" : "chevron-right"}
+          size={16}
+        />
+      </Button>
+    </Tooltip>
+  );
+}
+
+function RowBadges({
+  hidden,
+  required,
+}: {
+  hidden: boolean;
+  required: boolean;
+}): React.JSX.Element | null {
+  if (!(required || hidden)) {
+    return null;
+  }
+  return (
+    <span className="notion-row-badges">
+      {required ? (
+        <Badge variant="badgeNeutral">{t("settings.notion.rowRequired")}</Badge>
+      ) : null}
+      {hidden ? (
+        <Badge variant="badgeNeutral">{t("settings.notion.rowHidden")}</Badge>
+      ) : null}
+    </span>
+  );
+}
+
+function RowValueCell({
+  editing,
+  editorId,
+  hidden,
+  label,
+  onEdit,
+  panelKey,
+  required,
+  value,
+  valueDisabled,
+  valueEditor,
+}: {
+  editing: boolean;
+  editorId: string;
+  hidden: boolean;
+  label: string;
+  onEdit?: () => void;
+  panelKey: string | undefined;
+  required: boolean;
+  value?: NotionRowValue;
+  valueDisabled: boolean;
+  valueEditor?: React.ReactNode;
+}): React.JSX.Element {
+  const inline = editing && valueEditor;
+  return (
+    <div className="notion-row-value">
+      {value ? (
+        <Icon
+          aria-hidden="true"
+          className="notion-row-arrow"
+          name="arrow-right"
+          size={14}
+        />
+      ) : null}
+      {value && inline ? (
+        <span
+          className="notion-row-editor"
+          data-field-editor={panelKey}
+          id={editorId}
+        >
+          {valueEditor}
+        </span>
+      ) : null}
+      {value && !inline ? (
+        <RowValueDisplay
+          disabled={valueDisabled}
+          label={label}
+          onEdit={onEdit}
+          value={value}
+        />
+      ) : null}
+      <RowBadges hidden={hidden} required={required} />
+    </div>
+  );
+}
+
 export function NotionFieldRow({
   children,
   expanded = false,
@@ -162,13 +323,17 @@ export function NotionFieldRow({
   icon,
   menu,
   name,
+  nameEditor,
   label = name,
+  onEdit,
   onToggle,
   panelId,
   panelKey,
   required,
   toggleDisabled = false,
   value,
+  valueDisabled = false,
+  valueEditor,
 }: {
   children?: React.ReactNode;
   expanded?: boolean;
@@ -177,87 +342,79 @@ export function NotionFieldRow({
   label?: string;
   menu?: React.ReactNode;
   name: string;
+  nameEditor?: React.ReactNode;
+  onEdit?: () => void;
   onToggle?: () => void;
   panelId?: string;
   panelKey?: string;
   required: boolean;
   toggleDisabled?: boolean;
   value?: NotionRowValue;
+  valueDisabled?: boolean;
+  valueEditor?: React.ReactNode;
 }): React.JSX.Element {
-  const editLabel = t("settings.notion.rowEdit", { name: label });
+  const editorId = useId();
+  const editing = expanded && Boolean(onToggle);
   const spacer = (
     <span aria-hidden="true" className="notion-row-button notion-row-spacer" />
   );
+  const controls = [
+    editing && (nameEditor || valueEditor) ? editorId : undefined,
+    panelId,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div className="notion-row">
       <div className="notion-row-summary">
         <span aria-hidden="true" className="notion-row-icon">
           <Icon name={icon} size={16} />
         </span>
-        <TruncatedText className="notion-row-name" text={name} />
-        <div className="notion-row-value">
-          {value ? (
-            <>
-              <Icon
-                aria-hidden="true"
-                className="notion-row-arrow"
-                name="arrow-right"
-                size={14}
-              />
-              <span className="notion-row-chips">
-                <RowValue value={value} />
-              </span>
-            </>
-          ) : null}
-          {required || hidden ? (
-            <span className="notion-row-badges">
-              {required ? (
-                <Badge variant="badgeNeutral">
-                  {t("settings.notion.rowRequired")}
-                </Badge>
-              ) : null}
-              {hidden ? (
-                <Badge variant="badgeNeutral">
-                  {t("settings.notion.rowHidden")}
-                </Badge>
-              ) : null}
-            </span>
-          ) : null}
-        </div>
-        {onToggle ? (
-          <Tooltip
-            content={
-              <span className="notion-row-tooltip">
-                {t("settings.notion.rowEdit", { name })}
-              </span>
-            }
+        {editing && nameEditor ? (
+          <span
+            className="notion-row-name-editor"
+            data-field-editor={panelKey}
+            id={editorId}
           >
-            <Button
-              aria-controls={expanded ? panelId : undefined}
-              aria-expanded={expanded}
-              aria-label={editLabel}
-              className="notion-row-button"
-              disabled={toggleDisabled}
-              onClick={onToggle}
-              size="small"
-              type="button"
-              variant="ghost"
-            >
-              <Icon
-                aria-hidden="true"
-                name={expanded ? "chevron-down" : "chevron-right"}
-                size={16}
-              />
-            </Button>
-          </Tooltip>
+            {nameEditor}
+          </span>
+        ) : (
+          <TruncatedText className="notion-row-name" text={name} />
+        )}
+        <RowValueCell
+          editing={editing}
+          editorId={editorId}
+          hidden={hidden}
+          label={t("settings.notion.rowEdit", { name: label })}
+          onEdit={onToggle ? onEdit : undefined}
+          panelKey={panelKey}
+          required={required}
+          value={value}
+          valueDisabled={valueDisabled}
+          valueEditor={valueEditor}
+        />
+        {onToggle ? (
+          <RowToggle
+            controls={controls || undefined}
+            disabled={toggleDisabled}
+            expanded={expanded}
+            label={t("settings.notion.rowToggle", { name: label })}
+            onToggle={onToggle}
+            panelKey={panelKey}
+            tooltip={t("settings.notion.rowToggle", { name })}
+          />
         ) : (
           spacer
         )}
         {menu ?? spacer}
       </div>
-      {expanded && onToggle ? (
+      {editing ? (
         <div
-          className="notion-row-panel"
+          className={
+            nameEditor || valueEditor
+              ? "notion-row-panel notion-row-panel--aligned"
+              : "notion-row-panel"
+          }
           data-field-panel={panelKey}
           id={panelId}
         >

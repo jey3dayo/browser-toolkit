@@ -87,6 +87,7 @@ export function NotionFormContentFields({
         </Field>
         <NotionFormContentBlocks
           disabled={disabled || paused}
+          editingPaused={paused}
           errors={submitted ? blockErrors : undefined}
           onChange={onBlockRowsChange}
           pageContent={pageContent}

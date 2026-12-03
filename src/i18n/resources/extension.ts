@@ -329,12 +329,14 @@ export const settings = {
     rowHidden: "非表示",
     rowRequired: "必須",
     rowSettings: "「{{name}}」の設定",
+    rowToggle: "「{{name}}」の編集欄",
     savedReopenPopup:
       "保存しました。元の記事のタブに戻って、ポップアップを開き直してください。",
     saveFirst: "変更したトークンを先に保存してください。",
     saveForm: "フォームを保存",
     saveFormFailed: "フォームを保存できませんでした。もう一度お試しください。",
     searchDestination: "保存先を検索",
+    setFallback: "取得できないときの値を設定",
     showAllDestinations: "すべての保存先を表示",
     summary: {
       coverNone: "なし",
@@ -364,6 +366,11 @@ export const settings = {
     unknownChoice: "利用できなくなった選択肢",
     urlFallback: "取得できない場合の URL",
     urlProperty: "元ページの URL を入れる列",
+    valueSource: {
+      fixed: "固定値",
+      none: "なし",
+      page: "ページから取得",
+    },
   },
   provider: "AIプロバイダー",
   showToken: "トークンを表示",

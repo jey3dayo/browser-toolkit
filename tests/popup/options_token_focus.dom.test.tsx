@@ -182,6 +182,12 @@ describe("options surface token focus", () => {
         ?.click();
       await flush(dom.window);
     });
+    await act(async () => {
+      [...(pane?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+        .find((button) => button.textContent === "取得できないときの値を設定")
+        ?.click();
+      await flush(dom.window);
+    });
     const title = [
       ...(pane?.querySelectorAll<HTMLLabelElement>("label") ?? []),
     ].find(

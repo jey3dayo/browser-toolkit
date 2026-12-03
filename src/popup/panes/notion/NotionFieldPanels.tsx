@@ -1,7 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/shared/Button";
 import { Stack } from "@/components/shared/Layout";
-import { Select } from "@/components/shared/Select";
-import { Hint } from "@/components/shared/Typography";
+import {
+  Select,
+  type SelectOption,
+  type SelectOptionGroup,
+} from "@/components/shared/Select";
 import { t } from "@/i18n";
 import {
   type AdditionalFieldProps,
@@ -22,7 +26,31 @@ export type SourceChange = (
   source: NotionFieldSource | undefined
 ) => void;
 
-function FieldSourceSelect({
+type PageSource = Exclude<NotionFieldSource, "fixed" | "none">;
+
+const isPageSource = (source: NotionFieldSource): source is PageSource =>
+  source !== "fixed" && source !== "none";
+
+function valueSourceOptions(
+  pageSources: readonly PageSource[],
+  rest: readonly ("fixed" | "none")[]
+): (SelectOption | SelectOptionGroup)[] {
+  const pageOptions = pageSources.map((value) => ({
+    label: t(`notionPane.source.${value}`),
+    value,
+  }));
+  return [
+    ...(pageOptions.length > 0
+      ? [{ label: t("settings.notion.valueSource.page"), options: pageOptions }]
+      : []),
+    ...rest.map((value) => ({
+      label: t(`settings.notion.valueSource.${value}`),
+      value,
+    })),
+  ];
+}
+
+export function FieldSourceSelect({
   disabled,
   onChange,
   property,
@@ -33,29 +61,90 @@ function FieldSourceSelect({
   property: NotionProperty;
   source: NotionFieldSource;
 }): React.JSX.Element {
-  const options = notionFieldSources(property.type);
+  const sources = notionFieldSources(property.type);
   const choose = useCallback(
     (value: string | null) => {
-      const selected = options.find((option) => option === value);
+      const selected = sources.find((option) => option === value);
       if (selected) {
         onChange(property, selected);
       }
     },
-    [onChange, options, property]
+    [onChange, property, sources]
   );
   return (
     <Select
       ariaLabel={t("settings.notion.fieldSource", { name: property.name })}
+      className="notion-row-select"
       disabled={disabled}
       onValueChange={choose}
-      options={options.map((value) => ({
-        label: t(`notionPane.source.${value}`),
-        value,
-      }))}
+      options={valueSourceOptions(
+        sources.filter(isPageSource),
+        sources.filter(
+          (candidate): candidate is "fixed" | "none" =>
+            candidate === "fixed" || candidate === "none"
+        )
+      )}
+      popupWidth="content"
       value={source}
       variant="pattern"
     />
   );
+}
+
+type FallbackLatch = { reveal: () => void; shown: boolean };
+
+function useFallbackLatch(
+  applies: boolean,
+  filled: boolean,
+  failed: boolean
+): FallbackLatch {
+  const [latched, setLatched] = useState(false);
+  const shown = applies && (latched || filled || failed);
+  if (shown && !latched) {
+    setLatched(true);
+  }
+  const reveal = useCallback(() => setLatched(true), []);
+  return { reveal, shown };
+}
+
+function OptionalFallback({
+  children,
+  disabled,
+  latch,
+}: {
+  children: React.ReactNode;
+  disabled: boolean;
+  latch: FallbackLatch;
+}): React.JSX.Element {
+  const [focusRequested, setFocusRequested] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
+  const { reveal: latchReveal, shown } = latch;
+  useEffect(() => {
+    if (focusRequested) {
+      region.current?.querySelector<HTMLElement>("input, textarea")?.focus();
+      setFocusRequested(false);
+    }
+  }, [focusRequested]);
+  const reveal = useCallback(() => {
+    latchReveal();
+    setFocusRequested(true);
+  }, [latchReveal]);
+  if (!shown) {
+    return (
+      <div>
+        <Button
+          disabled={disabled}
+          onClick={reveal}
+          size="small"
+          type="button"
+          variant="outline"
+        >
+          {t("settings.notion.setFallback")}
+        </Button>
+      </div>
+    );
+  }
+  return <div ref={region}>{children}</div>;
 }
 
 export function FieldPanel({
@@ -64,7 +153,6 @@ export function FieldPanel({
   error,
   onChange,
   onCreateOption,
-  onSourceChange,
   property,
   source,
 }: {
@@ -73,38 +161,46 @@ export function FieldPanel({
   error?: string;
   onChange: (value: NotionPropertyValue) => void;
   onCreateOption: AdditionalFieldProps["onCreateOption"];
-  onSourceChange: SourceChange;
   property: NotionProperty;
   source: NotionFieldSource;
-}): React.JSX.Element {
-  const titleFallback =
-    property.type === "rich_text" && source === "page-title";
-  return (
-    <Stack spacing="small">
-      <FieldSourceSelect
+}): React.JSX.Element | null {
+  const hasFallback = property.type === "rich_text" && source === "page-title";
+  const latch = useFallbackLatch(
+    hasFallback,
+    typeof entry?.value === "string" && entry.value !== "",
+    Boolean(error)
+  );
+  if (source === "fixed") {
+    return (
+      <AdditionalNotionField
         disabled={disabled}
-        onChange={onSourceChange}
+        entry={entry}
+        error={error}
+        onChange={onChange}
+        onCreateOption={onCreateOption}
         property={property}
-        source={source}
+        unselectedLabel={t("settings.notion.noInitialValue")}
       />
-      {source === "fixed" || titleFallback ? (
+    );
+  }
+  if (hasFallback) {
+    return (
+      <OptionalFallback disabled={disabled} latch={latch}>
         <AdditionalNotionField
           disabled={disabled}
           entry={entry}
           error={error}
-          label={
-            titleFallback
-              ? t("settings.notion.textTitleFallback", { name: property.name })
-              : undefined
-          }
+          label={t("settings.notion.textTitleFallback", {
+            name: property.name,
+          })}
           onChange={onChange}
           onCreateOption={onCreateOption}
           property={property}
-          unselectedLabel={t("settings.notion.noInitialValue")}
         />
-      ) : null}
-    </Stack>
-  );
+      </OptionalFallback>
+    );
+  }
+  return null;
 }
 
 export function TitlePanel({
@@ -112,8 +208,6 @@ export function TitlePanel({
   error,
   id,
   onChange,
-  onSourceChange,
-  property,
   source,
   value,
 }: {
@@ -121,69 +215,78 @@ export function TitlePanel({
   error?: string;
   id: string;
   onChange: (value: string) => void;
-  onSourceChange: SourceChange;
-  property: NotionProperty;
   source: NotionFieldSource;
   value: string;
-}): React.JSX.Element {
-  return (
-    <Stack spacing="small">
-      <FieldSourceSelect
+}): React.JSX.Element | null {
+  const latch = useFallbackLatch(
+    source === "page-title",
+    value !== "",
+    Boolean(error)
+  );
+  if (source === "fixed") {
+    return (
+      <NotionTextField
         disabled={disabled}
-        onChange={onSourceChange}
-        property={property}
-        source={source}
+        error={error}
+        id={id}
+        label={t("notionPane.title")}
+        onChange={onChange}
+        value={value}
       />
-      {source === "page-title" || source === "fixed" ? (
+    );
+  }
+  if (source === "page-title") {
+    return (
+      <OptionalFallback disabled={disabled} latch={latch}>
         <NotionTextField
           disabled={disabled}
           error={error}
           id={id}
-          label={t(
-            source === "fixed"
-              ? "notionPane.title"
-              : "settings.notion.titleFallback"
-          )}
+          label={t("settings.notion.titleFallback")}
           onChange={onChange}
           value={value}
         />
-      ) : null}
-    </Stack>
-  );
+      </OptionalFallback>
+    );
+  }
+  return null;
 }
 
 export function UrlPanel({
   disabled,
   error,
   id,
+  notice,
   onChange,
-  urlColumn,
   value,
 }: {
   disabled: boolean;
   error?: string;
   id: string;
+  notice: React.ReactNode;
   onChange: (value: string) => void;
-  urlColumn: React.ReactNode;
   value: string;
 }): React.JSX.Element {
+  const latch = useFallbackLatch(true, value !== "", Boolean(error));
   return (
     <Stack spacing="small">
-      {urlColumn ?? <Hint>{t("notionPane.titleLink")}</Hint>}
-      <NotionTextField
-        disabled={disabled}
-        error={error}
-        id={id}
-        label={t("settings.notion.urlFallback")}
-        onChange={onChange}
-        type="url"
-        value={value}
-      />
+      {notice}
+      <OptionalFallback disabled={disabled} latch={latch}>
+        <NotionTextField
+          disabled={disabled}
+          error={error}
+          id={id}
+          label={t("settings.notion.urlFallback")}
+          onChange={onChange}
+          type="url"
+          value={value}
+        />
+      </OptionalFallback>
     </Stack>
   );
 }
 
-export function CoverPanel({
+export function CoverSourceSelect({
   coverSource,
   disabled,
   onChange,
@@ -202,15 +305,11 @@ export function CoverPanel({
       ariaLabel={t("settings.notion.fieldSource", {
         name: t("notionPane.cover"),
       })}
+      className="notion-row-select"
       disabled={disabled}
       onValueChange={choose}
-      options={[
-        { label: t("notionPane.source.none"), value: "none" },
-        ...NOTION_IMAGE_SOURCES.map((source) => ({
-          label: t(`notionPane.source.${source}`),
-          value: source,
-        })),
-      ]}
+      options={valueSourceOptions(NOTION_IMAGE_SOURCES, ["none"])}
+      popupWidth="content"
       value={coverSource ?? "none"}
       variant="pattern"
     />

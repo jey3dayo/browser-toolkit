@@ -8,6 +8,12 @@ import "@/styles/tokens/components.css";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
+  expectSingleLineRows,
+  part,
+  rowNamed,
+  summaries,
+} from "./notionFormRowsStoryKit";
+import {
   closedRowsForm,
   closedRowsProperties,
   contentRowsForm,
@@ -25,7 +31,6 @@ import {
   required,
 } from "./notionOptionsStorySurface";
 
-const SINGLE_LINE_MAX_HEIGHT = 32;
 const READABLE_VALUE_MIN_WIDTH = 96;
 const LEAD_CHIP_MIN_WIDTH = 72;
 const STACKED_MAX_WIDTH = 520;
@@ -45,47 +50,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-function summaries(group: HTMLElement): HTMLElement[] {
-  return [...group.querySelectorAll<HTMLElement>(".notion-row-summary")];
-}
-
-function part(summary: HTMLElement, className: string): HTMLElement {
-  return required(
-    summary.querySelector<HTMLElement>(`.${className}`),
-    className
-  );
-}
-
-function rowNamed(group: HTMLElement, name: string): HTMLElement {
-  return required(
-    summaries(group).find(
-      (summary) => part(summary, "notion-row-name").textContent === name
-    ),
-    name
-  );
-}
-
-async function expectSingleLineRows(group: HTMLElement): Promise<void> {
-  const rows = summaries(group);
-  await expect(
-    Math.max(...rows.map((row) => row.getBoundingClientRect().height))
-  ).toBeLessThanOrEqual(SINGLE_LINE_MAX_HEIGHT);
-  const names = rows.map((row) =>
-    part(row, "notion-row-name").getBoundingClientRect()
-  );
-  await expect(distinct(names.map(({ left }) => left))).toHaveLength(1);
-  await expect(distinct(names.map(({ width }) => width))).toHaveLength(1);
-  await expect(
-    distinct(
-      rows
-        .filter((row) => row.querySelector(".notion-row-chips"))
-        .map(
-          (row) => part(row, "notion-row-chips").getBoundingClientRect().left
-        )
-    )
-  ).toHaveLength(1);
-}
 
 async function expectValueKinds(fields: HTMLElement): Promise<void> {
   const title = rowNamed(fields, "Name");
@@ -189,7 +153,7 @@ async function expectLongNameOnFocus(
   canvasElement: HTMLElement,
   fields: HTMLElement
 ): Promise<void> {
-  const label = `「${LONG_COLUMN_NAME}」の値の編集`;
+  const label = `「${LONG_COLUMN_NAME}」の編集欄`;
   const toggle = within(rowNamed(fields, LONG_COLUMN_NAME)).getByRole(
     "button",
     { name: label }
