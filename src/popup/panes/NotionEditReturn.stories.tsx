@@ -13,7 +13,7 @@ import {
   editReturnStoryRuntime,
 } from "./notionOptionsStoryFixtures";
 import {
-  contrast,
+  expectReadable,
   OptionsSurface,
   optionsViewports,
 } from "./notionOptionsStorySurface";
@@ -30,7 +30,6 @@ const SAVED_NOTICE =
 const FORM_MISSING =
   "編集するフォームが見つかりません。削除された可能性があります。";
 const UNKNOWN_FORM_ID = "5f0c2b1a-7d3e-4c9a-8b6f-1e2d3c4b5a69";
-const AA_CONTRAST = 4.5;
 
 const ARTICLE_TAB: ActiveTabInfo = {
   id: 31,
@@ -149,7 +148,7 @@ export const TargetLostNarrowDark: Story = {
     const alert = await loseTarget(canvas, null);
     await expectOnlyDestinationAndRecovery(canvas, alert);
     await expectNoHorizontalScroll(canvasElement);
-    await expect(contrast(alert)).toBeGreaterThanOrEqual(AA_CONTRAST);
+    await expectReadable([alert]);
     await expect(alert.getBoundingClientRect().right).toBeLessThanOrEqual(
       canvasElement.getBoundingClientRect().right
     );
@@ -307,7 +306,7 @@ export const DirectEntrySaved: Story = {
 
     const notice = await canvas.findByText(SAVED_NOTICE);
     await expect(notice).toHaveRole("status");
-    await expect(contrast(notice)).toBeGreaterThanOrEqual(AA_CONTRAST);
+    await expectReadable([notice]);
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: EDIT_WEB_CLIPS })).toHaveFocus()
     );

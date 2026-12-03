@@ -602,6 +602,45 @@ describe("Notion form clip action and content settings", () => {
     });
   }
 
+  function clipActionRadios(): HTMLElement[] {
+    const group = [
+      ...dom.window.document.querySelectorAll<HTMLElement>(
+        '[role="radiogroup"]'
+      ),
+    ].find((candidate) => {
+      const labelId = candidate.getAttribute("aria-labelledby");
+      return (
+        labelId !== null &&
+        dom.window.document.getElementById(labelId)?.textContent?.trim() ===
+          "保存方法"
+      );
+    });
+    if (!group) {
+      throw new Error("Clip action radio group not found");
+    }
+    return [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+  }
+
+  function checkedClipAction(): string | undefined {
+    return clipActionRadios()
+      .find((radio) => radio.getAttribute("aria-checked") === "true")
+      ?.closest("label")
+      ?.textContent?.trim();
+  }
+
+  async function chooseSavedClipAction(option: string) {
+    const radio = clipActionRadios().find(
+      (candidate) => candidate.closest("label")?.textContent?.trim() === option
+    );
+    if (!radio) {
+      throw new Error(`Clip action not found: ${option}`);
+    }
+    await act(async () => {
+      radio.click();
+      await flush(dom.window);
+    });
+  }
+
   async function toggleBody() {
     await act(async () => {
       bodySwitch().click();
@@ -685,7 +724,7 @@ describe("Notion form clip action and content settings", () => {
 
   it("starts a new form on Bookmark with the content settings paused, and saves it without content", async () => {
     const requests = await openNewForm();
-    expect(controlByLabel("保存方法").textContent).toContain("リンクのみ");
+    expect(checkedClipAction()).toBe("リンクのみ");
     expect(bodySwitch().getAttribute("aria-checked")).toBe("true");
     expect(isDisabled(bodySwitch())).toBe(true);
     expect(isDisabled(imageSelect())).toBe(true);
@@ -698,7 +737,7 @@ describe("Notion form clip action and content settings", () => {
 
   it("saves Save Webpage with the chosen image as content", async () => {
     const requests = await openNewForm();
-    await choose("保存方法", "Web ページ");
+    await chooseSavedClipAction("Web ページ");
     expect(isDisabled(bodySwitch())).toBe(false);
     expect(bodyText()).not.toContain(BOOKMARK_ONLY);
     await choose("本文の先頭に置く画像", "メイン画像");
@@ -711,7 +750,7 @@ describe("Notion form clip action and content settings", () => {
 
   it("omits content when Save Webpage keeps the default settings", async () => {
     const requests = await openNewForm();
-    await choose("保存方法", "Web ページ");
+    await chooseSavedClipAction("Web ページ");
     await click("フォームを保存");
     const [form] = savedForms(requests);
     expect(form).toMatchObject({ clipAction: "webpage-content" });
@@ -720,7 +759,7 @@ describe("Notion form clip action and content settings", () => {
 
   it("saves a form without the body and says it matches Bookmark when no image is placed either", async () => {
     const requests = await openNewForm();
-    await choose("保存方法", "Web ページ");
+    await chooseSavedClipAction("Web ページ");
     await toggleBody();
     expect(statuses()).toContain("「リンクのみ」と同じ結果になります");
     await choose("本文の先頭に置く画像", "サイトアイコン");
@@ -735,10 +774,10 @@ describe("Notion form clip action and content settings", () => {
 
   it("shows saved content settings and keeps them when Bookmark is chosen", async () => {
     const requests = await renderSaved(SAVED_CONTENT);
-    expect(controlByLabel("保存方法").textContent).toContain("Web ページ");
+    expect(checkedClipAction()).toBe("Web ページ");
     expect(bodySwitch().getAttribute("aria-checked")).toBe("false");
     expect(imageSelect().textContent).toContain("サイトアイコン");
-    await choose("保存方法", "リンクのみ");
+    await chooseSavedClipAction("リンクのみ");
     expect(isDisabled(bodySwitch())).toBe(true);
     expect(bodySwitch().getAttribute("aria-checked")).toBe("false");
     expect(imageSelect().textContent).toContain("サイトアイコン");
@@ -800,9 +839,9 @@ describe("Notion form clip action and content settings", () => {
     const dirty = vi.fn<(value: boolean) => void>();
     const requests = await renderSaved(FORM, dirty);
     expect(dirty).toHaveBeenLastCalledWith(false);
-    await choose("保存方法", "Web ページ");
+    await chooseSavedClipAction("Web ページ");
     expect(dirty).toHaveBeenLastCalledWith(true);
-    await choose("保存方法", "リンクのみ");
+    await chooseSavedClipAction("リンクのみ");
     expect(dirty).toHaveBeenLastCalledWith(false);
     await click("フォームを保存");
     const [form] = savedForms(requests);
@@ -894,7 +933,7 @@ describe("Notion form clip action and content settings", () => {
 
     it("adds the four block types after the page content and saves their values", async () => {
       const requests = await openNewForm();
-      await choose("保存方法", "Web ページ");
+      await chooseSavedClipAction("Web ページ");
       expect(blockRowNames()).toEqual([]);
       await addBlock("テキスト");
       expect(dom.window.document.activeElement).toBe(textArea());
@@ -940,7 +979,7 @@ describe("Notion form clip action and content settings", () => {
 
     it("switches a link between the page URL and a fixed URL", async () => {
       const requests = await openNewForm();
-      await choose("保存方法", "Web ページ");
+      await chooseSavedClipAction("Web ページ");
       await addBlock("リンク（ブックマーク）");
       await chooseBlockSource(
         "ブロック 1（リンク（ブックマーク））",
@@ -960,7 +999,7 @@ describe("Notion form clip action and content settings", () => {
 
     it("keeps the form unsaved while a block value is invalid and opens its row with the reason", async () => {
       const requests = await openNewForm();
-      await choose("保存方法", "Web ページ");
+      await chooseSavedClipAction("Web ページ");
       await addBlock("テキスト");
       await addBlock("画像");
       await chooseBlockSource("ブロック 2（画像）", "固定値を設定");
@@ -1035,7 +1074,7 @@ describe("Notion form clip action and content settings", () => {
 
     it("pauses the list on Bookmark and keeps the blocks in the saved form", async () => {
       const requests = await renderSaved(WITH_BLOCKS);
-      await choose("保存方法", "リンクのみ");
+      await chooseSavedClipAction("リンクのみ");
       expect(getButton("ブロックを追加").disabled).toBe(true);
       expect(getButton("「ブロック 2（テキスト）」の設定").disabled).toBe(true);
       await click("フォームを保存");
@@ -1047,7 +1086,7 @@ describe("Notion form clip action and content settings", () => {
 
     it("does not call a form without body and image the same as Bookmark once it adds a block", async () => {
       await openNewForm();
-      await choose("保存方法", "Web ページ");
+      await chooseSavedClipAction("Web ページ");
       await toggleBody();
       expect(statuses()).toContain("「リンクのみ」と同じ結果になります");
       await addBlock("区切り線");

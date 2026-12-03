@@ -117,7 +117,7 @@ const hasTitleInput = () =>
     (label) => label.textContent?.trim() === "タイトル"
   );
 const editorHeading = () =>
-  dom.window.document.querySelector("h3")?.textContent;
+  dom.window.document.querySelector("h2, h3")?.textContent;
 
 describe("Notion edit round trip (M7)", () => {
   registerNotionPaneFixture();

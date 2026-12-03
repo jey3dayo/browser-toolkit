@@ -1,12 +1,14 @@
 import { useCallback, useId, useMemo } from "react";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
+import { Fieldset } from "@/components/shared/Fieldset";
 import { Form } from "@/components/shared/Form";
 import { ButtonRow, RowBetween, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
+import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Select } from "@/components/shared/Select";
-import { SwitchField } from "@/components/shared/SwitchField";
-import { Hint, PaneSubtitle } from "@/components/shared/Typography";
+import { Switch } from "@/components/shared/Switch";
+import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { NotionDestinationPicker } from "@/popup/panes/notion/NotionDestinationPicker";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
@@ -110,45 +112,51 @@ export function NotionFormEditor(
           </ButtonRow>
         </Stack>
       ) : null}
-      <NotionDestinationPicker
-        current={currentDestination}
-        disabled={pending}
-        onChoose={changeDestination}
-        onOpenTokenSettings={onOpenTokenSettings}
-        onRefreshCurrent={refresh}
-        runtime={runtime}
-        savedToken={savedToken}
-      />
-      {selection &&
-      !resolving &&
-      !currentDestination?.label &&
-      schema.status !== "error" ? (
-        <Stack spacing="small">
-          <Hint role="status">{t("settings.notion.repairDestination")}</Hint>
-          <ButtonRow>
-            <Button onClick={refresh} type="button" variant="outline">
-              {t("settings.notion.refresh")}
-            </Button>
-          </ButtonRow>
-        </Stack>
-      ) : null}
-      {selection ? (
-        <NotionSchemaFeedback
-          destination={currentDestination}
-          onRetry={refresh}
-          schema={schema}
+      <NotionFormSettings
+        clipAction={clipAction}
+        detectExistingPages={detectExistingPages}
+        disabled={pending || schema.status !== "ready"}
+        hasUrlColumn={Boolean(urlPropertyId)}
+        onClipActionChange={setClipAction}
+        onDetectChange={setDetectExistingPages}
+        showOptions={Boolean(selection)}
+      >
+        <NotionDestinationPicker
+          current={currentDestination}
+          disabled={pending}
+          notices={
+            <>
+              {selection &&
+              !resolving &&
+              !currentDestination?.label &&
+              schema.status !== "error" ? (
+                <Stack spacing="small">
+                  <Hint role="status">
+                    {t("settings.notion.repairDestination")}
+                  </Hint>
+                  <ButtonRow>
+                    <Button onClick={refresh} type="button" variant="outline">
+                      {t("settings.notion.refresh")}
+                    </Button>
+                  </ButtonRow>
+                </Stack>
+              ) : null}
+              {selection ? (
+                <NotionSchemaFeedback
+                  destination={currentDestination}
+                  onRetry={refresh}
+                  schema={schema}
+                />
+              ) : null}
+            </>
+          }
+          onChoose={changeDestination}
+          onOpenTokenSettings={onOpenTokenSettings}
+          onRefreshCurrent={refresh}
+          runtime={runtime}
+          savedToken={savedToken}
         />
-      ) : null}
-      {selection ? (
-        <NotionFormSettings
-          clipAction={clipAction}
-          detectExistingPages={detectExistingPages}
-          disabled={pending || schema.status !== "ready"}
-          hasUrlColumn={Boolean(urlPropertyId)}
-          onClipActionChange={setClipAction}
-          onDetectChange={setDetectExistingPages}
-        />
-      ) : null}
+      </NotionFormSettings>
       {lostDefaults.length > 0 ? (
         <Hint role="status">
           {t("settings.notion.reviewDefaults")} {lostDefaults.join("、")}
@@ -244,9 +252,9 @@ function NotionFormEditorHeading({
 }): React.JSX.Element {
   return (
     <RowBetween>
-      <PaneSubtitle id={headingId} ref={headingRef} tabIndex={-1}>
+      <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
         {t(editing ? "settings.notion.editorEdit" : "settings.notion.newForm")}
-      </PaneSubtitle>
+      </PaneTitle>
       {onTryClip ? (
         <Button
           disabled={tryClipDisabled}
@@ -263,31 +271,40 @@ function NotionFormEditorHeading({
 }
 
 function NotionFormSettings({
+  children,
   clipAction,
   detectExistingPages,
   disabled,
   hasUrlColumn,
   onClipActionChange,
   onDetectChange,
+  showOptions,
 }: {
+  children: React.ReactNode;
   clipAction: NotionClipAction;
   detectExistingPages: boolean;
   disabled: boolean;
   hasUrlColumn: boolean;
   onClipActionChange: (action: NotionClipAction) => void;
   onDetectChange: (enabled: boolean) => void;
+  showOptions: boolean;
 }): React.JSX.Element {
   const id = useId();
-  const clipActionOptions = useMemo(
-    () =>
-      NOTION_CLIP_ACTIONS.map((value) => ({
-        label: clipActionLabel(value),
-        value,
-      })),
+  const detectionId = `${id}-detection`;
+  const clipActionLabelId = `${id}-clip-action`;
+  const clipActionGroups = useMemo(
+    () => [
+      {
+        options: NOTION_CLIP_ACTIONS.map((value) => ({
+          label: clipActionLabel(value),
+          value,
+        })),
+      },
+    ],
     []
   );
   const changeClipAction = useCallback(
-    (value: string | null) => {
+    (value: string) => {
       const next = NOTION_CLIP_ACTIONS.find((action) => action === value);
       if (next) {
         onClipActionChange(next);
@@ -296,38 +313,64 @@ function NotionFormSettings({
     [onClipActionChange]
   );
   return (
-    <>
-      <Stack spacing="small">
-        <SwitchField
-          aria-describedby={`${id}-detection-hint`}
-          checked={hasUrlColumn && detectExistingPages}
-          disabled={disabled || !hasUrlColumn}
-          id={`${id}-detection`}
-          label={t("settings.notion.detectExistingPages")}
-          onCheckedChange={onDetectChange}
-        />
-        <Hint id={`${id}-detection-hint`}>
-          {t(
-            hasUrlColumn
-              ? "settings.notion.detectionHint"
-              : "settings.notion.detectionNeedsUrlColumn"
-          )}
-        </Hint>
-      </Stack>
-      <Field
-        htmlFor={`${id}-clip-action`}
-        label={t("settings.notion.clipAction")}
-      >
-        <Select
-          disabled={disabled}
-          onValueChange={changeClipAction}
-          options={clipActionOptions}
-          triggerId={`${id}-clip-action`}
-          value={clipAction}
-          variant="pattern"
-        />
-      </Field>
-    </>
+    <Fieldset
+      legend={t("settings.notion.formSettings")}
+      legendVariant="editor"
+      spacing="stack"
+    >
+      <div className="notion-setting-list">
+        {children}
+        {showOptions ? (
+          <>
+            <div className="notion-setting-row">
+              <label className="notion-setting-label" htmlFor={detectionId}>
+                {t("settings.notion.detectExistingPages")}
+              </label>
+              <div className="notion-setting-control">
+                <div className="notion-setting-line notion-setting-line--top">
+                  <span className="notion-setting-switch">
+                    <Switch
+                      aria-describedby={`${detectionId}-hint`}
+                      checked={hasUrlColumn && detectExistingPages}
+                      disabled={disabled || !hasUrlColumn}
+                      id={detectionId}
+                      onCheckedChange={onDetectChange}
+                    />
+                  </span>
+                  <Hint
+                    className="notion-setting-note"
+                    id={`${detectionId}-hint`}
+                  >
+                    {t(
+                      hasUrlColumn
+                        ? "settings.notion.detectionHint"
+                        : "settings.notion.detectionNeedsUrlColumn"
+                    )}
+                  </Hint>
+                </div>
+              </div>
+            </div>
+            <div className="notion-setting-row">
+              <span className="notion-setting-label" id={clipActionLabelId}>
+                {t("settings.notion.clipAction")}
+              </span>
+              <div className="notion-setting-control">
+                <div className="notion-setting-line">
+                  <RadioFieldset
+                    disabled={disabled}
+                    groups={clipActionGroups}
+                    labelledBy={clipActionLabelId}
+                    name="clipAction"
+                    onValueChange={changeClipAction}
+                    value={clipAction}
+                  />
+                </div>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </Fieldset>
   );
 }
 

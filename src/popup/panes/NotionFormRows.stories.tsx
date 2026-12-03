@@ -6,7 +6,7 @@ import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   closedRowsForm,
   closedRowsProperties,
@@ -16,13 +16,15 @@ import {
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
 import {
-  contrast,
+  distinct,
+  expectReadable,
   OptionsSurface,
+  openEditor,
+  optionsStoryArgs,
   optionsViewports,
+  required,
 } from "./notionOptionsStorySurface";
 
-const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
-const AA_CONTRAST = 4.5;
 const SINGLE_LINE_MAX_HEIGHT = 32;
 const READABLE_VALUE_MIN_WIDTH = 96;
 const LEAD_CHIP_MIN_WIDTH = 72;
@@ -30,20 +32,12 @@ const STACKED_MAX_WIDTH = 520;
 const TIGHT_MARGIN = 20;
 
 const meta = {
-  args: {
-    focusRequest: null,
-    navigate: fn(),
-    navigationGuard: { current: null },
-    notify: { error: fn(), info: fn(), success: fn() },
-    runtime: storyRuntime(closedRowsForm, closedRowsProperties),
-  },
+  args: optionsStoryArgs(storyRuntime(closedRowsForm, closedRowsProperties)),
   component: OptionsSurface,
   globals: { theme: "light", viewport: { value: "optionsWide" } },
   parameters: {
     layout: "fullscreen",
-    viewport: {
-      options: optionsViewports,
-    },
+    viewport: { options: optionsViewports },
   },
   tags: ["test"],
   title: "Popup/Panes/Notion Form Rows",
@@ -51,22 +45,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-type Canvas = ReturnType<typeof within>;
-
-async function openEditor(canvas: Canvas): Promise<void> {
-  await userEvent.click(
-    await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
-  );
-  await canvas.findByRole("group", { name: "フィールド" });
-}
-
-function required<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) {
-    throw new Error(`Missing: ${what}`);
-  }
-  return value;
-}
 
 function summaries(group: HTMLElement): HTMLElement[] {
   return [...group.querySelectorAll<HTMLElement>(".notion-row-summary")];
@@ -86,10 +64,6 @@ function rowNamed(group: HTMLElement, name: string): HTMLElement {
     ),
     name
   );
-}
-
-function distinct(values: number[]): number[] {
-  return [...new Set(values.map((value) => Math.round(value)))];
 }
 
 async function expectSingleLineRows(group: HTMLElement): Promise<void> {
@@ -248,14 +222,6 @@ async function expectHeadAligned(fields: HTMLElement): Promise<void> {
   await expect(Math.round(value.getBoundingClientRect().left)).toBe(
     Math.round(part(row, "notion-row-chips").getBoundingClientRect().left)
   );
-}
-
-async function expectReadable(samples: HTMLElement[]): Promise<void> {
-  await expect(
-    samples
-      .filter((sample) => contrast(sample) < AA_CONTRAST)
-      .map((sample) => sample.className)
-  ).toEqual([]);
 }
 
 async function expectReadableColors(fields: HTMLElement): Promise<void> {
