@@ -219,11 +219,11 @@ function readTitle(
   if (is(NotionTitleSchema, title)) {
     return title;
   }
-  const urlTitle = fitText(tab.url, true);
   if (is(NotionTitleSchema, fallback)) {
     return fallback;
   }
-  return is(NotionTitleSchema, urlTitle) ? urlTitle : fallback;
+  const urlTitle = fitText(tab.url, true);
+  return is(NotionTitleSchema, urlTitle) ? urlTitle : "";
 }
 
 function missingReason(

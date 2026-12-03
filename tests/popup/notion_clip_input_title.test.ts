@@ -56,6 +56,17 @@ describe("title of the clip draft", () => {
     ).toBe(PAGE_URL);
   });
 
+  it("treats a whitespace-only default title as empty when there is no URL", () => {
+    const blankDefault: NotionForm = {
+      ...form,
+      defaults: [{ propertyId: "title", type: "title", value: "   " }],
+    };
+    expect(
+      createNotionClipDraft(blankDefault, schema, { hint: "readFailed" }).input
+        .title
+    ).toBe("");
+  });
+
   it("falls back to the URL when the mapped source has no value", () => {
     const authorTitle: NotionForm = {
       ...form,

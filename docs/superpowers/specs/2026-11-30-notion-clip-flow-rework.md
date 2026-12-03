@@ -196,7 +196,7 @@ Notion API で書き込める型のうち、number・email・phone_number の 3 
 | 取得経路 | メタデータと同じく、popup が対象タブへ関数を注入して読む。メタデータの取得とは別の呼び出しにする。本文を読むのは Save Webpage で保存するときだけにでき、Bookmark では閲覧中の文章に触れずに済む。権限は追加しない。 |
 | 本文の候補 | `itemprop="articleBody"`、`article`、`main`（`role="main"` を含む）の順に探し、同じ種類の中では文字数が最も多い要素を使う。どれも使えないページでは、段落の文字数を親要素へ加点し、点が最も高い要素を使う。選んだ候補を、本文の一部だけに絞り込むことはしない。 |
 | 本文なし | 候補の文字数が 200 文字に満たないページは、本文なしとして返す。一覧ページや短い投稿を本文として保存しないため。 |
-| 読まない部分 | nav・aside・footer、フォームとボタン、script・style、iframe、svg、動画・音声は読まない。`hidden`、`aria-hidden="true"`、非表示のスタイルが付いた要素も読まない。記事全体の `header`（いちばん近い区切り要素が `article` か `main` で、段落・リスト・図・引用を含まないもの） と、class や id の単語に `comment`・`comments`・`disqus` を含む要素（`article`・`main`・`itemprop="articleBody"` を含むものは除く）も、ページの枠として読まない。これらで候補が見つからなくなったときは、除外せずに探し直す。Shadow DOM と iframe の中身は対象外とする。 |
+| 読まない部分 | nav・aside・footer、フォームとボタン、script・style、iframe、svg、動画・音声は読まない。`hidden`、`aria-hidden="true"`、非表示のスタイルが付いた要素も読まない。記事全体の `header`（いちばん近い区切り要素が `article` か `main` で、`time` を含み、見出し・日付・リンク以外の文字が 40 文字以内で、段落・リスト・図・引用・大きな画像を含まないもの）と、id か class が `comments`・`commentsContainer`・`comments-area`・`disqus_thread` などと一致し、あとに読める内容が続かない要素は、選んだ候補の変換時にだけ、ページの枠として読まない（候補の選択には影響しない）。Shadow DOM と iframe の中身は対象外とする。 |
 | 読む量の上限 | 本文として返すのは 5,000 ノード、200,000 文字、深さ 40 段まで。コードブロックの中身も同じ上限で数える。本文の候補を探すためにページを調べる量は、100,000 ノード、2,000,000 文字までとする。どちらの上限でも、超えた分は読まず、途中で切れたことを結果に含める。 |
 | コードブロックの改行 | pre の中の `br` は改行として残す。行を `br` で区切るページでも、コードの行がつながらないようにするため。 |
 | 変換する要素 | 見出し（h1〜h3）、段落、箇条書きと番号付きリスト（入れ子を含む）、引用、コードブロック、区切り線、画像。 |
@@ -532,7 +532,7 @@ UI を変える PR（D-1 から D-6）は Storybook で次の状態を作って�
 
 | 値ソース | クリップ時の取得方法（上から優先） | 選べる対象 |
 | --- | --- | --- |
-| Page Title | 対象タブのタイトルを取得。取れない、または取得元の値がないときは、フォームの初期値、それも無ければページの URL を使う。URL も取れないときだけ手入力。 | title（既定）、rich_text |
+| Page Title | 対象タブのタイトルを取得。ページのタイトル欄（title 列）に限り、取れない、または取得元の値がないときは、フォームの初期値、それも無ければページの URL を使う。URL も取れないときだけ手入力。rich_text 列には代替せず、値がなければ省く。 | title（既定）、rich_text |
 | Page Description | 対象文書の og:description、次に meta description の空でない内容。 | title、rich_text |
 | Author | 記事の構造化データ（Article 系）の author.name、次に meta author。複数名は記載順のテキスト。 | title、rich_text。Notion ユーザーは推定しない |
 | Publication Date | 記事の datePublished、次に article:published_time。解釈できる日付を現行 date 型の日付精度に合わせ、公開元が示した年月日を保つ。 | date、または表示用の title／rich_text |

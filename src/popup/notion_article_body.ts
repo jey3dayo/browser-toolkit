@@ -37,12 +37,21 @@ export function captureNotionArticleBody(expectedUrl: string) {
     "dialog",
   ]);
   const EXCLUDED_ROLES = new Set(["navigation", "complementary"]);
-  const COMMENT_WORDS = new Set(["comment", "comments", "disqus"]);
-  const NAME_WORDS = /[A-Z]?[a-z0-9]+/gu;
+  const COMMENT_SECTION_NAMES = new Set([
+    "comments",
+    "commentscontainer",
+    "commentsarea",
+    "commentslist",
+    "disqusthread",
+  ]);
+  const META_SELECTOR = "h1, h2, h3, h4, h5, h6, time, address, a";
   const SECTIONING =
     "article, main, section, aside, nav, blockquote, figure, li, td, th";
-  const BODY_MARKERS = 'article, main, [itemprop~="articleBody"]';
   const HEADER_BODY_BLOCKS = "p, ul, ol, figure, blockquote";
+  const MAX_HEADER_RAW_TEXT = 2000;
+  const MAX_HEADER_LOOSE_TEXT = 40;
+  const MAX_HEADER_TEXT = 300;
+  const NAME_SEPARATORS = /[-_]/gu;
   const LANGUAGE_PREFIXES = ["language-", "lang-"];
 
   type WalkAction = "descend" | "skip" | "stop";
@@ -52,38 +61,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
     element.localName === "img";
   const isAnchor = (element: Element): element is HTMLAnchorElement =>
     element.localName === "a";
-
-  let chromeRules = true;
-  let chromeSkipped = false;
-
-  const isArticleHeader = (element: Element): boolean => {
-    if (element.localName !== "header") {
-      return false;
-    }
-    const owner = element.parentElement?.closest(SECTIONING);
-    return (
-      (owner?.localName === "article" || owner?.localName === "main") &&
-      !element.querySelector(HEADER_BODY_BLOCKS)
-    );
-  };
-
-  const isCommentSection = (element: Element): boolean => {
-    const name = `${element.getAttribute("class") ?? ""} ${element.id}`;
-    for (const word of name.match(NAME_WORDS) ?? []) {
-      if (COMMENT_WORDS.has(word.toLowerCase())) {
-        return !(
-          element.matches(BODY_MARKERS) || element.querySelector(BODY_MARKERS)
-        );
-      }
-    }
-    return false;
-  };
-
-  const isPageChrome = (element: Element): boolean => {
-    const chrome = isArticleHeader(element) || isCommentSection(element);
-    chromeSkipped = chromeSkipped || chrome;
-    return chrome;
-  };
 
   const isExcluded = (element: Element): boolean => {
     if (EXCLUDED_TAGS.has(element.localName)) {
@@ -95,9 +72,6 @@ export function captureNotionArticleBody(expectedUrl: string) {
       element.hasAttribute("hidden") ||
       element.getAttribute("aria-hidden") === "true"
     ) {
-      return true;
-    }
-    if (chromeRules && isPageChrome(element)) {
       return true;
     }
     const style = getComputedStyle(element);
@@ -212,6 +186,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
       addLength(parent, lengths.get(element) ?? 0)
     );
   };
+  measureBody();
 
   const longestCandidate = (selector: string): Element | undefined => {
     let longest: Element | undefined;
@@ -261,25 +236,12 @@ export function captureNotionArticleBody(expectedUrl: string) {
     longestCandidate('main, [role="main"]') ??
     densestParagraphParent();
 
-  const locateRoot = (): Element | undefined => {
-    measureBody();
-    return findRoot();
-  };
-
-  let root = locateRoot();
-  if (!root && chromeSkipped) {
-    chromeRules = false;
-    chromeSkipped = false;
-    lengths.clear();
-    scannedNodes = 0;
-    scannedText = 0;
-    truncated = false;
-    root = locateRoot();
-  }
+  const root = findRoot();
   if (!root) {
     return { nodes: [], truncated };
   }
 
+  const completeScan = !truncated;
   let nodeCount = 0;
   let textLength = 0;
   let stopped = false;
@@ -332,6 +294,80 @@ export function captureNotionArticleBody(expectedUrl: string) {
     }
     return undefined;
   };
+
+  const hasContentAfter = (element: Element, boundary: Element): boolean => {
+    for (
+      let node: Element | null = element;
+      node && node !== boundary;
+      node = node.parentElement
+    ) {
+      for (
+        let sibling = node.nextSibling;
+        sibling;
+        sibling = sibling.nextSibling
+      ) {
+        const visible = isElement(sibling)
+          ? !isExcluded(sibling) &&
+            ((lengths.get(sibling) ?? 0) > 0 || sibling.querySelector("img"))
+          : (sibling.textContent ?? "").trim() !== "";
+        if (visible) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const namesCommentSection = (element: Element): boolean => {
+    const names = [element.id, ...Array.from(element.classList)];
+    return names.some((name) => {
+      const local = name.slice(name.lastIndexOf("_") + 1);
+      return [name, local].some((candidate) =>
+        COMMENT_SECTION_NAMES.has(
+          candidate.replace(NAME_SEPARATORS, "").toLowerCase()
+        )
+      );
+    });
+  };
+
+  const metaTextLength = (header: Element): number => {
+    let length = 0;
+    for (const element of Array.from(header.querySelectorAll(META_SELECTOR))) {
+      const outer = element.parentElement?.closest(META_SELECTOR);
+      if (!(outer && header.contains(outer))) {
+        length += collapsedLength(element.textContent ?? "");
+      }
+    }
+    return length;
+  };
+
+  const isMetaHeader = (header: Element): boolean => {
+    const owner = header.parentElement?.closest(SECTIONING);
+    const raw = header.textContent ?? "";
+    if (
+      !(owner?.localName === "article" || owner?.localName === "main") ||
+      raw.length > MAX_HEADER_RAW_TEXT ||
+      !header.querySelector("time") ||
+      header.querySelector(HEADER_BODY_BLOCKS)
+    ) {
+      return false;
+    }
+    const total = collapsedLength(raw);
+    return (
+      total <= MAX_HEADER_TEXT &&
+      total - metaTextLength(header) <= MAX_HEADER_LOOSE_TEXT &&
+      Array.from(header.querySelectorAll<HTMLImageElement>("img")).every(
+        isTinyImage
+      )
+    );
+  };
+
+  const isPageChrome = (element: Element): boolean =>
+    element.localName === "header"
+      ? isMetaHeader(element)
+      : completeScan &&
+        namesCommentSection(element) &&
+        !hasContentAfter(element, root);
 
   const preNodeAction = (node: Node, depth: number): WalkAction => {
     if (stopped) {
@@ -400,7 +436,7 @@ export function captureNotionArticleBody(expectedUrl: string) {
     element: Element,
     depth: number
   ): NotionArticleBodyNode | undefined => {
-    if (isExcluded(element)) {
+    if (isExcluded(element) || isPageChrome(element)) {
       return undefined;
     }
     if (depth > MAX_DEPTH) {

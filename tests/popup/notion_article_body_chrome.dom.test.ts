@@ -1,7 +1,10 @@
+import { runInNewContext } from "node:vm";
+import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readNotionArticleBlocks } from "@/popup/notion_article_blocks";
+import { captureNotionArticleBody } from "@/popup/notion_article_body";
 import { articlePage, FILLER } from "../fixtures/notionArticleBody";
-import { captureBody } from "../helpers/captureArticleBody";
+import { BODY_PAGE_URL, captureBody } from "../helpers/captureArticleBody";
 import { expectValidBlocks, successValue } from "../helpers/notionBlocks";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -56,9 +59,9 @@ const articleWithPageChrome = articlePage(`
       </div>
       <div id="discuss" class="BLZnjq_commentsContainer">
         <h3>DISCUSSION HEADING</h3>
-        <p>FIRST ${COMMENT}</p>
-        <p>SECOND ${COMMENT}</p>
-        <p>THIRD ${COMMENT}</p>
+        <p>COMMENTONE ${COMMENT}</p>
+        <p>COMMENTTWO ${COMMENT}</p>
+        <p>COMMENTTHREE ${COMMENT}</p>
         <img src="${PLACEHOLDER_IMAGE}" width="300" height="200" alt="">
       </div>
     </section>
@@ -73,9 +76,9 @@ describe("trimming page chrome around the article body", () => {
       "AUTHOR NAME",
       "2026/12/02",
       "DISCUSSION HEADING",
-      "FIRST Reader comment",
-      "SECOND Reader comment",
-      "THIRD Reader comment",
+      "COMMENTONE",
+      "COMMENTTWO",
+      "COMMENTTHREE",
       PLACEHOLDER_IMAGE,
     ]) {
       expect(json).not.toContain(word);
@@ -132,6 +135,184 @@ describe("trimming page chrome around the article body", () => {
       )
     );
     expect(json).toContain("BODY");
+  });
+});
+
+describe("keeping what only looks like page chrome", () => {
+  it("keeps paragraphs on both sides of a block whose class says comment", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><div class="comment-body"><p>FIRSTHALF ${LONG}</p></div><p>SECONDHALF ${LONG}</p></article>`
+      )
+    );
+    expect(json).toContain("FIRSTHALF");
+    expect(json).toContain("SECONDHALF");
+  });
+
+  it("keeps a section about HTML comments with its paragraph and figure", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>INTRO ${LONG}</p><section id="html-comments"><h2>HTML comments</h2><p>EXPLAINED ${LONG}</p><figure><img src="${FIGURE_IMAGE}" width="600" height="300" alt=""></figure></section></article>`
+      )
+    );
+    expect(json).toContain("EXPLAINED");
+    expect(json).toContain(FIGURE_IMAGE);
+  });
+
+  it("keeps comment lines inside a code block", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>INTRO ${LONG}</p><pre><code><span class="token comment">// COMMENTLINE</span>\nrun();</code></pre></article>`
+      )
+    );
+    expect(json).toContain("COMMENTLINE");
+  });
+
+  it("keeps a comments block that is followed by more of the article", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>BEFORE ${LONG}</p><div class="comments"><p>MIDDLE ${LONG}</p></div><p>AFTER ${LONG}</p></article>`
+      )
+    );
+    expect(json).toContain("MIDDLE");
+    expect(json).toContain("AFTER");
+  });
+
+  it("drops a trailing comments block", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>BODY ${LONG}</p><div id="comments"><p>TRAILING ${LONG}</p></div></article>`
+      )
+    );
+    expect(json).toContain("BODY");
+    expect(json).not.toContain("TRAILING");
+  });
+
+  it("keeps a header that carries a lead and an image next to its heading", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><header><h1>HEADING</h1><div>LEAD ${LONG}</div><img src="${FIGURE_IMAGE}" width="600" height="300" alt=""></header><p>BODY ${LONG}</p></article>`
+      )
+    );
+    expect(json).toContain("LEAD");
+    expect(json).toContain(FIGURE_IMAGE);
+  });
+
+  it("keeps a header that has a date and a lead", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><header><h1>HEADING</h1><time>2026/12/02</time><div>LEAD ${LONG}</div></header><p>BODY ${LONG}</p></article>`
+      )
+    );
+    expect(json).toContain("LEAD");
+  });
+
+  it("does not switch to a second article when the first loses its header", () => {
+    const heading = "H".repeat(85);
+    const { json } = blocksOf(
+      articlePage(
+        `<main><article><header><h1>${heading}</h1><time>2026/12/02</time></header><p>PRIMARY ${"p".repeat(170)}</p></article><article><p>RELATED ${"r".repeat(210)}</p></article></main>`
+      )
+    );
+    expect(json).toContain("PRIMARY");
+  });
+});
+
+describe("page chrome rules never change which block is the article", () => {
+  it("keeps the post when its own class names comments and a sibling is long", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<main><div class="post comments-open"><p>BODY ${FILLER.repeat(5)}</p></div><div><p>OTHER ${LONG}</p></div></main>`
+      )
+    );
+    expect(json).toContain("BODY");
+  });
+
+  it("keeps the post when a wrapper is named comment and a related block follows", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<div class="entry tone-comment"><p>BODY ${FILLER.repeat(5)}</p></div><div class="related"><p>RELATED ${LONG}</p></div>`
+      )
+    );
+    expect(json).toContain("BODY");
+    expect(json).not.toContain("RELATED");
+  });
+
+  it("keeps a short article whose comments block would leave it under the minimum", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>BODY ${"b".repeat(100)}</p><div id="comments"><p>COMMENTS ${LONG}</p></div></article><div class="related"><p>RELATED ${LONG}</p></div>`
+      )
+    );
+    expect(json).toContain("BODY");
+    expect(json).not.toContain("RELATED");
+  });
+
+  it("does not match words that only contain comment", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>BODY ${LONG}</p><div class="commentary"><p>COMMENTARY ${LONG}</p></div></article>`
+      )
+    );
+    expect(json).toContain("COMMENTARY");
+  });
+
+  it("keeps comment tokens inside code highlighted by common libraries", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>BODY ${LONG}</p><pre><code><span class="token comment"># INSTALL-STEP</span>\nnpm i</code></pre><pre><code><span class="hljs-comment">// HLJS-NOTE</span>\nrun()</code></pre></article>`
+      )
+    );
+    expect(json).toContain("INSTALL-STEP");
+    expect(json).toContain("HLJS-NOTE");
+  });
+
+  it("keeps a paragraph whose class is comment", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><p>BODY ${LONG}</p><p class="comment">NOTE ${LONG}</p></article>`
+      )
+    );
+    expect(json).toContain("NOTE");
+  });
+
+  it("keeps a lead in a header when the lead is not a paragraph", () => {
+    const { json } = blocksOf(
+      articlePage(
+        `<article><header><h1>TITLE</h1><div class="lead">LEADDIV ${LONG}</div></header><p>BODY ${LONG}</p></article>`
+      )
+    );
+    expect(json).toContain("LEADDIV");
+  });
+});
+
+describe("injection with page chrome", () => {
+  it("gives the same result when serialized and evaluated in a fresh context", () => {
+    const page = new JSDOM(articleWithPageChrome, { url: BODY_PAGE_URL });
+    const getComputedStyle = page.window.getComputedStyle.bind(page.window);
+    vi.stubGlobal("document", page.window.document);
+    vi.stubGlobal("location", page.window.location);
+    vi.stubGlobal("getComputedStyle", getComputedStyle);
+    const expected = captureNotionArticleBody(BODY_PAGE_URL);
+    const injected: unknown = runInNewContext(
+      `(${captureNotionArticleBody.toString()})`,
+      {
+        document: page.window.document,
+        getComputedStyle,
+        location: page.window.location,
+        URL,
+      }
+    );
+    expect(typeof injected).toBe("function");
+    if (typeof injected !== "function") {
+      return;
+    }
+    const actual: unknown = injected(BODY_PAGE_URL);
+    expect(JSON.parse(JSON.stringify(actual))).toEqual(
+      JSON.parse(JSON.stringify(expected))
+    );
+    expect(JSON.stringify(expected)).not.toContain("ARTICLE TITLE");
+    expect(JSON.stringify(expected)).not.toContain("COMMENTONE");
   });
 });
 

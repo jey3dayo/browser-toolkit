@@ -634,6 +634,9 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     await edit("Title", "");
+    expect(dom.window.document.body.textContent).toContain(
+      "タイトルを入力してください"
+    );
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     await edit("Title", "手入力した記事");
