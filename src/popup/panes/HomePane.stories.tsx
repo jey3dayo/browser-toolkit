@@ -166,7 +166,7 @@ export const ManyProperties: Story = {
 
     const viewportHeight =
       canvasElement.ownerDocument.documentElement.clientHeight;
-    const save = canvas.getByRole("button", { name: "Web Clips に保存" });
+    const save = canvas.getByRole("button", { name: "保存" });
     await waitFor(() => {
       expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(
         viewportHeight

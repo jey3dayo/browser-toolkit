@@ -10,6 +10,7 @@ import {
   sameFieldSettings,
   setFieldFlag,
   splitFieldProperties,
+  unassignedRecommendedSources,
 } from "@/popup/panes/notion/notionFieldRows";
 import type { NotionProperty } from "@/schemas/notion";
 import { orderNotionProperties } from "@/utils/notion_field_settings";
@@ -635,5 +636,63 @@ describe("acceptsCreatedOption", () => {
 
   it("rejects a column that is no longer a row", () => {
     expect(acceptsCreatedOption([{ id: "category" }], [], "tags")).toBe(false);
+  });
+});
+
+describe("unassignedRecommendedSources", () => {
+  const none = (id: string, type: NotionProperty["type"]) => ({
+    propertyId: id,
+    source: "none",
+    type,
+  });
+
+  it("recommends the status and multi-select columns with no source chosen, and nothing else", () => {
+    expect(
+      unassignedRecommendedSources({
+        dismissedIds: new Set(),
+        fieldSources: [],
+        properties: [title, memo, status, category, tags, pinned],
+        values: [],
+      })
+    ).toEqual([none("status", "status"), none("tags", "multi_select")]);
+  });
+
+  it("leaves out the columns already assigned and the ones the user removed", () => {
+    expect(
+      unassignedRecommendedSources({
+        dismissedIds: new Set(["tags"]),
+        fieldSources: [
+          { propertyId: "status", source: "fixed", type: "status" },
+        ],
+        properties: [status, tags],
+        values: [],
+      })
+    ).toEqual([]);
+    expect(
+      unassignedRecommendedSources({
+        dismissedIds: new Set(),
+        fieldSources: [],
+        properties: [status, tags],
+        values: [{ propertyId: "tags", type: "multi_select", value: ["a"] }],
+      })
+    ).toEqual([none("status", "status")]);
+  });
+
+  it("lists recommended columns as rows through splitFieldProperties without assigning them", () => {
+    const listed = unassignedRecommendedSources({
+      dismissedIds: new Set(),
+      fieldSources: [],
+      properties: [title, memo, status, pinned],
+      values: [],
+    });
+    const { rows, unassigned } = splitFieldProperties({
+      fieldSettings: [],
+      fieldSources: [],
+      listed,
+      properties: [title, memo, status, pinned],
+      values: [],
+    });
+    expect(ids(rows)).toEqual(["status"]);
+    expect(ids(unassigned)).toEqual(["memo", "pin"]);
   });
 });

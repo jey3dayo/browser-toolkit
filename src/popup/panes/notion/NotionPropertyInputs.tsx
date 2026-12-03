@@ -112,7 +112,6 @@ export function NotionTextField({
 export type AdditionalFieldProps = {
   property: NotionProperty;
   entry: NotionPropertyValue | undefined;
-  unselectedLabel?: string;
   label?: string;
   labelHidden?: boolean;
   onChange: (value: NotionPropertyValue) => void;
@@ -135,7 +134,6 @@ export function AdditionalNotionField({
   disabled,
   error,
   required = false,
-  unselectedLabel = t("notionPane.noSelection"),
   label = property.name,
   labelHidden,
   showTypeIcon = false,
@@ -303,7 +301,7 @@ export function AdditionalNotionField({
           required={marked}
           selected={Array.isArray(value) ? value : []}
           supplement={supplement}
-          unselectedLabel={unselectedLabel}
+          unselectedLabel={t("notionPane.noSelection")}
         />
       );
     case "select":
@@ -320,7 +318,7 @@ export function AdditionalNotionField({
           required={marked}
           selected={text}
           supplement={supplement}
-          unselectedLabel={unselectedLabel}
+          unselectedLabel={t("notionPane.noSelection")}
         />
       );
     case "status":
@@ -336,7 +334,7 @@ export function AdditionalNotionField({
           required={marked}
           selected={text}
           supplement={supplement}
-          unselectedLabel={unselectedLabel}
+          unselectedLabel={t("notionPane.noSelection")}
         />
       );
     default:

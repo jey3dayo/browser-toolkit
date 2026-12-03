@@ -1830,8 +1830,12 @@ describe("Notion direct clip", () => {
     expect(heading()).toBe("別の保存先");
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
     expect(dom.window.document.activeElement).toBe(getInput("Title"));
-    expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
-    expect(saveButton().textContent).toBe("別の保存先に保存");
+    expect(saveButton().textContent).toBe("保存");
+    expect(
+      dom.window.document.getElementById(
+        saveButton().getAttribute("aria-describedby") ?? ""
+      )?.textContent
+    ).toBe("別の保存先");
     expect(resolveDestinations.mock.calls).toEqual([
       [
         [
@@ -2000,7 +2004,7 @@ describe("Notion direct clip", () => {
           : Result.succeed(PAGE),
     });
     await renderDirect(runtime);
-    expect(saveButton().getAttribute("aria-label")).toBe("記事一覧 に保存");
+    expect(saveButton().textContent).toBe("保存");
     expect(destinationBlock()).toContain("状態 = 資料");
     expect(
       dom.window.document.querySelector(".notion-editor-footer")?.textContent
