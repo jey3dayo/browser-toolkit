@@ -18,8 +18,10 @@ type RadioFieldsetOptionGroup = {
 };
 
 export type RadioFieldsetProps = {
+  disabled?: boolean;
   groups: RadioFieldsetOptionGroup[];
-  legend: React.ReactNode;
+  labelledBy?: string;
+  legend?: React.ReactNode;
   name: string;
   onValueChange: (value: string) => Promise<void> | void;
   radioGroupClassName?: string;
@@ -28,15 +30,17 @@ export type RadioFieldsetProps = {
 
 export function RadioFieldset(props: RadioFieldsetProps): React.JSX.Element {
   return (
-    <Field.Root name={props.name}>
+    <Field.Root disabled={props.disabled} name={props.name}>
       <Fieldset
         legend={props.legend}
+        {...(props.labelledBy ? { "aria-labelledby": props.labelledBy } : {})}
         render={
           <RadioGroup
             className={
               props.radioGroupClassName ??
               "mbu-radio-group mbu-radio-group--horizontal"
             }
+            disabled={props.disabled}
             onValueChange={props.onValueChange}
             value={props.value}
           />

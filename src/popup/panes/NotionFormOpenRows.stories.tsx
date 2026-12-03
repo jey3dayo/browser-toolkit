@@ -6,15 +6,10 @@ import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
-  expectReadable,
   expectSingleLineRows,
-  OptionsSurface,
-  openEditor,
-  optionsViewports,
   part,
-  required,
   rowNamed,
   rowOf,
   summaries,
@@ -26,6 +21,14 @@ import {
   openRowsProperties,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
+import {
+  expectReadable,
+  OptionsSurface,
+  openEditor,
+  optionsStoryArgs,
+  optionsViewports,
+  required,
+} from "./notionOptionsStorySurface";
 
 const SET_FALLBACK = "取得できないときの値を設定";
 const GROUP_LABEL = "ページから取得";
@@ -35,13 +38,7 @@ const FIXED_OPTION = /固定値/u;
 const SETTINGS_BUTTON = /の設定$/u;
 
 const meta = {
-  args: {
-    focusRequest: null,
-    navigate: fn(),
-    navigationGuard: { current: null },
-    notify: { error: fn(), info: fn(), success: fn() },
-    runtime: storyRuntime(openRowsForm, openRowsProperties),
-  },
+  args: optionsStoryArgs(storyRuntime(openRowsForm, openRowsProperties)),
   component: OptionsSurface,
   globals: { theme: "light", viewport: { value: "optionsWide" } },
   parameters: {
@@ -444,8 +441,8 @@ async function chooseClipAction(
   canvas: ReturnType<typeof within>,
   option: RegExp
 ): Promise<void> {
-  await userEvent.click(canvas.getByLabelText("保存方法"));
-  await userEvent.click(await page().findByRole("option", { name: option }));
+  const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+  await userEvent.click(within(method).getByRole("radio", { name: option }));
 }
 
 export const BookmarkPausesBlockRows: Story = {

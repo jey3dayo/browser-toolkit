@@ -123,7 +123,7 @@ export const MappingsLight: Story = {
     const page = within(canvasElement.ownerDocument.body);
     await openMappings(canvas);
     const detection = canvas.getByRole("switch", { name: "既存ページを検出" });
-    const saveMethod = canvas.getByRole("combobox", { name: "保存方法" });
+    const saveMethod = canvas.getByRole("radiogroup", { name: "保存方法" });
     const fields = canvas.getByRole("group", { name: "フィールド" });
     const content = canvas.getByRole("group", { name: "本文" });
     const save = canvas.getByRole("button", { name: "フォームを保存" });
@@ -146,15 +146,22 @@ export const MappingsLight: Story = {
         )
     ).toBe(true);
     await expect(detection).not.toBeChecked();
-    await expect(saveMethod).toHaveTextContent("リンクのみ");
+    await expect(
+      within(saveMethod).getByRole("radio", { name: "リンクのみ" })
+    ).toBeChecked();
+    await expect(
+      canvas.queryByRole("combobox", { name: "保存方法" })
+    ).not.toBeInTheDocument();
+    const settings = canvas.getByRole("group", { name: "フォーム設定" });
+    await expect(settings).toContainElement(detection);
+    await expect(settings).toContainElement(saveMethod);
+    await expect(settings).not.toContainElement(fields);
     await expect(content).toHaveTextContent(
       "「リンクのみ」では本文を保存しません。"
     );
-    await userEvent.click(saveMethod);
     await expect(
-      await page.findByRole("option", { name: "Web ページ" })
+      within(saveMethod).getByRole("radio", { name: "Web ページ" })
     ).not.toHaveAttribute("aria-disabled", "true");
-    await userEvent.keyboard("{Escape}");
 
     await userEvent.click(canvas.getByRole("combobox", { name: "Status" }));
     const list = within(await page.findByRole("listbox"));
@@ -202,10 +209,7 @@ export const SaveWebpageContent: Story = {
       await canvas.findByRole("option", { name: "記事一覧" })
     );
     await userEvent.click(
-      await canvas.findByRole("combobox", { name: "保存方法" })
-    );
-    await userEvent.click(
-      await page.findByRole("option", { name: "Web ページ" })
+      await canvas.findByRole("radio", { name: "Web ページ" })
     );
 
     const content = canvas.getByRole("group", { name: "本文" });
@@ -236,8 +240,8 @@ export const SaveWebpageContent: Story = {
     );
     const saved = await canvas.findByRole("group", { name: "本文" });
     await expect(
-      canvas.getByRole("combobox", { name: "保存方法" })
-    ).toHaveTextContent("Web ページ");
+      canvas.getByRole("radio", { name: "Web ページ" })
+    ).toBeChecked();
     await expect(
       within(saved).getByRole("switch", { name: "本文を保存" })
     ).not.toBeChecked();

@@ -8,7 +8,6 @@ import { inputValue, selectBaseUiOption } from "../helpers/forms";
 
 import {
   click,
-  clipActionTrigger,
   dom,
   editorRuntime,
   FORM,
@@ -303,8 +302,17 @@ describe("Notion form rows: Bookmark pauses added blocks", () => {
   const imageValue = () => getButton("「ブロック 1（画像）」の値の編集");
 
   async function switchClipAction(label: string) {
+    const radio = [
+      ...dom.window.document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ].find(
+      (candidate) => candidate.closest("label")?.textContent?.trim() === label
+    );
+    if (!radio) {
+      throw new Error(`Clip action not found: ${label}`);
+    }
     await act(async () => {
-      await selectBaseUiOption(dom.window, clipActionTrigger(), label);
+      radio.click();
+      await flush(dom.window);
     });
   }
 

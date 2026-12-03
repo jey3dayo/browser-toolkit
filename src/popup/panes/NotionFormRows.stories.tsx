@@ -6,17 +6,10 @@ import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
-  AA_CONTRAST,
-  distinct,
-  expectReadable,
   expectSingleLineRows,
-  OptionsSurface,
-  openEditor,
-  optionsViewports,
   part,
-  required,
   rowNamed,
   summaries,
 } from "./notionFormRowsStoryKit";
@@ -28,6 +21,15 @@ import {
   LONG_TOPIC_NAMES,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
+import {
+  distinct,
+  expectReadable,
+  OptionsSurface,
+  openEditor,
+  optionsStoryArgs,
+  optionsViewports,
+  required,
+} from "./notionOptionsStorySurface";
 
 const READABLE_VALUE_MIN_WIDTH = 96;
 const LEAD_CHIP_MIN_WIDTH = 72;
@@ -35,13 +37,7 @@ const STACKED_MAX_WIDTH = 520;
 const TIGHT_MARGIN = 20;
 
 const meta = {
-  args: {
-    focusRequest: null,
-    navigate: fn(),
-    navigationGuard: { current: null },
-    notify: { error: fn(), info: fn(), success: fn() },
-    runtime: storyRuntime(closedRowsForm, closedRowsProperties),
-  },
+  args: optionsStoryArgs(storyRuntime(closedRowsForm, closedRowsProperties)),
   component: OptionsSurface,
   globals: { theme: "light", viewport: { value: "optionsWide" } },
   parameters: {

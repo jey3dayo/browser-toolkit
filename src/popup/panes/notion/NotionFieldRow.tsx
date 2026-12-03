@@ -15,6 +15,7 @@ import type { NotionRowValue } from "@/popup/panes/notion/notionFieldSummary";
 
 const VISIBLE_FIXED_VALUES = 3;
 const OVERFLOW_TOLERANCE = 0.5;
+const CLAMP_TOLERANCE = 1;
 
 function useFittingCount(most: number, fewest: number) {
   const list = useRef<HTMLSpanElement>(null);
@@ -89,7 +90,7 @@ function FixedValues({ values }: { values: string[] }): React.JSX.Element {
   );
 }
 
-function TruncatedText({
+export function TruncatedText({
   className,
   text,
 }: {
@@ -98,8 +99,11 @@ function TruncatedText({
 }): React.JSX.Element {
   const [truncated, setTruncated] = useState<boolean>(false);
   const measure = useCallback((event: React.PointerEvent<HTMLSpanElement>) => {
-    const { clientWidth, scrollWidth } = event.currentTarget;
-    setTruncated(scrollWidth > clientWidth);
+    const { clientHeight, clientWidth, scrollHeight, scrollWidth } =
+      event.currentTarget;
+    setTruncated(
+      scrollWidth > clientWidth || scrollHeight - clientHeight > CLAMP_TOLERANCE
+    );
   }, []);
   return (
     <span

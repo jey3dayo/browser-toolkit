@@ -259,9 +259,64 @@ const clipsDestination = {
   label: "Web Clips",
   url: "https://app.notion.com/p/web-clips",
 };
+
+type StoryDestination = {
+  databaseId: string;
+  dataSourceId: string;
+  label: string;
+  parentLabel?: string;
+  sourceName?: string;
+  url: string;
+};
+
+export const detailedDestination: StoryDestination = {
+  ...clipsDestination,
+  parentLabel: "Library",
+  sourceName: "Archive",
+};
+
+const LONG_DESTINATION_NAME =
+  "毎週の読書会で共有する記事と感想をまとめた、とても長い名前のデータベース";
+const LONG_DESTINATION_SOURCE =
+  "読書と学習の記録を年度ごとに分けて管理している共有データソース";
+
+export const longDestination: StoryDestination = {
+  ...clipsDestination,
+  label: LONG_DESTINATION_NAME,
+  parentLabel: "個人のワークスペース",
+  sourceName: LONG_DESTINATION_SOURCE,
+};
+
+export const mediumDestination: StoryDestination = {
+  ...longDestination,
+  label: "読書会で共有する記事と感想のデータベース",
+};
+
+export const shortDestination: StoryDestination = {
+  ...clipsDestination,
+  label: "Clips",
+};
+
+export const longDetailsDestination: StoryDestination = {
+  ...longDestination,
+  label: "読書会",
+  sourceName: `${LONG_DESTINATION_SOURCE}。${LONG_DESTINATION_SOURCE}。${LONG_DESTINATION_SOURCE}。${LONG_DESTINATION_SOURCE}`,
+};
+
+export const veryLongDestination: StoryDestination = {
+  ...longDestination,
+  label: `${LONG_DESTINATION_NAME}。${LONG_DESTINATION_NAME}。${LONG_DESTINATION_NAME}`,
+};
+
+export const noUrlColumnForm: NotionForm = {
+  ...form,
+  urlPropertyId: undefined,
+};
+
 export function storyRuntime(
   storyForm: NotionForm = form,
-  schemaProperties: NotionDatabaseSchema["properties"] = properties
+  schemaProperties: NotionDatabaseSchema["properties"] = properties,
+  destination: StoryDestination = clipsDestination
 ): PopupRuntime {
   const base = createStoryPopupRuntime({
     local: { notionApiToken: "ntn_story_dummy", notionForms: [storyForm] },
@@ -282,9 +337,7 @@ export function storyRuntime(
       case "notionResolveDestinations":
         return Promise.resolve(
           Result.succeed(
-            Result.succeed([
-              { ...clipsDestination, connectionId: "a".repeat(64) },
-            ])
+            Result.succeed([{ ...destination, connectionId: "a".repeat(64) }])
           )
         );
 
@@ -325,7 +378,7 @@ export function storyRuntime(
             Result.succeed({
               incomplete: false,
               options: [
-                clipsDestination,
+                destination,
                 {
                   databaseId: "00000000-0000-4000-8000-000000000003",
                   dataSourceId: "00000000-0000-4000-8000-000000000004",

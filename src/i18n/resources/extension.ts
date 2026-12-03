@@ -232,7 +232,6 @@ export const settings = {
   notion: {
     addBlock: "ブロックを追加",
     addField: "フィールドを追加",
-    articles: "Articles",
     blockLimit: "追加できるブロックは {{count}} 件までです。",
     blockRow: "ブロック {{index}}（{{type}}）",
     blocks: "ページに入れるブロック",
@@ -265,7 +264,7 @@ export const settings = {
       "本文を保存せず、先頭の画像も置かないため、「リンクのみ」と同じ結果になります。",
     deleteConfirm: "「{{name}}」を削除しますか？",
     deleteForm: "「{{name}}」を削除",
-    destination: "現在の保存先",
+    destination: "保存先",
     destinationChanges:
       "保存先を変更すると、次の割当や固定値が消えます。{{fields}}",
     destinationIncomplete:
@@ -292,6 +291,7 @@ export const settings = {
     formCreatedHint:
       "以後は、ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。",
     formCreatedWithoutName: "フォームを作成しました",
+    formSettings: "フォーム設定",
     forms: "フォーム",
     heading: "Notion",
     initialValues: "初期値",
