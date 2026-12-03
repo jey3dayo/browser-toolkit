@@ -6,11 +6,13 @@ import { t } from "@/i18n";
 
 export function NotionClipHeadingActions({
   disabled,
+  editDisabled,
   onEdit,
   onSwitch,
   toOptionsList,
 }: {
   disabled: boolean;
+  editDisabled: boolean;
   onEdit: () => void;
   onSwitch: () => void;
   toOptionsList: boolean;
@@ -38,7 +40,7 @@ export function NotionClipHeadingActions({
         <Button
           aria-label={editLabel}
           className="notion-clip-edit"
-          disabled={disabled}
+          disabled={disabled || editDisabled}
           onClick={onEdit}
           size="small"
           type="button"

@@ -9,6 +9,7 @@ import { flush } from "../helpers/async";
 import {
   click,
   DATABASE,
+  deferred,
   dom,
   EDIT_ARTICLES,
   edit,
@@ -46,9 +47,17 @@ const OTHER_TAB = {
   url: "https://example.test/other",
 };
 
-function optionsRuntime(getTab: PopupRuntime["getTab"]) {
+function optionsRuntime(
+  getTab: PopupRuntime["getTab"],
+  readSchema: () => unknown = () => Result.succeed(schema()),
+  page: Pick<
+    Parameters<typeof testRuntime>[0] & {},
+    "forms" | "readArticle"
+  > = {}
+) {
   const context = testRuntime({
     forms: [FORM],
+    ...page,
     getRecent: async () => Result.succeed(INITIAL_TAB),
     getTab,
     respond: async (request) => {
@@ -58,7 +67,7 @@ function optionsRuntime(getTab: PopupRuntime["getTab"]) {
             { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
           ]);
         case "notionGetDatabaseSchema":
-          return Result.succeed(schema());
+          return readSchema();
         case "notionMutateForm": {
           if (request.mutation.operation !== "update") {
             return Result.fail({ kind: "invalid-request" });
@@ -249,8 +258,11 @@ describe("Notion edit round trip (M7)", () => {
   });
 
   describe("from the Options clip screen", () => {
-    async function openEditorFromClip(getTab: PopupRuntime["getTab"]) {
-      const context = optionsRuntime(getTab);
+    async function openEditorFromClip(
+      getTab: PopupRuntime["getTab"],
+      readSchema?: () => unknown
+    ) {
+      const context = optionsRuntime(getTab, readSchema);
       await renderOptions(context.runtime);
       await click(CLIP_ARTICLES);
       expect(getInput("タイトル").value).toBe(INITIAL_TAB.title);
@@ -365,6 +377,116 @@ describe("Notion edit round trip (M7)", () => {
 
       expect(hasTitleInput()).toBe(true);
       expect(bodyText()).toContain("タイトルと URL は手入力できます。");
+    });
+
+    it("remembers the newly picked tab for the next round trip", async () => {
+      const getTab = vi
+        .fn<PopupRuntime["getTab"]>()
+        .mockResolvedValueOnce(Result.fail("No tab with id: 1"))
+        .mockResolvedValue(Result.succeed(OTHER_TAB));
+      const { runtime } = await openEditorFromClip(getTab);
+      runtime.getRecentWebTab.mockResolvedValue(Result.succeed(OTHER_TAB));
+      await click("キャンセル");
+      await click("対象を選び直す");
+
+      await click(EDIT_THIS_FORM);
+      await click("キャンセル");
+
+      expect(runtime.getTab).toHaveBeenLastCalledWith(OTHER_TAB.id);
+      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+    });
+
+    it("keeps the gear disabled until the returning clip has read its target", async () => {
+      const reading = deferred<Awaited<ReturnType<PopupRuntime["getTab"]>>>();
+      await openEditorFromClip(() => reading.promise);
+
+      await click("キャンセル");
+      expect(getButton(EDIT_THIS_FORM).disabled).toBe(true);
+
+      await act(async () => {
+        reading.complete(Result.succeed(INITIAL_TAB));
+        await flush(dom.window);
+      });
+      expect(getButton(EDIT_THIS_FORM).disabled).toBe(false);
+    });
+
+    describe("when the returning clip fails to load", () => {
+      const network = () => Result.fail({ kind: "network" });
+      async function returnToFailedClip(getTab: PopupRuntime["getTab"]) {
+        const readSchema = vi.fn<() => unknown>(() => Result.succeed(schema()));
+        const { runtime } = await openEditorFromClip(getTab, readSchema);
+        runtime.getRecentWebTab.mockResolvedValue(Result.succeed(OTHER_TAB));
+        readSchema.mockImplementationOnce(network);
+        await click("キャンセル");
+        expect(hasTitleInput()).toBe(false);
+        expect(hasButton("再試行")).toBe(true);
+        return { readSchema, runtime };
+      }
+
+      it("retries against the remembered tab, not the recent one", async () => {
+        const { runtime } = await returnToFailedClip(async () =>
+          Result.succeed(INITIAL_TAB)
+        );
+
+        await click("再試行");
+
+        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(runtime.getTab).toHaveBeenCalledTimes(2);
+        expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
+      });
+
+      it("withholds the inputs when the remembered tab changed before the retry", async () => {
+        const getTab = vi
+          .fn<PopupRuntime["getTab"]>()
+          .mockResolvedValueOnce(Result.succeed(INITIAL_TAB))
+          .mockResolvedValue(
+            Result.succeed({ ...INITIAL_TAB, url: OTHER_TAB.url })
+          );
+        const { runtime } = await returnToFailedClip(getTab);
+
+        await click("再試行");
+
+        expect(
+          dom.window.document.querySelector('[role="alert"]')?.textContent
+        ).toBe(TARGET_LOST);
+        expect(hasTitleInput()).toBe(false);
+        expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
+      });
+
+      it("carries the remembered tab into an edit opened from the failed state", async () => {
+        const { runtime } = await returnToFailedClip(async () =>
+          Result.succeed(INITIAL_TAB)
+        );
+
+        await click(EDIT_THIS_FORM);
+        await click("キャンセル");
+
+        expect(getInput("元ページの URL").value).toBe(INITIAL_TAB.url);
+        expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("releases the remembered tab when the user picks again after the page changed mid-read", async () => {
+      const readArticle = vi.fn<PopupRuntime["readNotionArticle"]>(async () =>
+        Result.succeed({})
+      );
+      const { runtime } = optionsRuntime(
+        async () => Result.succeed(INITIAL_TAB),
+        undefined,
+        { forms: [{ ...FORM, coverSource: "main-image" }], readArticle }
+      );
+      await renderOptions(runtime);
+      await click(CLIP_ARTICLES);
+      await click(EDIT_THIS_FORM);
+      runtime.getRecentWebTab.mockResolvedValue(Result.succeed(OTHER_TAB));
+      readArticle.mockResolvedValueOnce(Result.fail("tab-changed"));
+      await click("キャンセル");
+      expect(hasTitleInput()).toBe(false);
+
+      await click("対象を選び直す");
+
+      expect(getInput("元ページの URL").value).toBe(OTHER_TAB.url);
+      expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(2);
     });
 
     it("returns to the list from the withheld state", async () => {

@@ -41,10 +41,7 @@ import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
-import {
-  type ClipTarget,
-  clipTarget,
-} from "@/popup/panes/notion/notionClipState";
+import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import {
   type EditingClip,
@@ -413,7 +410,8 @@ export function NotionPane({
     guardToken,
     direct,
     clipTabId,
-    initialForm
+    initialForm,
+    resumeTarget
   );
   const { back, dirty, form, loadSelection, local, restart, view } = clip;
   const { destination, destinations, destinationLoading, returnFocus } = clip;
@@ -444,9 +442,9 @@ export function NotionPane({
   useEffect(() => {
     if (initialForm) {
       requestHeadingFocus();
-      loadSelection(initialForm, { resume: resumeTarget });
+      loadSelection(initialForm);
     }
-  }, [initialForm, loadSelection, requestHeadingFocus, resumeTarget]);
+  }, [initialForm, loadSelection, requestHeadingFocus]);
   useEffect(() => {
     if (clipIntent) {
       titleFocusPending.current = true;
@@ -474,7 +472,7 @@ export function NotionPane({
       leave();
     }
   }, [back, confirm, dirty, onBack]);
-  const editTarget = clipTarget(view);
+  const { editTarget } = clip;
   const editForm = useCallback(() => {
     if (!form) {
       return;
@@ -483,7 +481,7 @@ export function NotionPane({
       goToOptions("notion-edit-form", form.id);
       return;
     }
-    const proceed = () => onEditForm(form, editTarget);
+    const proceed = () => onEditForm(form, editTarget());
     if (dirty) {
       confirm(proceed);
     } else {
@@ -599,6 +597,7 @@ export function NotionPane({
         {view.screen === "target-lost" ? null : (
           <NotionClipHeadingActions
             disabled={view.screen === "editing" && Boolean(view.busy)}
+            editDisabled={view.screen === "loading"}
             onEdit={editForm}
             onSwitch={handleBack}
             toOptionsList={Boolean(onBack)}

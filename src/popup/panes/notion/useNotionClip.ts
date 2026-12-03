@@ -17,11 +17,13 @@ import {
   type ClipTarget,
   type ClipView,
   clipFieldErrors,
+  clipTarget,
   couldBeSchemaChange,
   currentForm,
   type EditingClip,
   editingClipAfterFailure,
   type LocalClipState,
+  picksTargetAgain,
   preserveUnknownOutcome,
   sameConnection,
   selectedForm,
@@ -317,7 +319,8 @@ export function useNotionClip(
   guardToken: TokenGuard,
   direct = false,
   clipTabId: number | null = null,
-  initialForm?: NotionForm
+  initialForm?: NotionForm,
+  resumeTarget?: ClipTarget
 ) {
   const { connectionRevision, local, reload, retryLocal } =
     useLocalClipState(runtime);
@@ -327,6 +330,7 @@ export function useNotionClip(
   const [resolvesAll, setResolvesAll] = useState(!(direct || initialForm));
   const serial = useRef(0);
   const busy = useRef<boolean>(false);
+  const remembered = useRef(resumeTarget);
   const {
     plan: contentPlan,
     reset: resetContent,
@@ -390,12 +394,12 @@ export function useNotionClip(
   }, [form]);
 
   const loadSelection = useCallback(
-    async (
-      selected: NotionForm,
-      { quiet = false, resume }: { quiet?: boolean; resume?: ClipTarget } = {}
-    ) => {
+    async (selected: NotionForm, { quiet = false, pickAgain = false } = {}) => {
       if (busy.current) {
         return;
+      }
+      if (pickAgain) {
+        remembered.current = undefined;
       }
       serial.current += 1;
       const request = serial.current;
@@ -408,7 +412,7 @@ export function useNotionClip(
         selected,
         clipTabId,
         isCurrent,
-        resume
+        remembered.current
       );
       if (!(isCurrent() && result)) {
         return;
@@ -447,16 +451,27 @@ export function useNotionClip(
     }
   }, [form, latest, loadSelection]);
 
+  const reselect = useCallback(() => {
+    if (form) {
+      loadSelection(latest ?? form, { pickAgain: true });
+    }
+  }, [form, latest, loadSelection]);
+
   const contentView = useMemo(
-    () => ({ ...contentState, reselect: restart }),
-    [contentState, restart]
+    () => ({ ...contentState, reselect }),
+    [contentState, reselect]
   );
 
   const retrySelection = useCallback(() => {
     if (view.screen === "load-error" || view.screen === "target-lost") {
-      loadSelection(latest ?? view.form);
+      loadSelection(latest ?? view.form, { pickAgain: picksTargetAgain(view) });
     }
   }, [latest, loadSelection, view]);
+
+  const editTarget = useCallback(
+    () => clipTarget(view) ?? remembered.current ?? null,
+    [view]
+  );
 
   const changeInput = useCallback((input: NotionCreatePageInput) => {
     if (busy.current) {
@@ -740,6 +755,7 @@ export function useNotionClip(
       view.screen === "editing" &&
       !sameNotionInput(view.initialInput, view.draft.input),
     dismissExisting,
+    editTarget,
     form,
     latest,
     loadSelection,

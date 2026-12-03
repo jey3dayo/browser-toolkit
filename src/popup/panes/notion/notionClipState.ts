@@ -55,6 +55,13 @@ export type ClipView =
       truncated: boolean;
     };
 
+export function picksTargetAgain(view: ClipView): boolean {
+  return (
+    view.screen === "target-lost" ||
+    (view.screen === "load-error" && view.error.kind === "tab-changed")
+  );
+}
+
 export function clipTarget(view: ClipView): ClipTarget | null {
   if (view.screen !== "editing") {
     return null;
