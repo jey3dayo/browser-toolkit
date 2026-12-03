@@ -27,9 +27,16 @@ import {
   NotionDestinationsNotice,
   NotionFormRows,
   NotionFormsFeedback,
+  NotionFormsNotice,
   NotionOptionsLoading,
 } from "@/popup/panes/notion/NotionOptionsViews";
 import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
+import {
+  findNotionForm,
+  type ListNotice,
+  type OptionsView,
+  resolveNotionFocusRequest,
+} from "@/popup/panes/notion/notionOptionsView";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
@@ -41,17 +48,19 @@ import {
   useFormsIgnoringOrder,
   useNotionFormOrder,
 } from "@/popup/panes/notion/useNotionFormOrder";
+import { useNotionOptionsEditing } from "@/popup/panes/notion/useNotionOptionsEditing";
 import { useNotionSettings } from "@/popup/panes/notion/useNotionSettings";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import type { NotionError, NotionForm } from "@/schemas/notion";
+import type {
+  NotionDatabaseOption,
+  NotionError,
+  NotionForm,
+} from "@/schemas/notion";
 
 import { notionDestinationId } from "@/utils/notion_destination";
 import { canRetryNotionError } from "@/utils/notion_rate_limit";
 
-type Editor = { type: "new" } | { type: "edit"; form: NotionForm };
 type ReturnFocus = { formId?: string };
-
-type OptionsView = Editor | { type: "created" | "clip"; form: NotionForm };
 type NavigationGuard = (proceed: () => void) => void;
 
 type NotionOptionsPaneProps = PopupPaneBaseProps & {
@@ -84,6 +93,14 @@ function getDeletionAvailability(
       comparison?.blocked ?? !forms?.some((form) => form.id === pending?.id),
     comparison,
   };
+}
+
+function clipBlocked(
+  form: NotionForm | undefined,
+  destination: NotionDatabaseOption | undefined,
+  comparisons: ReadonlyMap<string, NotionFormComparison>
+): boolean {
+  return !(form && destination) || Boolean(comparisons.get(form.id)?.blocked);
 }
 
 function formsForDestinationLookup(
@@ -152,6 +169,7 @@ export function NotionOptionsPane({
   const [deleting, setDeleting] = useState(false);
   const [deletionError, setDeletionError] = useState<NotionError | null>(null);
   const [returnFocus, setReturnFocus] = useState<ReturnFocus | null>(null);
+  const [listNotice, setListNotice] = useState<ListNotice | null>(null);
   const { forms, reload, setForms, showForms } = state;
   const order = useNotionFormOrder({
     forms,
@@ -200,18 +218,16 @@ export function NotionOptionsPane({
     setDirty(false);
     setPendingDeletion(null);
     setReturnFocus(null);
-    if (focusRequest.target === "notion-new-form" && hasToken && forms) {
+    const requested = resolveNotionFocusRequest(focusRequest, forms, hasToken);
+    setListNotice(requested.notice);
+    setView(requested.view);
+    if (requested.view?.type === "new") {
       setNewFormKey((key) => key + 1);
-      setView({ type: "new" });
-      return;
     }
-    const target =
-      focusRequest.target === "notion-forms" ? "notion-forms" : "notion-token";
-    setView(null);
-    if (target === "notion-token") {
+    if (requested.focus === "notion-token") {
       setTokenOpen(true);
     }
-    setFocusTarget(target);
+    setFocusTarget(requested.focus);
   }, [focusRequest, forms, hasToken, ready]);
 
   useEffect(() => {
@@ -252,19 +268,39 @@ export function NotionOptionsPane({
     setReturnFocus({ formId });
   }, []);
 
+  const {
+    backFromClip,
+    cancelEditing,
+    editFromClip,
+    editForm,
+    editing,
+    finishEditing,
+    startClip,
+    tryClip,
+  } = useNotionOptionsEditing({
+    closeEditor,
+    forms,
+    requestLeave,
+    setDirty,
+    setForms,
+    setListNotice,
+    setView,
+    view,
+  });
+
   const reloadEditor = useCallback(async () => {
     const loaded = await reload();
     if (loaded.status !== "ready" || !loaded.forms) {
       return;
     }
-    const next = loaded.forms.find((form) => form.id === editedForm?.id);
-    if (next) {
+    const next = findNotionForm(loaded.forms, editing?.form.id);
+    if (next && editing) {
       setDirty(false);
-      setView({ form: next, type: "edit" });
+      setView({ form: next, origin: editing.origin, type: "edit" });
     } else {
       closeEditor();
     }
-  }, [closeEditor, editedForm?.id, reload]);
+  }, [closeEditor, editing, reload]);
 
   const closeDelete = useCallback(() => {
     setReturnFocus({ formId: pendingDeletion?.id });
@@ -303,13 +339,10 @@ export function NotionOptionsPane({
 
   const openNewEditor = useCallback(() => {
     if (hasToken) {
+      setListNotice(null);
       setView({ type: "new" });
     }
   }, [hasToken]);
-  const editForm = useCallback(
-    (form: NotionForm) => setView({ form, type: "edit" }),
-    []
-  );
   const registerRow = useCallback(
     (formId: string, button: HTMLElement | null) => {
       if (button) {
@@ -319,32 +352,6 @@ export function NotionOptionsPane({
       rowButtons.current.delete(formId);
     },
     []
-  );
-  const cancelEditing = useCallback(
-    () => requestLeave(() => closeEditor(editedForm?.id)),
-    [closeEditor, editedForm?.id, requestLeave]
-  );
-  const finishEditing = useCallback(
-    (updated: NotionForm[], focusId: string) => {
-      setForms(updated);
-      setDirty(false);
-      const created =
-        editor?.type === "new" &&
-        updated.find(({ id: formId }) => formId === focusId);
-      if (created) {
-        setView({ form: created, type: "created" });
-      } else {
-        closeEditor(focusId);
-      }
-    },
-    [closeEditor, editor?.type, setForms]
-  );
-  const startClip = useCallback((form: NotionForm) => {
-    setView({ form, type: "clip" });
-  }, []);
-  const backFromClip = useCallback(
-    () => closeEditor(view?.type === "clip" ? view.form.id : undefined),
-    [closeEditor, view]
   );
   const reloadWithConfirmation = useCallback(() => {
     requestLeave(() => {
@@ -358,6 +365,7 @@ export function NotionOptionsPane({
         setView(null);
         setDirty(false);
         setReturnFocus(null);
+        setListNotice(null);
         setTokenOpen(true);
         setFocusTarget("notion-token");
       }),
@@ -377,10 +385,16 @@ export function NotionOptionsPane({
           onOpenTokenSettings={openTokenSettings}
           onReload={reloadWithConfirmation}
           onSaved={finishEditing}
+          onTryClip={tryClip}
           confirmDestinationChange={confirm}
           runtime={runtime}
           savedToken={state.savedToken}
           stale={stale}
+          tryClipDisabled={clipBlocked(
+            editedForm,
+            destinationFor(editedForm),
+            comparisons
+          )}
         />
         {confirmation}
       </PaneCard>
@@ -395,6 +409,8 @@ export function NotionOptionsPane({
           notify={notify}
           onBack={backFromClip}
           onDirtyChange={setDirty}
+          onEditForm={editFromClip}
+          resumeTarget={view.resume}
           runtime={runtime}
           surface="options"
         />
@@ -463,6 +479,7 @@ export function NotionOptionsPane({
             </Button>
           ) : null}
         </RowBetween>
+        <NotionFormsNotice notice={listNotice} />
         <NotionFormsFeedback
           count={forms?.length}
           hasToken={hasToken}

@@ -1,5 +1,6 @@
 import {
   type NotionClipDraft,
+  type NotionTabInput,
   updateNotionClipSchema,
 } from "@/popup/panes/notion/notionClipInput";
 import {
@@ -34,14 +35,23 @@ export type EditingClip = {
   fields?: NotionPropertyErrors;
 };
 
+export type ClipTarget = { id: number; url: string };
+
+export type ClipLoadFailure = {
+  error: NotionError | { kind: "target-lost" };
+  target?: ClipTarget;
+};
+
 export type ClipView =
   | { screen: "list" }
-  | { screen: "loading"; form: NotionForm }
+  | { screen: "loading"; form: NotionForm; resumed: boolean }
   | {
       screen: "load-error";
       form: NotionForm;
       error: NotionError;
+      target?: ClipTarget;
     }
+  | { screen: "target-lost"; form: NotionForm }
   | EditingClip
   | {
       screen: "saved";
@@ -49,6 +59,43 @@ export type ClipView =
       page: NotionCreatedPage;
       truncated: boolean;
     };
+
+export function picksTargetAgain(view: ClipView): boolean {
+  return (
+    view.screen === "target-lost" ||
+    (view.screen === "load-error" && view.error.kind === "tab-changed")
+  );
+}
+
+export function awaitsRememberedTarget(view: ClipView): boolean {
+  return (
+    view.screen === "target-lost" || (view.screen === "loading" && view.resumed)
+  );
+}
+
+export function tabTarget({ id, url }: NotionTabInput): ClipTarget | undefined {
+  return id !== undefined && url ? { id, url } : undefined;
+}
+
+export function clipTarget(view: ClipView): ClipTarget | undefined {
+  if (view.screen === "editing") {
+    return tabTarget(view.draft.tab);
+  }
+  return view.screen === "load-error" ? view.target : undefined;
+}
+
+export function clipViewAfterLoadFailure(
+  form: NotionForm,
+  { error, target }: ClipLoadFailure,
+  resumed: boolean
+): ClipView {
+  if (error.kind !== "target-lost") {
+    return { error, form, screen: "load-error", target };
+  }
+  return resumed
+    ? { form, screen: "target-lost" }
+    : { error: { kind: "tab-changed" }, form, screen: "load-error", target };
+}
 
 export function couldBeSchemaChange(error: NotionError): boolean {
   return (

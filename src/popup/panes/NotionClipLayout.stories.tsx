@@ -875,6 +875,10 @@ export const RadioKeyboard: Story = {
     const switcher = canvas.getByRole("button", { name: "保存先を切り替え" });
     switcher.focus();
     await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: "このフォームを編集" })
+    ).toHaveFocus();
+    await userEvent.tab();
     const webpage = canvas.getByRole("radio", { name: "Web ページ" });
     await expect(webpage).toHaveFocus();
     await userEvent.tab();

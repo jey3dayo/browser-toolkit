@@ -13,16 +13,22 @@ import {
   updateNotionClipSchema,
 } from "@/popup/panes/notion/notionClipInput";
 import {
+  type ClipLoadFailure,
+  type ClipTarget,
   type ClipView,
   clipFieldErrors,
+  clipTarget,
+  clipViewAfterLoadFailure,
   couldBeSchemaChange,
   currentForm,
   type EditingClip,
   editingClipAfterFailure,
   type LocalClipState,
+  picksTargetAgain,
   preserveUnknownOutcome,
   sameConnection,
   selectedForm,
+  tabTarget,
 } from "@/popup/panes/notion/notionClipState";
 import {
   directClipCandidate,
@@ -212,18 +218,15 @@ async function readPageSnapshot(
   return Result.succeed({ article, tab });
 }
 
-async function loadClipDraft(
+async function draftFromTab(
   runtime: PopupRuntime,
   surface: PaneSurface,
   form: NotionForm,
-  clipTabId: number | null,
-  isCurrent: () => boolean
+  tabId: number | null,
+  isCurrent: () => boolean,
+  tab: NotionTabInput,
+  pendingSchema: ReturnType<typeof readNotionClipSchema>
 ): Promise<Result.Result<NotionClipDraft, NotionError> | undefined> {
-  const pendingSchema = readNotionClipSchema(runtime, form);
-  const tab = await readNotionTab(runtime, surface, clipTabId);
-  if (!isCurrent()) {
-    return undefined;
-  }
   if (tab.navigating) {
     return Result.fail({ kind: "tab-changed" });
   }
@@ -246,7 +249,7 @@ async function loadClipDraft(
       runtime,
       surface,
       form,
-      clipTabId,
+      tabId,
       tab,
       watch
     );
@@ -265,6 +268,38 @@ async function loadClipDraft(
   } finally {
     watch?.stop();
   }
+}
+
+async function loadClipDraft(
+  runtime: PopupRuntime,
+  surface: PaneSurface,
+  form: NotionForm,
+  clipTabId: number | null,
+  isCurrent: () => boolean,
+  expected?: ClipTarget
+): Promise<Result.Result<NotionClipDraft, ClipLoadFailure> | undefined> {
+  const pendingSchema = readNotionClipSchema(runtime, form);
+  const tabId = expected?.id ?? clipTabId;
+  const tab = await readNotionTab(runtime, surface, tabId);
+  if (!isCurrent()) {
+    return undefined;
+  }
+  if (expected && !(tab.id === expected.id && tab.url === expected.url)) {
+    return Result.fail({ error: { kind: "target-lost" }, target: expected });
+  }
+  const target = expected ?? tabTarget(tab);
+  const draft = await draftFromTab(
+    runtime,
+    surface,
+    form,
+    tabId,
+    isCurrent,
+    tab,
+    pendingSchema
+  );
+  return draft && Result.isFailure(draft)
+    ? Result.fail({ error: draft.error, target })
+    : draft;
 }
 
 async function resolveClipSave(
@@ -311,7 +346,8 @@ export function useNotionClip(
   guardToken: TokenGuard,
   direct = false,
   clipTabId: number | null = null,
-  initialForm?: NotionForm
+  initialForm?: NotionForm,
+  resumeTarget?: ClipTarget
 ) {
   const { connectionRevision, local, reload, retryLocal } =
     useLocalClipState(runtime);
@@ -321,6 +357,7 @@ export function useNotionClip(
   const [resolvesAll, setResolvesAll] = useState(!(direct || initialForm));
   const serial = useRef(0);
   const busy = useRef<boolean>(false);
+  const remembered = useRef(resumeTarget);
   const {
     plan: contentPlan,
     reset: resetContent,
@@ -384,29 +421,49 @@ export function useNotionClip(
   }, [form]);
 
   const loadSelection = useCallback(
-    async (selected: NotionForm, { quiet = false } = {}) => {
+    async (
+      selected: NotionForm,
+      {
+        held,
+        pickAgain = false,
+        quiet = false,
+      }: { held?: ClipTarget; pickAgain?: boolean; quiet?: boolean } = {}
+    ) => {
       if (busy.current) {
         return;
       }
+      if (pickAgain) {
+        remembered.current = undefined;
+      }
+      const resumed = Boolean(remembered.current);
       serial.current += 1;
       const request = serial.current;
       resetContent(selected);
-      setView({ form: selected, screen: "loading" });
+      setView({ form: selected, resumed, screen: "loading" });
       const isCurrent = () => request === serial.current;
       const result = await loadClipDraft(
         runtime,
         surface,
         selected,
         clipTabId,
-        isCurrent
+        isCurrent,
+        remembered.current ?? (pickAgain ? undefined : held)
       );
       if (!(isCurrent() && result)) {
         return;
       }
       if (Result.isFailure(result)) {
-        const { error } = result;
-        setView({ error, form: selected, screen: "load-error" });
-        if (error.kind === "token-missing" && !quiet) {
+        const failed = clipViewAfterLoadFailure(
+          selected,
+          result.error,
+          resumed
+        );
+        setView(failed);
+        if (
+          failed.screen === "load-error" &&
+          failed.error.kind === "token-missing" &&
+          !quiet
+        ) {
           guardToken();
         }
         return;
@@ -433,16 +490,30 @@ export function useNotionClip(
     }
   }, [form, latest, loadSelection]);
 
+  const reselect = useCallback(() => {
+    if (form) {
+      loadSelection(latest ?? form, { pickAgain: true });
+    }
+  }, [form, latest, loadSelection]);
+
   const contentView = useMemo(
-    () => ({ ...contentState, reselect: restart }),
-    [contentState, restart]
+    () => ({ ...contentState, reselect }),
+    [contentState, reselect]
   );
 
   const retrySelection = useCallback(() => {
-    if (view.screen === "load-error") {
-      loadSelection(latest ?? view.form);
+    if (view.screen === "load-error" || view.screen === "target-lost") {
+      loadSelection(latest ?? view.form, {
+        held: clipTarget(view),
+        pickAgain: picksTargetAgain(view),
+      });
     }
   }, [latest, loadSelection, view]);
+
+  const editTarget = useCallback(
+    () => clipTarget(view) ?? remembered.current ?? null,
+    [view]
+  );
 
   const changeInput = useCallback((input: NotionCreatePageInput) => {
     if (busy.current) {
@@ -726,11 +797,13 @@ export function useNotionClip(
       view.screen === "editing" &&
       !sameNotionInput(view.initialInput, view.draft.input),
     dismissExisting,
+    editTarget,
     form,
     latest,
     loadSelection,
     local,
     refreshForm,
+    reselect,
     restart,
     retryLocal,
     retrySave,

@@ -24,12 +24,16 @@ import {
   formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
-import { NotionClipHeading } from "@/popup/panes/notion/NotionClipHeading";
+import {
+  NotionClipHeading,
+  NotionClipHeadingActions,
+} from "@/popup/panes/notion/NotionClipHeading";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
 import {
   type DestinationState,
+  NotionClipLoadStatus,
   NotionDestinationRecovery,
   NotionRecovery,
 } from "@/popup/panes/notion/NotionRecovery";
@@ -37,6 +41,10 @@ import { NotionSavedPage } from "@/popup/panes/notion/NotionSavedPage";
 import { NotionUnknownOutcome } from "@/popup/panes/notion/NotionUnknownOutcome";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
+import {
+  awaitsRememberedTarget,
+  type ClipTarget,
+} from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import {
   type EditingClip,
@@ -69,7 +77,9 @@ type NotionPaneProps = PopupPaneBaseProps & {
   isActive?: boolean;
   onBack?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onEditForm?: (form: NotionForm, target: ClipTarget | null) => void;
   navigate: PaneNavigator;
+  resumeTarget?: ClipTarget;
   surface: PaneSurface;
 };
 
@@ -318,6 +328,8 @@ export function NotionPane({
   notify,
   onBack,
   onDirtyChange,
+  onEditForm,
+  resumeTarget,
   runtime,
   surface,
 }: NotionPaneProps): React.JSX.Element {
@@ -328,9 +340,13 @@ export function NotionPane({
   const dirtyRef = useRef<boolean>(false);
   const { confirm, confirmation } = useNotionConfirmation();
   const goToOptions = useCallback(
-    (focus: NotionFocusTarget) => {
+    (focus: NotionFocusTarget, editedFormId?: string) => {
       const proceed = () =>
-        navigate("pane-notion", { focus, surface: "options" });
+        navigate("pane-notion", {
+          focus,
+          formId: editedFormId,
+          surface: "options",
+        });
       if (surface === "popup" && dirtyRef.current) {
         confirm(proceed);
       } else {
@@ -396,7 +412,8 @@ export function NotionPane({
     guardToken,
     direct,
     clipTabId,
-    initialForm
+    initialForm,
+    resumeTarget
   );
   const { back, dirty, form, loadSelection, local, restart, view } = clip;
   const { destination, destinations, destinationLoading, returnFocus } = clip;
@@ -457,6 +474,27 @@ export function NotionPane({
       leave();
     }
   }, [back, confirm, dirty, onBack]);
+  const { editTarget } = clip;
+  const editForm = useCallback(() => {
+    if (!form) {
+      return;
+    }
+    if (!onEditForm) {
+      goToOptions("notion-edit-form", form.id);
+      return;
+    }
+    const proceed = () => onEditForm(form, editTarget());
+    if (dirty) {
+      confirm(proceed);
+    } else {
+      proceed();
+    }
+  }, [confirm, dirty, editTarget, form, goToOptions, onEditForm]);
+  const { reselect, retrySelection } = clip;
+  const reselectTarget = useCallback(() => {
+    requestHeadingFocus();
+    reselect();
+  }, [requestHeadingFocus, reselect]);
   const formId = form?.id;
   const saved = view.screen === "saved";
   const registerRow = useCallback((id: string, node: HTMLElement | null) => {
@@ -555,22 +593,31 @@ export function NotionPane({
         assignment={saveTarget?.assignment}
         destinationName={destinationName}
         details={details}
-        disabled={view.screen === "editing" && Boolean(view.busy)}
         headingId={headingId}
         headingRef={headingRef}
-        onBack={onBack}
-        onSwitch={handleBack}
-      />
+      >
+        {awaitsRememberedTarget(view) ? null : (
+          <NotionClipHeadingActions
+            disabled={view.screen === "editing" && Boolean(view.busy)}
+            editDisabled={view.screen === "loading"}
+            onEdit={editForm}
+            onSwitch={handleBack}
+            toOptionsList={Boolean(onBack)}
+          />
+        )}
+      </NotionClipHeading>
       <NotionClipActionControl content={clip.content} view={view} />
-      {view.screen === "loading" ? (
-        <ProgressStatus label={t("notionPane.loading")} standalone />
-      ) : null}
+      <NotionClipLoadStatus
+        onBack={onBack ?? back}
+        onReselect={reselectTarget}
+        view={view}
+      />
       {view.screen === "load-error" ? (
         <NotionRecovery
           error={view.error}
           manageForms={manageForms}
           openTokenSettings={openTokenSettings}
-          retry={clip.retrySelection}
+          retry={retrySelection}
           retryLabel={
             view.error.kind === "tab-changed"
               ? t("notionPane.reselectTab")

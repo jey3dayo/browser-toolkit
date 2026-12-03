@@ -281,6 +281,8 @@ export const settings = {
     duplicateTemplateInstructions:
       "配布用テンプレートは準備中です。手元にテンプレートがある場合は、Notion で自分のワークスペースに複製し、複製した DB を連携に共有してください。その後「既存 DB を接続」を選びます。",
     editForm: "「{{name}}」を編集",
+    editFormMissing:
+      "編集するフォームが見つかりません。削除された可能性があります。",
     editorEdit: "フォームを編集",
     emptyForms:
       "フォームはまだありません。フォームは、保存先のデータベースと、各列に入れる値の組み合わせです。",
@@ -328,6 +330,8 @@ export const settings = {
     rowRequired: "必須",
     rowSettings: "「{{name}}」の設定",
     rowToggle: "「{{name}}」の編集欄",
+    savedReopenPopup:
+      "保存しました。元の記事のタブに戻って、ポップアップを開き直してください。",
     saveFirst: "変更したトークンを先に保存してください。",
     saveForm: "フォームを保存",
     saveFormFailed: "フォームを保存できませんでした。もう一度お試しください。",
@@ -356,6 +360,7 @@ export const settings = {
     tokenHint:
       "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。保存先のデータベースには、Notion で右上の「•••」からその連携を追加します。",
     tokenWriteFailed: "連携トークンを変更できませんでした。",
+    tryClip: "クリップ画面で試す",
     unavailableChoice: "{{field}}（{{option}}）",
     unavailableProperty: "利用できなくなった項目",
     unknownChoice: "利用できなくなった選択肢",

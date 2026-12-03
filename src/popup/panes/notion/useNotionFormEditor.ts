@@ -77,7 +77,9 @@ export type NotionFormEditorProps = {
   onDirtyChange: (dirty: boolean) => void;
   onOpenTokenSettings: () => void;
   onSaved: (forms: NotionForm[], focusId: string) => void;
+  onTryClip?: () => void;
   runtime: PopupRuntime;
+  tryClipDisabled?: boolean;
 };
 
 function getReloadError(

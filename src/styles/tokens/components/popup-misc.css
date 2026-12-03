@@ -1117,8 +1117,17 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
 }
 
-.notion-clip-heading .btn {
+.notion-clip-heading-actions {
+  display: flex;
   flex: none;
+  gap: var(--spacing-xs);
+  align-items: stretch;
+}
+
+.notion-clip-edit {
+  display: grid;
+  place-items: center;
+  padding: var(--button-icon-padding-sm);
 }
 
 .notion-close-note {

@@ -283,6 +283,22 @@ describe("createPopupRuntime", () => {
       );
     });
 
+    it("opens the form editor on Options with the form id in the hash", async () => {
+      const formId = "b7c65d60-0c76-4482-b715-2a42e98070fe";
+      const result = await createPopupRuntime().openOptionsPane("pane-notion", {
+        focus: "notion-edit-form",
+        formId,
+        surface: "options",
+      });
+      expect(Result.isSuccess(result)).toBe(true);
+      expect(chromeStub.tabs.create).toHaveBeenCalledWith(
+        {
+          url: `chrome-extension://test/options.html#pane-notion?focus=notion-edit-form&form=${formId}`,
+        },
+        expect.any(Function)
+      );
+    });
+
     it("uses an explicit surface only when that surface can render the pane", async () => {
       const runtime = createPopupRuntime();
       await runtime.openOptionsPane("pane-actions", { surface: "options" });

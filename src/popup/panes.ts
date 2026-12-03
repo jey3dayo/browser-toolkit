@@ -1,3 +1,6 @@
+import { safeParse } from "valibot";
+import { UuidSchema } from "@/schemas/notion-shared";
+
 const PANE_IDS = [
   "pane-actions",
   "pane-calendar",
@@ -20,9 +23,10 @@ const NOTION_FOCUS_TARGETS = [
   "notion-token",
   "notion-forms",
   "notion-new-form",
+  "notion-edit-form",
 ] as const;
 export type NotionFocusTarget = (typeof NOTION_FOCUS_TARGETS)[number];
-export type NotionFocusRequest = { target: NotionFocusTarget };
+export type NotionFocusRequest = { target: NotionFocusTarget; formId?: string };
 const HOME_FOCUS_TARGETS = ["notion-clip"] as const;
 export type HomeFocusRequest = { target: (typeof HOME_FOCUS_TARGETS)[number] };
 const PANE_FOCUS_TARGETS = [
@@ -36,6 +40,7 @@ export const NOTION_CLIP_INTENT_HASH = "#pane-home?focus=notion-clip";
 
 export type PaneNavigateOptions = {
   focus?: PaneFocusTarget;
+  formId?: string;
   surface?: PaneSurface;
 };
 
@@ -119,7 +124,24 @@ export function coercePaneId(value: unknown): PaneId {
 export type PaneHash = {
   paneId: PaneId | null;
   focus: PaneFocusTarget | null;
+  formId: string | null;
 };
+
+const FORM_ID_PARAM = "form";
+
+export function paneHashQuery({
+  focus,
+  formId,
+}: PaneNavigateOptions = {}): string {
+  if (!focus) {
+    return "";
+  }
+  const params = new URLSearchParams({ focus });
+  if (focus === "notion-edit-form" && formId) {
+    params.set(FORM_ID_PARAM, formId);
+  }
+  return `?${params}`;
+}
 
 export function parsePaneHash(hash: string): PaneHash {
   const raw = hash.replace(HASH_PREFIX_REGEX, "");
@@ -127,11 +149,15 @@ export function parsePaneHash(hash: string): PaneHash {
   const paneValue = separatorIndex === -1 ? raw : raw.slice(0, separatorIndex);
   const query = separatorIndex === -1 ? "" : raw.slice(separatorIndex + 1);
 
-  const value = new URLSearchParams(query).get("focus");
+  const params = new URLSearchParams(query);
+  const value = params.get("focus");
   const focus = PANE_FOCUS_TARGETS.find((target) => target === value) ?? null;
+  const formId = safeParse(UuidSchema, params.get(FORM_ID_PARAM));
   const paneId = resolvePaneId(paneValue);
   return {
     focus,
+    formId:
+      focus === "notion-edit-form" && formId.success ? formId.output : null,
     paneId:
       paneId === "pane-settings" &&
       (focus === "notion-token" || focus === "notion-forms")
