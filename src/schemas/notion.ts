@@ -417,6 +417,22 @@ export const NotionFormsSchema = pipe(
   check((forms) => new Set(forms.map(({ id }) => id)).size === forms.length)
 );
 export const NotionLastFormIdSchema = UuidSchema;
+export const NOTION_SITE_FORMS_LIMIT = 50;
+export const NOTION_SITE_HOST_MAX_LENGTH = 253;
+const NotionSiteFormSchema = strictObject({
+  formId: UuidSchema,
+  host: pipe(string(), nonEmpty(), maxLength(NOTION_SITE_HOST_MAX_LENGTH)),
+  usedAt: pipe(number(), safeInteger(), minValue(0)),
+});
+export const NotionSiteFormsSchema = pipe(
+  array(NotionSiteFormSchema),
+  maxLength(NOTION_SITE_FORMS_LIMIT),
+  check(
+    (entries) =>
+      new Set(entries.map(({ host }) => host)).size === entries.length
+  )
+);
+export type NotionSiteForm = InferOutput<typeof NotionSiteFormSchema>;
 const LegacyNotionFormSchema = object({
   ...BookmarkFields,
   destinationLabel: IdSchema,
@@ -504,6 +520,7 @@ const NotionCreatePageRequestSchema = strictObject({
   connectionId: NotionConnectionIdSchema,
   formId: UuidSchema,
   revision: RevisionSchema,
+  sourceUrl: optional(NotionWebUrlSchema),
 });
 const NotionMutateFormRequestSchema = strictObject({
   ...VersionedRequestFields,

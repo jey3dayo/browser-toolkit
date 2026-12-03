@@ -1165,6 +1165,69 @@ input[type="checkbox"] {
   min-width: 0;
 }
 
+.notion-destination-chips,
+.notion-destination-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: center;
+  min-width: 0;
+}
+
+.notion-destination-chip {
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--spacing-xs) var(--spacing-md);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  appearance: none;
+  cursor: pointer;
+  user-select: none;
+  background: var(--color-surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  transition:
+    background var(--motion-duration-fast) ease,
+    border-color var(--motion-duration-fast) ease,
+    color var(--motion-duration-fast) ease;
+}
+
+.notion-destination-chip[data-pressed] {
+  color: color-mix(in oklab, var(--color-primary) 65%, var(--color-text));
+  border-color: var(--color-primary);
+}
+
+.notion-destination-chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.notion-destination-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-destination-chip:hover:not(:disabled, [data-pressed]) {
+    background: color-mix(
+      in oklab,
+      var(--color-surface-2),
+      var(--color-text) 8%
+    );
+  }
+}
+
+.notion-destination-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .notion-clip-heading {
   display: flex;
   gap: var(--spacing-sm);

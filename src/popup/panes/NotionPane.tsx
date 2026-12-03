@@ -29,6 +29,7 @@ import {
   NotionClipHeading,
   NotionClipHeadingActions,
 } from "@/popup/panes/notion/NotionClipHeading";
+import { NotionDestinationChips } from "@/popup/panes/notion/NotionDestinationChips";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
@@ -456,15 +457,21 @@ export function NotionPane({
       titleFocusPending.current = true;
     }
   }, [clipIntent]);
-  const selectFromList = useCallback(
+  const chooseForm = useCallback(
     async (selected: NotionForm) => {
-      requestHeadingFocus();
       loadSelection(selected);
       if (!(await rememberNotionForm(runtime, selected.id))) {
         notify.error(t("notionPane.lastFormNotRecorded"));
       }
     },
-    [loadSelection, notify, requestHeadingFocus, runtime]
+    [loadSelection, notify, runtime]
+  );
+  const selectFromList = useCallback(
+    (selected: NotionForm) => {
+      requestHeadingFocus();
+      return chooseForm(selected);
+    },
+    [chooseForm, requestHeadingFocus]
   );
   const clipAgain = useCallback(() => {
     requestHeadingFocus();
@@ -498,6 +505,19 @@ export function NotionPane({
     [confirm, dirty, editTarget, form, goToOptions, onEditForm]
   );
   const editFromHeading = useCallback(() => editForm(), [editForm]);
+  const selectChip = useCallback(
+    (selected: NotionForm) => {
+      if (selected.id === form?.id) {
+        return;
+      }
+      if (dirty) {
+        confirm(() => chooseForm(selected));
+      } else {
+        chooseForm(selected);
+      }
+    },
+    [chooseForm, confirm, dirty, form?.id]
+  );
   const { reselect, retrySelection } = clip;
   const reselectTarget = useCallback(() => {
     requestHeadingFocus();
@@ -597,6 +617,16 @@ export function NotionPane({
 
   return (
     <PaneCard>
+      <NotionDestinationChips
+        chips={clip.chips}
+        comparisons={clip.comparisons}
+        forms={local.status === "ready" ? local.forms : null}
+        onOther={handleBack}
+        onSelect={selectChip}
+        options={destinations.options}
+        selectedId={form?.id}
+        view={view}
+      />
       <NotionClipHeading
         assignment={saveTarget?.assignment}
         destinationName={destinationName}

@@ -709,6 +709,7 @@ describe("Notion runtime listener", () => {
       Result.succeed({ pageId: PAGE, url: PAGE_URL })
     );
     expect(persisted.notionLastFormId).toBe(FORM);
+    expect(persisted.notionSiteForms).toBeUndefined();
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     persisted.notionLastFormId = SECOND_FORM;
@@ -720,6 +721,135 @@ describe("Notion runtime listener", () => {
     );
     expect(persisted.notionLastFormId).toBe(SECOND_FORM);
     warn.mockRestore();
+  });
+
+  describe("site form memory", () => {
+    const SOURCE_URL = "https://Shop.Example.test/item/1?ref=a#top";
+    const SECOND_STORED_FORM: NotionForm = { ...STORED_FORM, id: SECOND_FORM };
+
+    async function savePage(request: Record<string, unknown>) {
+      network
+        .mockResolvedValueOnce(notionTitleSource())
+        .mockResolvedValueOnce(
+          Response.json({ id: PAGE, object: "page", url: PAGE_URL })
+        );
+      return await send(request);
+    }
+
+    async function prepare() {
+      persisted.notionApiToken = TOKEN;
+      persisted.notionForms = [STORED_FORM, SECOND_STORED_FORM];
+      return await resolveConnectionId();
+    }
+
+    it("records the host of the clipped tab once the page is created, one entry per host", async () => {
+      const connectionId = await prepare();
+      const request = { ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL };
+      expect(await savePage(request)).toEqual(
+        Result.succeed({ pageId: PAGE, url: PAGE_URL })
+      );
+      expect(persisted.notionSiteForms).toEqual([
+        { formId: FORM, host: "shop.example.test", usedAt: expect.any(Number) },
+      ]);
+
+      await savePage({
+        ...request,
+        formId: SECOND_FORM,
+        sourceUrl: "https://shop.example.test/other",
+      });
+      expect(persisted.notionSiteForms).toEqual([
+        {
+          formId: SECOND_FORM,
+          host: "shop.example.test",
+          usedAt: expect.any(Number),
+        },
+      ]);
+    });
+
+    it("does not record the edited URL column value as the site", async () => {
+      const connectionId = await prepare();
+      await savePage({
+        ...CREATE_PAGE,
+        connectionId,
+        sourceUrl: SOURCE_URL,
+        url: "https://edited.example.test/",
+      });
+      expect(persisted.notionSiteForms).toEqual([
+        expect.objectContaining({ host: "shop.example.test" }),
+      ]);
+    });
+
+    it("records nothing when the save fails or the form is stale", async () => {
+      const connectionId = await prepare();
+      expect(
+        await send({
+          ...CREATE_PAGE,
+          connectionId,
+          revision: 2,
+          sourceUrl: SOURCE_URL,
+        })
+      ).toEqual(failure("stale-form"));
+
+      network
+        .mockResolvedValueOnce(notionTitleSource())
+        .mockResolvedValueOnce(
+          Response.json(
+            { code: "error", message: "failed", object: "error", status: 400 },
+            { status: 400 }
+          )
+        );
+      const failed = await send({
+        ...CREATE_PAGE,
+        connectionId,
+        sourceUrl: SOURCE_URL,
+      });
+      expect(failed).toMatchObject({ type: "Failure" });
+      expect(persisted.notionSiteForms).toBeUndefined();
+    });
+
+    it("rejects a source URL that is not a web page", async () => {
+      const connectionId = await prepare();
+      const rejected = await send(
+        { ...CREATE_PAGE, connectionId, sourceUrl: "chrome://extensions" },
+        POPUP,
+        false
+      );
+      expect(rejected).toEqual(failure("invalid-request"));
+      expect(persisted.notionSiteForms).toBeUndefined();
+    });
+
+    it("keeps the save result when the site cannot be recorded", async () => {
+      const connectionId = await prepare();
+      const warn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => undefined);
+      chromeStub.storage.local.set.mockImplementation(
+        (items: Record<string, unknown>, callback: () => void) => {
+          if (Object.hasOwn(items, "notionSiteForms")) {
+            throw new Error("write failed");
+          }
+          Object.assign(persisted, structuredClone(items));
+          callback();
+        }
+      );
+      expect(
+        await savePage({ ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL })
+      ).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      expect(persisted.notionLastFormId).toBe(FORM);
+      expect(persisted.notionSiteForms).toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("example.test");
+      warn.mockRestore();
+    });
+
+    it("treats a corrupt record as empty and replaces it", async () => {
+      const connectionId = await prepare();
+      persisted.notionSiteForms = [{ host: 1 }];
+      await savePage({ ...CREATE_PAGE, connectionId, sourceUrl: SOURCE_URL });
+      expect(persisted.notionSiteForms).toEqual([
+        expect.objectContaining({ formId: FORM, host: "shop.example.test" }),
+      ]);
+    });
   });
 
   it("returns an existing page without creating, appending or recording the form, and creates only on an explicit duplicate save", async () => {
@@ -745,6 +875,7 @@ describe("Notion runtime listener", () => {
       ...CREATE_PAGE,
       blocks: [paragraph(text("body"))],
       connectionId,
+      sourceUrl: "https://example.test/article",
     };
     const requestLines = () =>
       network.mock.calls.map(
@@ -786,6 +917,7 @@ describe("Notion runtime listener", () => {
       `POST https://api.notion.com/v1/data_sources/${SOURCE}/query`,
     ]);
     expect(persisted.notionLastFormId).toBeUndefined();
+    expect(persisted.notionSiteForms).toBeUndefined();
 
     network.mockClear();
     network
@@ -803,6 +935,9 @@ describe("Notion runtime listener", () => {
       `PATCH https://api.notion.com/v1/blocks/${PAGE}/children`,
     ]);
     expect(persisted.notionLastFormId).toBe(FORM);
+    expect(persisted.notionSiteForms).toEqual([
+      expect.objectContaining({ formId: FORM, host: "example.test" }),
+    ]);
   });
 
   it.each([

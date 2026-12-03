@@ -1,0 +1,356 @@
+import "@/styles/tokens/primitives.css";
+import "@/styles/tokens/semantic.css";
+import "@/styles/tokens/components.css";
+
+import { Result } from "@praha/byethrow";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { safeParse } from "valibot";
+import {
+  PopupContent,
+  PopupContentBody,
+  PopupContentHeader,
+  PopupShell,
+} from "@/popup/components/PopupLayout";
+import { HomePane } from "@/popup/panes/HomePane";
+import type { PopupRuntime } from "@/popup/runtime";
+import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
+import {
+  type NotionDatabaseSchema,
+  type NotionForm,
+  NotionRequestSchema,
+} from "@/schemas/notion";
+
+const DATABASE = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
+const CONNECTION_ID = "a".repeat(64);
+const TAB_URL = "https://shop.example.test/products/lagavulin-8";
+const SITE_HOST = "shop.example.test";
+const CHIP_GROUP = "保存先の切り替え";
+const OTHER = "その他";
+const WEB_CLIPS_CHIP = /^Web Clips/u;
+const LIQUOR_CHIP = /^種類（酒）/u;
+const LONG_NAME =
+  "記事を読んだあとに書き残しておく感想とメモをためておく保存先";
+
+type Destination = { id: string; label: string };
+
+function destination(index: number, label: string): Destination {
+  return {
+    id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    label,
+  };
+}
+
+function formFor({ id }: Destination, index: number): NotionForm {
+  return {
+    clipAction: "bookmark",
+    databaseId: DATABASE,
+    dataSourceId: id,
+    defaults: [],
+    defaultUrl: "https://example.test/default",
+    detectExistingPages: false,
+    id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
+    revision: 1,
+    schemaVersion: 1,
+  };
+}
+
+function createChipRuntime({
+  destinations,
+  lastFormIndex,
+  siteFormIndex,
+}: {
+  destinations: Destination[];
+  lastFormIndex: number;
+  siteFormIndex?: number;
+}): PopupRuntime {
+  const forms = destinations.map(formFor);
+  const base = createStoryPopupRuntime({
+    activeTab: { id: 17, title: "LAGAVULIN 8年", url: TAB_URL },
+    local: {
+      notionApiToken: "ntn_story_dummy",
+      notionForms: forms,
+      notionLastFormId: forms[lastFormIndex]?.id,
+      notionSiteForms:
+        siteFormIndex === undefined
+          ? undefined
+          : [{ formId: forms[siteFormIndex].id, host: SITE_HOST, usedAt: 1 }],
+    },
+  });
+  function sendMessageToBackground<TRequest, TResponse>(
+    message: TRequest
+  ): Promise<Result.Result<TResponse, string>>;
+  function sendMessageToBackground(
+    message: unknown
+  ): Promise<Result.Result<unknown, string>> {
+    const request = safeParse(NotionRequestSchema, message);
+    if (!request.success) {
+      return base.sendMessageToBackground(message);
+    }
+    switch (request.output.action) {
+      case "notionReadForms":
+        return Promise.resolve(Result.succeed(Result.succeed(forms)));
+      case "notionResolveDestinations":
+        return Promise.resolve(
+          Result.succeed(
+            Result.succeed(
+              request.output.destinations.flatMap((pair) => {
+                const match = destinations.find(
+                  ({ id }) => id === pair.dataSourceId
+                );
+                return match
+                  ? [
+                      {
+                        ...pair,
+                        connectionId: CONNECTION_ID,
+                        label: match.label,
+                      },
+                    ]
+                  : [];
+              })
+            )
+          )
+        );
+      case "notionGetDatabaseSchema": {
+        const schema: NotionDatabaseSchema = {
+          databaseId: request.output.databaseId,
+          dataSourceId: request.output.dataSourceId,
+          properties: [{ id: "title", name: "名前", type: "title" }],
+        };
+        return Promise.resolve(Result.succeed(Result.succeed(schema)));
+      }
+      default:
+        return Promise.resolve(Result.fail("Unexpected Notion story request"));
+    }
+  }
+  return { ...base, openUrl: fn(), sendMessageToBackground };
+}
+
+function PopupHome(
+  props: React.ComponentProps<typeof HomePane>
+): React.JSX.Element {
+  return (
+    <PopupShell>
+      <PopupContent>
+        <PopupContentHeader>
+          <h1 className="content-title">Notion に保存</h1>
+        </PopupContentHeader>
+        <PopupContentBody>
+          <HomePane {...props} />
+        </PopupContentBody>
+      </PopupContent>
+    </PopupShell>
+  );
+}
+
+const meta = {
+  argTypes: {
+    navigate: { control: false },
+    notify: { control: false },
+    runtime: { control: false },
+  },
+  component: PopupHome,
+  globals: { viewport: { value: "popup" } },
+  parameters: {
+    layout: "fullscreen",
+    viewport: {
+      options: {
+        popup: {
+          name: "Popup 800×600",
+          styles: { height: "600px", width: "800px" },
+        },
+      },
+    },
+  },
+  tags: ["test"],
+  title: "Popup/Panes/Notion/Destination chips",
+} satisfies Meta<typeof PopupHome>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+function storyArgs(runtime: PopupRuntime): Story["args"] {
+  return {
+    clipIntent: null,
+    clipTabId: null,
+    isActive: true,
+    navigate: fn(),
+    notify: { error: fn(), info: fn(), success: fn() },
+    runtime,
+  };
+}
+
+const THREE = [
+  destination(1, "Web Clips"),
+  destination(2, "種類（酒）"),
+  destination(3, "読書ログ"),
+];
+
+export const Default: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: THREE,
+      lastFormIndex: 0,
+      siteFormIndex: 1,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    const chips = within(group).getAllByRole("button");
+    await expect(chips.map((chip) => chip.textContent)).toEqual([
+      "種類（酒）",
+      "Web Clips",
+      "読書ログ",
+    ]);
+    await expect(chips[0]).toHaveAttribute("aria-pressed", "true");
+    await expect(chips[1]).toHaveAttribute("aria-pressed", "false");
+    await expect(canvas.getByRole("button", { name: OTHER })).toBeVisible();
+    await expect(
+      await canvas.findByRole("heading", { name: "種類（酒）" })
+    ).toBeVisible();
+
+    const selected = getComputedStyle(chips[0]);
+    const unselected = getComputedStyle(chips[1]);
+    await expect(selected.borderColor).not.toBe(unselected.borderColor);
+    await expect(selected.borderColor).not.toBe(selected.backgroundColor);
+  },
+};
+
+export const Switching: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: THREE,
+      lastFormIndex: 0,
+      siteFormIndex: 1,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    await userEvent.click(
+      within(group).getByRole("button", { name: WEB_CLIPS_CHIP })
+    );
+    await waitFor(() =>
+      expect(
+        within(group).getByRole("button", { name: WEB_CLIPS_CHIP })
+      ).toHaveAttribute("aria-pressed", "true")
+    );
+    await expect(
+      await canvas.findByRole("heading", { name: "Web Clips" })
+    ).toBeVisible();
+    await expect(
+      within(group).getByRole("button", { name: LIQUOR_CHIP })
+    ).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+export const Keyboard: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: THREE,
+      lastFormIndex: 0,
+      siteFormIndex: 1,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    const [selected, next] = within(group).getAllByRole("button");
+    selected.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(next).toHaveFocus();
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    await expect(next).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(next).toHaveAttribute("aria-pressed", "true"));
+    await expect(next).toHaveFocus();
+    await expect(selected).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+export const LongNames: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: [
+        destination(1, LONG_NAME),
+        destination(2, `${LONG_NAME}（予備）`),
+        destination(3, "Web Clips"),
+      ],
+      lastFormIndex: 0,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    const row = group.closest<HTMLElement>(".notion-destination-chips");
+    const chips = within(group).getAllByRole("button");
+    await expect(chips[0]).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining(LONG_NAME)
+    );
+    await expect(chips[0]).toHaveAttribute(
+      "title",
+      expect.stringContaining(LONG_NAME)
+    );
+    const root = canvasElement.ownerDocument.documentElement;
+    await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+    const rowRight = (row?.getBoundingClientRect().right ?? 0) + 1;
+    await expect(
+      chips.every((chip) => chip.getBoundingClientRect().right <= rowRight)
+    ).toBe(true);
+  },
+};
+
+export const MoreFormsThanChips: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: [
+        ...THREE,
+        destination(4, "メモ"),
+        destination(5, "レシピ"),
+      ],
+      lastFormIndex: 3,
+      siteFormIndex: 4,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    await expect(
+      within(group)
+        .getAllByRole("button")
+        .map((chip) => chip.textContent)
+    ).toEqual(["レシピ", "メモ", "Web Clips"]);
+
+    await userEvent.click(canvas.getByRole("button", { name: OTHER }));
+    await expect(
+      await canvas.findByRole("heading", { name: "保存先を選択" })
+    ).toBeVisible();
+    await expect(
+      canvasElement.querySelectorAll(".notion-form-row")
+    ).toHaveLength(5);
+  },
+};
+
+export const SingleForm: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: [destination(1, "Web Clips")],
+      lastFormIndex: 0,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("heading", { name: "Web Clips" })
+    ).toBeVisible();
+    await expect(
+      canvas.queryByRole("group", { name: CHIP_GROUP })
+    ).not.toBeInTheDocument();
+    await expect(
+      canvas.queryByRole("button", { name: OTHER })
+    ).not.toBeInTheDocument();
+  },
+};

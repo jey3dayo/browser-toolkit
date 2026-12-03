@@ -13,6 +13,7 @@ import type {
   NotionError,
   NotionExistingPages,
   NotionForm,
+  NotionSiteForm,
 } from "@/schemas/notion";
 
 export type LocalClipState =
@@ -22,6 +23,7 @@ export type LocalClipState =
       token: string;
       forms: NotionForm[];
       lastFormId: string | undefined;
+      siteForms: NotionSiteForm[];
       connectionRevision: number;
     };
 

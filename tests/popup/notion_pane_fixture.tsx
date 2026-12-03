@@ -17,6 +17,7 @@ import {
   type NotionForm,
   type NotionRequest,
   NotionRequestSchema,
+  type NotionSiteForm,
 } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import { inputValue } from "../helpers/forms";
@@ -194,6 +195,7 @@ export function registerNotionPaneFixture() {
 export function testRuntime({
   forms = [FORM],
   lastFormId,
+  siteForms,
   token = "ntn_example_for_test",
   getActive = async () => Result.succeed(INITIAL_TAB),
   resolveDestinations = (pairs) =>
@@ -213,6 +215,7 @@ export function testRuntime({
 }: {
   forms?: NotionForm[];
   lastFormId?: string;
+  siteForms?: NotionSiteForm[];
   token?: string;
   getActive?: PopupRuntime["getActiveTab"];
   getRecent?: PopupRuntime["getRecentWebTab"];
@@ -236,6 +239,7 @@ export function testRuntime({
       notionApiToken: token,
       notionForms: forms,
       notionLastFormId: lastFormId,
+      notionSiteForms: siteForms,
     },
   });
   const requests = vi.fn(respond);

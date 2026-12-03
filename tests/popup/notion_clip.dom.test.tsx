@@ -201,6 +201,7 @@ describe("Notion clip pane", () => {
         connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
+        sourceUrl: INITIAL_TAB.url,
         title: "編集したタイトル",
         titlePropertyId: "title",
         url: "https://example.test/edited",
@@ -1275,6 +1276,7 @@ describe("Notion clip pane", () => {
         connectionId: CONNECTION_ID,
         formId: FORM_A,
         revision: 1,
+        sourceUrl: INITIAL_TAB.url,
         title: INITIAL_TAB.title,
         titlePropertyId: "title",
         url: INITIAL_TAB.url,
@@ -1811,7 +1813,7 @@ describe("Notion direct clip", () => {
     id: FORM_C,
   };
 
-  it("opens the last used form with the title focused and resolves only what judging it needs", async () => {
+  it("opens the last used form with the title focused and resolves the forms its chips need", async () => {
     const resolveDestinations = vi.fn(
       (pairs: { databaseId: string; dataSourceId: string }[]) =>
         pairs.map((pair) => ({
@@ -1837,6 +1839,7 @@ describe("Notion direct clip", () => {
         [
           { databaseId: DATABASE, dataSourceId: SOURCE_A },
           { databaseId: DATABASE, dataSourceId: SOURCE_B },
+          { databaseId: DATABASE, dataSourceId: SOURCE_C },
         ],
       ],
     ]);

@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PaneSurface } from "@/popup/panes";
+import { visibleChipForms } from "@/popup/panes/notion/notionChipForms";
 import {
   canUseNotionUrlColumn,
   createNotionClipDraft,
@@ -31,9 +32,8 @@ import {
   tabTarget,
 } from "@/popup/panes/notion/notionClipState";
 import {
-  directClipCandidate,
+  directClipForm,
   directClipStep,
-  formsComparedWith,
 } from "@/popup/panes/notion/notionDirectClip";
 import { loadNotionLocalState } from "@/popup/panes/notion/notionLocalState";
 import {
@@ -42,6 +42,10 @@ import {
   withCreatedOption,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import {
+  NO_FORMS,
+  useNotionClipChoices,
+} from "@/popup/panes/notion/useNotionClipChoices";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
@@ -80,6 +84,7 @@ function useLocalClipState(runtime: PopupRuntime) {
             connectionRevision: revision,
             forms: result.forms,
             lastFormId: result.lastFormId,
+            siteForms: result.siteForms,
             status: "ready",
             token: result.token,
           }
@@ -344,12 +349,6 @@ async function resolveClipSave(
   );
 }
 
-function pendingDirectCandidate(local: LocalClipState, deciding: boolean) {
-  return deciding && local.status === "ready" && local.token
-    ? directClipCandidate(local.forms, local.lastFormId)
-    : undefined;
-}
-
 export function useNotionClip(
   runtime: PopupRuntime,
   surface: PaneSurface,
@@ -375,15 +374,18 @@ export function useNotionClip(
   } = useNotionClipContent(runtime, view, serial, busy);
   const form = selectedForm(view);
   const forms = local.status === "ready" ? local.forms : null;
-  const candidate = pendingDirectCandidate(local, deciding);
-  const judged = form ?? candidate ?? initialForm;
-  const resolved = useMemo(
-    () =>
-      forms && judged && !resolvesAll
-        ? formsComparedWith(forms, judged)
-        : forms,
-    [forms, judged, resolvesAll]
-  );
+  const { candidates, chipSeeds, chipsEnabled, hostReady, resolved } =
+    useNotionClipChoices({
+      clipTabId,
+      deciding,
+      direct,
+      form,
+      initialForm,
+      local,
+      resolvesAll,
+      runtime,
+      surface,
+    });
   const destinations = useNotionDestinations(
     runtime,
     resolved,
@@ -396,12 +398,26 @@ export function useNotionClip(
   );
   const step = deciding
     ? directClipStep({
-        candidate,
-        comparison: candidate && comparisons.get(candidate.id),
+        candidates,
+        comparisons,
         destinations,
         local,
+        siteKnown: hostReady,
       })
     : undefined;
+  const candidate =
+    step === "clip"
+      ? directClipForm(candidates, destinations.options, comparisons)
+      : undefined;
+  const chips =
+    chipsEnabled && hostReady && destinations.options && !destinations.error
+      ? visibleChipForms({
+          chips: chipSeeds,
+          comparisons,
+          options: destinations.options,
+          selected: form,
+        })
+      : NO_FORMS;
   const destination = form
     ? destinations.options?.get(notionDestinationId(form))
     : undefined;
@@ -722,6 +738,7 @@ export function useNotionClip(
           connectionId: saveConnection.connectionId,
           formId: draft.form.id,
           revision: draft.form.revision,
+          ...(draft.tab.url && { sourceUrl: draft.tab.url }),
           titlePropertyId: draft.schema.properties.find(
             ({ type }) => type === "title"
           )?.id,
@@ -792,6 +809,7 @@ export function useNotionClip(
     back,
     canSave: Boolean(saveConnection),
     changeInput,
+    chips,
     comparisonFailed,
     comparisons,
     content: contentView,
