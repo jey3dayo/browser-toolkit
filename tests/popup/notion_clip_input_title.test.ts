@@ -78,6 +78,19 @@ describe("title of the clip draft", () => {
     ).toBe(PAGE_URL);
   });
 
+  it("keeps the query, the fragment and the credentials of the URL out of the title", () => {
+    const { input } = createNotionClipDraft(form, schema, {
+      url: "https://user:pass@example.test/share?access_token=demo#private",
+    });
+    expect(input.title).toBe("https://example.test/share");
+  });
+
+  it("leaves the title empty when the URL cannot be parsed", () => {
+    expect(
+      createNotionClipDraft(form, schema, { url: "not a url" }).input.title
+    ).toBe("");
+  });
+
   it("leaves the title empty when the tab has neither title nor URL", () => {
     expect(
       createNotionClipDraft(form, schema, { hint: "readFailed" }).input.title
