@@ -158,7 +158,7 @@ describe("options surface token focus", () => {
     });
     const root = await renderOptions();
     const pane = dom.window.document.querySelector('[data-pane="pane-notion"]');
-    const heading = pane?.querySelector("h3");
+    const heading = pane?.querySelector("h2");
     expect(heading?.textContent).toBe("新規フォーム");
     expect(dom.window.document.activeElement).toBe(heading);
 

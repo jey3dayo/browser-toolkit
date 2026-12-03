@@ -6,17 +6,7 @@ import "@/styles/utilities.css";
 import "@/styles/tokens/components.css";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useLayoutEffect } from "react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { TabsPanel, TabsRoot } from "@/components/shared/Tabs";
-import {
-  PopupContent,
-  PopupContentBody,
-  PopupContentHeader,
-  PopupShell,
-} from "@/popup/components/PopupLayout";
-import { Sidebar } from "@/popup/components/Sidebar";
-import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   closedRowsForm,
   closedRowsProperties,
@@ -25,73 +15,29 @@ import {
   LONG_TOPIC_NAMES,
   storyRuntime,
 } from "./notionOptionsStoryFixtures";
+import {
+  distinct,
+  expectReadable,
+  OptionsSurface,
+  openEditor,
+  optionsStoryArgs,
+  optionsViewports,
+  required,
+} from "./notionOptionsStorySurface";
 
-const EDIT_WEB_CLIPS = /^「Web Clips · .*」を編集$/u;
-const AA_CONTRAST = 4.5;
 const SINGLE_LINE_MAX_HEIGHT = 32;
 const READABLE_VALUE_MIN_WIDTH = 96;
 const LEAD_CHIP_MIN_WIDTH = 72;
 const STACKED_MAX_WIDTH = 520;
 const TIGHT_MARGIN = 20;
 
-function OptionsSurface(
-  props: React.ComponentProps<typeof NotionOptionsPane>
-): React.JSX.Element {
-  useLayoutEffect(() => {
-    document.body.classList.add("is-options");
-    return () => document.body.classList.remove("is-options");
-  }, []);
-  return (
-    <TabsRoot value="pane-notion">
-      <PopupShell>
-        <PopupContent>
-          <PopupContentHeader>
-            <h1 className="content-title">Notion</h1>
-          </PopupContentHeader>
-          <PopupContentBody>
-            <TabsPanel value="pane-notion">
-              <NotionOptionsPane {...props} />
-            </TabsPanel>
-          </PopupContentBody>
-        </PopupContent>
-        <Sidebar onOpenOptions={fn()} surface="options" />
-      </PopupShell>
-    </TabsRoot>
-  );
-}
-
 const meta = {
-  args: {
-    focusRequest: null,
-    navigate: fn(),
-    navigationGuard: { current: null },
-    notify: { error: fn(), info: fn(), success: fn() },
-    runtime: storyRuntime(closedRowsForm, closedRowsProperties),
-  },
+  args: optionsStoryArgs(storyRuntime(closedRowsForm, closedRowsProperties)),
   component: OptionsSurface,
   globals: { theme: "light", viewport: { value: "optionsWide" } },
   parameters: {
     layout: "fullscreen",
-    viewport: {
-      options: {
-        optionsNarrow: {
-          name: "Options 480×800",
-          styles: { height: "800px", width: "480px" },
-        },
-        optionsTight: {
-          name: "Options 724×800",
-          styles: { height: "800px", width: "724px" },
-        },
-        optionsWide: {
-          name: "Options 1280×800",
-          styles: { height: "800px", width: "1280px" },
-        },
-        popupSize: {
-          name: "Popup 800×600",
-          styles: { height: "600px", width: "800px" },
-        },
-      },
-    },
+    viewport: { options: optionsViewports },
   },
   tags: ["test"],
   title: "Popup/Panes/Notion Form Rows",
@@ -99,22 +45,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-type Canvas = ReturnType<typeof within>;
-
-async function openEditor(canvas: Canvas): Promise<void> {
-  await userEvent.click(
-    await canvas.findByRole("button", { name: EDIT_WEB_CLIPS })
-  );
-  await canvas.findByRole("group", { name: "フィールド" });
-}
-
-function required<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) {
-    throw new Error(`Missing: ${what}`);
-  }
-  return value;
-}
 
 function summaries(group: HTMLElement): HTMLElement[] {
   return [...group.querySelectorAll<HTMLElement>(".notion-row-summary")];
@@ -134,46 +64,6 @@ function rowNamed(group: HTMLElement, name: string): HTMLElement {
     ),
     name
   );
-}
-
-function distinct(values: number[]): number[] {
-  return [...new Set(values.map((value) => Math.round(value)))];
-}
-
-function paint(layers: string[]): number[] {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1;
-  canvas.height = 1;
-  const context = required(canvas.getContext("2d"), "2d context");
-  for (const layer of ["#fff", ...layers]) {
-    context.fillStyle = layer;
-    context.fillRect(0, 0, 1, 1);
-  }
-  return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-}
-
-function luminance(rgb: number[]): number {
-  const [red, green, blue] = rgb.map((channel) => {
-    const value = channel / 255;
-    return value <= 0.039_28 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-function contrast(element: HTMLElement): number {
-  const backgrounds: string[] = [];
-  for (
-    let node: HTMLElement | null = element;
-    node;
-    node = node.parentElement
-  ) {
-    backgrounds.unshift(getComputedStyle(node).backgroundColor);
-  }
-  const back = luminance(paint(backgrounds));
-  const fore = luminance(
-    paint([...backgrounds, getComputedStyle(element).color])
-  );
-  return (Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05);
 }
 
 async function expectSingleLineRows(group: HTMLElement): Promise<void> {
@@ -332,14 +222,6 @@ async function expectHeadAligned(fields: HTMLElement): Promise<void> {
   await expect(Math.round(value.getBoundingClientRect().left)).toBe(
     Math.round(part(row, "notion-row-chips").getBoundingClientRect().left)
   );
-}
-
-async function expectReadable(samples: HTMLElement[]): Promise<void> {
-  await expect(
-    samples
-      .filter((sample) => contrast(sample) < AA_CONTRAST)
-      .map((sample) => sample.className)
-  ).toEqual([]);
 }
 
 async function expectReadableColors(fields: HTMLElement): Promise<void> {
