@@ -1243,8 +1243,17 @@ input[type="checkbox"] {
 }
 
 .notion-destination-chip-label {
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notion-destination-chip-keep {
+  flex: none;
+  max-width: 12em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1253,6 +1262,17 @@ input[type="checkbox"] {
 .notion-clip-destination[data-visually-hidden],
 .notion-clip-destination[data-visually-hidden] .notion-clip-heading {
   display: contents;
+}
+
+.notion-clip-held {
+  animation: notion-clip-held-dim var(--motion-duration-fast) ease
+    var(--motion-delay-status) forwards;
+}
+
+@keyframes notion-clip-held-dim {
+  to {
+    opacity: 0.55;
+  }
 }
 
 .notion-clip-heading {

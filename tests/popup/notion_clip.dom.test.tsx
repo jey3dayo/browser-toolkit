@@ -1835,12 +1835,8 @@ describe("Notion direct clip", () => {
     expect(saveButton().getAttribute("aria-label")).toBe("別の保存先 に保存");
     expect(saveButton().textContent).toBe("別の保存先に保存");
     expect(resolveDestinations.mock.calls).toEqual([
-      [
-        [
-          { databaseId: DATABASE, dataSourceId: SOURCE_A },
-          { databaseId: DATABASE, dataSourceId: SOURCE_B },
-        ],
-      ],
+      [[{ databaseId: DATABASE, dataSourceId: SOURCE_B }]],
+      [[{ databaseId: DATABASE, dataSourceId: SOURCE_A }]],
       [[{ databaseId: DATABASE, dataSourceId: SOURCE_C }]],
     ]);
     expect(notify.error).not.toHaveBeenCalled();
@@ -1877,7 +1873,9 @@ describe("Notion direct clip", () => {
 
     await click(CHOOSE_OTHER);
     expect(heading()).toBe("別の保存先");
-    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(
+      dom.window.document.activeElement?.getAttribute("aria-pressed")
+    ).toBe("true");
     expect(await runtime.storageLocalGet(["notionLastFormId"])).toEqual(
       Result.succeed({ notionLastFormId: FORM_B })
     );
@@ -2018,15 +2016,19 @@ describe("Notion direct clip", () => {
     search.remove();
   });
 
-  it("leaves focus alone when a clip-intent launch shows the list, then focuses the heading after a choice", async () => {
+  it("leaves focus alone when a clip-intent launch shows the list, then focuses the selected chip after a choice", async () => {
     const { runtime } = testRuntime({ forms: [FORM, SECOND_FORM] });
     const search = focusSearchStandIn();
     await renderDirect(runtime, { target: "notion-clip" });
     expect(heading()).toBe("保存先を選択");
     expect(dom.window.document.activeElement).toBe(search);
     await click(CHOOSE_ARTICLES);
-    expect(dom.window.document.activeElement?.tagName).toBe("H2");
-    expect(dom.window.document.activeElement?.textContent).toBe("記事一覧");
+    expect(
+      dom.window.document.activeElement?.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(dom.window.document.activeElement?.textContent).toContain(
+      "記事一覧"
+    );
     search.remove();
   });
 

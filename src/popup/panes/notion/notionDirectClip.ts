@@ -1,7 +1,8 @@
 import { formMappingSummary } from "@/popup/panes/notion/destinationLabel";
 import type { LocalClipState } from "@/popup/panes/notion/notionClipState";
+import type { CandidateResolution } from "@/popup/panes/notion/useNotionClipDestinations";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
-import type { NotionError, NotionForm } from "@/schemas/notion";
+import type { NotionForm } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
 export type FormPreference = {
@@ -66,22 +67,18 @@ export function directClipForm(
 }
 
 export function directClipStep({
-  candidatePending,
   candidates,
   comparisons,
   destinations,
   local,
+  resolution,
   siteKnown,
 }: {
-  candidatePending: boolean;
   candidates: readonly NotionForm[];
   comparisons: ReadonlyMap<string, NotionFormComparison>;
-  destinations: {
-    error?: NotionError;
-    loading: boolean;
-    options?: ReadonlyMap<string, unknown>;
-  };
+  destinations: { options?: ReadonlyMap<string, unknown> };
   local: LocalClipState;
+  resolution: CandidateResolution;
   siteKnown: boolean;
 }): DirectClipStep {
   if (local.status !== "ready" || !siteKnown) {
@@ -91,17 +88,10 @@ export function directClipStep({
     return "choose";
   }
   if (
-    destinations.loading ||
-    destinations.error ||
+    resolution.status === "pending" ||
+    resolution.status === "failed" ||
     candidates.some(({ id }) => comparisons.get(id)?.loading)
   ) {
-    return "wait";
-  }
-  const [first] = candidates;
-  if (isSelectableForm(first, destinations.options, comparisons)) {
-    return "clip";
-  }
-  if (candidatePending) {
     return "wait";
   }
   return directClipForm(candidates, destinations.options, comparisons)

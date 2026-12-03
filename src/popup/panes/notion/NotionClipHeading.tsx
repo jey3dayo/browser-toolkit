@@ -67,6 +67,17 @@ export function NotionClipHeadingActions({
   );
 }
 
+export function headingFocusTarget(heading: HTMLElement): HTMLElement {
+  if (!heading.classList.contains("mbu-visually-hidden")) {
+    return heading;
+  }
+  return (
+    heading.ownerDocument.querySelector<HTMLElement>(
+      '.notion-destination-chips [aria-pressed="true"]'
+    ) ?? heading
+  );
+}
+
 export function NotionClipHeading({
   assignment,
   children,

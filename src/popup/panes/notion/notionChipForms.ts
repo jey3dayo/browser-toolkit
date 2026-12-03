@@ -19,9 +19,11 @@ import {
 
 export type DestinationChip = {
   form: NotionForm;
+  keep: string;
   label: string;
+  main: string;
   name: string;
-  title: string;
+  title: string | undefined;
 };
 
 export const NOTION_DESTINATION_CHIP_LIMIT = 3;
@@ -70,6 +72,112 @@ export function visibleChipForms({
   return [...shown.slice(0, NOTION_DESTINATION_CHIP_LIMIT - 1), current];
 }
 
+type ChipDraft = {
+  action: boolean;
+  clashes: boolean;
+  comparison: string | undefined;
+  destination: NotionDatabaseOption;
+  details: string[];
+  distinguished: boolean;
+  form: NotionForm;
+  name: string;
+};
+
+const CHIP_PREFIX_LENGTH = 14;
+const CHIP_TAIL_LENGTH = 8;
+const PART_SEPARATOR = " · ";
+
+function visibleText({ details, name }: ChipDraft): string {
+  return [name, ...details].join(PART_SEPARATOR);
+}
+
+function collidingDrafts(
+  drafts: readonly ChipDraft[],
+  key: (draft: ChipDraft) => string
+): ChipDraft[] {
+  const groups = new Map<string, ChipDraft[]>();
+  for (const draft of drafts) {
+    const known = groups.get(key(draft)) ?? [];
+    known.push(draft);
+    groups.set(key(draft), known);
+  }
+  return [...groups.values()].filter((group) => group.length > 1).flat();
+}
+
+function addActionDetail(draft: ChipDraft): void {
+  if (!draft.action) {
+    draft.action = true;
+    draft.details.push(sharedDestinationDetail(draft.form, true));
+  }
+}
+
+function distinguishByText(drafts: readonly ChipDraft[]): void {
+  const sameText = (draft: ChipDraft) =>
+    normalizeNotionDestinationText(visibleText(draft));
+  for (const draft of collidingDrafts(drafts, sameText)) {
+    addActionDetail(draft);
+    draft.distinguished = true;
+  }
+  for (const draft of collidingDrafts(drafts, sameText)) {
+    if (draft.comparison) {
+      draft.details.push(draft.comparison);
+    }
+  }
+}
+
+function accessibleName(draft: ChipDraft, label: string): string {
+  const added = new Set(draft.details);
+  const comparison =
+    draft.comparison && added.has(draft.comparison)
+      ? undefined
+      : draft.comparison;
+  const destination = draft.clashes ? undefined : draft.destination;
+  const rest = draft.action
+    ? formDestinationSummaryWithoutClipAction(
+        destination,
+        draft.form,
+        comparison,
+        true
+      )
+    : [
+        destinationDetails(destination),
+        formMappingSummary(draft.form, true),
+        comparison,
+      ]
+        .filter(Boolean)
+        .join(PART_SEPARATOR);
+  const parts = [label, rest].filter(Boolean).join(PART_SEPARATOR);
+  return [...new Set(parts.split(PART_SEPARATOR))].join(PART_SEPARATOR);
+}
+
+function chipPrefix(draft: ChipDraft): string {
+  return Array.from(normalizeNotionDestinationText(visibleText(draft)))
+    .slice(0, CHIP_PREFIX_LENGTH)
+    .join("");
+}
+
+function toChip(draft: ChipDraft, tail: boolean): DestinationChip {
+  const label = visibleText(draft);
+  const letters = Array.from(draft.name);
+  const split = tail && letters.length > CHIP_TAIL_LENGTH;
+  const main = split
+    ? letters.slice(0, -CHIP_TAIL_LENGTH).join("")
+    : draft.name;
+  const keep = label.slice(main.length);
+  const name = accessibleName(draft, label);
+  return {
+    form: draft.form,
+    keep,
+    label,
+    main,
+    name,
+    title:
+      draft.distinguished || draft.clashes || draft.action || split
+        ? name
+        : undefined,
+  };
+}
+
 export function destinationChips(
   forms: readonly NotionForm[],
   {
@@ -101,35 +209,28 @@ export function destinationChips(
     known.add(notionDestinationId(destination));
     destinationsByName.set(key, known);
   }
-  return named.map(({ destination, form, name }) => {
+  const drafts: ChipDraft[] = named.map(({ destination, form, name }) => {
     const clashes =
       (destinationsByName.get(normalizeNotionDestinationText(name))?.size ??
         0) > 1;
-    const details = clashes ? destinationDetails(destination) : "";
-    const shared = sharing.has(form.id);
-    const label = [name, details, shared && sharedDestinationDetail(form)]
-      .filter(Boolean)
-      .join(" · ");
-    const comparison = comparisons.get(form.id)?.text;
-    const rest = shared
-      ? formDestinationSummaryWithoutClipAction(
-          clashes ? undefined : destination,
-          form,
-          comparison
-        )
-      : [
-          clashes ? "" : destinationDetails(destination),
-          formMappingSummary(form),
-          comparison,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-    const accessibleName = [label, rest].filter(Boolean).join(" · ");
+    const action = sharing.has(form.id);
     return {
+      action,
+      clashes,
+      comparison: comparisons.get(form.id)?.text,
+      destination,
+      details: [
+        clashes && destinationDetails(destination),
+        action && sharedDestinationDetail(form, true),
+      ].filter((detail): detail is string => Boolean(detail)),
+      distinguished: false,
       form,
-      label,
-      name: accessibleName,
-      title: shared || clashes ? accessibleName : label,
+      name,
     };
   });
+  distinguishByText(drafts);
+  const crowded = new Set(
+    collidingDrafts(drafts, chipPrefix).map(({ form }) => form.id)
+  );
+  return drafts.map((draft) => toChip(draft, crowded.has(draft.form.id)));
 }

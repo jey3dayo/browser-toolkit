@@ -29,6 +29,7 @@ function formsComparedWithAny(
 
 export type ClipSite = {
   host: string | null;
+  navigating: boolean;
   target: ClipTarget | undefined;
 };
 
@@ -49,6 +50,7 @@ function useClipSite(
       if (active) {
         setSite({
           host: notionSiteHost(tab.url) ?? null,
+          navigating: Boolean(tab.navigating),
           target: tabTarget(tab),
         });
       }
@@ -109,10 +111,10 @@ export function useNotionClipChoices({
   );
   const headCandidates = useMemo(
     () =>
-      forms && ready?.token
+      forms && ready?.token && hostReady
         ? directClipCandidates(forms, preference)
         : NO_FORMS,
-    [forms, preference, ready?.token]
+    [forms, hostReady, preference, ready?.token]
   );
   const candidates = deciding ? headCandidates : NO_FORMS;
   const chipSeeds = useMemo(
@@ -122,34 +124,31 @@ export function useNotionClipChoices({
         : NO_FORMS,
     [chipsEnabled, forms, preference]
   );
-  const judged = chipsEnabled
-    ? (headCandidates[0] ?? initialForm)
-    : (form ?? candidates[0] ?? initialForm);
+  const judged = form ?? initialForm;
   const resolved = useMemo(() => {
     if (!forms || resolvesAll) {
       return forms;
     }
-    if (!hostReady) {
+    if (direct) {
       return null;
     }
     return judged ? formsComparedWith(forms, judged) : forms;
-  }, [forms, hostReady, judged, resolvesAll]);
-  const extraForms = useMemo(
+  }, [direct, forms, judged, resolvesAll]);
+  const chipForms = useMemo(
     () =>
-      forms && chipsEnabled
+      forms && chipsEnabled && !deciding
         ? formsComparedWithAny(forms, [
             ...headCandidates.slice(1),
             ...chipSeeds,
           ])
         : NO_FORMS,
-    [chipsEnabled, chipSeeds, forms, headCandidates]
+    [chipsEnabled, chipSeeds, deciding, forms, headCandidates]
   );
   return {
     candidates,
+    chipForms,
     chipSeeds,
     chipsEnabled,
-    extraForms,
-    head: chipsEnabled ? judged : undefined,
     hostReady,
     rereadSite,
     resolved,

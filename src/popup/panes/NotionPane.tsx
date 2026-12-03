@@ -25,10 +25,14 @@ import {
   formDestinationSummary,
 } from "@/popup/panes/notion/destinationLabel";
 import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
-import { NotionClipDestinationBlock } from "@/popup/panes/notion/NotionClipHeading";
+import {
+  headingFocusTarget,
+  NotionClipDestinationBlock,
+} from "@/popup/panes/notion/NotionClipHeading";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import { NotionFormList } from "@/popup/panes/notion/NotionFormList";
+import { NotionHeldBody } from "@/popup/panes/notion/NotionHeldBody";
 import {
   type DestinationState,
   NotionClipLoadStatus,
@@ -41,7 +45,7 @@ import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import type { NotionClipContentView } from "@/popup/panes/notion/notionClipPlan";
 import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
-import { useHeldCardHeight } from "@/popup/panes/notion/useHeldCardHeight";
+import { useHeldCard } from "@/popup/panes/notion/useHeldCard";
 import {
   type EditingClip,
   type LocalClipState,
@@ -499,14 +503,14 @@ export function NotionPane({
     [confirm, dirty, editTarget, form, goToOptions, onEditForm]
   );
   const editFromHeading = useCallback(() => editForm(), [editForm]);
-  const card = useHeldCardHeight(view.screen === "loading");
-  const holdCardHeight = card.hold;
+  const card = useHeldCard(view.screen === "loading");
+  const holdCard = card.hold;
   const switchTo = useCallback(
     (selected: NotionForm) => {
-      holdCardHeight();
+      holdCard(view);
       chooseForm(selected);
     },
-    [chooseForm, holdCardHeight]
+    [chooseForm, holdCard, view]
   );
   const selectChip = useCallback(
     (selected: NotionForm) => {
@@ -560,7 +564,7 @@ export function NotionPane({
     const heading = headingRef.current;
     if (isActive && heading && focusedHeading.current !== headingFocus) {
       focusedHeading.current = headingFocus;
-      heading.focus();
+      headingFocusTarget(heading).focus();
     }
   }, [deciding, headingFocus, isActive, local, screen]);
   useEffect(() => {
@@ -618,6 +622,7 @@ export function NotionPane({
     );
   }
 
+  const shown = card.held ?? view;
   return (
     <PaneCard ref={card.ref} style={card.style}>
       <NotionClipDestinationBlock
@@ -643,11 +648,13 @@ export function NotionPane({
         onEdit={editForm}
         view={view}
       />
-      <NotionClipLoadStatus
-        onBack={onBack ?? back}
-        onReselect={reselectTarget}
-        view={view}
-      />
+      {card.held ? null : (
+        <NotionClipLoadStatus
+          onBack={onBack ?? back}
+          onReselect={reselectTarget}
+          view={view}
+        />
+      )}
       {view.screen === "load-error" ? (
         <NotionRecovery
           error={view.error}
@@ -661,55 +668,59 @@ export function NotionPane({
           }
         />
       ) : null}
-      {view.screen === "editing" && view.error?.kind === "unknown-outcome" ? (
-        <NotionUnknownOutcome
-          active={view}
-          resolvedUrl={destination?.url}
-          blocked={!clip.canSave}
-          destinationName={destinationName}
-          destinationRecovery={
-            <NotionDestinationRecovery
-              failure={destinations.error}
-              state={destinationState}
-              manageForms={manageForms}
-              openTokenSettings={openTokenSettings}
-              retry={destinations.refresh}
-            />
-          }
-          isActive={isActive}
-          onConfirmSaved={onBack ?? back}
-          onRetry={clip.retrySave}
-          openUrl={runtime.openUrl}
-          surface={surface}
-        />
-      ) : null}
-      {view.screen === "editing" && view.error?.kind !== "unknown-outcome" ? (
-        <NotionClipEditor
-          active={view}
-          changed={clip.stale}
-          content={clip.content}
-          destinationFailure={destinations.error}
-          destinationState={destinationState}
-          dirty={dirty}
-          hasForm={Boolean(clip.latest)}
-          headingId={headingId}
-          isActive={isActive}
-          localUnavailable={local.status === "error"}
-          changeInput={clip.changeInput}
-          createOption={clip.createOption}
-          dismissExisting={backToEditor}
-          manageForms={manageForms}
-          openExisting={openPage}
-          openTokenSettings={openTokenSettings}
-          refreshForm={clip.refreshForm}
-          retryDestination={destinations.refresh}
-          save={clip.save}
-          saveAsNew={clip.saveAsNew}
-          saveDestination={saveTarget?.destination}
-          surface={surface}
-          titleRef={titleRef}
-        />
-      ) : null}
+      <NotionHeldBody held={Boolean(card.held)}>
+        {shown.screen === "editing" &&
+        shown.error?.kind === "unknown-outcome" ? (
+          <NotionUnknownOutcome
+            active={shown}
+            resolvedUrl={destination?.url}
+            blocked={!clip.canSave}
+            destinationName={destinationName}
+            destinationRecovery={
+              <NotionDestinationRecovery
+                failure={destinations.error}
+                state={destinationState}
+                manageForms={manageForms}
+                openTokenSettings={openTokenSettings}
+                retry={destinations.refresh}
+              />
+            }
+            isActive={isActive}
+            onConfirmSaved={onBack ?? back}
+            onRetry={clip.retrySave}
+            openUrl={runtime.openUrl}
+            surface={surface}
+          />
+        ) : null}
+        {shown.screen === "editing" &&
+        shown.error?.kind !== "unknown-outcome" ? (
+          <NotionClipEditor
+            active={shown}
+            changed={clip.stale}
+            content={clip.content}
+            destinationFailure={destinations.error}
+            destinationState={destinationState}
+            dirty={dirty}
+            hasForm={Boolean(clip.latest)}
+            headingId={headingId}
+            isActive={isActive}
+            localUnavailable={local.status === "error"}
+            changeInput={clip.changeInput}
+            createOption={clip.createOption}
+            dismissExisting={backToEditor}
+            manageForms={manageForms}
+            openExisting={openPage}
+            openTokenSettings={openTokenSettings}
+            refreshForm={clip.refreshForm}
+            retryDestination={destinations.refresh}
+            save={clip.save}
+            saveAsNew={clip.saveAsNew}
+            saveDestination={saveTarget?.destination}
+            surface={surface}
+            titleRef={titleRef}
+          />
+        ) : null}
+      </NotionHeldBody>
       {confirmation}
     </PaneCard>
   );

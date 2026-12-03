@@ -28,20 +28,31 @@ const SITE_HOST = "shop.example.test";
 const CHIP_GROUP = "保存先の切り替え";
 const OTHER = "その他";
 const WEB_CLIPS_CHIP = /^Web Clips/u;
+const INBOX_LABEL = /^Inbox/u;
+const HELD_BODY = ".notion-clip-held";
+
+function opacityOf(element: Element): number {
+  return Number(getComputedStyle(element).opacity);
+}
 const LIQUOR_CHIP = /^種類（酒）/u;
 const READING_LOG_ROW = /^「読書ログ/u;
 const READING_LOG_CHIP = /^読書ログ/u;
 const LONG_NAME =
   "記事を読んだあとに書き残しておく感想とメモをためておく保存先";
 
-type Destination = { id: string; label: string };
+type Destination = { id: string; label: string; parentLabel?: string };
 
 const schemaGate = { delayMs: 0 };
 
-function destination(index: number, label: string): Destination {
+function destination(
+  index: number,
+  label: string,
+  parentLabel?: string
+): Destination {
   return {
     id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
     label,
+    ...(parentLabel && { parentLabel }),
   };
 }
 
@@ -108,6 +119,9 @@ function createChipRuntime({
                         ...pair,
                         connectionId: CONNECTION_ID,
                         label: match.label,
+                        ...(match.parentLabel && {
+                          parentLabel: match.parentLabel,
+                        }),
                       },
                     ]
                   : [];
@@ -214,6 +228,7 @@ export const Default: Story = {
     ]);
     await expect(chips[0]).toHaveAttribute("aria-pressed", "true");
     await expect(chips[1]).toHaveAttribute("aria-pressed", "false");
+    await expect(chips.some((chip) => chip.hasAttribute("title"))).toBe(false);
     const other = canvas.getByRole("button", { name: OTHER });
     await expect(other).toBeVisible();
     const heights = new Set(
@@ -268,7 +283,7 @@ export const Switching: Story = {
   },
 };
 
-export const HoldsHeightWhileSwitching: Story = {
+export const KeepsBodyWhileSwitching: Story = {
   args: storyArgs(
     createChipRuntime({
       destinations: THREE,
@@ -281,25 +296,34 @@ export const HoldsHeightWhileSwitching: Story = {
     const group = await canvas.findByRole("group", { name: CHIP_GROUP });
     const card = group.closest<HTMLElement>(".pane-surface");
     const before = card?.getBoundingClientRect().height ?? 0;
-    schemaGate.delayMs = 600;
+    schemaGate.delayMs = 700;
     try {
       await userEvent.click(
         within(group).getByRole("button", { name: WEB_CLIPS_CHIP })
       );
-      await expect(
-        within(group).getByRole("button", { name: WEB_CLIPS_CHIP })
-      ).toHaveAttribute("aria-pressed", "true");
+      const held = canvasElement.querySelector(HELD_BODY);
+      if (!held) {
+        throw new Error("held body missing");
+      }
+      await expect(canvas.getByLabelText("名前")).toBeInTheDocument();
       await expect(card?.getBoundingClientRect().height).toBeGreaterThanOrEqual(
         before
       );
+      await new Promise((resolve) => {
+        setTimeout(resolve, 60);
+      });
+      await expect(opacityOf(held)).toBe(1);
+      await waitFor(() => expect(opacityOf(held)).toBeLessThan(1), {
+        timeout: 600,
+      });
     } finally {
       schemaGate.delayMs = 0;
     }
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("heading", { name: "Web Clips" })
-      ).toBeInTheDocument()
+    await waitFor(
+      () => expect(canvasElement.querySelector(HELD_BODY)).toBeNull(),
+      { timeout: 2000 }
     );
+    await expect(canvas.getByLabelText("名前")).toBeInTheDocument();
   },
 };
 
@@ -403,6 +427,33 @@ export const Dark: Story = {
       expect(hovered.borderColor).not.toBe(restBorder);
       expect(hovered.backgroundImage).not.toBe(restBackground);
     });
+  },
+};
+
+export const SameNames: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: [
+        destination(1, "Inbox", "Home"),
+        destination(2, "Inbox", "Work"),
+        destination(3, "Web Clips"),
+      ],
+      lastFormIndex: 0,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: CHIP_GROUP });
+    const chips = within(group).getAllByRole("button");
+    const texts = chips.map((chip) => chip.textContent);
+    await expect(new Set(texts).size).toBe(3);
+    await expect(texts[0]).toContain("Home");
+    await expect(texts[1]).toContain("Work");
+    await expect(chips[0]).toHaveAttribute(
+      "aria-label",
+      expect.stringMatching(INBOX_LABEL)
+    );
+    await expect(chips[2]).not.toHaveAttribute("title");
   },
 };
 

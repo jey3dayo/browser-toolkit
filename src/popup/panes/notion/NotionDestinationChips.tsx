@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Toggle, ToggleGroup } from "@/components/shared/Toggle";
@@ -30,6 +30,49 @@ export function useDestinationChipItems({
         sharing: formsSharingDestination(forms),
       }),
     [chips, comparisons, forms, options]
+  );
+}
+
+function useIsTruncated(ref: React.RefObject<HTMLElement | null>): boolean {
+  const [truncated, setTruncated] = useState(false);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) {
+      return;
+    }
+    const measure = () => setTruncated(node.scrollWidth > node.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ref]);
+  return truncated;
+}
+
+function DestinationToggle({
+  item: { form, keep, main, name, title },
+}: {
+  item: DestinationChip;
+}): React.JSX.Element {
+  const mainRef = useRef<HTMLSpanElement>(null);
+  const truncated = useIsTruncated(mainRef);
+  return (
+    <Toggle
+      aria-label={name}
+      className="notion-destination-chip"
+      title={title ?? (truncated ? name : undefined)}
+      value={form.id}
+    >
+      <span className="notion-destination-chip-label" ref={mainRef}>
+        {main}
+      </span>
+      {keep ? (
+        <span className="notion-destination-chip-keep">{keep}</span>
+      ) : null}
+    </Toggle>
   );
 }
 
@@ -67,16 +110,8 @@ export function NotionDestinationChips({
           value={selectedId ? [selectedId] : []}
           className="notion-destination-chip-group"
         >
-          {items.map(({ form, label, name, title }) => (
-            <Toggle
-              aria-label={name}
-              key={form.id}
-              title={title}
-              value={form.id}
-              className="notion-destination-chip"
-            >
-              <span className="notion-destination-chip-label">{label}</span>
-            </Toggle>
+          {items.map((item) => (
+            <DestinationToggle item={item} key={item.form.id} />
           ))}
         </ToggleGroup>
         <Button
