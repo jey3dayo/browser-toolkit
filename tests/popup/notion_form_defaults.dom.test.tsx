@@ -313,6 +313,8 @@ describe("new Notion form defaults", () => {
     await openNewForm([sourceUrl]);
     await chooseDestination("研究資料");
     expect(destinationWarning()).not.toContain("表紙");
+    await acceptDestinationWarning();
+    expect(bodyText()).toContain("研究資料");
     expect(coverRowText()).toContain("メイン画像");
   });
 
@@ -834,6 +836,60 @@ describe("saved Notion forms keep their settings", () => {
     expect(bodyText()).not.toContain(
       "URL 列を割り当てると検出が有効になります。"
     );
+  });
+
+  it("names the cover in the warning and drops it once the destination of a saved form is switched", async () => {
+    const form: NotionForm = { ...LEGACY_FORM, coverSource: "site-icon" };
+    const { runtime } = testRuntime({
+      respond: (request: NotionRequest) => {
+        switch (request.action) {
+          case "notionListDatabases":
+            return searchResult([
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_A,
+                label: "記事一覧",
+              },
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE_B,
+                label: "研究資料",
+              },
+            ]);
+          case "notionGetDatabaseSchema":
+            return Result.succeed(schema(request.dataSourceId, [sourceUrl]));
+          default:
+            return Result.succeed([form]);
+        }
+      },
+    });
+    const warnings: string[] = [];
+    const recordWarning = (proceed: () => void, message: string) => {
+      warnings.push(message);
+      proceed();
+    };
+    await act(async () => {
+      root.render(
+        <NotionFormEditor
+          confirmDestinationChange={recordWarning}
+          form={form}
+          onCancel={noop}
+          onDirtyChange={noop}
+          onOpenTokenSettings={noop}
+          onReload={noop}
+          onSaved={noop}
+          runtime={runtime}
+          savedToken="ntn_example_for_test"
+          stale={false}
+        />
+      );
+      await flush(dom.window);
+    });
+    expect(coverRowText()).toContain("サイトアイコン");
+    await chooseDestination("研究資料");
+    expect(warnings.join()).toContain("表紙");
+    expect(bodyText()).toContain("研究資料");
+    expect(coverRowText()).not.toContain("サイトアイコン");
   });
 
   it("keeps a saved Save Webpage form without content settings on no leading image", async () => {
