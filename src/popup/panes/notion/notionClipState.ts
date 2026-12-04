@@ -181,3 +181,7 @@ export function clipFieldErrors(
     ? fields
     : undefined;
 }
+
+export function clipPageUrl(view: ClipView): string | null | undefined {
+  return view.screen === "editing" ? (view.draft.tab.url ?? null) : undefined;
+}
