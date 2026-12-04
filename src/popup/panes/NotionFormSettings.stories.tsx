@@ -260,15 +260,13 @@ async function expectRadioChoices(canvas: Canvas): Promise<void> {
   await expect(betweenGap).toBeGreaterThan(insideGap);
 
   const body = within(canvas.getByRole("group", { name: "本文" })).getByRole(
-    "switch",
-    { name: "本文を保存" }
+    "combobox",
+    { name: "本文の先頭に置く画像" }
   );
-  await expect(body).toHaveAttribute("aria-disabled", "true");
+  await expect(body).toBeDisabled();
   await userEvent.click(web);
   await expect(web).toBeChecked();
-  await waitFor(() =>
-    expect(body).not.toHaveAttribute("aria-disabled", "true")
-  );
+  await waitFor(() => expect(body).toBeEnabled());
   web.focus();
   await userEvent.keyboard("{ArrowLeft}");
   await waitFor(() => expect(link).toBeChecked());

@@ -57,7 +57,7 @@ describe("Notion Save Webpage clip", () => {
   const WEBPAGE_FORM: NotionForm = {
     ...FORM,
     clipAction: "webpage-content",
-    content: { imageSource: "main-image", pageContent: true },
+    content: { imageSource: "main-image" },
   };
   const IMAGE = "https://images.example.com/main.jpg";
   const paragraph = (text: string) =>
@@ -170,7 +170,7 @@ describe("Notion Save Webpage clip", () => {
       blocks: NonNullable<NonNullable<NotionForm["content"]>["blocks"]>
     ): NotionForm => ({
       ...WEBPAGE_FORM,
-      content: { blocks, imageSource: "main-image", pageContent: true },
+      content: { blocks, imageSource: "main-image" },
     });
 
     it("saves them around the body, after the content image", async () => {
@@ -200,7 +200,6 @@ describe("Notion Save Webpage clip", () => {
         ...WEBPAGE_FORM,
         content: {
           blocks: [{ position: "before", source: "url", type: "bookmark" }],
-          pageContent: true,
         },
       });
       await render(runtime);
@@ -245,25 +244,6 @@ describe("Notion Save Webpage clip", () => {
       expect(savedBlocks(requests)).toEqual([
         [imageBlock, ...BODY.blocks, divider],
       ]);
-    });
-
-    it("sends them without the body when the page content is off, and none on Bookmark", async () => {
-      const { requests, runtime } = clipRuntime({
-        ...WEBPAGE_FORM,
-        content: {
-          blocks: [{ position: "after", type: "divider" }],
-          pageContent: false,
-        },
-      });
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      await clickSave();
-      expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
-      expect(savedBlocks(requests)).toEqual([[divider]]);
-      await click("クリップ画面に戻る");
-      await chooseClipAction("リンクのみ");
-      await clickSave();
-      expect(pageCreates(requests)[1]).not.toHaveProperty("blocks");
     });
   });
 
@@ -342,87 +322,6 @@ describe("Notion Save Webpage clip", () => {
       },
     ]);
     expect(bodyText()).toContain("本文が長いため、途中までを保存しました。");
-  });
-
-  it("keeps the body off a form that disabled page content and sends only its image", async () => {
-    const { requests, runtime } = clipRuntime({
-      ...WEBPAGE_FORM,
-      content: { imageSource: "main-image", pageContent: false },
-    });
-    await render(runtime);
-    await click(CHOOSE_ARTICLES);
-    expect(clipActionDescriptionText()).toBe(
-      "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。"
-    );
-    await clickSave();
-    expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
-    expect(savedBlocks(requests)).toEqual([[imageBlock]]);
-  });
-
-  it("sends no blocks when page content is off and no image can be placed", async () => {
-    const { requests, runtime } = clipRuntime({
-      ...WEBPAGE_FORM,
-      content: { pageContent: false },
-    });
-    await render(runtime);
-    await click(CHOOSE_ARTICLES);
-    expect(clipActionDescriptionText()).toBe(
-      "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。"
-    );
-    expect(bodyText()).not.toContain("保存する画像や本文がないため");
-    await clickSave();
-    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
-  });
-
-  it("keeps the nothing-to-save note when the form's image and blocks are all omitted", async () => {
-    const { requests, runtime } = testRuntime({
-      forms: [
-        {
-          ...WEBPAGE_FORM,
-          content: { imageSource: "main-image", pageContent: false },
-        },
-      ],
-      readArticle: async () => Result.succeed({}),
-    });
-    await render(runtime);
-    await click(CHOOSE_ARTICLES);
-    expect(clipActionDescriptionText()).toBe(
-      "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。"
-    );
-    expect(bodyText()).toContain(
-      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
-    );
-    expect(
-      clipActionStatus()?.querySelector("[role='status']")?.textContent
-    ).toBe(
-      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
-    );
-    await clickSave();
-    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
-  });
-
-  it("announces nothing-to-save from the status element that was already there", async () => {
-    const { runtime } = testRuntime({
-      forms: [
-        {
-          ...WEBPAGE_FORM,
-          content: {
-            blocks: [{ position: "after", source: "url", type: "bookmark" }],
-            pageContent: false,
-          },
-        },
-      ],
-      readArticle: async () => Result.succeed({}),
-    });
-    await render(runtime);
-    await click(CHOOSE_ARTICLES);
-    const live = clipActionStatus()?.querySelector("[role='status']");
-    expect(live?.textContent).toBe("");
-    await edit("タイトルのリンク", "ftp://files.example.test/report.pdf");
-    expect(clipActionStatus()?.querySelector("[role='status']")).toBe(live);
-    expect(live?.textContent).toBe(
-      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
-    );
   });
 
   it("omits an unavailable content image with a notice and still saves the body", async () => {
@@ -722,7 +621,7 @@ describe("Notion form clip action and content settings", () => {
   const SAVED_CONTENT: NotionForm = {
     ...FORM,
     clipAction: "webpage-content",
-    content: { imageSource: "site-icon", pageContent: false },
+    content: { imageSource: "site-icon" },
   };
   const BOOKMARK_ONLY = "「リンクのみ」では本文を保存しません";
 
@@ -796,22 +695,6 @@ describe("Notion form clip action and content settings", () => {
     });
   }
 
-  async function toggleBody() {
-    await act(async () => {
-      bodySwitch().click();
-      await flush(dom.window);
-    });
-  }
-
-  const bodySwitch = () => {
-    const control = controlByLabel("本文を保存")
-      .closest("label")
-      ?.querySelector<HTMLElement>('[role="switch"]');
-    if (!control) {
-      throw new Error("Switch not found");
-    }
-    return control;
-  };
   const isDisabled = (control: HTMLElement) =>
     control.hasAttribute("disabled") ||
     control.getAttribute("aria-disabled") === "true";
@@ -880,21 +763,19 @@ describe("Notion form clip action and content settings", () => {
   it("starts a new form on Save Webpage with the body and the main image", async () => {
     const requests = await openNewForm();
     expect(checkedClipAction()).toBe("Web ページ");
-    expect(bodySwitch().getAttribute("aria-checked")).toBe("true");
-    expect(isDisabled(bodySwitch())).toBe(false);
+    expect(isDisabled(imageSelect())).toBe(false);
     expect(imageSelect().textContent).toContain("メイン画像");
     expect(bodyText()).not.toContain(BOOKMARK_ONLY);
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
-      content: { imageSource: "main-image", pageContent: true },
+      content: { imageSource: "main-image" },
     });
   });
 
   it("pauses the content settings when a new form is switched to Bookmark", async () => {
     const requests = await openNewForm();
     await chooseSavedClipAction("リンクのみ");
-    expect(isDisabled(bodySwitch())).toBe(true);
     expect(isDisabled(imageSelect())).toBe(true);
     expect(bodyText()).toContain(BOOKMARK_ONLY);
     await click("フォームを保存");
@@ -907,7 +788,7 @@ describe("Notion form clip action and content settings", () => {
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
-      content: { imageSource: "site-icon", pageContent: true },
+      content: { imageSource: "site-icon" },
     });
   });
 
@@ -920,35 +801,16 @@ describe("Notion form clip action and content settings", () => {
     expect(form).not.toHaveProperty("content");
   });
 
-  it("saves a form without the body and says it matches Bookmark when no image is placed either", async () => {
-    const requests = await openNewForm();
-    await toggleBody();
-    expect(bodyText()).not.toContain("「リンクのみ」と同じ結果になります");
-    await choose("本文の先頭に置く画像", "なし");
-    expect(statuses()).toContain("「リンクのみ」と同じ結果になります");
-    await choose("本文の先頭に置く画像", "サイトアイコン");
-    expect(bodyText()).not.toContain("「リンクのみ」と同じ結果になります");
-    await choose("本文の先頭に置く画像", "なし");
-    await click("フォームを保存");
-    expect(savedForms(requests)[0]).toMatchObject({
-      clipAction: "webpage-content",
-      content: { pageContent: false },
-    });
-  });
-
   it("shows saved content settings and keeps them when Bookmark is chosen", async () => {
     const requests = await renderSaved(SAVED_CONTENT);
     expect(checkedClipAction()).toBe("Web ページ");
-    expect(bodySwitch().getAttribute("aria-checked")).toBe("false");
     expect(imageSelect().textContent).toContain("サイトアイコン");
     await chooseSavedClipAction("リンクのみ");
-    expect(isDisabled(bodySwitch())).toBe(true);
-    expect(bodySwitch().getAttribute("aria-checked")).toBe("false");
     expect(imageSelect().textContent).toContain("サイトアイコン");
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "bookmark",
-      content: { imageSource: "site-icon", pageContent: false },
+      content: { imageSource: "site-icon" },
     });
   });
 
@@ -959,7 +821,7 @@ describe("Notion form clip action and content settings", () => {
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
-      content: { imageSource: "site-icon", pageContent: false },
+      content: { imageSource: "site-icon" },
     });
   });
 
@@ -994,7 +856,7 @@ describe("Notion form clip action and content settings", () => {
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
-      content: { imageSource: "site-icon", pageContent: false },
+      content: { imageSource: "site-icon" },
       dataSourceId: SOURCE_B,
     });
   });
@@ -1019,7 +881,7 @@ describe("Notion form clip action and content settings", () => {
       {
         ...FORM,
         clipAction: "webpage-content",
-        content: { pageContent: true },
+        content: {},
       },
       dirty
     );
@@ -1040,7 +902,7 @@ describe("Notion form clip action and content settings", () => {
     const WITH_BLOCKS: NotionForm = {
       ...FORM,
       clipAction: "webpage-content",
-      content: { blocks: [NOTE_AFTER, DIVIDER_BEFORE], pageContent: true },
+      content: { blocks: [NOTE_AFTER, DIVIDER_BEFORE] },
     };
     const contentGroup = () => {
       const group = [...dom.window.document.querySelectorAll(".mbu-fieldset")]
@@ -1136,7 +998,6 @@ describe("Notion form clip action and content settings", () => {
               url: "https://images.example.com/banner.png",
             },
           ],
-          pageContent: true,
         },
       });
     });
@@ -1244,18 +1105,8 @@ describe("Notion form clip action and content settings", () => {
       await click("フォームを保存");
       expect(savedForms(requests)[0]).toMatchObject({
         clipAction: "bookmark",
-        content: { blocks: [NOTE_AFTER, DIVIDER_BEFORE], pageContent: true },
+        content: { blocks: [NOTE_AFTER, DIVIDER_BEFORE] },
       });
-    });
-
-    it("does not call a form without body and image the same as Bookmark once it adds a block", async () => {
-      await openNewForm();
-      await toggleBody();
-      await choose("本文の先頭に置く画像", "なし");
-      expect(statuses()).toContain("「リンクのみ」と同じ結果になります");
-      await addBlock("区切り線");
-      expect(blockSummaries()).toEqual(["保存しない", ""]);
-      expect(bodyText()).not.toContain("「リンクのみ」と同じ結果になります");
     });
 
     it("stops adding at the limit and says so", async () => {
@@ -1263,7 +1114,6 @@ describe("Notion form clip action and content settings", () => {
         ...WITH_BLOCKS,
         content: {
           blocks: Array.from({ length: 20 }, () => DIVIDER_BEFORE),
-          pageContent: true,
         },
       });
       expect(getButton("ブロックを追加").disabled).toBe(true);
@@ -1302,11 +1152,10 @@ describe("Notion form clip action and content settings", () => {
         {
           ...SECOND,
           clipAction: "webpage-content",
-          content: { imageSource: "main-image", pageContent: false },
+          content: { imageSource: "main-image" },
         },
       ]);
       expect(labels[0]).not.toContain("先頭画像");
-      expect(labels[1]).toContain("本文を保存しない");
       expect(labels[1]).toContain("先頭画像: メイン画像");
     });
 
@@ -1321,7 +1170,6 @@ describe("Notion form clip action and content settings", () => {
               { position: "after", type: "divider" },
               { position: "before", text: "メモ", type: "paragraph" },
             ],
-            pageContent: true,
           },
         },
       ]);
@@ -1335,7 +1183,6 @@ describe("Notion form clip action and content settings", () => {
         clipAction: "webpage-content",
         content: {
           blocks: [{ position: "after", text, type: "paragraph" }],
-          pageContent: true,
         },
         id,
       });
@@ -1352,11 +1199,10 @@ describe("Notion form clip action and content settings", () => {
         FORM,
         {
           ...SECOND,
-          content: { imageSource: "main-image", pageContent: false },
+          content: { imageSource: "main-image" },
         },
       ]);
       for (const label of labels) {
-        expect(label).not.toContain("本文を保存しない");
         expect(label).not.toContain("先頭画像");
         expect(label).toContain("同じ設定のフォームと保存結果は同じです");
       }

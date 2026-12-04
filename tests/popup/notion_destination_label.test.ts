@@ -23,7 +23,7 @@ function createForm(overrides: Partial<NotionForm> = {}): NotionForm {
     detectExistingPages: false,
     id: "10000000-0000-4000-8000-000000000001",
     revision: 1,
-    schemaVersion: 1,
+    schemaVersion: 2,
     ...overrides,
   };
 }

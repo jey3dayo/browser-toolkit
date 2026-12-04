@@ -244,7 +244,7 @@ const NotionFormBlockSchema = union([
 ]);
 export type NotionFormBlock = InferOutput<typeof NotionFormBlockSchema>;
 
-const NotionFormContentSchema = strictObject({
+const NotionFormContentFields = {
   blocks: optional(
     pipe(
       array(NotionFormBlockSchema),
@@ -253,14 +253,14 @@ const NotionFormContentSchema = strictObject({
     )
   ),
   imageSource: optional(NotionImageSourceSchema),
-  pageContent: boolean(),
-});
+};
+const NotionFormContentSchema = strictObject(NotionFormContentFields);
 export type NotionFormContent = InferOutput<typeof NotionFormContentSchema>;
 
 export function notionFormContent(form: {
   content?: NotionFormContent;
 }): NotionFormContent {
-  return form.content ?? { pageContent: true };
+  return form.content ?? {};
 }
 
 const NotionFieldSourceSchema = picklist([
@@ -339,7 +339,7 @@ const BookmarkFields = {
   id: UuidSchema,
   urlPropertyId: optional(IdSchema),
 };
-export const NOTION_FORM_SCHEMA_VERSION = 1;
+export const NOTION_FORM_SCHEMA_VERSION = 2;
 const FormFields = {
   ...BookmarkFields,
   clipAction: NotionClipActionSchema,
@@ -460,6 +460,34 @@ export const NotionSiteFormsSchema = pipe(
   )
 );
 export type NotionSiteForm = InferOutput<typeof NotionSiteFormSchema>;
+const NotionFormV1Schema = pipe(
+  strictObject({
+    ...FormFields,
+    content: optional(
+      strictObject({ ...NotionFormContentFields, pageContent: boolean() })
+    ),
+    revision: RevisionSchema,
+    schemaVersion: literal(1),
+  }),
+  check((form) => hasValidAssignments(form)),
+  transform(({ clipAction, content, ...form }) => {
+    const imageSource = content?.imageSource;
+    const blocks = content?.blocks;
+    return {
+      ...form,
+      clipAction: content?.pageContent === false ? "bookmark" : clipAction,
+      ...(imageSource || blocks
+        ? {
+            content: {
+              ...(imageSource && { imageSource }),
+              ...(blocks && { blocks }),
+            },
+          }
+        : {}),
+      schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+    };
+  })
+);
 const LegacyNotionFormSchema = object({
   ...BookmarkFields,
   destinationLabel: IdSchema,
@@ -472,6 +500,7 @@ export const MigratingNotionFormsSchema = pipe(
   array(
     union([
       NotionFormSchema,
+      NotionFormV1Schema,
       pipe(
         LegacyNotionFormSchema,
         transform(

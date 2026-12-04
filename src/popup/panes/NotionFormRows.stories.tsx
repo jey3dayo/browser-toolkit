@@ -410,7 +410,7 @@ const contentRows: Story["play"] = async ({ canvasElement }) => {
   await expect(divider.querySelector(".notion-row-arrow")).toBeNull();
   await expect(within(divider).queryAllByRole("button")).toHaveLength(1);
   const body = rowNamed(blocks, "ページ本文");
-  await expect(part(body, "notion-row-empty")).toHaveTextContent("保存しない");
+  await expect(part(body, "chip-soft")).toHaveTextContent("記事の本文");
   await expect(within(body).queryByRole("button")).toBeNull();
   await expect(
     part(rowNamed(blocks, "テキスト"), "chip-neutral")
@@ -426,10 +426,7 @@ const contentRows: Story["play"] = async ({ canvasElement }) => {
   const blockName = part(image, "notion-row-name").getBoundingClientRect();
   await expect(Math.round(blockName.left)).toBe(Math.round(fieldName.left));
   await expect(Math.round(blockName.width)).toBe(Math.round(fieldName.width));
-  await expectReadable([
-    part(image, "chip-soft"),
-    part(body, "notion-row-empty"),
-  ]);
+  await expectReadable([part(image, "chip-soft"), part(body, "chip-soft")]);
 };
 
 export const ContentRows: Story = {

@@ -134,13 +134,9 @@ describe("closed row values", () => {
     expect(
       formBlockValue({ position: "before", type: "divider" })
     ).toBeUndefined();
-    expect(pageContentValue(true)).toMatchObject({
+    expect(pageContentValue()).toMatchObject({
       kind: "page",
       label: "記事の本文",
-    });
-    expect(pageContentValue(false)).toEqual({
-      kind: "none",
-      label: "保存しない",
     });
   });
 });

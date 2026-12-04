@@ -73,7 +73,7 @@ const FORM: NotionForm = {
   detectExistingPages: false,
   id: "00000000-0000-4000-8000-000000000006",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
   urlPropertyId: "url",
 };
 const INPUT: NotionCreatePageInput = {

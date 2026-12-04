@@ -181,9 +181,6 @@ export const ContentPausedOnBookmark: Story = {
     await openEditor(canvas);
     const content = canvas.getByRole("group", { name: "本文" });
     await expect(
-      within(content).getByRole("switch", { name: "本文を保存" })
-    ).toHaveAttribute("aria-disabled", "true");
-    await expect(
       within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
     ).toBeDisabled();
     await expect(content).toHaveTextContent(
@@ -215,21 +212,12 @@ export const SaveWebpageContent: Story = {
     );
 
     const content = canvas.getByRole("group", { name: "本文" });
-    const body = within(content).getByRole("switch", { name: "本文を保存" });
-    await expect(body).toBeChecked();
     await userEvent.click(
       within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
     );
     await userEvent.click(
       await page.findByRole("option", { name: "サイトアイコン" })
     );
-    await userEvent.click(body);
-    await expect(body).not.toBeChecked();
-    await expect(
-      canvas.queryByText(
-        "本文を保存せず、先頭の画像も置かないため、「リンクのみ」と同じ結果になります。"
-      )
-    ).toBeNull();
 
     const editor = canvas.getByRole("form", { name: "新規フォーム" });
     await userEvent.click(
@@ -244,9 +232,6 @@ export const SaveWebpageContent: Story = {
     await expect(
       canvas.getByRole("radio", { name: "Web ページ" })
     ).toBeChecked();
-    await expect(
-      within(saved).getByRole("switch", { name: "本文を保存" })
-    ).not.toBeChecked();
     await expect(
       within(saved).getByRole("combobox", { name: "本文の先頭に置く画像" })
     ).toHaveTextContent("サイトアイコン");

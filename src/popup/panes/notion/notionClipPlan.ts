@@ -123,11 +123,7 @@ export function planNotionClipContent({
   if (action !== "webpage-content") {
     return NO_CONTENT_PLAN;
   }
-  const {
-    blocks: formBlocks = [],
-    imageSource,
-    pageContent,
-  } = notionFormContent(form);
+  const { blocks: formBlocks = [], imageSource } = notionFormContent(form);
   const added = formBlocks.map((formBlock) => ({
     block: addedBlock(formBlock, images, pageUrl),
     position: formBlock.position,
@@ -140,10 +136,10 @@ export function planNotionClipContent({
   const image = is(NotionExternalFileUrlSchema, imageUrl)
     ? imageUrl
     : undefined;
-  const body = pageContent && state.status === "ready" ? state : undefined;
+  const body = state.status === "ready" ? state : undefined;
   const truncated = Boolean(body?.truncated);
   return {
-    blocked: pageContent && state.status !== "ready",
+    blocked: state.status !== "ready",
     blocks: [
       ...(image ? [imageBlock(image)] : []),
       ...addedAt("before"),
@@ -153,7 +149,7 @@ export function planNotionClipContent({
     ],
     blocksOmitted: added.filter(({ block }) => !block).length,
     imageOmitted: Boolean(imageSource) && !image,
-    needsBody: pageContent,
+    needsBody: true,
     truncated,
   };
 }

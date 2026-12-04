@@ -164,15 +164,13 @@ describe("block summaries", () => {
 
 describe("stored content", () => {
   it("keeps content that only adds blocks", () => {
-    expect(
-      storedFormContent({ blocks: [divider.block], pageContent: true })
-    ).toEqual({ blocks: [divider.block], pageContent: true });
+    expect(storedFormContent({ blocks: [divider.block] })).toEqual({
+      blocks: [divider.block],
+    });
   });
 
   it("stores no content for the defaults with an empty block list", () => {
-    expect(
-      storedFormContent({ blocks: [], pageContent: true })
-    ).toBeUndefined();
+    expect(storedFormContent({ blocks: [] })).toBeUndefined();
   });
 
   it("writes the same JSON for equal blocks whatever their key order", () => {

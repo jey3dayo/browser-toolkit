@@ -12,17 +12,13 @@ import type {
   NotionContentState,
 } from "@/popup/panes/notion/notionClipPlan";
 import {
-  clipActionDescription,
   clipActionLabel,
   contentEditLink,
-  savesOnlyProperties,
 } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   NOTION_CLIP_ACTIONS,
   type NotionClipAction,
   type NotionForm,
-  type NotionFormContent,
-  notionFormContent,
 } from "@/schemas/notion";
 
 type EditForm = (section?: NotionEditSection) => void;
@@ -47,7 +43,6 @@ export function NotionClipActionControl({
   reasonId: string;
 }): React.JSX.Element {
   const labelId = useId();
-  const formContent = notionFormContent(form);
   const { action, changeAction } = content;
   const container = useRef<HTMLDivElement>(null);
   const focusSelectedRequested = useRef(false);
@@ -86,7 +81,6 @@ export function NotionClipActionControl({
               {
                 className: "notion-clip-action-options",
                 options: NOTION_CLIP_ACTIONS.map((value) => ({
-                  description: clipActionDescription(value, formContent),
                   label: clipActionLabel(value),
                   value,
                 })),
@@ -102,7 +96,6 @@ export function NotionClipActionControl({
             content={content}
             disabled={disabled}
             formAction={form.clipAction}
-            formContent={formContent}
             onEdit={onEdit}
             reasonId={reasonId}
             switchToBookmark={switchToBookmark}
@@ -128,7 +121,6 @@ function NotionClipContentNotice({
   content,
   disabled,
   formAction,
-  formContent,
   onEdit,
   reasonId,
   switchToBookmark,
@@ -136,7 +128,6 @@ function NotionClipContentNotice({
   content: NotionClipContentView;
   disabled: boolean;
   formAction: NotionClipAction;
-  formContent: NotionFormContent;
   onEdit: EditForm;
   reasonId: string;
   switchToBookmark: () => void;
@@ -147,11 +138,7 @@ function NotionClipContentNotice({
   if (action === "bookmark") {
     return null;
   }
-  const nothingToSave = !(
-    plan.blocked ||
-    plan.blocks.length > 0 ||
-    savesOnlyProperties(formContent)
-  );
+  const nothingToSave = !(plan.blocked || plan.blocks.length > 0);
   const announcement = [
     plan.needsBody ? bodyStatus(state) : "",
     nothingToSave ? t("notionPane.content.nothingToSave") : "",

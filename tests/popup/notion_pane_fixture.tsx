@@ -44,7 +44,7 @@ export const FORM: NotionForm = {
   detectExistingPages: false,
   id: FORM_A,
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 export const SECOND_FORM = {
   ...FORM,

@@ -201,8 +201,8 @@ describe("choose-at-save assignment in forms", () => {
     fieldSources: [{ propertyId: "p", source: "at-save", type }],
   });
 
-  it("keeps the schema version at 1 so stored v1 forms read as they are", () => {
-    expect(NOTION_FORM_SCHEMA_VERSION).toBe(1);
+  it("reads stored current-version forms as they are", () => {
+    expect(NOTION_FORM_SCHEMA_VERSION).toBe(2);
     const stored = {
       ...form,
       defaults: [{ propertyId: "rank", type: "select", value: "S" }],
@@ -336,30 +336,28 @@ describe("Clip Action and content in forms", () => {
     expect(
       parse({
         clipAction: "webpage-content",
-        content: { imageSource: "main-image", pageContent: true },
+        content: { imageSource: "main-image" },
       }).success
     ).toBe(true);
   });
 
   it("keeps content on a Bookmark form so the setting can rest there", () => {
-    const result = parse({ content: { pageContent: false } });
+    const result = parse({ content: { imageSource: "site-icon" } });
     expect(result.success && result.output[0]?.content).toEqual({
-      pageContent: false,
+      imageSource: "site-icon",
     });
   });
 
   it.each([
     { clipAction: "other" },
-    { content: { extra: 1, pageContent: true } },
-    { content: { imageSource: "og-image", pageContent: true } },
-    { content: { imageSource: "main-image" } },
+    { content: { extra: 1 } },
+    { content: { imageSource: "og-image" } },
   ])("rejects %j", (overrides) => {
     expect(parse(overrides).success).toBe(false);
   });
 
   describe("added blocks", () => {
-    const withBlocks = (blocks: unknown) =>
-      parse({ content: { blocks, pageContent: true } });
+    const withBlocks = (blocks: unknown) => parse({ content: { blocks } });
 
     it("accepts the four block types with their value settings", () => {
       const blocks = [
@@ -439,13 +437,78 @@ describe("Clip Action and content in forms", () => {
     });
   });
 
-  it("defaults to page content without an image when the form has no content", () => {
-    expect(notionFormContent({})).toEqual({ pageContent: true });
+  it("defaults to no image and no blocks when the form has no content", () => {
+    expect(notionFormContent({})).toEqual({});
     expect(
-      notionFormContent({
-        content: { imageSource: "site-icon", pageContent: false },
-      })
-    ).toEqual({ imageSource: "site-icon", pageContent: false });
+      notionFormContent({ content: { imageSource: "site-icon" } })
+    ).toEqual({ imageSource: "site-icon" });
+  });
+
+  describe("migrating a schema version 1 form", () => {
+    const v1 = {
+      clipAction: "webpage-content",
+      databaseId: "00000000-0000-4000-8000-000000000001",
+      dataSourceId: "00000000-0000-4000-8000-000000000002",
+      defaults: [],
+      detectExistingPages: false,
+      id: "00000000-0000-4000-8000-000000000003",
+      revision: 4,
+      schemaVersion: 1,
+    };
+    const migrate = (overrides: Record<string, unknown>) => {
+      const result = safeParse(MigratingNotionFormsSchema, [
+        { ...v1, ...overrides },
+      ]);
+      return result.success ? result.output[0] : undefined;
+    };
+
+    it("reads a form that did not save the body as Bookmark and keeps its image and blocks", () => {
+      const blocks = [{ position: "after", type: "divider" }];
+      expect(
+        migrate({
+          content: { blocks, imageSource: "main-image", pageContent: false },
+        })
+      ).toMatchObject({
+        clipAction: "bookmark",
+        content: { blocks, imageSource: "main-image" },
+        schemaVersion: NOTION_FORM_SCHEMA_VERSION,
+      });
+    });
+
+    it("drops empty content when a form that did not save the body had nothing else", () => {
+      const migrated = migrate({ content: { pageContent: false } });
+      expect(migrated?.clipAction).toBe("bookmark");
+      expect(migrated).not.toHaveProperty("content");
+    });
+
+    it("keeps Save Webpage for a form that saved the body", () => {
+      const migrated = migrate({
+        content: { imageSource: "site-icon", pageContent: true },
+      });
+      expect(migrated).toMatchObject({
+        clipAction: "webpage-content",
+        content: { imageSource: "site-icon" },
+      });
+      expect(migrated?.content).not.toHaveProperty("pageContent");
+    });
+
+    it("keeps Save Webpage for a form that stored no content", () => {
+      const migrated = migrate({});
+      expect(migrated?.clipAction).toBe("webpage-content");
+      expect(migrated).not.toHaveProperty("content");
+    });
+
+    it("keeps Bookmark for a Bookmark form", () => {
+      expect(
+        migrate({
+          clipAction: "bookmark",
+          content: { imageSource: "site-icon", pageContent: true },
+        })
+      ).toMatchObject({
+        clipAction: "bookmark",
+        content: { imageSource: "site-icon" },
+      });
+    });
   });
 
   it("migrates a legacy form to Bookmark without adding content", () => {

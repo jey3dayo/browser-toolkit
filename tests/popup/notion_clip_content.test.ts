@@ -17,7 +17,7 @@ const FORM: NotionForm = {
   detectExistingPages: false,
   id: "b7c65d60-0c76-4482-b715-2a42e98070fe",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 const NOTE = "（途中まで）";
 const IMAGE_URL = "https://images.example.com/main.jpg";
@@ -58,7 +58,7 @@ describe("planNotionClipContent", () => {
         action: "bookmark",
         form: {
           ...FORM,
-          content: { imageSource: "main-image", pageContent: true },
+          content: { imageSource: "main-image" },
         },
       })
     ).toEqual({
@@ -75,7 +75,7 @@ describe("planNotionClipContent", () => {
     const result = plan({
       form: {
         ...FORM,
-        content: { imageSource: "main-image", pageContent: true },
+        content: { imageSource: "main-image" },
       },
     });
     expect(result.blocks).toEqual([
@@ -111,7 +111,7 @@ describe("planNotionClipContent", () => {
     const result = plan({
       form: {
         ...FORM,
-        content: { imageSource: "main-image", pageContent: true },
+        content: { imageSource: "main-image" },
       },
       images,
     });
@@ -140,31 +140,6 @@ describe("planNotionClipContent", () => {
     expect(is(NotionBlocksSchema, result.blocks)).toBe(true);
   });
 
-  it("sends only the image when the page content is off", () => {
-    const result = plan({
-      form: {
-        ...FORM,
-        content: { imageSource: "main-image", pageContent: false },
-      },
-      state: { status: "idle" },
-    });
-    expect(result).toMatchObject({
-      blocked: false,
-      needsBody: false,
-      truncated: false,
-    });
-    expect(result.blocks).toHaveLength(1);
-  });
-
-  it("sends no blocks when there is neither a body nor an image", () => {
-    const result = plan({
-      form: { ...FORM, content: { pageContent: false } },
-      state: { status: "idle" },
-    });
-    expect(result.blocks).toEqual([]);
-    expect(result.blocked).toBe(false);
-  });
-
   describe("added blocks", () => {
     const FIXED_IMAGE = "https://images.example.com/banner.png";
     const withBlocks = (
@@ -172,7 +147,7 @@ describe("planNotionClipContent", () => {
       overrides: Partial<Parameters<typeof planNotionClipContent>[0]> = {}
     ) =>
       plan({
-        form: { ...FORM, content: { blocks, pageContent: true } },
+        form: { ...FORM, content: { blocks } },
         ...overrides,
       });
     const divider: NotionBlock = { divider: {}, type: "divider" };
@@ -209,7 +184,6 @@ describe("planNotionClipContent", () => {
               { position: "after", text: "末尾", type: "paragraph" },
             ],
             imageSource: "main-image",
-            pageContent: true,
           },
         },
         state: { blocks: BODY, status: "ready", truncated: true },
@@ -288,24 +262,6 @@ describe("planNotionClipContent", () => {
       expect(result.imageOmitted).toBe(false);
     });
 
-    it("sends the added blocks alone when the page content is off", () => {
-      const result = plan({
-        form: {
-          ...FORM,
-          content: {
-            blocks: [
-              { position: "after", text: "後", type: "paragraph" },
-              { position: "before", text: "前", type: "paragraph" },
-            ],
-            pageContent: false,
-          },
-        },
-        state: { status: "idle" },
-      });
-      expect(result.blocks).toEqual([paragraph("前"), paragraph("後")]);
-      expect(result).toMatchObject({ blocked: false, needsBody: false });
-    });
-
     it("sends none of them for a Bookmark clip", () => {
       expect(
         withBlocks([{ position: "after", type: "divider" }], {
@@ -321,7 +277,6 @@ describe("planNotionClipContent", () => {
           clipAction: "bookmark",
           content: {
             blocks: [{ position: "after", type: "divider" }],
-            pageContent: true,
           },
         },
       });
