@@ -1512,6 +1512,19 @@ describe("Notion API", () => {
     expect(init?.redirect).toBe("error");
   });
 
+  it("writes a checked checkbox as true", async () => {
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(page());
+    const values: NotionCreatePageInput["values"] = [
+      { propertyId: "check", type: "checkbox", value: true },
+    ];
+    await createNotionPage(TOKEN, FORM_DATA, { ...INPUT, values });
+    expect(requestBody(1)).toMatchObject({
+      properties: { check: { checkbox: true } },
+    });
+  });
+
   it.each([
     { input: "-3", written: -3 },
     { input: "+7", written: 7 },

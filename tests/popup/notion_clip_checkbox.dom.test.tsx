@@ -103,6 +103,14 @@ describe("Notion clip checkbox", () => {
     ]);
   });
 
+  it("does not write a form-fixed on checkbox that was unchecked", async () => {
+    const clip = await openClip(formWith(true));
+    await toggle();
+    expect(getInput("ピン留め").checked).toBe(false);
+    await clickSave();
+    expect(savedValues(clip)).toEqual([[]]);
+  });
+
   it("keeps a checkbox the form fixes to on", async () => {
     const clip = await openClip(formWith(true));
     expect(getInput("ピン留め").checked).toBe(true);
