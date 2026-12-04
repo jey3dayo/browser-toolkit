@@ -58,3 +58,12 @@ export function directClipStep({
     !comparison?.blocked;
   return selectable ? "clip" : "choose";
 }
+
+export function pendingDirectCandidate(
+  local: LocalClipState,
+  deciding: boolean
+) {
+  return deciding && local.status === "ready" && local.token
+    ? directClipCandidate(local.forms, local.lastFormId)
+    : undefined;
+}

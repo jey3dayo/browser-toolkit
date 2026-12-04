@@ -3,45 +3,40 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PaneSurface } from "@/popup/panes";
 import {
   canUseNotionUrlColumn,
-  createNotionClipDraft,
-  type NotionClipDraft,
-  type NotionTabInput,
-  needsNotionArticleMetadata,
-  notionImageSources,
   readNotionClipSchema,
-  readNotionTab,
   updateNotionClipSchema,
 } from "@/popup/panes/notion/notionClipInput";
+import { loadClipDraft } from "@/popup/panes/notion/notionClipLoad";
 import {
-  type ClipLoadFailure,
+  resolveClipSave,
+  restoreSchemaAfterFailure,
+  type TokenGuard,
+} from "@/popup/panes/notion/notionClipSave";
+import {
   type ClipTarget,
   type ClipView,
   clipFieldErrors,
+  clipPageUrl,
   clipTarget,
   clipViewAfterLoadFailure,
-  couldBeSchemaChange,
   currentForm,
   type EditingClip,
-  editingClipAfterFailure,
-  type LocalClipState,
   picksTargetAgain,
-  preserveUnknownOutcome,
   sameConnection,
   selectedForm,
-  tabTarget,
 } from "@/popup/panes/notion/notionClipState";
 import {
-  directClipCandidate,
   directClipStep,
   formsComparedWith,
+  pendingDirectCandidate,
 } from "@/popup/panes/notion/notionDirectClip";
-import { loadNotionLocalState } from "@/popup/panes/notion/notionLocalState";
 import {
   sameNotionInput,
   validateNotionPropertyInput,
   withCreatedOption,
 } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
+import { useLocalClipState } from "@/popup/panes/notion/useLocalClipState";
 import { useNotionChips } from "@/popup/panes/notion/useNotionChips";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
@@ -49,7 +44,6 @@ import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComp
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionCreatePageInput,
-  NotionCreatePageResult,
   NotionError,
   NotionForm,
   NotionProperty,
@@ -61,300 +55,6 @@ export type {
   EditingClip,
   LocalClipState,
 } from "@/popup/panes/notion/notionClipState";
-
-type TokenGuard = () => Promise<
-  Result.Result<string, "storage" | "token-missing">
->;
-
-function useLocalClipState(runtime: PopupRuntime) {
-  const [local, setLocal] = useState<LocalClipState>({ status: "loading" });
-  const readCounter = useRef(0);
-  const connectionRevision = useRef(0);
-  const reload = useCallback(async (): Promise<LocalClipState> => {
-    readCounter.current += 1;
-    const id = readCounter.current;
-    const revision = connectionRevision.current;
-    const result = await loadNotionLocalState(runtime);
-    const next: LocalClipState =
-      result.status === "ready" && result.forms && result.token !== null
-        ? {
-            connectionRevision: revision,
-            forms: result.forms,
-            lastFormId: result.lastFormId,
-            siteForms: result.siteForms,
-            status: "ready",
-            token: result.token,
-          }
-        : { status: "error" };
-    if (id === readCounter.current) {
-      setLocal(next);
-    }
-    return next;
-  }, [runtime]);
-
-  useEffect(() => {
-    reload();
-    const changes =
-      runtime.isExtensionPage && typeof chrome !== "undefined"
-        ? chrome.storage?.onChanged
-        : undefined;
-    const handleChange = (
-      changed: Record<string, chrome.storage.StorageChange>,
-      area: string
-    ) => {
-      if (area !== "local") {
-        return;
-      }
-      if (Object.hasOwn(changed, "notionApiToken")) {
-        connectionRevision.current += 1;
-        setLocal({ status: "loading" });
-        reload();
-      } else if (Object.hasOwn(changed, "notionForms")) {
-        reload();
-      }
-    };
-    changes?.addListener(handleChange);
-    return () => {
-      readCounter.current += 1;
-      changes?.removeListener?.(handleChange);
-    };
-  }, [reload, runtime.isExtensionPage]);
-
-  const retryLocal = useCallback(() => {
-    setLocal({ status: "loading" });
-    reload();
-  }, [reload]);
-  return { connectionRevision, local, reload, retryLocal };
-}
-
-async function restoreSchemaAfterFailure(
-  runtime: PopupRuntime,
-  draft: NotionClipDraft,
-  error: NotionError,
-  guardToken: TokenGuard,
-  reload: () => Promise<LocalClipState>
-): Promise<NotionClipDraft> {
-  if (error.kind === "token-missing") {
-    await guardToken();
-  } else if (error.kind === "stale-form" || error.kind === "stale-connection") {
-    await reload();
-  } else if (couldBeSchemaChange(error)) {
-    const schema = await readNotionClipSchema(runtime, draft.form, true);
-    if (Result.isSuccess(schema)) {
-      return updateNotionClipSchema(draft, draft.form, schema.value);
-    }
-  }
-  return draft;
-}
-
-type NotionTabWatch = ReturnType<PopupRuntime["watchNotionTab"]>;
-
-type NotionArticleRead = Awaited<ReturnType<PopupRuntime["readNotionArticle"]>>;
-
-type PageSnapshot = {
-  article: NotionArticleRead | undefined;
-  tab: NotionTabInput;
-};
-
-async function readNotionArticleFor(
-  runtime: PopupRuntime,
-  form: NotionForm,
-  tab: NotionTabInput,
-  watch: NotionTabWatch | undefined
-): Promise<NotionArticleRead | undefined> {
-  if (tab.id === undefined || !tab.url || !needsNotionArticleMetadata(form)) {
-    return undefined;
-  }
-  const reading = runtime.readNotionArticle({
-    id: tab.id,
-    imageSources: notionImageSources(form),
-    url: tab.url,
-  });
-  if (!watch) {
-    return reading;
-  }
-  return await Promise.race([
-    reading,
-    watch.expired().then((): NotionArticleRead => Result.fail("unavailable")),
-  ]);
-}
-
-function articleTabChanged(article: NotionArticleRead | undefined) {
-  return Boolean(
-    article && Result.isFailure(article) && article.error === "tab-changed"
-  );
-}
-
-async function rereadPageAfterReload(
-  runtime: PopupRuntime,
-  surface: PaneSurface,
-  form: NotionForm,
-  clipTabId: number | null,
-  first: NotionTabInput,
-  watch: NotionTabWatch
-): Promise<Result.Result<PageSnapshot, NotionError>> {
-  await watch.settled();
-  const reloadsBefore = watch.reloads();
-  const article = await readNotionArticleFor(runtime, form, first, watch);
-  const tab = await readNotionTab(runtime, surface, clipTabId);
-  if (
-    watch.reloads() > reloadsBefore ||
-    watch.changed() ||
-    articleTabChanged(article) ||
-    tab.navigating ||
-    tab.reloading ||
-    tab.id !== first.id ||
-    tab.url !== first.url
-  ) {
-    return Result.fail({ kind: "tab-changed" });
-  }
-  return Result.succeed({ article, tab });
-}
-
-async function readPageSnapshot(
-  runtime: PopupRuntime,
-  surface: PaneSurface,
-  form: NotionForm,
-  clipTabId: number | null,
-  tab: NotionTabInput,
-  watch: NotionTabWatch | undefined
-): Promise<Result.Result<PageSnapshot, NotionError>> {
-  await watch?.settled();
-  const article = await readNotionArticleFor(runtime, form, tab, watch);
-  if (watch?.changed() || articleTabChanged(article)) {
-    return Result.fail({ kind: "tab-changed" });
-  }
-  if (watch && (tab.loading || watch.reloads() > 0)) {
-    return rereadPageAfterReload(runtime, surface, form, clipTabId, tab, watch);
-  }
-  return Result.succeed({ article, tab });
-}
-
-async function draftFromTab(
-  runtime: PopupRuntime,
-  surface: PaneSurface,
-  form: NotionForm,
-  tabId: number | null,
-  isCurrent: () => boolean,
-  tab: NotionTabInput,
-  pendingSchema: ReturnType<typeof readNotionClipSchema>
-): Promise<Result.Result<NotionClipDraft, NotionError> | undefined> {
-  if (tab.navigating) {
-    return Result.fail({ kind: "tab-changed" });
-  }
-  const watch =
-    tab.id !== undefined && tab.url
-      ? runtime.watchNotionTab({ id: tab.id, url: tab.url })
-      : undefined;
-  try {
-    const schema = await pendingSchema;
-    if (!isCurrent()) {
-      return undefined;
-    }
-    if (watch?.changed()) {
-      return Result.fail({ kind: "tab-changed" });
-    }
-    if (Result.isFailure(schema)) {
-      return schema;
-    }
-    const snapshot = await readPageSnapshot(
-      runtime,
-      surface,
-      form,
-      tabId,
-      tab,
-      watch
-    );
-    if (!isCurrent()) {
-      return undefined;
-    }
-    if (Result.isFailure(snapshot)) {
-      return snapshot;
-    }
-    const { article } = snapshot.value;
-    const metadata =
-      article && Result.isSuccess(article) ? article.value : undefined;
-    return Result.succeed(
-      createNotionClipDraft(form, schema.value, snapshot.value.tab, metadata)
-    );
-  } finally {
-    watch?.stop();
-  }
-}
-
-async function loadClipDraft(
-  runtime: PopupRuntime,
-  surface: PaneSurface,
-  form: NotionForm,
-  clipTabId: number | null,
-  isCurrent: () => boolean,
-  expected?: ClipTarget
-): Promise<Result.Result<NotionClipDraft, ClipLoadFailure> | undefined> {
-  const pendingSchema = readNotionClipSchema(runtime, form);
-  const tabId = expected?.id ?? clipTabId;
-  const tab = await readNotionTab(runtime, surface, tabId);
-  if (!isCurrent()) {
-    return undefined;
-  }
-  if (expected && !(tab.id === expected.id && tab.url === expected.url)) {
-    return Result.fail({ error: { kind: "target-lost" }, target: expected });
-  }
-  const target = expected ?? tabTarget(tab);
-  const draft = await draftFromTab(
-    runtime,
-    surface,
-    form,
-    tabId,
-    isCurrent,
-    tab,
-    pendingSchema
-  );
-  return draft && Result.isFailure(draft)
-    ? Result.fail({ error: draft.error, target })
-    : draft;
-}
-
-async function resolveClipSave(
-  result: Result.Result<NotionCreatePageResult, NotionError>,
-  view: EditingClip,
-  truncated: boolean,
-  recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
-  recoveryError?: NotionError
-): Promise<ClipView> {
-  if (Result.isSuccess(result)) {
-    if ("existing" in result.value) {
-      return {
-        draft: view.draft,
-        existing: result.value,
-        initialInput: view.initialInput,
-        screen: "editing",
-      };
-    }
-    return {
-      form: view.draft.form,
-      page: result.value,
-      screen: "saved",
-      truncated,
-    };
-  }
-  const { error } = result;
-  const draft = await recoverSchema(error);
-  return editingClipAfterFailure(
-    view,
-    draft,
-    preserveUnknownOutcome(error, recoveryError)
-  );
-}
-
-function pendingDirectCandidate(local: LocalClipState, deciding: boolean) {
-  return deciding && local.status === "ready" && local.token
-    ? directClipCandidate(local.forms, local.lastFormId)
-    : undefined;
-}
-
-function clipPageUrl(view: ClipView): string | null | undefined {
-  return view.screen === "editing" ? (view.draft.tab.url ?? null) : undefined;
-}
 
 export function useNotionClip(
   runtime: PopupRuntime,
