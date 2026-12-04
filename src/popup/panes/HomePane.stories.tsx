@@ -45,7 +45,7 @@ const form: NotionForm = {
   detectExistingPages: false,
   id: "cab599e2-fed0-4506-84fa-9b00ada50792",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 
 function createHomeStoryRuntime(): PopupRuntime {

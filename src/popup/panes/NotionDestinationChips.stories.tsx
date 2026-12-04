@@ -66,7 +66,7 @@ function formFor({ id }: Destination, index: number): NotionForm {
     detectExistingPages: false,
     id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
     revision: 1,
-    schemaVersion: 1,
+    schemaVersion: 2,
   };
 }
 

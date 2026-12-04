@@ -45,7 +45,7 @@ const form: NotionForm = {
   detectExistingPages: false,
   id: "cab599e2-fed0-4506-84fa-9b00ada50792",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
   urlPropertyId: "source",
 };
 
@@ -173,7 +173,6 @@ export const bookmarkBlocksForm: NotionForm = {
       },
       { position: "after", text: "出典メモ", type: "paragraph" },
     ],
-    pageContent: true,
   },
 };
 
@@ -191,14 +190,10 @@ export const contentBlocksForm: NotionForm = {
       },
       { position: "after", source: "url", type: "bookmark" },
     ],
-    pageContent: true,
   },
 };
 
-export const contentRowsForm: NotionForm = {
-  ...contentBlocksForm,
-  content: { ...contentBlocksForm.content, pageContent: false },
-};
+export const contentRowsForm: NotionForm = { ...contentBlocksForm };
 
 export const fixedChoiceForm: NotionForm = {
   ...form,

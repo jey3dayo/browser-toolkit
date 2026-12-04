@@ -48,7 +48,7 @@ const FORM_INPUT: NotionFormInput = {
   defaults: [],
   detectExistingPages: false,
   id: FORM,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 const STORED_FORM: NotionForm = { ...FORM_INPUT, revision: 1 };
 

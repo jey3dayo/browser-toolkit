@@ -14,7 +14,7 @@ const form: NotionForm = {
   detectExistingPages: false,
   id: "00000000-0000-4000-8000-000000000004",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 const schema: NotionDatabaseSchema = {
   databaseId: DATABASE,

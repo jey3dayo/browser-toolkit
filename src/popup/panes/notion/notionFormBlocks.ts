@@ -168,14 +168,12 @@ export function formBlockValue(
   }
 }
 
-export function pageContentValue(saved: boolean): NotionRowValue {
-  return saved
-    ? {
-        icon: "file-text",
-        kind: "page",
-        label: t("settings.notion.pageContentRowOn"),
-      }
-    : { kind: "none", label: t("settings.notion.pageContentRowOff") };
+export function pageContentValue(): NotionRowValue {
+  return {
+    icon: "file-text",
+    kind: "page",
+    label: t("settings.notion.pageContentRowOn"),
+  };
 }
 
 export function describeFormBlock(block: NotionFormBlock): string {

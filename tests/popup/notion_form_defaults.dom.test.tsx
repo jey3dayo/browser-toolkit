@@ -282,7 +282,6 @@ describe("new Notion form defaults", () => {
   it("starts on Save Webpage with the body, the main image and detection on", async () => {
     const requests = await openNewForm([sourceUrl]);
     expect(selectedClipAction()).toBe("Web ページ");
-    expect(switchOf("本文を保存").getAttribute("aria-checked")).toBe("true");
     expect(labeledControl("本文の先頭に置く画像").textContent).toContain(
       "メイン画像"
     );
@@ -293,7 +292,7 @@ describe("new Notion form defaults", () => {
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
-      content: { imageSource: "main-image", pageContent: true },
+      content: { imageSource: "main-image" },
       coverSource: "main-image",
       detectExistingPages: true,
       urlPropertyId: sourceUrl.id,
@@ -811,7 +810,6 @@ describe("saved Notion forms keep their settings", () => {
       onDirtyChange
     );
     expect(selectedClipAction()).toBe("リンクのみ");
-    expect(switchOf("本文を保存").getAttribute("aria-checked")).toBe("true");
     expect(labeledControl("本文の先頭に置く画像").textContent).toContain(
       "なし"
     );
@@ -900,7 +898,6 @@ describe("saved Notion forms keep their settings", () => {
       onDirtyChange
     );
     expect(selectedClipAction()).toBe("Web ページ");
-    expect(switchOf("本文を保存").getAttribute("aria-checked")).toBe("true");
     expect(labeledControl("本文の先頭に置く画像").textContent).toContain(
       "なし"
     );

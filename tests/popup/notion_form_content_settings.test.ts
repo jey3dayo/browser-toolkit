@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  clipActionDescription,
   clipActionLabel,
   initialFormSettings,
 } from "@/popup/panes/notion/notionFormContentSettings";
@@ -13,51 +12,6 @@ describe("clip action labels", () => {
   });
 });
 
-describe("clipActionDescription", () => {
-  it("adds nothing to a link-only clip whatever the form holds", () => {
-    expect(
-      clipActionDescription("bookmark", { pageContent: true })
-    ).toBeUndefined();
-    expect(
-      clipActionDescription("bookmark", {
-        imageSource: "main-image",
-        pageContent: false,
-      })
-    ).toBeUndefined();
-  });
-
-  it("adds nothing to a web page clip that saves the body", () => {
-    expect(
-      clipActionDescription("webpage-content", { pageContent: true })
-    ).toBeUndefined();
-  });
-
-  it("names the configured image or blocks when the form does not save the body", () => {
-    const expected =
-      "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。";
-    expect(
-      clipActionDescription("webpage-content", {
-        imageSource: "main-image",
-        pageContent: false,
-      })
-    ).toBe(expected);
-    expect(
-      clipActionDescription("webpage-content", {
-        blocks: [{ position: "after", type: "divider" }],
-        pageContent: false,
-      })
-    ).toBe(expected);
-  });
-
-  it("says a form with no body, image or block saves the same as link-only", () => {
-    expect(
-      clipActionDescription("webpage-content", { pageContent: false })
-    ).toBe(
-      "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。"
-    );
-  });
-});
-
 describe("initialFormSettings", () => {
   const stored: NotionForm = {
     clipAction: "bookmark",
@@ -67,13 +21,13 @@ describe("initialFormSettings", () => {
     detectExistingPages: false,
     id: "00000000-0000-4000-8000-000000000003",
     revision: 1,
-    schemaVersion: 1,
+    schemaVersion: 2,
   };
 
   it("starts a new form on Save Webpage with the body, the main image, the main image cover and detection on", () => {
     expect(initialFormSettings()).toEqual({
       clipAction: "webpage-content",
-      content: { imageSource: "main-image", pageContent: true },
+      content: { imageSource: "main-image" },
       coverSource: "main-image",
       detectExistingPages: true,
     });
@@ -86,22 +40,22 @@ describe("initialFormSettings", () => {
     ).toBe("site-icon");
   });
 
-  it("gives a saved form its stored settings, with the body kept when it never stored content", () => {
+  it("gives a saved form its stored settings, with no content when it never stored any", () => {
     expect(initialFormSettings(stored)).toEqual({
       clipAction: "bookmark",
-      content: { pageContent: true },
+      content: {},
       detectExistingPages: false,
     });
     expect(
       initialFormSettings({
         ...stored,
         clipAction: "webpage-content",
-        content: { imageSource: "site-icon", pageContent: false },
+        content: { imageSource: "site-icon" },
         detectExistingPages: true,
       })
     ).toEqual({
       clipAction: "webpage-content",
-      content: { imageSource: "site-icon", pageContent: false },
+      content: { imageSource: "site-icon" },
       detectExistingPages: true,
     });
   });

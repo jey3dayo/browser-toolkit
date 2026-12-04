@@ -34,7 +34,7 @@ export const form: NotionForm = {
   detectExistingPages: false,
   id: "cab599e2-fed0-4506-84fa-9b00ada50792",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 
 const CREATED_OPTION_ID = "created-option";
@@ -218,7 +218,7 @@ export function createNotionStoryRuntime(
 export const webpageForm: NotionForm = {
   ...form,
   clipAction: "webpage-content",
-  content: { imageSource: "main-image", pageContent: true },
+  content: { imageSource: "main-image" },
 };
 
 const storyParagraph = (text: string): NotionBlock => ({

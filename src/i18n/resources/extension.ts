@@ -261,8 +261,6 @@ export const settings = {
     contentImageNone: "なし",
     contentPaused:
       "「リンクのみ」では本文を保存しません。「Web ページ」を選ぶと、この設定で保存します。",
-    contentSameAsBookmark:
-      "本文を保存せず、先頭の画像も置かないため、「リンクのみ」と同じ結果になります。",
     deleteConfirm: "「{{name}}」を削除しますか？",
     deleteForm: "「{{name}}」を削除",
     destination: "保存先",
@@ -313,9 +311,7 @@ export const settings = {
     noDestinations:
       "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。",
     noInitialValue: "初期値なし",
-    pageContent: "本文を保存",
     pageContentRow: "ページ本文",
-    pageContentRowOff: "保存しない",
     pageContentRowOn: "記事の本文",
     pageTitle: "ページタイトル",
     pageUrl: "ページ URL",

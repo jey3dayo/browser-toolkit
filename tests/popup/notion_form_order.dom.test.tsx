@@ -24,7 +24,7 @@ const FIRST: NotionForm = {
   detectExistingPages: false,
   id: "b7c65d60-0c76-4482-b715-2a42e98070fe",
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
 };
 const SECOND: NotionForm = {
   ...FIRST,

@@ -38,7 +38,7 @@ const FORM_MISSING =
 const UNKNOWN_FORM_ID = "5f0c2b1a-7d3e-4c9a-8b6f-1e2d3c4b5a69";
 const EDIT_CONTENT = "本文の設定を編集";
 const EDIT_FORM = "フォームを編集";
-const SAVE_BODY = "本文を保存";
+const CONTENT_IMAGE = "本文の先頭に置く画像";
 const CONTENT_PAUSED =
   "「リンクのみ」では本文を保存しません。「Web ページ」を選ぶと、この設定で保存します。";
 
@@ -401,8 +401,8 @@ async function expectArrivedAtContent(
     expect(top).toBeGreaterThan(0);
     expect(top).toBeLessThan(viewport / 3);
   });
-  const firstControl = within(section).getByRole("switch", {
-    name: SAVE_BODY,
+  const firstControl = within(section).getByRole("combobox", {
+    name: CONTENT_IMAGE,
   });
   await expect(firstControl.getBoundingClientRect().bottom).toBeLessThan(
     footer.getBoundingClientRect().top
@@ -531,8 +531,8 @@ export const FormLinkFromBookmarkClip: Story = {
     ).toBeChecked();
     await expect(canvas.getByText(CONTENT_PAUSED)).toBeInTheDocument();
     await expect(
-      canvas.getByRole("switch", { name: SAVE_BODY })
-    ).toHaveAttribute("aria-disabled", "true");
+      canvas.getByRole("combobox", { name: CONTENT_IMAGE })
+    ).toBeDisabled();
 
     await userEvent.click(canvas.getByRole("button", { name: "キャンセル" }));
 

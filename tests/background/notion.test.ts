@@ -35,7 +35,7 @@ const FORM_DATA: NotionForm = {
   detectExistingPages: false,
   id: FORM,
   revision: 1,
-  schemaVersion: 1,
+  schemaVersion: 2,
   urlPropertyId: "url%3A",
 };
 const INPUT: NotionCreatePageInput = {

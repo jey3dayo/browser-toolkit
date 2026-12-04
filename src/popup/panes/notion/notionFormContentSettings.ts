@@ -11,7 +11,7 @@ import {
 
 const NEW_FORM_SETTINGS = {
   clipAction: "webpage-content",
-  content: { imageSource: "main-image", pageContent: true },
+  content: { imageSource: "main-image" },
   coverSource: "main-image",
   detectExistingPages: true,
 } satisfies {
@@ -46,28 +46,6 @@ export function clipActionLabel(action: NotionClipAction): string {
   return t(CLIP_ACTION_LABEL[action]);
 }
 
-export function savesOnlyProperties(content: NotionFormContent): boolean {
-  return !(
-    content.pageContent ||
-    content.imageSource ||
-    content.blocks?.length
-  );
-}
-
-export function clipActionDescription(
-  action: NotionClipAction,
-  content: NotionFormContent
-): string | undefined {
-  if (action === "bookmark" || content.pageContent) {
-    return undefined;
-  }
-  return t(
-    savesOnlyProperties(content)
-      ? "notionPane.clipAction.description.webpageEmpty"
-      : "notionPane.clipAction.description.webpageBlocks"
-  );
-}
-
 export function contentEditLink(formAction: NotionClipAction): {
   label: string;
   section?: NotionEditSection;
@@ -81,11 +59,10 @@ export function storedFormContent(
   content: NotionFormContent
 ): NotionFormContent | undefined {
   const blocks = (content.blocks ?? []).map(normalizeFormBlock);
-  if (content.pageContent && !content.imageSource && blocks.length === 0) {
+  if (!content.imageSource && blocks.length === 0) {
     return undefined;
   }
   return {
-    pageContent: content.pageContent,
     ...(content.imageSource && { imageSource: content.imageSource }),
     ...(blocks.length > 0 && { blocks }),
   };
@@ -93,7 +70,6 @@ export function storedFormContent(
 
 export function formContentSummary(content: NotionFormContent): string[] {
   return [
-    content.pageContent ? "" : t("notionPane.summary.noBody"),
     content.imageSource
       ? t("notionPane.summary.contentImage", {
           source: t(`notionPane.source.${content.imageSource}`),

@@ -119,12 +119,10 @@ export function NotionFormEditor(
         </Stack>
       ) : null}
       <NotionFormSettings
-        clipAction={clipAction}
         detectExistingPages={detectExistingPages}
         disabled={pending || schema.status !== "ready"}
         hasUrlColumn={Boolean(urlPropertyId)}
         newForm={!form}
-        onClipActionChange={setClipAction}
         onDetectChange={setDetectExistingPages}
         showOptions={Boolean(selection)}
       >
@@ -195,6 +193,13 @@ export function NotionFormEditor(
           urlPropertyId={urlPropertyId}
           urlColumn={urlColumn.select}
           urlColumnNotice={urlColumn.notice}
+        />
+      ) : null}
+      {selection ? (
+        <NotionClipActionField
+          clipAction={clipAction}
+          disabled={pending || schema.status !== "ready"}
+          onChange={setClipAction}
         />
       ) : null}
       {selection ? (
@@ -285,29 +290,78 @@ function detectionHintKey(
 
 function NotionFormSettings({
   children,
-  clipAction,
   detectExistingPages,
   disabled,
   hasUrlColumn,
   newForm,
-  onClipActionChange,
   onDetectChange,
   showOptions,
 }: {
   children: React.ReactNode;
-  clipAction: NotionClipAction;
   detectExistingPages: boolean;
   disabled: boolean;
   hasUrlColumn: boolean;
   newForm: boolean;
-  onClipActionChange: (action: NotionClipAction) => void;
   onDetectChange: (enabled: boolean) => void;
   showOptions: boolean;
 }): React.JSX.Element {
   const id = useId();
   const detectionId = `${id}-detection`;
-  const clipActionLabelId = `${id}-clip-action`;
-  const clipActionGroups = useMemo(
+  return (
+    <Fieldset
+      legend={t("settings.notion.formSettings")}
+      legendVariant="editor"
+      spacing="stack"
+    >
+      <div className="notion-setting-list">
+        {children}
+        {showOptions ? (
+          <div className="notion-setting-row">
+            <label className="notion-setting-label" htmlFor={detectionId}>
+              {t("settings.notion.detectExistingPages")}
+            </label>
+            <div className="notion-setting-control">
+              <div className="notion-setting-line notion-setting-line--top">
+                <span className="notion-setting-switch">
+                  <Switch
+                    aria-describedby={`${detectionId}-hint`}
+                    checked={hasUrlColumn && detectExistingPages}
+                    disabled={disabled || !hasUrlColumn}
+                    id={detectionId}
+                    onCheckedChange={onDetectChange}
+                  />
+                </span>
+                <Hint
+                  className="notion-setting-note"
+                  id={`${detectionId}-hint`}
+                >
+                  {t(
+                    detectionHintKey(
+                      hasUrlColumn,
+                      newForm && detectExistingPages
+                    )
+                  )}
+                </Hint>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </Fieldset>
+  );
+}
+
+function NotionClipActionField({
+  clipAction,
+  disabled,
+  onChange,
+}: {
+  clipAction: NotionClipAction;
+  disabled: boolean;
+  onChange: (action: NotionClipAction) => void;
+}): React.JSX.Element {
+  const labelId = `${useId()}-clip-action`;
+  const groups = useMemo(
     () => [
       {
         options: NOTION_CLIP_ACTIONS.map((value) => ({
@@ -318,75 +372,35 @@ function NotionFormSettings({
     ],
     []
   );
-  const changeClipAction = useCallback(
+  const change = useCallback(
     (value: string) => {
       const next = NOTION_CLIP_ACTIONS.find((action) => action === value);
       if (next) {
-        onClipActionChange(next);
+        onChange(next);
       }
     },
-    [onClipActionChange]
+    [onChange]
   );
   return (
-    <Fieldset
-      legend={t("settings.notion.formSettings")}
-      legendVariant="editor"
-      spacing="stack"
-    >
-      <div className="notion-setting-list">
-        {children}
-        {showOptions ? (
-          <>
-            <div className="notion-setting-row">
-              <label className="notion-setting-label" htmlFor={detectionId}>
-                {t("settings.notion.detectExistingPages")}
-              </label>
-              <div className="notion-setting-control">
-                <div className="notion-setting-line notion-setting-line--top">
-                  <span className="notion-setting-switch">
-                    <Switch
-                      aria-describedby={`${detectionId}-hint`}
-                      checked={hasUrlColumn && detectExistingPages}
-                      disabled={disabled || !hasUrlColumn}
-                      id={detectionId}
-                      onCheckedChange={onDetectChange}
-                    />
-                  </span>
-                  <Hint
-                    className="notion-setting-note"
-                    id={`${detectionId}-hint`}
-                  >
-                    {t(
-                      detectionHintKey(
-                        hasUrlColumn,
-                        newForm && detectExistingPages
-                      )
-                    )}
-                  </Hint>
-                </div>
-              </div>
-            </div>
-            <div className="notion-setting-row">
-              <span className="notion-setting-label" id={clipActionLabelId}>
-                {t("settings.notion.clipAction")}
-              </span>
-              <div className="notion-setting-control">
-                <div className="notion-setting-line">
-                  <RadioFieldset
-                    disabled={disabled}
-                    groups={clipActionGroups}
-                    labelledBy={clipActionLabelId}
-                    name="clipAction"
-                    onValueChange={changeClipAction}
-                    value={clipAction}
-                  />
-                </div>
-              </div>
-            </div>
-          </>
-        ) : null}
+    <div className="notion-setting-list">
+      <div className="notion-setting-row">
+        <span className="notion-setting-label" id={labelId}>
+          {t("settings.notion.clipAction")}
+        </span>
+        <div className="notion-setting-control">
+          <div className="notion-setting-line">
+            <RadioFieldset
+              disabled={disabled}
+              groups={groups}
+              labelledBy={labelId}
+              name="clipAction"
+              onValueChange={change}
+              value={clipAction}
+            />
+          </div>
+        </div>
       </div>
-    </Fieldset>
+    </div>
   );
 }
 

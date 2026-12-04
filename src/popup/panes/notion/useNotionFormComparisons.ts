@@ -46,7 +46,6 @@ function settingsKey(form: NotionForm): string {
   return JSON.stringify([
     form.clipAction,
     content && [
-      content.pageContent,
       content.imageSource ?? null,
       (content.blocks ?? []).map(normalizeFormBlock),
     ],
