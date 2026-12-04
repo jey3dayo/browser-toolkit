@@ -14,7 +14,7 @@ import {
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 
-export function NotionClipHeadingActions({
+function NotionClipHeadingActions({
   disabled,
   editDisabled,
   onEdit,
@@ -78,7 +78,7 @@ export function headingFocusTarget(heading: HTMLElement): HTMLElement {
   );
 }
 
-export function NotionClipHeading({
+function NotionClipHeading({
   assignment,
   children,
   destinationName,

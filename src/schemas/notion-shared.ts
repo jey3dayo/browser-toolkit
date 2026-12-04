@@ -24,7 +24,7 @@ export const NamedPropertySchema = {
   name: string(),
 };
 
-export function isWebUrl(value: string, secureOnly = false): boolean {
+function isWebUrl(value: string, secureOnly = false): boolean {
   if (value !== value.trim() || !HTTP_URL_PREFIX.test(value)) {
     return false;
   }

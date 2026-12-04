@@ -23,7 +23,7 @@ import {
 export const NOTION_BLOCK_ARRAY_LIMIT = 100;
 export const NOTION_BLOCK_NESTING_LIMIT = 2;
 
-export const NOTION_CODE_LANGUAGES = [
+const NOTION_CODE_LANGUAGES = [
   "abap",
   "arduino",
   "bash",

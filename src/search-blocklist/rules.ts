@@ -8,10 +8,7 @@ import {
 } from "./patterns";
 import type { SearchBlocklistRule } from "./types";
 
-export type {
-  CompiledSearchBlocklistPattern,
-  ParsedSearchBlocklistUrl,
-} from "./patterns";
+export type { CompiledSearchBlocklistPattern } from "./patterns";
 // biome-ignore lint/performance/noBarrelFile: Preserve the existing rules import path for pattern matching.
 export {
   compileSearchBlocklistPattern,
