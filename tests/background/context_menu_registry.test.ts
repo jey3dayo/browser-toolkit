@@ -17,6 +17,7 @@ import {
   CONTEXT_MENU_SETTINGS_ID,
   CONTEXT_MENU_TEMPLATE_PREFIX,
   CONTEXT_MENU_TEMPLATE_ROOT_ID,
+  CONTEXT_MENU_TEMPLATE_SEPARATOR_ID,
 } from "@/background/context_menu_ids";
 import { NOTION_CLIP_LAUNCH_KEY } from "@/schemas/notion_clip_launch";
 import { DEFAULT_SEARCH_ENGINE_GROUPS } from "@/search_engine_groups";
@@ -272,14 +273,20 @@ describe("context menu registry reconciliation", () => {
     expect(state.menus.get(CONTEXT_MENU_NOTION_CLIP_ID)?.title).toBe(
       "Notion に保存"
     );
-    expect(roots.slice(5, 9)).toEqual([
+    expect(roots.slice(5)).toEqual([
       "mbu-copy-title-link",
       CONTEXT_MENU_QR_CODE_ID,
-      CONTEXT_MENU_CALENDAR_ID,
+      CONTEXT_MENU_BUILTIN_SEPARATOR_ID,
+      `${CONTEXT_MENU_ACTION_PREFIX}builtin:summarize`,
       CONTEXT_MENU_GEMINI_RESEARCH_ID,
+      `${CONTEXT_MENU_ACTION_PREFIX}builtin:translate-ja`,
+      `${CONTEXT_MENU_ACTION_PREFIX}builtin:code-review`,
+      CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
+      CONTEXT_MENU_CALENDAR_ID,
+      CONTEXT_MENU_TEMPLATE_ROOT_ID,
+      CONTEXT_MENU_TEMPLATE_SEPARATOR_ID,
+      CONTEXT_MENU_SETTINGS_ID,
     ]);
-    expect(roots).toContain(CONTEXT_MENU_BUILTIN_SEPARATOR_ID);
-    expect(roots).toContain(CONTEXT_MENU_CUSTOM_SEPARATOR_ID);
     expect(roots.at(-1)).toBe(CONTEXT_MENU_SETTINGS_ID);
     expect(menuIds(state, CONTEXT_MENU_BATCH_SEARCH_PARENT_ID)).toEqual(
       DEFAULT_SEARCH_ENGINE_GROUPS.filter((group) => group.enabled).map(
@@ -308,6 +315,22 @@ describe("context menu registry reconciliation", () => {
     expect(state.chrome.contextMenus.update).not.toHaveBeenCalled();
     expect(state.chrome.contextMenus.remove).not.toHaveBeenCalled();
     expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
+  });
+
+  it("places Gemini at the head of the AI group when summarize is absent", async () => {
+    setCustomSettings(state);
+    const registry = await import("@/background/context_menu_registry");
+    await expect(registry.refreshContextMenus()).resolves.toBe(true);
+
+    const roots = menuIds(state, CONTEXT_MENU_ROOT_ID);
+    const start = roots.indexOf(CONTEXT_MENU_BUILTIN_SEPARATOR_ID);
+    expect(roots.slice(start, start + 5)).toEqual([
+      CONTEXT_MENU_BUILTIN_SEPARATOR_ID,
+      CONTEXT_MENU_GEMINI_RESEARCH_ID,
+      `${CONTEXT_MENU_ACTION_PREFIX}action:primary`,
+      `${CONTEXT_MENU_ACTION_PREFIX}action:secondary`,
+      CONTEXT_MENU_CUSTOM_SEPARATOR_ID,
+    ]);
   });
 
   it("skips configuration reads and menu writes on a warm background import", async () => {

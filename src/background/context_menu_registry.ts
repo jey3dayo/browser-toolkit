@@ -46,6 +46,7 @@ import {
   ensureTextTemplatesInitialized,
 } from "@/background/context_menu_storage";
 import { launchNotionClip } from "@/background/notion_clip_launch";
+import type { ContextAction } from "@/context_actions";
 import { t } from "@/i18n";
 import { getPaneSurfacePage } from "@/popup/panes";
 import { debugLog } from "@/utils/debug_log";
@@ -70,33 +71,66 @@ const ROOT_MENU_CONTEXTS: ContextMenuContexts = [
   "link",
 ];
 
-function createBuiltinRootMenuItems(): chrome.contextMenus.CreateProperties[] {
-  return [
-    {
+const SUMMARIZE_ACTION_ID = "builtin:summarize";
+
+function createQrCodeMenuItem(): chrome.contextMenus.CreateProperties {
+  return {
+    contexts: ROOT_MENU_CONTEXTS,
+    id: CONTEXT_MENU_QR_CODE_ID,
+    parentId: CONTEXT_MENU_ROOT_ID,
+    title: t("contextMenu.qrCode"),
+  };
+}
+
+function createBuiltinSeparatorItem(): chrome.contextMenus.CreateProperties {
+  return {
+    contexts: ROOT_MENU_CONTEXTS,
+    id: CONTEXT_MENU_BUILTIN_SEPARATOR_ID,
+    parentId: CONTEXT_MENU_ROOT_ID,
+    type: "separator",
+  };
+}
+
+function createCalendarMenuItem(): chrome.contextMenus.CreateProperties {
+  return {
+    contexts: ROOT_MENU_CONTEXTS,
+    id: CONTEXT_MENU_CALENDAR_ID,
+    parentId: CONTEXT_MENU_ROOT_ID,
+    title: t("contextMenu.calendar"),
+  };
+}
+
+function createGeminiMenuItem(): chrome.contextMenus.CreateProperties {
+  return {
+    contexts: ["page", "selection", "link"],
+    id: CONTEXT_MENU_GEMINI_RESEARCH_ID,
+    parentId: CONTEXT_MENU_ROOT_ID,
+    title: t("contextMenu.geminiResearch"),
+  };
+}
+
+function createAiGroupMenuItems(
+  actions: readonly ContextAction[]
+): chrome.contextMenus.CreateProperties[] {
+  const items: chrome.contextMenus.CreateProperties[] = [];
+  const hasSummarize = actions.some(
+    (action) => action.id === SUMMARIZE_ACTION_ID
+  );
+  if (!hasSummarize) {
+    items.push(createGeminiMenuItem());
+  }
+  for (const action of actions) {
+    items.push({
       contexts: ROOT_MENU_CONTEXTS,
-      id: CONTEXT_MENU_QR_CODE_ID,
+      id: `${CONTEXT_MENU_ACTION_PREFIX}${action.id}`,
       parentId: CONTEXT_MENU_ROOT_ID,
-      title: t("contextMenu.qrCode"),
-    },
-    {
-      contexts: ROOT_MENU_CONTEXTS,
-      id: CONTEXT_MENU_CALENDAR_ID,
-      parentId: CONTEXT_MENU_ROOT_ID,
-      title: t("contextMenu.calendar"),
-    },
-    {
-      contexts: ["page", "selection", "link"],
-      id: CONTEXT_MENU_GEMINI_RESEARCH_ID,
-      parentId: CONTEXT_MENU_ROOT_ID,
-      title: t("contextMenu.geminiResearch"),
-    },
-    {
-      contexts: ROOT_MENU_CONTEXTS,
-      id: CONTEXT_MENU_BUILTIN_SEPARATOR_ID,
-      parentId: CONTEXT_MENU_ROOT_ID,
-      type: "separator",
-    },
-  ];
+      title: action.title,
+    });
+    if (action.id === SUMMARIZE_ACTION_ID) {
+      items.push(createGeminiMenuItem());
+    }
+  }
+  return items;
 }
 
 function handleExactMenuItemClick(
@@ -330,16 +364,11 @@ async function updateContextMenus(
       });
     }
 
-    desired.push(...createBuiltinRootMenuItems());
-
-    for (const action of actions) {
-      desired.push({
-        contexts: ROOT_MENU_CONTEXTS,
-        id: `${CONTEXT_MENU_ACTION_PREFIX}${action.id}`,
-        parentId: CONTEXT_MENU_ROOT_ID,
-        title: action.title,
-      });
-    }
+    desired.push(
+      createQrCodeMenuItem(),
+      createBuiltinSeparatorItem(),
+      ...createAiGroupMenuItems(actions)
+    );
 
     desired.push({
       contexts: ROOT_MENU_CONTEXTS,
@@ -347,6 +376,8 @@ async function updateContextMenus(
       parentId: CONTEXT_MENU_ROOT_ID,
       type: "separator",
     });
+
+    desired.push(createCalendarMenuItem());
 
     const visibleTemplates = templates.filter((template) => !template.hidden);
 
