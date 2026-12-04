@@ -1022,6 +1022,20 @@ input[type="checkbox"] {
   max-width: calc(100% - var(--notion-row-icon-size) - var(--spacing-sm));
 }
 
+.notion-destination-link {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.notion-destination-link:hover .notion-destination-name {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
 .notion-destination-name {
   display: -webkit-box;
   flex: 0 1 auto;

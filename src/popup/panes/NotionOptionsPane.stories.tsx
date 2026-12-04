@@ -683,6 +683,12 @@ export const DestinationSearchDark: Story = {
     await expect(
       canvas.getByRole("link", { name: "Notion で開く" })
     ).toHaveAttribute("href", "https://app.notion.com/p/web-clips");
+    const nameLink = canvas.getByRole("link", { name: "Web Clips" });
+    await expect(nameLink).toHaveAttribute(
+      "href",
+      "https://app.notion.com/p/web-clips"
+    );
+    await expect(nameLink).toHaveAttribute("target", "_blank");
     const trigger = canvas.getByRole("button", { name: "保存先を変更" });
     await userEvent.click(trigger);
     const search = canvas.getByRole("combobox", { name: "保存先を検索" });
