@@ -1336,6 +1336,8 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-editor-status {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs) var(--spacing-sm);
   align-items: center;
   min-width: 0;
   min-height: 28px;
@@ -1390,6 +1392,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .mbu-radio-options.notion-clip-action-options {
   align-items: start;
   min-width: 0;
+}
+
+.notion-clip-action-options .mbu-radio-label {
+  color: var(--color-text);
 }
 
 @container (max-width: 520px) {

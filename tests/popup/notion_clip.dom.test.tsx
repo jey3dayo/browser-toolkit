@@ -1176,7 +1176,7 @@ describe("Notion clip pane", () => {
     });
   });
 
-  it("permits the existing web-tab fallback on Options and explains where the values came from", async () => {
+  it("permits the existing web-tab fallback on Options without showing the tab it read from", async () => {
     const { runtime } = testRuntime();
     await render(runtime, "options");
     await click(CHOOSE_ARTICLES);
