@@ -2,8 +2,8 @@ import {
   type FocusEvent,
   useCallback,
   useEffect,
+  useReducer,
   useRef,
-  useState,
 } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
@@ -19,8 +19,11 @@ import {
 } from "@/popup/panes/notion/NotionOptionsViews";
 import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
 import {
+  initialNotionOptionsState,
+  notionOptionsReducer,
+} from "@/popup/panes/notion/notionOptionsState";
+import {
   findNotionForm,
-  type ListNotice,
   type OptionsView,
   resolveNotionFocusRequest,
 } from "@/popup/panes/notion/notionOptionsView";
@@ -43,7 +46,6 @@ import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 import { canRetryNotionError } from "@/utils/notion_rate_limit";
 
-type ReturnFocus = { formId?: string };
 type NavigationGuard = (proceed: () => void) => void;
 
 type NotionOptionsPaneProps = PopupPaneBaseProps & {
@@ -97,11 +99,22 @@ export function NotionOptionsPane({
   const tokenInputRef = useRef<HTMLInputElement | null>(null);
   const formsRef = useRef<HTMLElement | null>(null);
   const handledFocus = useRef<NotionFocusRequest | null>(null);
-  const [focusTarget, setFocusTarget] = useState<
-    "notion-token" | "notion-forms" | null
-  >(null);
-  const [tokenOpen, setTokenOpen] = useState<boolean | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [
+    {
+      dirty,
+      focusTarget,
+      listNotice,
+      newFormKey,
+      returnFocus,
+      tokenOpen,
+      view,
+    },
+    dispatch,
+  ] = useReducer(notionOptionsReducer, initialNotionOptionsState);
+  const setDirty = useCallback(
+    (next: boolean) => dispatch({ dirty: next, type: "dirtyChanged" }),
+    []
+  );
   const { confirmation, confirm } = useNotionConfirmation();
   const lastFocused = useRef<HTMLElement | null>(null);
   const trackFocus = useCallback((event: FocusEvent<HTMLElement>) => {
@@ -128,11 +141,7 @@ export function NotionOptionsPane({
   const newButton = useRef<HTMLButtonElement | null>(null);
   const rowButtons = useRef(new Map<string, HTMLElement>());
   const cancelDeleteButton = useRef<HTMLButtonElement | null>(null);
-  const [view, setView] = useState<OptionsView | null>(null);
-  const [newFormKey, setNewFormKey] = useState(0);
   const editor = view?.type === "new" || view?.type === "edit" ? view : null;
-  const [returnFocus, setReturnFocus] = useState<ReturnFocus | null>(null);
-  const [listNotice, setListNotice] = useState<ListNotice | null>(null);
   const { forms, reload, setForms, showForms } = state;
   const order = useNotionFormOrder({
     forms,
@@ -157,7 +166,7 @@ export function NotionOptionsPane({
     destinations.options
   );
   const returnFocusTo = useCallback(
-    (formId?: string) => setReturnFocus({ formId }),
+    (formId?: string) => dispatch({ formId, type: "returnFocusRequested" }),
     []
   );
   const deletion = useNotionDeletion({
@@ -179,7 +188,7 @@ export function NotionOptionsPane({
 
   useEffect(() => {
     if (ready) {
-      setTokenOpen((open) => open ?? !hasToken);
+      dispatch({ hasToken, type: "tokenSettled" });
     }
   }, [hasToken, ready]);
 
@@ -188,19 +197,11 @@ export function NotionOptionsPane({
       return;
     }
     handledFocus.current = focusRequest;
-    setDirty(false);
     discardPending();
-    setReturnFocus(null);
-    const requested = resolveNotionFocusRequest(focusRequest, forms, hasToken);
-    setListNotice(requested.notice);
-    setView(requested.view);
-    if (requested.view?.type === "new") {
-      setNewFormKey((key) => key + 1);
-    }
-    if (requested.focus === "notion-token") {
-      setTokenOpen(true);
-    }
-    setFocusTarget(requested.focus);
+    dispatch({
+      requested: resolveNotionFocusRequest(focusRequest, forms, hasToken),
+      type: "focusRequested",
+    });
   }, [discardPending, focusRequest, forms, hasToken, ready]);
 
   useEffect(() => {
@@ -209,7 +210,7 @@ export function NotionOptionsPane({
         ? tokenInputRef.current
         : formsRef.current
       )?.focus();
-      setFocusTarget(null);
+      dispatch({ type: "focusHandled" });
     }
   }, [focusTarget]);
 
@@ -236,9 +237,7 @@ export function NotionOptionsPane({
   );
 
   const closeEditor = useCallback((formId?: string): void => {
-    setView(null);
-    setDirty(false);
-    setReturnFocus({ formId });
+    dispatch({ formId, type: "editorClosed" });
   }, []);
 
   const {
@@ -252,12 +251,10 @@ export function NotionOptionsPane({
     tryClip,
   } = useNotionOptionsEditing({
     closeEditor,
+    dispatch,
     forms,
     requestLeave,
-    setDirty,
     setForms,
-    setListNotice,
-    setView,
     view,
   });
 
@@ -268,8 +265,10 @@ export function NotionOptionsPane({
     }
     const next = findNotionForm(loaded.forms, editing?.form.id);
     if (next && editing) {
-      setDirty(false);
-      setView({ form: next, origin: editing.origin, type: "edit" });
+      dispatch({
+        type: "viewSwitched",
+        view: { form: next, origin: editing.origin, type: "edit" },
+      });
     } else {
       closeEditor();
     }
@@ -277,8 +276,7 @@ export function NotionOptionsPane({
 
   const openNewEditor = useCallback(() => {
     if (hasToken) {
-      setListNotice(null);
-      setView({ type: "new" });
+      dispatch({ type: "viewOpened", view: { type: "new" } });
     }
   }, [hasToken]);
   const registerRow = useCallback(
@@ -296,16 +294,11 @@ export function NotionOptionsPane({
       reloadEditor();
     });
   }, [reloadEditor, requestLeave]);
-  const toggleToken = useCallback(() => setTokenOpen((open) => !open), []);
+  const toggleToken = useCallback(() => dispatch({ type: "tokenToggled" }), []);
   const openTokenSettings = useCallback(
     () =>
       requestLeave(() => {
-        setView(null);
-        setDirty(false);
-        setReturnFocus(null);
-        setListNotice(null);
-        setTokenOpen(true);
-        setFocusTarget("notion-token");
+        dispatch({ type: "tokenSettingsOpened" });
       }),
     [requestLeave]
   );
