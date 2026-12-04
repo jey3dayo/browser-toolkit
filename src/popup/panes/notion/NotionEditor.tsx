@@ -57,9 +57,10 @@ function notionPreviewMessages(
   for (const [id, missing] of draft.missing) {
     const value = values.get(id);
     if (
-      value === undefined ||
-      value === "" ||
-      (Array.isArray(value) && value.length === 0)
+      missing !== "unset" &&
+      (value === undefined ||
+        value === "" ||
+        (Array.isArray(value) && value.length === 0))
     ) {
       messages.set(id, t(`notionPane.missingField.${missing}`));
     }

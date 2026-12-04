@@ -170,7 +170,6 @@ export const notionPane = {
   missingField: {
     absent: "ページに値が見つかりませんでした。空欄のまま保存できます。",
     unavailable: "ページから値を取得できませんでした。空欄のまま保存できます。",
-    unset: "初期値が設定されていません。未指定のまま保存できます。",
   },
   moreFields: "さらに{{count}}件のフィールド",
   noSelection: "未選択",
