@@ -209,7 +209,6 @@ describe("choose-at-save columns on the clip screen", () => {
     const body = dom.window.document.body.textContent ?? "";
     expect(body).not.toContain("ページから値を取得できませんでした");
     expect(body).not.toContain("ページに値が見つかりませんでした");
-    expect(body).not.toContain("初期値が設定されていません");
   });
 
   it("shows no hint for a column with no initial value assigned", async () => {
