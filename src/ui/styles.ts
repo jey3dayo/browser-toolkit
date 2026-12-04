@@ -7,7 +7,11 @@ import componentOverlayShellCss from "@/styles/tokens/components/overlay-shell.c
 import componentPopupCss from "@/styles/tokens/components/popup.css?raw";
 import componentPopupControlsCss from "@/styles/tokens/components/popup-controls.css?raw";
 import componentPopupLayoutCss from "@/styles/tokens/components/popup-layout.css?raw";
-import componentPopupMiscCss from "@/styles/tokens/components/popup-misc.css?raw";
+import componentPopupNotionClipCss from "@/styles/tokens/components/popup-notion-clip.css?raw";
+import componentPopupNotionFormRowsCss from "@/styles/tokens/components/popup-notion-form-rows.css?raw";
+import componentPopupNotionSettingsCss from "@/styles/tokens/components/popup-notion-settings.css?raw";
+import componentPopupPaneOptionsCss from "@/styles/tokens/components/popup-pane-options.css?raw";
+import componentPopupSearchGroupsCss from "@/styles/tokens/components/popup-search-groups.css?raw";
 import componentToastCss from "@/styles/tokens/components/toast.css?raw";
 import componentTokensCss from "@/styles/tokens/components/tokens.css?raw";
 import primitivesCss from "@/styles/tokens/primitives.css?raw";
@@ -57,7 +61,11 @@ const componentsCss = [
   componentPopupLayoutCss,
   componentButtonCss,
   componentPopupControlsCss,
-  componentPopupMiscCss,
+  componentPopupPaneOptionsCss,
+  componentPopupNotionFormRowsCss,
+  componentPopupNotionSettingsCss,
+  componentPopupNotionClipCss,
+  componentPopupSearchGroupsCss,
 ].join("\n");
 
 function resolveStyleHref(path: string): string {

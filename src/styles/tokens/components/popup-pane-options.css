@@ -1,0 +1,476 @@
+.table-pane {
+  gap: var(--spacing-sm);
+}
+
+.table-pane-header {
+  gap: var(--spacing-xs);
+}
+
+.table-pane-status {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-sub);
+}
+
+.table-pane-section {
+  display: grid;
+  gap: var(--spacing-sm);
+  padding: 0;
+}
+
+.table-pane-section + .table-pane-section {
+  padding-top: var(--spacing-sm);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.table-pane-section-heading {
+  gap: 6px;
+}
+
+.table-pane-section .pane-subtitle {
+  margin: 0;
+}
+
+.table-pane .pattern-input-group {
+  flex-wrap: wrap;
+}
+
+.table-pane .pattern-input-group > .pattern-input {
+  min-width: min(100%, 220px);
+}
+
+.pattern-list {
+  position: relative;
+  max-height: 320px;
+  padding: 0;
+  margin: 0;
+}
+
+.pattern-scrollarea {
+  position: relative;
+}
+
+.pattern-list-inner {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.pattern-scrollbar {
+  display: flex;
+  justify-content: center;
+  width: 0.35rem;
+  margin: 0.5rem;
+  pointer-events: none;
+  background: var(--primitive-alpha-white-08);
+  border-radius: var(--radius-pill);
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast);
+}
+
+.pattern-scrollbar[data-state="hidden"] {
+  display: none;
+}
+
+.pattern-scrollbar[data-scrolling] {
+  transition-duration: 0ms;
+}
+
+.pattern-scrollbar[data-hovering],
+.pattern-scrollbar[data-scrolling] {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.pattern-thumb {
+  width: 100%;
+  background: var(--primitive-alpha-white-38);
+  border-radius: inherit;
+}
+
+.pattern-item {
+  display: grid;
+  gap: var(--spacing-sm);
+  align-items: center;
+  min-height: 48px;
+  padding: var(--spacing-sm) 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.pattern-item--with-toggle {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.pattern-item--simple {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.pattern-item:last-child {
+  border-bottom: none;
+}
+
+.pattern-text {
+  flex: 1;
+  min-width: 0;
+  padding-right: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.pattern-item .mbu-switch {
+  margin: 0;
+}
+
+.btn-edit:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.pattern-item .btn-delete {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.prompt-input,
+.summary-output {
+  width: 100%;
+  resize: vertical;
+}
+
+.prompt-input {
+  min-height: 110px;
+}
+
+.summary-output {
+  min-height: 160px;
+}
+
+.summary-output--sm {
+  min-height: 120px;
+}
+
+.prompt-input::placeholder,
+.summary-output::placeholder {
+  color: var(--input-placeholder);
+}
+
+.debug-log-output {
+  max-height: 400px;
+  padding: 12px;
+  overflow: auto;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  word-break: break-word;
+  white-space: pre-wrap;
+  background: color-mix(in oklab, var(--panel-soft) 88%, transparent);
+  border: 1px solid color-mix(in oklab, var(--line) 90%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-sub);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--color-primary);
+}
+
+.empty-message {
+  padding: 14px;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  color: var(--text-sub);
+  background: var(--primitive-alpha-white-03);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.focus-diagnostic-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--panel) 96%, transparent),
+    color-mix(in oklab, var(--panel-soft) 92%, transparent)
+  );
+  border: 1px solid color-mix(in oklab, var(--line) 96%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.focus-diagnostic-eyebrow {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-sub);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.focus-diagnostic-summary {
+  display: grid;
+  gap: 10px;
+}
+
+.focus-diagnostic-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 10px;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  border-radius: var(--radius-pill);
+}
+
+.focus-diagnostic-status--neutral {
+  color: var(--text-sub);
+  background: color-mix(in oklab, var(--color-text) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--line) 85%, transparent);
+}
+
+.focus-diagnostic-status--active {
+  color: color-mix(in oklab, var(--color-primary-2) 72%, var(--color-text));
+  background: color-mix(
+    in oklab,
+    var(--color-primary-2) var(--accent-mix-15),
+    transparent
+  );
+  border: 1px solid color-mix(in oklab, var(--color-primary-2) 34%, var(--line));
+}
+
+.focus-diagnostic-status--warning {
+  color: color-mix(in oklab, var(--color-danger) 72%, var(--color-text));
+  background: color-mix(
+    in oklab,
+    var(--color-danger) var(--accent-mix-15),
+    transparent
+  );
+  border: 1px solid color-mix(in oklab, var(--color-danger) 30%, var(--line));
+}
+
+.focus-diagnostic-url {
+  display: block;
+  padding: 10px 12px;
+  line-height: 1.5;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  background: var(--primitive-alpha-white-04);
+  border: 1px dashed color-mix(in oklab, var(--line) 90%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.focus-diagnostic-actions {
+  justify-content: flex-end;
+}
+
+.focus-diagnostic-description,
+.focus-diagnostic-meta,
+.focus-diagnostic-loading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+}
+
+.focus-diagnostic-description,
+.focus-diagnostic-meta {
+  color: var(--text-sub);
+}
+
+.focus-diagnostic-loading {
+  color: var(--text);
+}
+
+.settings-surface {
+  gap: var(--spacing-md);
+}
+
+.table-pane-heading,
+.focus-diagnostic-panel > .row-between,
+.settings-surface-heading {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.settings-surface-heading > .stack-sm {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-output-panel,
+.settings-log-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: color-mix(in oklab, var(--panel) 94%, transparent);
+  border: 1px solid color-mix(in oklab, var(--line) 92%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.settings-status-note {
+  width: fit-content;
+  padding: 8px 10px;
+  color: color-mix(in oklab, var(--color-primary) 70%, var(--text));
+  background: color-mix(
+    in oklab,
+    var(--color-primary) var(--accent-mix-12),
+    transparent
+  );
+  border: 1px solid color-mix(in oklab, var(--color-primary) 26%, var(--line));
+  border-radius: var(--radius-sm);
+}
+
+/* Pane heading, not a hero card: no surface of its own so the first real
+   control is the first box on the screen. */
+.settings-pane-overview {
+  display: grid;
+  gap: 4px;
+  padding: 2px 2px 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+.settings-pane-overview .hint {
+  max-width: 48ch;
+  color: color-mix(in oklab, var(--text-sub) 92%, var(--text));
+}
+
+.settings-pane-card {
+  display: grid;
+  gap: var(--spacing-sm);
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.settings-pane-card + .settings-pane-card {
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.settings-pane-card > .field,
+.settings-pane-card > .action-row,
+.settings-pane-card > .button-row {
+  min-width: 0;
+}
+
+.settings-pane-card .mbu-fieldset-legend {
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text);
+  opacity: 1;
+}
+
+.settings-pane-card .field-name {
+  color: color-mix(in oklab, var(--text-sub) 92%, var(--text));
+}
+
+.settings-pane-card .hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+}
+
+.settings-pane-card .button-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-pane-card .action-row {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Options live directly on the card surface. The radio/checkbox control is
+   already the selected-state affordance, so wrapping each one in its own
+   bordered chip stacks a third box inside the card for no added meaning. */
+.settings-pane-card .checkbox-inline,
+.settings-pane-card .mbu-radio-label {
+  min-height: 28px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+.settings-pane-card .checkbox-inline:hover,
+.settings-pane-card .mbu-radio-label:hover {
+  color: var(--text);
+  background: none;
+}
+
+.settings-pane-card .checkbox-inline:has(input:checked),
+.settings-pane-card .mbu-radio-label:has([data-checked]),
+.settings-pane-card .mbu-radio-label:has([aria-checked="true"]) {
+  color: var(--text);
+}
+
+.settings-pane-card .mbu-radio-group--horizontal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm) var(--spacing-lg);
+  align-items: center;
+}
+
+.settings-pane-card .mbu-radio-group--horizontal > .mbu-fieldset-legend {
+  flex-basis: 100%;
+}
+
+/* Buttons size to their label. Stretching 保存 across half the card made the
+   primary action read as a banner rather than a control. */
+.settings-token-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.settings-token-danger-actions {
+  display: flex;
+  margin-left: auto;
+}
+
+.settings-pane-card[data-section="token"],
+.settings-pane-card[data-section="prompt"],
+.settings-pane-card[data-section="theme"],
+.calendar-settings-pane .settings-pane-card,
+.debug-settings-pane .settings-pane-card,
+.templates-settings-pane .settings-pane-card {
+  gap: var(--spacing-md);
+}
+
+.templates-settings-pane .sortable-list {
+  max-height: 380px;
+}
+
+.templates-settings-pane .row-between {
+  flex-wrap: wrap;
+}
+
+.templates-settings-pane .row-between > .btn {
+  flex-shrink: 0;
+}
+
+.mbu-build-error {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2147483647;
+  padding: 10px 12px;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--primitive-color-neutral-0);
+  background: color-mix(in oklab, var(--color-danger) 92%, transparent);
+  border-radius: var(--radius-md);
+  box-shadow: 0 10px 24px var(--primitive-alpha-black-30);
+}
