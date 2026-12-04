@@ -112,7 +112,7 @@ export function NotionEditor({
   error,
   headingId,
   changeInput,
-  contentStatusId,
+  contentReasonId,
   createOption,
   manageForms,
   openTokenSettings,
@@ -131,7 +131,7 @@ export function NotionEditor({
   error?: NotionError;
   headingId: string;
   changeInput: (input: NotionCreatePageInput) => void;
-  contentStatusId?: string;
+  contentReasonId?: string;
   createOption: NonNullable<AdditionalFieldProps["onCreateOption"]>;
   manageForms: () => void;
   openTokenSettings: () => void;
@@ -191,7 +191,7 @@ export function NotionEditor({
           <Button
             aria-disabled={Boolean(busy) || blocked}
             aria-describedby={
-              contentStatusId ? `${headingId} ${contentStatusId}` : headingId
+              contentReasonId ? `${headingId} ${contentReasonId}` : headingId
             }
             className="notion-save-button"
             ref={saveButton}

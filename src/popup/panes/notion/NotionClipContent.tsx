@@ -9,6 +9,7 @@ import type { NotionEditSection } from "@/popup/panes";
 import type {
   NotionClipContentView,
   NotionContentFailure,
+  NotionContentState,
 } from "@/popup/panes/notion/notionClipPlan";
 import {
   clipActionDescription,
@@ -37,13 +38,13 @@ export function NotionClipActionControl({
   disabled,
   form,
   onEdit,
-  statusId,
+  reasonId,
 }: {
   content: NotionClipContentView;
   disabled: boolean;
   form: NotionForm;
   onEdit: EditForm;
-  statusId: string;
+  reasonId: string;
 }): React.JSX.Element {
   const labelId = useId();
   const formContent = notionFormContent(form);
@@ -79,7 +80,7 @@ export function NotionClipActionControl({
         </span>
         <div className="notion-clip-action-controls">
           <RadioFieldset
-            describedBy={action === "bookmark" ? undefined : statusId}
+            describedBy={hasReason(content) ? reasonId : undefined}
             disabled={disabled}
             groups={[
               {
@@ -102,8 +103,8 @@ export function NotionClipActionControl({
             disabled={disabled}
             formAction={form.clipAction}
             formContent={formContent}
-            id={statusId}
             onEdit={onEdit}
+            reasonId={reasonId}
             switchToBookmark={switchToBookmark}
           />
         </div>
@@ -112,21 +113,32 @@ export function NotionClipActionControl({
   );
 }
 
+function hasReason({ action, plan, state }: NotionClipContentView): boolean {
+  return action !== "bookmark" && plan.needsBody && state.status !== "ready";
+}
+
+function liveStatus(state: NotionContentState): string {
+  if (state.status === "ready") {
+    return t("notionPane.content.loaded");
+  }
+  return state.status === "failed" ? "" : t("notionPane.content.loading");
+}
+
 function NotionClipContentNotice({
   content,
   disabled,
   formAction,
   formContent,
-  id,
   onEdit,
+  reasonId,
   switchToBookmark,
 }: {
   content: NotionClipContentView;
   disabled: boolean;
   formAction: NotionClipAction;
   formContent: NotionFormContent;
-  id: string;
   onEdit: EditForm;
+  reasonId: string;
   switchToBookmark: () => void;
 }): React.JSX.Element | null {
   const { action, plan, reselect, retry, state } = content;
@@ -136,14 +148,21 @@ function NotionClipContentNotice({
     return null;
   }
   return (
-    <Stack className="notion-clip-status" id={id} spacing="small">
+    <Stack className="notion-clip-status" spacing="small">
+      {plan.needsBody ? (
+        <span className="mbu-visually-hidden" role="status">
+          {liveStatus(state)}
+        </span>
+      ) : null}
       {plan.needsBody &&
       (state.status === "idle" || state.status === "loading") ? (
-        <ProgressStatus label={t("notionPane.content.loading")} standalone />
+        <div aria-hidden="true" id={reasonId}>
+          <ProgressStatus label={t("notionPane.content.loading")} standalone />
+        </div>
       ) : null}
       {state.status === "failed" && plan.needsBody ? (
         <Stack spacing="small">
-          <p className="notion-error-message" role="alert">
+          <p className="notion-error-message" id={reasonId} role="alert">
             {t(FAILURE_MESSAGE[state.reason])}
           </p>
           <ButtonRow>
@@ -157,25 +176,16 @@ function NotionClipContentNotice({
                 {t("notionPane.retry")}
               </Button>
             ) : null}
-            <Button
-              onClick={switchToBookmark}
-              type="button"
-              variant={state.reason === "empty" ? "outline" : "ghost"}
-            >
+            <Button onClick={switchToBookmark} type="button" variant="outline">
               {t("notionPane.content.switchToBookmark")}
             </Button>
           </ButtonRow>
         </Stack>
       ) : null}
-      {plan.needsBody && state.status === "ready" ? (
-        <span className="mbu-visually-hidden" role="status">
-          {t("notionPane.content.loaded")}
-        </span>
-      ) : null}
       {plan.blocked ||
       plan.blocks.length > 0 ||
       savesOnlyProperties(formContent) ? null : (
-        <Hint>{t("notionPane.content.nothingToSave")}</Hint>
+        <Hint role="status">{t("notionPane.content.nothingToSave")}</Hint>
       )}
       {plan.truncated ? <Hint>{t("notionPane.content.truncated")}</Hint> : null}
       {plan.imageOmitted ? (

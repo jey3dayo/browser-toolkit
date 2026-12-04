@@ -231,13 +231,12 @@ async function bodyRead(canvas: Canvas): Promise<void> {
 }
 
 function statusOf(group: HTMLElement): HTMLElement {
-  const status = required(
-    document.getElementById(
-      required(group.getAttribute("aria-describedby"), "aria-describedby")
-    ),
+  return required(
+    group
+      .closest(".notion-clip-action-row")
+      ?.querySelector<HTMLElement>(".notion-clip-status"),
     "status region"
   );
-  return status;
 }
 
 async function expectEditLink(
@@ -249,7 +248,9 @@ async function expectEditLink(
   await expect(link.closest("label")).toBeNull();
   const box = link.getBoundingClientRect();
   const region = status.getBoundingClientRect();
-  await expect(Math.abs(box.left - region.left)).toBeLessThanOrEqual(
+  const textLeft =
+    box.left + Number.parseFloat(getComputedStyle(link).paddingLeft);
+  await expect(Math.abs(textLeft - region.left)).toBeLessThanOrEqual(
     ALIGNMENT_TOLERANCE
   );
   await expect(box.right).toBeLessThanOrEqual(region.right);
@@ -686,7 +687,12 @@ async function expectFailureRegion(
   await expect(status.previousElementSibling?.contains(group)).toBe(true);
   await expect(group.contains(status)).toBe(false);
   await waitFor(() => expect(status.querySelector("button")).not.toBeNull());
-  await expect(group.getAttribute("aria-describedby")).toBe(status.id);
+  const message = required(
+    status.querySelector<HTMLElement>(".notion-error-message"),
+    "failure message"
+  );
+  await expect(group.getAttribute("aria-describedby")).toBe(message.id);
+  await expect(message).toHaveAttribute("role", "alert");
   const footer = required(
     canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
     "footer"
@@ -710,7 +716,7 @@ async function expectFailureRegion(
     canvas
       .getByRole("button", { name: SAVE_ARTICLES })
       .getAttribute("aria-describedby")
-  ).toContain(status.id);
+  ).toContain(message.id);
   const link = await expectEditLink(status, EDIT_CONTENT);
   const found = [...status.querySelectorAll("button")].filter(
     (button) => button !== link
@@ -858,6 +864,16 @@ async function expectBodyOff(
   );
   await expect(status.textContent).not.toContain(BODY_LOADED);
   await expect(status.textContent).not.toContain(LOADING);
+  await expect(group.hasAttribute("aria-describedby")).toBe(false);
+  await expect(
+    canvas.getByRole("button", { name: SAVE_ARTICLES })
+  ).not.toHaveAttribute("aria-describedby", expect.stringContaining(" "));
+  const [first, second] = ["Web ページ", "リンクのみ"].map((name) =>
+    canvas.getByRole("radio", { name })
+  );
+  await expect(first?.getBoundingClientRect().top).not.toBe(
+    second?.getBoundingClientRect().top
+  );
   await expect([...status.querySelectorAll("button")]).toEqual([
     await expectEditLink(status, EDIT_CONTENT),
   ]);
@@ -902,6 +918,9 @@ export const BodyOffLinkOmittedBlocksSave: Story = {
     await waitFor(() =>
       expect(status).toHaveTextContent(`${NOTHING_TO_SAVE}${BLOCKS_OMITTED}`)
     );
+    await expect(
+      within(status).getByText(NOTHING_TO_SAVE).closest('[role="status"]')
+    ).not.toBeNull();
     await expect(canvas.getByText(BLOCKS_ONLY)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await waitFor(() =>
@@ -1138,7 +1157,17 @@ export const EditLinkWhileLoading: Story = {
     const status = statusOf(
       canvas.getByRole("radiogroup", { name: "保存方法" })
     );
-    await expect(within(status).getByText(LOADING)).toBeVisible();
+    const live = required(
+      status.querySelector<HTMLElement>('[role="status"]'),
+      "live status"
+    );
+    await expect(live).toHaveTextContent(LOADING);
+    await expect(live.textContent).not.toContain(BODY_LOADED);
+    await expect(
+      within(status)
+        .getAllByText(LOADING)
+        .filter((node) => node !== live)
+    ).toHaveLength(1);
     await expectEditLink(status, EDIT_CONTENT);
     await noHorizontalScroll();
   },

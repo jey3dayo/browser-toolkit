@@ -124,6 +124,30 @@ describe("Notion Save Webpage clip", () => {
     });
   });
 
+  describe("persistent live status", () => {
+    it("keeps one status element from loading to ready and fills it in place", async () => {
+      let finish: (
+        result: Awaited<ReturnType<PopupRuntime["readNotionArticleContent"]>>
+      ) => void = () => undefined;
+      const read: PopupRuntime["readNotionArticleContent"] = () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        });
+      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      const live = clipActionStatus()?.querySelector("[role='status']");
+      expect(live?.classList.contains("mbu-visually-hidden")).toBe(true);
+      expect(live?.textContent).toBe("本文を読み込んでいます");
+      await act(async () => {
+        finish(Result.succeed(BODY));
+        await flush(dom.window);
+      });
+      expect(clipActionStatus()?.querySelector("[role='status']")).toBe(live);
+      expect(live?.textContent).toBe("本文を読み込みました。");
+    });
+  });
+
   describe("added blocks", () => {
     const divider = { divider: {}, type: "divider" };
     const withBlocks = (
@@ -429,11 +453,19 @@ describe("Notion Save Webpage clip", () => {
         (button) => button.textContent
       )
     ).toContain("再試行");
-    const status = clipActionStatus();
-    expect(status?.id).toBeTruthy();
+    const reason = clipActionStatus()?.querySelector(".notion-error-message");
+    expect(reason?.id).toBeTruthy();
+    expect(clipActionGroup().getAttribute("aria-describedby")).toBe(reason?.id);
     expect(saveButton().getAttribute("aria-describedby")?.split(" ")).toContain(
-      status?.id
+      reason?.id
     );
+    expect(
+      dom.window.document
+        .getElementById(
+          clipActionGroup().getAttribute("aria-describedby") ?? ""
+        )
+        ?.querySelector("button")
+    ).toBeNull();
     await chooseClipAction("リンクのみ");
     expect(
       saveButton().getAttribute("aria-describedby")?.split(" ")

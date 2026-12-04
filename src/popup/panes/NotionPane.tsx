@@ -253,7 +253,7 @@ function NotionClipEditor({
   titleRef,
 }: NotionClipEditorProps): React.JSX.Element {
   const { busy, draft } = active;
-  const contentStatusId = useId();
+  const contentReasonId = useId();
   const blocked =
     changed ||
     localUnavailable ||
@@ -313,7 +313,7 @@ function NotionClipEditor({
           disabled={Boolean(busy)}
           form={draft.form}
           onEdit={editForm}
-          statusId={contentStatusId}
+          reasonId={contentReasonId}
         />
       }
       destinationState={destinationState}
@@ -321,7 +321,7 @@ function NotionClipEditor({
       error={error}
       headingId={headingId}
       changeInput={changeInput}
-      contentStatusId={content.plan.blocked ? contentStatusId : undefined}
+      contentReasonId={content.plan.blocked ? contentReasonId : undefined}
       createOption={createOption}
       manageForms={manageForms}
       openTokenSettings={openTokenSettings}
