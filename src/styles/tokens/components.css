@@ -11,4 +11,8 @@
 @import "./components/button.css";
 @import "./components/popup-controls.css";
 @import "./components/popup-menu.css";
-@import "./components/popup-misc.css";
+@import "./components/popup-pane-options.css";
+@import "./components/popup-notion-form-rows.css";
+@import "./components/popup-notion-settings.css";
+@import "./components/popup-notion-clip.css";
+@import "./components/popup-search-groups.css";
