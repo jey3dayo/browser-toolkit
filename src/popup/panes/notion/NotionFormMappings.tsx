@@ -3,13 +3,9 @@ import { SortableList } from "@/components/SortableList";
 import { Fieldset } from "@/components/shared/Fieldset";
 import { t } from "@/i18n";
 import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
-import {
-  NotionAddFieldMenu,
-  NotionFieldMenu,
-} from "@/popup/panes/notion/NotionFieldMenu";
+import { NotionAddFieldMenu } from "@/popup/panes/notion/NotionFieldMenu";
 import {
   CoverSourceSelect,
-  FieldPanel,
   FieldSourceSelect,
   type SourceChange,
   TitlePanel,
@@ -17,10 +13,13 @@ import {
 } from "@/popup/panes/notion/NotionFieldPanels";
 import { NotionFieldRow } from "@/popup/panes/notion/NotionFieldRow";
 import type { AdditionalFieldProps } from "@/popup/panes/notion/NotionPropertyInputs";
+import {
+  fieldKey,
+  NotionSortableFieldRow,
+} from "@/popup/panes/notion/NotionSortableFieldRow";
 import type { FieldFlag } from "@/popup/panes/notion/notionFieldRows";
 import {
   coverRowValue,
-  fieldRowValue,
   titleRowValue,
   urlRowName,
   urlRowValue,
@@ -42,8 +41,6 @@ import type {
 const TITLE_KEY = "fixed:title";
 const URL_KEY = "fixed:url";
 const COVER_KEY = "fixed:cover";
-
-const fieldKey = (propertyId: string) => `field:${propertyId}`;
 
 type FocusTarget =
   | { kind: "add" }
@@ -114,94 +111,6 @@ function errorRowKeys(
       .filter(({ id }) => errors.properties.has(id))
       .map(({ id }) => fieldKey(id)),
   ];
-}
-
-function SortableFieldRow({
-  disabled,
-  entry,
-  error,
-  expanded,
-  onChange,
-  onCreateOption,
-  onEdit,
-  onFieldFlagChange,
-  onFieldRemove,
-  onFieldReplace,
-  onSourceChange,
-  onToggle,
-  panelId,
-  property,
-  setting,
-  source,
-  unassigned,
-}: {
-  disabled: boolean;
-  entry?: NotionPropertyValue;
-  error?: string;
-  expanded: boolean;
-  onChange: (value: NotionPropertyValue) => void;
-  onCreateOption: NotionFormMappingsProps["onCreateOption"];
-  onEdit: (property: NotionProperty) => void;
-  onFieldFlagChange: NotionFormMappingsProps["onFieldFlagChange"];
-  onFieldRemove: (property: NotionProperty) => void;
-  onFieldReplace: NotionFormMappingsProps["onFieldReplace"];
-  onSourceChange: SourceChange;
-  onToggle: (key: string) => void;
-  panelId: string;
-  property: NotionProperty;
-  setting: NotionFieldSetting | undefined;
-  source: NotionFieldMapping["source"];
-  unassigned: NotionProperty[];
-}): React.JSX.Element {
-  const key = fieldKey(property.id);
-  const toggle = useCallback(() => onToggle(key), [key, onToggle]);
-  const edit = useCallback(() => onEdit(property), [onEdit, property]);
-  return (
-    <NotionFieldRow
-      expanded={expanded}
-      hidden={Boolean(setting?.hidden)}
-      icon={notionPropertyIcon(property.type)}
-      menu={
-        <NotionFieldMenu
-          disabled={disabled}
-          onEdit={onEdit}
-          onFlagChange={onFieldFlagChange}
-          onRemove={onFieldRemove}
-          onReplace={onFieldReplace}
-          property={property}
-          setting={setting}
-          source={source}
-          unassigned={unassigned}
-        />
-      }
-      name={property.name}
-      onEdit={edit}
-      onToggle={toggle}
-      panelId={panelId}
-      panelKey={key}
-      required={Boolean(setting?.required)}
-      value={fieldRowValue(source, property, entry)}
-      valueEditor={
-        <FieldSourceSelect
-          disabled={disabled}
-          hidden={Boolean(setting?.hidden)}
-          onChange={onSourceChange}
-          property={property}
-          source={source}
-        />
-      }
-    >
-      <FieldPanel
-        disabled={disabled}
-        entry={entry}
-        error={error}
-        onChange={onChange}
-        onCreateOption={onCreateOption}
-        property={property}
-        source={source}
-      />
-    </NotionFieldRow>
-  );
 }
 
 export function NotionFormMappings({
@@ -478,7 +387,7 @@ export function NotionFormMappings({
           onReorder={reorder}
         >
           {(property) => (
-            <SortableFieldRow
+            <NotionSortableFieldRow
               disabled={disabled}
               entry={entries.get(property.id)}
               error={errors?.properties.get(property.id)}
