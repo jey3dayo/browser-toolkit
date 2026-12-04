@@ -23,6 +23,7 @@ import {
 } from "@/schemas/notion";
 import {
   isEmptyNotionValue,
+  isUncheckedCheckbox,
   missingRequiredPropertyIds,
 } from "@/utils/notion_field_settings";
 import { getNotionDatabaseSchema } from "./notion_destinations";
@@ -224,7 +225,7 @@ function buildPageBody(
       return Result.fail({ kind: "validation", propertyId });
     }
     seenIds.add(propertyId);
-    if (!isEmptyNotionValue(value.value)) {
+    if (!(isEmptyNotionValue(value.value) || isUncheckedCheckbox(value))) {
       const write = encodeProperty(property, value);
       if (!write) {
         return Result.fail({ kind: "validation", propertyId });

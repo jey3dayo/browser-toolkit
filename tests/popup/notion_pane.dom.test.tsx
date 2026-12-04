@@ -1409,7 +1409,7 @@ describe("Notion form editor", () => {
           {
             title: tab?.title ?? "初期タイトル",
             url: tab?.url ?? preset,
-            values: [{ propertyId: "pinned", type: "checkbox", value: false }],
+            values: [],
           },
         ]);
         await click("クリップ画面に戻る");

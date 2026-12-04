@@ -600,7 +600,6 @@ describe("Notion runtime listener", () => {
       expect(typeof body === "string" ? JSON.parse(body) : body).toEqual({
         parent: { data_source_id: SOURCE, type: "data_source_id" },
         properties: {
-          check: { checkbox: false },
           notes: {
             rich_text: [{ text: { content: "Fixed note" }, type: "text" }],
           },

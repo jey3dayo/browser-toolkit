@@ -33,6 +33,13 @@ export function isEmptyNotionValue(
   return value === "" || (Array.isArray(value) && value.length === 0);
 }
 
+export function isUncheckedCheckbox({
+  type,
+  value,
+}: NotionPropertyValue): boolean {
+  return type === "checkbox" && value === false;
+}
+
 export function missingRequiredPropertyIds(
   properties: readonly NotionProperty[],
   values: readonly NotionPropertyValue[],

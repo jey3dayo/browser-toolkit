@@ -320,7 +320,6 @@ export const settings = {
     pageTitle: "ページタイトル",
     pageUrl: "ページ URL",
     refresh: "再取得",
-    removeDefault: "「{{name}}」の割当を解除",
     repairDestination: "保存先の確認が必要です",
     retryCreatedDestination:
       "保存先を確認できません。フォーム一覧で保存先を再取得してください。",

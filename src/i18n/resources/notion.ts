@@ -174,7 +174,6 @@ export const notionPane = {
   },
   moreFields: "さらに{{count}}件のフィールド",
   noSelection: "未選択",
-  omitValue: "未指定に戻す",
   openPage: "Notion で開く",
   openSettings: "設定を開く",
   originMapping: "元 URL → {{name}}",

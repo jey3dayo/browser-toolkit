@@ -1461,7 +1461,7 @@ describe("Notion API", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
-  it("writes exactly eleven supported types, omits blanks, and preserves false", async () => {
+  it("writes exactly eleven supported types, omits blanks and an unchecked checkbox", async () => {
     network
       .mockResolvedValueOnce(Response.json(source()))
       .mockResolvedValueOnce(page());
@@ -1491,7 +1491,6 @@ describe("Notion API", () => {
     expect(requestBody(1)).toEqual({
       parent: { data_source_id: SOURCE, type: "data_source_id" },
       properties: {
-        check: { checkbox: false },
         count: { number: 12.5 },
         date: { date: { start: "2028-02-29" } },
         email: { email: "me@example.test" },
