@@ -20,6 +20,7 @@ import type {
 } from "@/schemas/notion";
 import {
   isEmptyNotionValue,
+  isUncheckedCheckbox,
   missingRequiredPropertyIds,
   orderNotionProperties,
 } from "@/utils/notion_field_settings";
@@ -238,16 +239,10 @@ function NotionAdditionalFields({
           ...input.values.filter(
             ({ propertyId }) => propertyId !== next.propertyId
           ),
-          ...(isEmptyNotionValue(next.value) ? [] : [next]),
+          ...(isEmptyNotionValue(next.value) || isUncheckedCheckbox(next)
+            ? []
+            : [next]),
         ],
-      }),
-    [input, onChange]
-  );
-  const removeAdditional = useCallback(
-    (propertyId: string) =>
-      onChange({
-        ...input,
-        values: input.values.filter((entry) => entry.propertyId !== propertyId),
       }),
     [input, onChange]
   );
@@ -264,7 +259,6 @@ function NotionAdditionalFields({
           message={messages.get(property.id)}
           onChange={changeAdditional}
           onCreateOption={onCreateOption}
-          onRemove={removeAdditional}
           property={property}
           required={settings.get(property.id)?.required}
         />
@@ -299,7 +293,6 @@ function NotionAdditionalFields({
                   property={property}
                   onChange={changeAdditional}
                   onCreateOption={onCreateOption}
-                  onRemove={removeAdditional}
                 />
               ))
             : null}
@@ -333,35 +326,15 @@ function NotionCoverField({
 
 function NotionPreviewField({
   message,
-  onRemove,
   ...field
 }: AdditionalFieldProps & {
   message?: string;
-  onRemove: (propertyId: string) => void;
 }): React.JSX.Element {
-  const { id, type, name } = field.property;
-  const omit = useCallback(() => onRemove(id), [id, onRemove]);
   return (
     <AdditionalNotionField
       {...field}
       showTypeIcon
-      supplement={
-        <>
-          {type === "checkbox" && field.entry ? (
-            <Button
-              aria-label={t("settings.notion.removeDefault", { name })}
-              disabled={field.disabled}
-              onClick={omit}
-              size="small"
-              type="button"
-              variant="ghost"
-            >
-              {t("notionPane.omitValue")}
-            </Button>
-          ) : null}
-          {message ? <Hint role="status">{message}</Hint> : null}
-        </>
-      }
+      supplement={message ? <Hint role="status">{message}</Hint> : null}
     />
   );
 }

@@ -90,7 +90,7 @@
 | その他の `url`／`rich_text`／`date` | 型に合う固定値、または「初期値なし（クリップ時に入力可）」 | リンク、Memo、日付を必要な記事で変更できる。固定値だけを列 ID と型で `defaults` に記録する。 |
 | `select`／`status` | 既存候補一つ（例「Inbox」）、または初期値なし | 候補 ID で記録し、表示は名前。クリップ時に選び直せる。 |
 | `multi_select` | 既存候補の組み合わせ（例「tech」）、または初期値なし | 選んだ ID の配列を記録する。クリップ時に追加・解除できる。 |
-| `checkbox` | 固定のオン／オフ、または初期値なし | 明示した `true`／`false` を保持する。未指定のままならプロパティ値を送らず、Notion 側の既定動作に任せる。 |
+| `checkbox` | 固定のオン／オフ、または初期値なし | フォーム編集では固定の `true`／`false` を保持する。クリップ時は、チェックしたときだけ `true` を送り、未チェックならプロパティ値を送らない（Notion 側では未チェック表示で、明示の `false` と実質的に変わらない。[本人決定](https://github.com/jey3dayo/browser-toolkit/issues/386#issuecomment-7397486055)）。 |
 | 画像、ファイル、本文・非対応型 | 今回選べる値ソースなし | Main Image、Author Avatar、Website Icon、Page Screenshot 等は送信内容・取得権限が異なるため、Bookmark の候補に出さない。 |
 
 ＊は **Bookmark を保存する時点** の必須入力である。元ページの URL は拡張側の必須項目であり、Notion の全 URL 列を必須にはしない。任意項目の「空（Empty）」と「クリップ時に手入力」は、今回は一つの「初期値なし」で表す。手入力しなければその列を送らない。入力を毎回強制するモードや、Notion 側の既定値を空で上書きするモードを区別しない。[フォームの保存形式](../../../src/schemas/notion.ts) · [タブからの初期化](../../../src/popup/panes/notion/notionClipInput.ts) · [固定値の読み書き](../../../src/popup/panes/notion/notionPropertyValues.ts)

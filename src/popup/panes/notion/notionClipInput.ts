@@ -21,6 +21,7 @@ import {
   NotionWebUrlSchema,
   notionFormContent,
 } from "@/schemas/notion";
+import { isUncheckedCheckbox } from "@/utils/notion_field_settings";
 
 export type NotionTabInput = {
   id?: number;
@@ -315,7 +316,7 @@ export function createNotionClipDraft(
       ...(coverUrl && { coverUrl }),
       title: readTitle(form, schema, tab, metadata ?? {}, input.title),
       url: tab.url ?? input.url,
-      values,
+      values: values.filter((entry) => !isUncheckedCheckbox(entry)),
     },
     missing,
     review,

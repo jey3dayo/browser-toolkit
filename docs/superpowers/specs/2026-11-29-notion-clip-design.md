@@ -57,7 +57,7 @@
 | `url` | 保存先の URL 列をフォーム作成時に指定します。URL 列が1つなら自動選択、複数なら選択します。その列にタブの URL を入れ、取得できなければフォームの初期値を使います。保存する元ページの URL は必須の HTTP(S) とし、他の URL 列は通常の任意項目として扱います。 |
 | `rich_text` | プレーンテキストを1つのテキスト要素で送ります。 |
 | `select` / `multi_select` / `status` | スキーマにある選択肢の ID を送ります。`status` は単一選択です。選択肢をフォームから増やす機能は対象外です。 |
-| `checkbox` | チェック状態を真偽値で送ります。明示的な `false` を保持します。 |
+| `checkbox` | チェックしたときだけ `true` を送ります。未チェックのときはプロパティを送りません。Notion 側では未チェック表示になり、明示的な `false` と実質的に変わらないためです（[本人決定](https://github.com/jey3dayo/browser-toolkit/issues/386#issuecomment-7397486055)）。 |
 | `date` | 日付のみを選び、`date.start` に `YYYY-MM-DD` を送ります。 |
 
 各型の任意欄は空ならリクエストから省きます。タイトルと元ページ URL は入力値を検証します。テキスト要素と URL は各2,000文字、複数選択は100件を上限とし、送信 JSON は500 KB以内にします。数式や関連付けなどの対象外プロパティは入力欄にも作成リクエストにも含めません。[Notion リクエスト上限](https://developers.notion.com/reference/request-limits#size-limits)
