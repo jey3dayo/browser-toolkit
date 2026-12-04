@@ -32,6 +32,7 @@ import type {
 } from "@/schemas/notion";
 import { isNotionAuthError } from "@/utils/notion_auth_error";
 import {
+  notionDatabaseUrl,
   notionDestinationDetails,
   notionDestinationId,
 } from "@/utils/notion_destination";
@@ -251,7 +252,14 @@ function CurrentNotionDestination({
         <Icon aria-hidden="true" name="table" size={16} />
       </span>
       <span className="notion-destination-text">
-        <TruncatedText className="notion-destination-name" text={label} />
+        <a
+          className="notion-destination-link"
+          href={notionDatabaseUrl(current)}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          <TruncatedText className="notion-destination-name" text={label} />
+        </a>
         {details ? (
           <TruncatedText
             className="notion-destination-details"

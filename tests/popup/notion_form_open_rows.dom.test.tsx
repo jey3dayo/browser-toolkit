@@ -179,7 +179,6 @@ describe("Notion form rows: opening and focus", () => {
       clipAction: "webpage-content",
       content: {
         blocks: [{ position: "after", type: "divider" }],
-        pageContent: true,
       },
     };
     await renderRows(form);
@@ -293,7 +292,6 @@ describe("Notion form rows: Bookmark pauses added blocks", () => {
         },
         { position: "after", text: "メモ", type: "paragraph" },
       ],
-      pageContent: true,
     },
   };
   const imageToggle = () => getButton("「ブロック 1（画像）」の編集欄");

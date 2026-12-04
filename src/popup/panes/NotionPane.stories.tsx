@@ -1064,7 +1064,6 @@ export const SaveWebpageAddedBlocks: Story = {
               url: "https://images.example.com/banner.png",
             },
           ],
-          pageContent: true,
         },
       },
       {
@@ -1108,7 +1107,6 @@ export const SaveWebpageBlockOmitted: Story = {
               { position: "before", source: "site-icon", type: "image" },
               { position: "after", type: "divider" },
             ],
-            pageContent: true,
           },
         },
         { readContent: async () => Result.succeed(storyBody) }

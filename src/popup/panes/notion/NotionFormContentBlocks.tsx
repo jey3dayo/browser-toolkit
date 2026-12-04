@@ -484,7 +484,6 @@ export function NotionFormContentBlocks({
   editingPaused,
   errors,
   onChange,
-  pageContent,
   rows,
   submitAttempt,
 }: {
@@ -492,7 +491,6 @@ export function NotionFormContentBlocks({
   editingPaused: boolean;
   errors?: ReadonlyMap<string, string>;
   onChange: (rows: FormBlockRow[]) => void;
-  pageContent: boolean;
   rows: FormBlockRow[];
   submitAttempt: number;
 }): React.JSX.Element {
@@ -595,7 +593,7 @@ export function NotionFormContentBlocks({
           icon="file-text"
           name={t("settings.notion.pageContentRow")}
           required={false}
-          value={pageContentValue(pageContent)}
+          value={pageContentValue()}
         />
       ),
     [
@@ -606,7 +604,6 @@ export function NotionFormContentBlocks({
       errors,
       id,
       open,
-      pageContent,
       remove,
       displayedIds,
       toggle,

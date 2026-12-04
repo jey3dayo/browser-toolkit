@@ -133,8 +133,8 @@ export const MappingsLight: Story = {
     const controls = [
       destination,
       detection,
-      saveMethod,
       fields,
+      saveMethod,
       content,
       save,
     ];
@@ -156,8 +156,9 @@ export const MappingsLight: Story = {
     ).not.toBeInTheDocument();
     const settings = canvas.getByRole("group", { name: "フォーム設定" });
     await expect(settings).toContainElement(detection);
-    await expect(settings).toContainElement(saveMethod);
+    await expect(settings).not.toContainElement(saveMethod);
     await expect(settings).not.toContainElement(fields);
+
     await expect(content).toHaveTextContent(
       "「リンクのみ」では本文を保存しません。"
     );
@@ -180,9 +181,6 @@ export const ContentPausedOnBookmark: Story = {
     const canvas = within(canvasElement);
     await openEditor(canvas);
     const content = canvas.getByRole("group", { name: "本文" });
-    await expect(
-      within(content).getByRole("switch", { name: "本文を保存" })
-    ).toHaveAttribute("aria-disabled", "true");
     await expect(
       within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
     ).toBeDisabled();
@@ -215,21 +213,12 @@ export const SaveWebpageContent: Story = {
     );
 
     const content = canvas.getByRole("group", { name: "本文" });
-    const body = within(content).getByRole("switch", { name: "本文を保存" });
-    await expect(body).toBeChecked();
     await userEvent.click(
       within(content).getByRole("combobox", { name: "本文の先頭に置く画像" })
     );
     await userEvent.click(
       await page.findByRole("option", { name: "サイトアイコン" })
     );
-    await userEvent.click(body);
-    await expect(body).not.toBeChecked();
-    await expect(
-      canvas.queryByText(
-        "本文を保存せず、先頭の画像も置かないため、「リンクのみ」と同じ結果になります。"
-      )
-    ).toBeNull();
 
     const editor = canvas.getByRole("form", { name: "新規フォーム" });
     await userEvent.click(
@@ -244,9 +233,6 @@ export const SaveWebpageContent: Story = {
     await expect(
       canvas.getByRole("radio", { name: "Web ページ" })
     ).toBeChecked();
-    await expect(
-      within(saved).getByRole("switch", { name: "本文を保存" })
-    ).not.toBeChecked();
     await expect(
       within(saved).getByRole("combobox", { name: "本文の先頭に置く画像" })
     ).toHaveTextContent("サイトアイコン");
@@ -683,6 +669,12 @@ export const DestinationSearchDark: Story = {
     await expect(
       canvas.getByRole("link", { name: "Notion で開く" })
     ).toHaveAttribute("href", "https://app.notion.com/p/web-clips");
+    const nameLink = canvas.getByRole("link", { name: "Web Clips" });
+    await expect(nameLink).toHaveAttribute(
+      "href",
+      "https://app.notion.com/p/web-clips"
+    );
+    await expect(nameLink).toHaveAttribute("target", "_blank");
     const trigger = canvas.getByRole("button", { name: "保存先を変更" });
     await userEvent.click(trigger);
     const search = canvas.getByRole("combobox", { name: "保存先を検索" });
@@ -1338,7 +1330,7 @@ export const ContentBlockAddToEmpty: Story = {
   args: {
     runtime: storyRuntime({
       ...contentBlocksForm,
-      content: { pageContent: true },
+      content: {},
     }),
   },
   globals: { theme: "light" },
@@ -1383,7 +1375,7 @@ export const ContentBlockPositionInRow: Story = {
   args: {
     runtime: storyRuntime({
       ...contentBlocksForm,
-      content: { pageContent: true },
+      content: {},
     }),
   },
   globals: { theme: "light" },

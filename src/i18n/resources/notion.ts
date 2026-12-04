@@ -36,12 +36,6 @@ export const notionPane = {
   chooseForm: "「{{name}}」を選択",
   clipAction: {
     bookmark: "リンクのみ",
-    description: {
-      webpageBlocks:
-        "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。",
-      webpageEmpty:
-        "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。",
-    },
     webpageContent: "Web ページ",
   },
   clipAgain: "クリップ画面に戻る",
@@ -207,7 +201,6 @@ export const notionPane = {
   summary: {
     blocks: "追加ブロック {{count}} 件",
     contentImage: "先頭画像: {{source}}",
-    noBody: "本文を保存しない",
   },
   switchDestination: "保存先を切り替え",
   switchDestinationShort: "切り替え",

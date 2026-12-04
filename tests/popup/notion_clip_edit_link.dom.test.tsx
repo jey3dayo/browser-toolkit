@@ -188,17 +188,6 @@ describe("Notion clip link to the form editor (D-6)", () => {
       expect(getButton(EDIT_CONTENT).closest("label")).toBeNull();
     });
 
-    it("closes the region when the form keeps the body off", async () => {
-      const { runtime } = clipRuntime({
-        ...WEBPAGE_FORM,
-        content: { pageContent: false },
-      });
-      await renderDirect(runtime);
-
-      expect(statusRegion().lastElementChild).toBe(getButton(EDIT_CONTENT));
-      expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
-    });
-
     it("leaves with the region when this clip is switched to Bookmark", async () => {
       const { runtime } = clipRuntime(WEBPAGE_FORM, async () =>
         Result.fail("empty")
