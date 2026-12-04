@@ -2249,6 +2249,7 @@ describe("Notion Options management", () => {
         ...FORM,
         clipAction: "webpage-content",
         content: { imageSource: "main-image", pageContent: true },
+        coverSource: "main-image",
       };
       const { runtime } = testRuntime({
         forms: [sameSettingsAsNewForm],

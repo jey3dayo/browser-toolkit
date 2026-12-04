@@ -173,7 +173,7 @@ export function useNotionFormEditor({
   const [detectExistingPages, setDetectExistingPages] = useState(
     initial.detectExistingPages
   );
-  const [coverSource, setCoverSource] = useState(form?.coverSource);
+  const [coverSource, setCoverSource] = useState(initial.coverSource);
   const [fieldSources, setFieldSources] = useState<NotionFieldMapping[]>(
     () => form?.fieldSources ?? []
   );
@@ -560,7 +560,7 @@ export function useNotionFormEditor({
     JSON.stringify(editedContent) !==
       JSON.stringify(storedFormContent(initial.content)) ||
     selectedUrlId !== initialUrlId ||
-    coverSource !== form?.coverSource ||
+    coverSource !== initial.coverSource ||
     JSON.stringify(fieldSources) !== JSON.stringify(form?.fieldSources ?? []) ||
     !sameFieldSettings(fieldRows, fieldSettings, form?.fieldSettings ?? []) ||
     Boolean(
@@ -594,9 +594,9 @@ export function useNotionFormEditor({
         setDismissedRecommended(new Set());
         if (form) {
           setDetectExistingPages(false);
+          setCoverSource(undefined);
         }
         setInputDraft(EMPTY_NOTION_INPUT);
-        setCoverSource(undefined);
         setFieldSources([]);
         setFieldSettings([]);
         setSubmitted(false);
@@ -624,7 +624,7 @@ export function useNotionFormEditor({
                   )?.name
               )
               .filter(Boolean),
-            ...(coverSource ? [t("notionPane.cover")] : []),
+            ...(form && coverSource ? [t("notionPane.cover")] : []),
           ]
         : [];
       if (names.length === 0) {

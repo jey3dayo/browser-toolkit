@@ -20,6 +20,7 @@ import {
   FORM,
   menuItems,
   noop,
+  openRow,
   PAGE,
   registerNotionPaneFixture,
   renderFormEditor,
@@ -127,6 +128,12 @@ const switchOf = (label: string): HTMLElement => {
 };
 const DESTINATION_WARNING = /保存先を変更すると[^\n]*/u;
 const bodyText = () => dom.window.document.body.textContent ?? "";
+const coverRowText = () =>
+  [...dom.window.document.querySelectorAll(".notion-row")]
+    .find(
+      (row) => row.querySelector(".notion-row-name")?.textContent === "表紙"
+    )
+    ?.textContent?.replace("表紙", "") ?? "";
 const rowNames = () =>
   [...dom.window.document.querySelectorAll(".notion-row-name")].map(
     (element) => element.textContent
@@ -282,13 +289,41 @@ describe("new Notion form defaults", () => {
     expect(switchOf("既存ページを検出").getAttribute("aria-checked")).toBe(
       "true"
     );
+    expect(coverRowText()).toContain("メイン画像");
     await click("フォームを保存");
     expect(savedForms(requests)[0]).toMatchObject({
       clipAction: "webpage-content",
       content: { imageSource: "main-image", pageContent: true },
+      coverSource: "main-image",
       detectExistingPages: true,
       urlPropertyId: sourceUrl.id,
     });
+  });
+
+  it("saves no cover when the user turns the cover off", async () => {
+    const requests = await openNewForm([sourceUrl]);
+    await openRow("表紙");
+    await chooseFromSelect("「表紙」の値の取得元", "なし");
+    expect(coverRowText()).not.toContain("メイン画像");
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).not.toHaveProperty("coverSource");
+  });
+
+  it("keeps the main image cover when the destination is switched without touching it", async () => {
+    await openNewForm([sourceUrl]);
+    await chooseDestination("研究資料");
+    expect(destinationWarning()).not.toContain("表紙");
+    expect(coverRowText()).toContain("メイン画像");
+  });
+
+  it("keeps the cover off when the destination is switched after the user turned it off", async () => {
+    await openNewForm([sourceUrl]);
+    await openRow("表紙");
+    await chooseFromSelect("「表紙」の値の取得元", "なし");
+    await chooseDestination("研究資料");
+    expect(destinationWarning()).not.toContain("表紙");
+    await acceptDestinationWarning();
+    expect(coverRowText()).not.toContain("メイン画像");
   });
 
   it("keeps detection off when the database has no URL column", async () => {
@@ -815,5 +850,31 @@ describe("saved Notion forms keep their settings", () => {
     );
     expect(bodyText()).not.toContain("メイン画像");
     expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it("keeps a saved form without a cover on no cover and saves it unchanged", async () => {
+    const onDirtyChange = vi.fn();
+    const requests = await renderSaved(
+      { ...LEGACY_FORM, clipAction: "webpage-content" },
+      [sourceUrl],
+      onDirtyChange
+    );
+    expect(coverRowText()).not.toContain("メイン画像");
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).not.toHaveProperty("coverSource");
+  });
+
+  it("keeps the cover a saved form stored", async () => {
+    const onDirtyChange = vi.fn();
+    const requests = await renderSaved(
+      { ...LEGACY_FORM, coverSource: "site-icon" },
+      [sourceUrl],
+      onDirtyChange
+    );
+    expect(coverRowText()).toContain("サイトアイコン");
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+    await click("フォームを保存");
+    expect(savedForms(requests)[0]).toMatchObject({ coverSource: "site-icon" });
   });
 });
