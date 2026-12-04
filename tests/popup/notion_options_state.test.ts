@@ -175,13 +175,13 @@ describe("notionOptionsReducer の同一参照の契約", () => {
     ["focusTarget が既に空", { type: "focusHandled" }],
     ["一覧通知が同値", { notice: "editFormMissing", type: "noticeSet" }],
   ])(
-    "再描画回避の契約: %s のときは state を作り直さない（useState は同値で再描画しないため）",
+    "同一参照の契約: %s のときは同じ state 参照を返す（React が子の再描画を省けるように。pane 関数自体は実行され得る）",
     (_, action) => {
       expect(notionOptionsReducer(settled, action)).toBe(settled);
     }
   );
 
-  it("再描画回避の契約: 初期状態への一覧通知クリアも state を作り直さない", () => {
+  it("同一参照の契約: 初期状態への一覧通知クリアも同じ state 参照を返す", () => {
     expect(
       notionOptionsReducer(initialNotionOptionsState, {
         notice: null,

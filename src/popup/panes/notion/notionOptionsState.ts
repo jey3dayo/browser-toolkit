@@ -44,7 +44,7 @@ export const initialNotionOptionsState: NotionOptionsState = {
   view: null,
 };
 
-// 変化がなければ前の state を返し、useState と同じく再描画を起こさない
+// 変化がなければ前の state 参照を返し、React が子の再描画を省けるようにする（pane 関数自体は実行され得る）
 function settle(
   state: NotionOptionsState,
   next: NotionOptionsState
