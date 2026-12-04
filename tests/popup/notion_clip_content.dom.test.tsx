@@ -401,6 +401,30 @@ describe("Notion Save Webpage clip", () => {
     expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
   });
 
+  it("announces nothing-to-save from the status element that was already there", async () => {
+    const { runtime } = testRuntime({
+      forms: [
+        {
+          ...WEBPAGE_FORM,
+          content: {
+            blocks: [{ position: "after", source: "url", type: "bookmark" }],
+            pageContent: false,
+          },
+        },
+      ],
+      readArticle: async () => Result.succeed({}),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const live = clipActionStatus()?.querySelector("[role='status']");
+    expect(live?.textContent).toBe("");
+    await edit("タイトルのリンク", "ftp://files.example.test/report.pdf");
+    expect(clipActionStatus()?.querySelector("[role='status']")).toBe(live);
+    expect(live?.textContent).toBe(
+      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
+    );
+  });
+
   it("omits an unavailable content image with a notice and still saves the body", async () => {
     const { requests, runtime } = testRuntime({
       forms: [WEBPAGE_FORM],
