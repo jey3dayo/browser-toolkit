@@ -2,31 +2,19 @@ import {
   type FocusEvent,
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
 } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
-import {
-  ButtonRow,
-  PaneCard,
-  RowBetween,
-  Stack,
-} from "@/components/shared/Layout";
-import { ProgressStatus } from "@/components/shared/ProgressStatus";
-import { PaneSubtitle } from "@/components/shared/Typography";
+import { ButtonRow, PaneCard, Stack } from "@/components/shared/Layout";
 import { t } from "@/i18n";
 import type { NotionFocusRequest, PaneNavigator } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
+import { NotionOptionsList } from "@/popup/panes/notion/NotionOptionsList";
 import {
   CreatedNotionForm,
-  NotionDeleteConfirmation,
-  NotionDestinationsNotice,
-  NotionFormRows,
-  NotionFormsFeedback,
-  NotionFormsNotice,
   NotionOptionsLoading,
 } from "@/popup/panes/notion/NotionOptionsViews";
 import { NotionTokenSettings } from "@/popup/panes/notion/NotionTokenSettings";
@@ -137,7 +125,6 @@ export function NotionOptionsPane({
     };
   }, [dirty, navigationGuard, requestLeave]);
 
-  const id = useId();
   const newButton = useRef<HTMLButtonElement | null>(null);
   const rowButtons = useRef(new Map<string, HTMLElement>());
   const cancelDeleteButton = useRef<HTMLButtonElement | null>(null);
@@ -404,93 +391,27 @@ export function NotionOptionsPane({
           <NotionTokenSettings state={state} tokenInputRef={tokenInputRef} />
         ) : null}
       </Stack>
-      <section
-        aria-labelledby={id}
-        className="stack-sm"
-        data-testid="notion-forms"
-        ref={formsRef}
-        tabIndex={-1}
-      >
-        <RowBetween>
-          <PaneSubtitle id={id}>{t("settings.notion.forms")}</PaneSubtitle>
-          {forms ? (
-            <Button
-              aria-disabled={!hasToken}
-              disabled={Boolean(pendingDeletion)}
-              onClick={openNewEditor}
-              ref={newButton}
-              size="small"
-              type="button"
-              variant={newFormVariant(forms.length, hasToken)}
-            >
-              {t(
-                forms.length === 0
-                  ? "settings.notion.firstForm"
-                  : "notionPane.createForm"
-              )}
-            </Button>
-          ) : null}
-        </RowBetween>
-        <NotionFormsNotice notice={listNotice} />
-        <NotionFormsFeedback
-          count={forms?.length}
-          hasToken={hasToken}
-          onRetry={reload}
-          tokenAvailable={state.savedToken !== null}
-        />
-        {destinations.loading ? (
-          <ProgressStatus label={t("notionPane.loading")} standalone />
-        ) : null}
-        <NotionDestinationsNotice
-          error={destinations.error}
-          staleSince={destinations.staleSince}
-        />
-        {needsDestinationRefresh ? (
-          <ButtonRow>
-            <Button
-              onClick={destinations.refresh}
-              size="small"
-              type="button"
-              variant="ghost"
-            >
-              {t("settings.notion.refresh")}
-            </Button>
-          </ButtonRow>
-        ) : null}
-        <NotionFormRows
-          comparisons={comparisons}
-          destinations={destinations.options}
-          forms={forms}
-          loading={destinations.loading}
-          onClip={startClip}
-          onEdit={editForm}
-          onReload={order.reloadForms}
-          onReorder={order.reorder}
-          onRequestDeletion={deletion.request}
-          orderError={order.error}
-          pendingDeletion={pendingDeletion}
-          registerRow={registerRow}
-        />
-        {pendingDeletion ? (
-          <NotionDeleteConfirmation
-            blocked={deletion.blocked}
-            comparison={deletion.comparison}
-            deleting={deletion.deleting}
-            destination={destinationFor(pendingDeletion)}
-            error={deletion.error}
-            form={pendingDeletion}
-            onCancel={deletion.cancel}
-            onDelete={deletion.confirm}
-            cancelRef={cancelDeleteButton}
-          />
-        ) : null}
-      </section>
+      <NotionOptionsList
+        cancelDeleteRef={cancelDeleteButton}
+        comparisons={comparisons}
+        deletion={deletion}
+        destinations={destinations}
+        forms={forms}
+        formsRef={formsRef}
+        hasToken={hasToken}
+        listNotice={listNotice}
+        needsDestinationRefresh={needsDestinationRefresh}
+        newButtonRef={newButton}
+        onClip={startClip}
+        onEdit={editForm}
+        onNewForm={openNewEditor}
+        onReload={reload}
+        order={order}
+        registerRow={registerRow}
+        tokenAvailable={state.savedToken !== null}
+      />
     </PaneCard>
   );
-}
-
-function newFormVariant(count: number, hasToken: boolean): "ghost" | "primary" {
-  return count === 0 && hasToken ? "primary" : "ghost";
 }
 
 function NotionConnectionToggle({
