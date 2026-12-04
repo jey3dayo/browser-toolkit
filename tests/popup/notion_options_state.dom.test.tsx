@@ -313,18 +313,27 @@ describe("Notion Options pane state: token panel", () => {
     expect(tokenInput()).not.toBeNull();
   });
 
-  it("keeps the panel as the user left it across an edit round trip", async () => {
-    const { runtime } = testRuntime({ forms: [FORM] });
-    await renderPane(runtime);
-    await click(TOKEN_TOGGLE);
+  it.each([
+    { expanded: "false", open: false },
+    { expanded: "true", open: true },
+  ])(
+    "keeps the panel as the user left it ($expanded) across an edit round trip",
+    async ({ expanded, open }) => {
+      const { runtime } = testRuntime({ forms: [FORM] });
+      await renderPane(runtime);
+      if (open) {
+        await click(TOKEN_TOGGLE);
+      }
+      expect(toggleExpanded()).toBe(expanded);
 
-    await click(EDIT_ARTICLES);
-    expect(tokenInput()).toBeNull();
-    await click("キャンセル");
+      await click(EDIT_ARTICLES);
+      expect(tokenInput()).toBeNull();
+      await click("キャンセル");
 
-    expect(toggleExpanded()).toBe("true");
-    expect(tokenInput()).not.toBeNull();
-  });
+      expect(toggleExpanded()).toBe(expanded);
+      expect(tokenInput() !== null).toBe(open);
+    }
+  );
 
   it("opens a closed panel and focuses the token input when the editor sends the user back to token settings", async () => {
     const { runtime } = testRuntime({
@@ -354,6 +363,45 @@ describe("Notion Options pane state: token panel", () => {
     await renderPane(runtime, { target: "notion-token" }, guard);
 
     expect(toggleExpanded()).toBe("true");
+    expect(active()).toBe(tokenInput());
+  });
+});
+
+describe("Notion Options pane state: repeated focus request", () => {
+  registerNotionPaneFixture();
+
+  async function focusElement(element: Element | null) {
+    if (!(element instanceof dom.window.HTMLElement)) {
+      throw new Error("Missing focusable element");
+    }
+    await act(async () => {
+      element.focus();
+      await flush(dom.window);
+    });
+  }
+
+  it("moves focus back to the forms section when the same target is requested again", async () => {
+    const { runtime } = testRuntime({ forms: [FORM] });
+    const guard = await renderPane(runtime, formsRequest());
+    expect(active()).toBe(formsSection());
+    await click(TOKEN_TOGGLE);
+    await focusElement(tokenInput());
+    expect(active()).toBe(tokenInput());
+
+    await renderPane(runtime, formsRequest(), guard);
+
+    expect(active()).toBe(formsSection());
+  });
+
+  it("moves focus back to the token input when the same target is requested again", async () => {
+    const { runtime } = testRuntime({ forms: [FORM] });
+    const guard = await renderPane(runtime, { target: "notion-token" });
+    expect(active()).toBe(tokenInput());
+    await focusElement(formsSection());
+    expect(active()).toBe(formsSection());
+
+    await renderPane(runtime, { target: "notion-token" }, guard);
+
     expect(active()).toBe(tokenInput());
   });
 });
