@@ -35,8 +35,11 @@
   },
   "overrides": [
     {
-      // Keep the Notion background entry point stable for runtime callers and tests.
-      "includes": ["src/background/notion.ts"],
+      // Keep the Notion entry points stable for runtime callers and tests.
+      "includes": [
+        "src/background/notion.ts",
+        "src/popup/notion_article_blocks.ts"
+      ],
       "linter": {
         "rules": {
           "performance": {
