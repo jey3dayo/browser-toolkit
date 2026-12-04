@@ -566,7 +566,12 @@ export function NotionFormContentBlocks({
       {hintId ? (
         <Hint id={hintId}>{t("settings.notion.blocksHint")}</Hint>
       ) : null}
-      <div className="notion-row-list" ref={rootRef}>
+      {/* 最初のブロックと同時にヒントが上に挿入されると、container-type の行リストが Chrome で高さ 0 になるため、状態ごとに作り直す */}
+      <div
+        className="notion-row-list"
+        key={hintId ? "filled" : "empty"}
+        ref={rootRef}
+      >
         <SortableList disabled={disabled} items={items} onReorder={reorder}>
           {renderRow}
         </SortableList>

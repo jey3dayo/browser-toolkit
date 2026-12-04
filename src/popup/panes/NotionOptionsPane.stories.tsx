@@ -1308,3 +1308,73 @@ export const FormCreated: Story = {
     );
   },
 };
+
+async function addContentBlock(
+  canvasElement: HTMLElement,
+  type: string
+): Promise<void> {
+  const canvas = within(canvasElement);
+  const page = within(canvasElement.ownerDocument.body);
+  await userEvent.click(canvas.getByRole("button", { name: "ブロックを追加" }));
+  await userEvent.click(await page.findByRole("menuitem", { name: type }));
+}
+
+async function expectBlocksRendered(
+  canvasElement: HTMLElement,
+  names: string[]
+): Promise<void> {
+  const canvas = within(canvasElement);
+  const blocks = canvas.getByRole("group", { name: "ページに入れるブロック" });
+  await expect(contentBlockNames(canvas)).toEqual(names);
+  const heights = [
+    ...blocks.querySelectorAll("li"),
+    ...blocks.querySelectorAll("[data-block-add]"),
+  ].map((element) => element.getBoundingClientRect().height);
+  await expect(heights).toHaveLength(names.length + 1);
+  await expect(heights.every((height) => height > 0)).toBe(true);
+}
+
+export const ContentBlockAddToEmpty: Story = {
+  args: {
+    runtime: storyRuntime({
+      ...contentBlocksForm,
+      content: { pageContent: true },
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    await openEditor(within(canvasElement));
+    await addContentBlock(canvasElement, "テキスト");
+    await expectBlocksRendered(canvasElement, ["ページ本文", "テキスト"]);
+    await addContentBlock(canvasElement, "画像");
+    await expectBlocksRendered(canvasElement, [
+      "ページ本文",
+      "テキスト",
+      "画像",
+    ]);
+    await addContentBlock(canvasElement, "区切り線");
+    await addContentBlock(canvasElement, "リンク（ブックマーク）");
+    await expectBlocksRendered(canvasElement, [
+      "ページ本文",
+      "テキスト",
+      "画像",
+      "区切り線",
+      "リンク（ブックマーク）",
+    ]);
+  },
+};
+
+export const ContentBlockAddToNewForm: Story = {
+  args: { runtime: createNotionFirstFormRuntime() },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await openCreationMethod(canvas));
+    await userEvent.click(
+      await canvas.findByRole("option", { name: "記事一覧" })
+    );
+    await canvas.findByRole("group", { name: "ページに入れるブロック" });
+    await addContentBlock(canvasElement, "区切り線");
+    await expectBlocksRendered(canvasElement, ["ページ本文", "区切り線"]);
+  },
+};
