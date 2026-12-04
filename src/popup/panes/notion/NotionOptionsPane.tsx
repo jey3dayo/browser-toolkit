@@ -1,4 +1,3 @@
-import { Result } from "@praha/byethrow";
 import {
   type FocusEvent,
   useCallback,
@@ -37,8 +36,8 @@ import {
   type OptionsView,
   resolveNotionFocusRequest,
 } from "@/popup/panes/notion/notionOptionsView";
-import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
+import { useNotionDeletion } from "@/popup/panes/notion/useNotionDeletion";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import {
   type NotionFormComparison,
@@ -51,11 +50,7 @@ import {
 import { useNotionOptionsEditing } from "@/popup/panes/notion/useNotionOptionsEditing";
 import { useNotionSettings } from "@/popup/panes/notion/useNotionSettings";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import type {
-  NotionDatabaseOption,
-  NotionError,
-  NotionForm,
-} from "@/schemas/notion";
+import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 
 import { notionDestinationId } from "@/utils/notion_destination";
 import { canRetryNotionError } from "@/utils/notion_rate_limit";
@@ -80,19 +75,6 @@ function canRetryDestinations(
     Boolean(failed || staleSince) &&
     !(error && !canRetryNotionError(error))
   );
-}
-
-function getDeletionAvailability(
-  comparisons: ReadonlyMap<string, NotionFormComparison>,
-  pending: NotionForm | null,
-  forms: NotionForm[] | null
-) {
-  const comparison = comparisons.get(pending?.id ?? "");
-  return {
-    blocked:
-      comparison?.blocked ?? !forms?.some((form) => form.id === pending?.id),
-    comparison,
-  };
 }
 
 function clipBlocked(
@@ -159,15 +141,9 @@ export function NotionOptionsPane({
   const newButton = useRef<HTMLButtonElement | null>(null);
   const rowButtons = useRef(new Map<string, HTMLElement>());
   const cancelDeleteButton = useRef<HTMLButtonElement | null>(null);
-  const deletePending = useRef<boolean>(false);
   const [view, setView] = useState<OptionsView | null>(null);
   const [newFormKey, setNewFormKey] = useState(0);
   const editor = view?.type === "new" || view?.type === "edit" ? view : null;
-  const [pendingDeletion, setPendingDeletion] = useState<NotionForm | null>(
-    null
-  );
-  const [deleting, setDeleting] = useState(false);
-  const [deletionError, setDeletionError] = useState<NotionError | null>(null);
   const [returnFocus, setReturnFocus] = useState<ReturnFocus | null>(null);
   const [listNotice, setListNotice] = useState<ListNotice | null>(null);
   const { forms, reload, setForms, showForms } = state;
@@ -193,8 +169,18 @@ export function NotionOptionsPane({
     resolvedForms,
     destinations.options
   );
-  const { blocked: deleteBlocked, comparison: pendingComparison } =
-    getDeletionAvailability(comparisons, pendingDeletion, forms);
+  const returnFocusTo = useCallback(
+    (formId?: string) => setReturnFocus({ formId }),
+    []
+  );
+  const deletion = useNotionDeletion({
+    comparisons,
+    forms,
+    returnFocusTo,
+    runtime,
+    setForms,
+  });
+  const { discardPending, pending: pendingDeletion } = deletion;
   const destinationFor = (form?: NotionForm) =>
     form && destinations.options?.get(notionDestinationId(form));
   const ready = state.local.status === "ready";
@@ -216,7 +202,7 @@ export function NotionOptionsPane({
     }
     handledFocus.current = focusRequest;
     setDirty(false);
-    setPendingDeletion(null);
+    discardPending();
     setReturnFocus(null);
     const requested = resolveNotionFocusRequest(focusRequest, forms, hasToken);
     setListNotice(requested.notice);
@@ -228,7 +214,7 @@ export function NotionOptionsPane({
       setTokenOpen(true);
     }
     setFocusTarget(requested.focus);
-  }, [focusRequest, forms, hasToken, ready]);
+  }, [discardPending, focusRequest, forms, hasToken, ready]);
 
   useEffect(() => {
     if (focusTarget) {
@@ -301,41 +287,6 @@ export function NotionOptionsPane({
       closeEditor();
     }
   }, [closeEditor, editing, reload]);
-
-  const closeDelete = useCallback(() => {
-    setReturnFocus({ formId: pendingDeletion?.id });
-    setPendingDeletion(null);
-    setDeletionError(null);
-  }, [pendingDeletion?.id]);
-
-  const deleteForm = useCallback(async () => {
-    const form = pendingDeletion;
-    if (!form || deleteBlocked || deletePending.current) {
-      return;
-    }
-    deletePending.current = true;
-    setDeleting(true);
-    setDeletionError(null);
-    const index =
-      forms?.findIndex(({ id: formId }) => formId === form.id) ?? -1;
-    const result = await sendNotionRequest(runtime, {
-      action: "notionMutateForm",
-      mutation: {
-        formId: form.id,
-        operation: "delete",
-        revision: form.revision,
-      },
-    });
-    deletePending.current = false;
-    setDeleting(false);
-    if (Result.isFailure(result)) {
-      setDeletionError(result.error);
-      return;
-    }
-    setForms(result.value);
-    setPendingDeletion(null);
-    setReturnFocus({ formId: result.value[index]?.id });
-  }, [deleteBlocked, forms, pendingDeletion, runtime, setForms]);
 
   const openNewEditor = useCallback(() => {
     if (hasToken) {
@@ -515,21 +466,21 @@ export function NotionOptionsPane({
           onEdit={editForm}
           onReload={order.reloadForms}
           onReorder={order.reorder}
-          onRequestDeletion={setPendingDeletion}
+          onRequestDeletion={deletion.request}
           orderError={order.error}
           pendingDeletion={pendingDeletion}
           registerRow={registerRow}
         />
         {pendingDeletion ? (
           <NotionDeleteConfirmation
-            blocked={deleteBlocked}
-            comparison={pendingComparison}
-            deleting={deleting}
+            blocked={deletion.blocked}
+            comparison={deletion.comparison}
+            deleting={deletion.deleting}
             destination={destinationFor(pendingDeletion)}
-            error={deletionError}
+            error={deletion.error}
             form={pendingDeletion}
-            onCancel={closeDelete}
-            onDelete={deleteForm}
+            onCancel={deletion.cancel}
+            onDelete={deletion.confirm}
             cancelRef={cancelDeleteButton}
           />
         ) : null}
