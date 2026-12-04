@@ -51,6 +51,8 @@ import {
 
 registerNotionPaneFixture();
 
+const DIGIT = /\d/u;
+
 describe("Notion Save Webpage clip", () => {
   const WEBPAGE_FORM: NotionForm = {
     ...FORM,
@@ -139,6 +141,20 @@ describe("Notion Save Webpage clip", () => {
       const live = clipActionStatus()?.querySelector("[role='status']");
       expect(live?.classList.contains("mbu-visually-hidden")).toBe(true);
       expect(live?.textContent).toBe("本文を読み込んでいます");
+      expect(live?.hasAttribute("aria-hidden")).toBe(false);
+      expect(live?.id).toBeTruthy();
+      expect(clipActionGroup().getAttribute("aria-describedby")).toBe(live?.id);
+      expect(
+        saveButton().getAttribute("aria-describedby")?.split(" ")
+      ).toContain(live?.id);
+      expect(
+        clipActionStatus()?.querySelector(".mbu-overlay-status-elapsed")
+      ).not.toBeNull();
+      const description = (saveButton().getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => dom.window.document.getElementById(id)?.textContent)
+        .join(" ");
+      expect(description).not.toMatch(DIGIT);
       await act(async () => {
         finish(Result.succeed(BODY));
         await flush(dom.window);
@@ -374,6 +390,11 @@ describe("Notion Save Webpage clip", () => {
       "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。"
     );
     expect(bodyText()).toContain(
+      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
+    );
+    expect(
+      clipActionStatus()?.querySelector("[role='status']")?.textContent
+    ).toBe(
       "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
     );
     await clickSave();

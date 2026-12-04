@@ -1400,6 +1400,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
   color: var(--color-text);
 }
 
+.notion-clip-action-options .mbu-radio-description {
+  word-break: auto-phrase;
+}
+
 @container (max-width: 520px) {
   .notion-clip-action-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1424,7 +1428,6 @@ body:not(.is-options) .content-body .notion-editor-footer {
   transform-origin: left center;
   transition:
     transform var(--motion-duration-fast) ease-out,
-    filter var(--motion-duration-fast) ease,
     text-decoration-color var(--motion-duration-fast) ease;
 }
 

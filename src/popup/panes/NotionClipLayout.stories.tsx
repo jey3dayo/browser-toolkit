@@ -59,6 +59,7 @@ const IMAGE_OMITTED =
 const BLOCKS_OMITTED =
   "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。";
 const URL_FORMAT_ERROR = "HTTP(S) の URL を2,000文字以内で入力してください。";
+const DIGIT = /\d/u;
 const LOADING = "本文を読み込んでいます";
 const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const RETRY = "再試行";
@@ -857,7 +858,9 @@ async function expectBodyOff(
     canvas.getByRole("radio", { name: "Web ページ" })
   ).toHaveAccessibleDescription(described);
   await Promise.all(
-    expected.map((text) => expect(within(status).getByText(text)).toBeVisible())
+    expected.map((text) =>
+      expect(within(status).getAllByText(text).at(-1)).toBeVisible()
+    )
   );
   await Promise.all(
     absent.map((text) => expect(status.textContent).not.toContain(text))
@@ -913,14 +916,18 @@ export const BodyOffLinkOmittedBlocksSave: Story = {
     const url = canvas.getByRole("textbox", { name: TITLE_LINK });
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
     const status = statusOf(group);
+    const live = required(
+      status.querySelector<HTMLElement>('[role="status"]'),
+      "live status"
+    );
+    await expect(live).toHaveTextContent("");
     await userEvent.clear(url);
     await userEvent.type(url, "ftp://files.example.test/report.pdf");
     await waitFor(() =>
       expect(status).toHaveTextContent(`${NOTHING_TO_SAVE}${BLOCKS_OMITTED}`)
     );
-    await expect(
-      within(status).getByText(NOTHING_TO_SAVE).closest('[role="status"]')
-    ).not.toBeNull();
+    await expect(status.querySelector('[role="status"]')).toBe(live);
+    await expect(live).toHaveTextContent(NOTHING_TO_SAVE);
     await expect(canvas.getByText(BLOCKS_ONLY)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await waitFor(() =>
@@ -1038,6 +1045,12 @@ async function expectReadableClip(
   await expect(rowLabel).toHaveTextContent("保存方法");
   await expect(group).toHaveAccessibleName("保存方法");
   await expect(getComputedStyle(rowLabel).opacity).toBe("1");
+  const [first, second] = ["リンクのみ", "Web ページ"].map((name) =>
+    within(canvasElement).getByRole("radio", { name })
+  );
+  await expect(first?.getBoundingClientRect().top).toBe(
+    second?.getBoundingClientRect().top
+  );
   const parts = [
     rowLabel,
     ...canvasElement.querySelectorAll<HTMLElement>(
@@ -1154,9 +1167,8 @@ export const EditLinkWhileLoading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await loaded(canvas);
-    const status = statusOf(
-      canvas.getByRole("radiogroup", { name: "保存方法" })
-    );
+    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const status = statusOf(group);
     const live = required(
       status.querySelector<HTMLElement>('[role="status"]'),
       "live status"
@@ -1168,6 +1180,18 @@ export const EditLinkWhileLoading: Story = {
         .getAllByText(LOADING)
         .filter((node) => node !== live)
     ).toHaveLength(1);
+    await expect(live.hasAttribute("aria-hidden")).toBe(false);
+    await expect(group.getAttribute("aria-describedby")).toBe(live.id);
+    await expect(group).toHaveAccessibleDescription(LOADING);
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
+    await expect(save.getAttribute("aria-describedby")).toContain(live.id);
+    await expect(save).toHaveAccessibleDescription(
+      expect.stringContaining(LOADING)
+    );
+    await expect(save).not.toHaveAccessibleDescription(DIGIT);
+    await expect(
+      status.querySelector(".mbu-overlay-status-elapsed")
+    ).not.toBeNull();
     await expectEditLink(status, EDIT_CONTENT);
     await noHorizontalScroll();
   },

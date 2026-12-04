@@ -117,7 +117,7 @@ function hasReason({ action, plan, state }: NotionClipContentView): boolean {
   return action !== "bookmark" && plan.needsBody && state.status !== "ready";
 }
 
-function liveStatus(state: NotionContentState): string {
+function bodyStatus(state: NotionContentState): string {
   if (state.status === "ready") {
     return t("notionPane.content.loaded");
   }
@@ -147,16 +147,30 @@ function NotionClipContentNotice({
   if (action === "bookmark") {
     return null;
   }
+  const nothingToSave = !(
+    plan.blocked ||
+    plan.blocks.length > 0 ||
+    savesOnlyProperties(formContent)
+  );
+  const announcement = [
+    plan.needsBody ? bodyStatus(state) : "",
+    nothingToSave ? t("notionPane.content.nothingToSave") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const loading =
+    plan.needsBody && (state.status === "idle" || state.status === "loading");
   return (
     <Stack className="notion-clip-status" spacing="small">
-      {plan.needsBody ? (
-        <span className="mbu-visually-hidden" role="status">
-          {liveStatus(state)}
-        </span>
-      ) : null}
-      {plan.needsBody &&
-      (state.status === "idle" || state.status === "loading") ? (
-        <div aria-hidden="true" id={reasonId}>
+      <span
+        className="mbu-visually-hidden"
+        id={loading ? reasonId : undefined}
+        role="status"
+      >
+        {announcement}
+      </span>
+      {loading ? (
+        <div aria-hidden="true">
           <ProgressStatus label={t("notionPane.content.loading")} standalone />
         </div>
       ) : null}
@@ -182,11 +196,9 @@ function NotionClipContentNotice({
           </ButtonRow>
         </Stack>
       ) : null}
-      {plan.blocked ||
-      plan.blocks.length > 0 ||
-      savesOnlyProperties(formContent) ? null : (
-        <Hint role="status">{t("notionPane.content.nothingToSave")}</Hint>
-      )}
+      {nothingToSave ? (
+        <Hint aria-hidden="true">{t("notionPane.content.nothingToSave")}</Hint>
+      ) : null}
       {plan.truncated ? <Hint>{t("notionPane.content.truncated")}</Hint> : null}
       {plan.imageOmitted ? (
         <Hint>{t("notionPane.content.imageOmitted")}</Hint>
