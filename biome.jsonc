@@ -38,6 +38,7 @@
       // Keep the Notion entry points stable for runtime callers and tests.
       "includes": [
         "src/background/notion.ts",
+        "src/background/notion_destinations.ts",
         "src/popup/notion_article_blocks.ts"
       ],
       "linter": {
