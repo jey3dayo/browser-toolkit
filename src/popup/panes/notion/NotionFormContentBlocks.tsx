@@ -137,7 +137,7 @@ function SourcePanel<Source extends FormBlockSource>({
   );
 }
 
-function BlockPanel({
+function BlockContentPanel({
   block,
   disabled,
   error,
@@ -245,16 +245,79 @@ function BlockPanel({
   }
 }
 
+const POSITIONS = ["before", "after"] as const;
+
+function BlockPanel({
+  block,
+  disabled,
+  error,
+  id,
+  label,
+  onChange,
+}: {
+  block: NotionFormBlock;
+  disabled: boolean;
+  error?: string;
+  id: string;
+  label: string;
+  onChange: (block: NotionFormBlock) => void;
+}): React.JSX.Element {
+  const positionOptions = useMemo(
+    () =>
+      POSITIONS.map((value) => ({
+        label: t(
+          value === "before"
+            ? "settings.notion.blockPositionBefore"
+            : "settings.notion.blockPositionAfter"
+        ),
+        value,
+      })),
+    []
+  );
+  const changePosition = useCallback(
+    (value: string | null) => {
+      const position = POSITIONS.find((candidate) => candidate === value);
+      if (position) {
+        onChange({ ...block, position });
+      }
+    },
+    [block, onChange]
+  );
+  return (
+    <Stack spacing="small">
+      <BlockContentPanel
+        block={block}
+        disabled={disabled}
+        error={error}
+        id={id}
+        label={label}
+        onChange={onChange}
+      />
+      <Field
+        htmlFor={`${id}-position`}
+        label={t("settings.notion.blockPosition")}
+      >
+        <Select
+          disabled={disabled}
+          onValueChange={changePosition}
+          options={positionOptions}
+          triggerId={`${id}-position`}
+          value={block.position}
+          variant="pattern"
+        />
+      </Field>
+    </Stack>
+  );
+}
+
 function BlockMenu({
   disabled,
-  editable,
   id,
   label,
   onEdit,
   onRemove,
 }: {
   disabled: boolean;
-  editable: boolean;
   id: string;
   label: string;
   onEdit: (id: string) => void;
@@ -284,11 +347,9 @@ function BlockMenu({
         <Icon aria-hidden="true" name="ellipsis" size={16} />
       </MenuTrigger>
       <MenuPopup finalFocus={finalFocus}>
-        {editable ? (
-          <MenuItem icon="pencil" onClick={edit}>
-            {t("settings.notion.menu.edit")}
-          </MenuItem>
-        ) : null}
+        <MenuItem icon="pencil" onClick={edit}>
+          {t("settings.notion.menu.edit")}
+        </MenuItem>
         <MenuItem icon="close" onClick={remove}>
           {t("settings.notion.menu.removeBlock")}
         </MenuItem>
@@ -323,7 +384,6 @@ function BlockRow({
   row: FormBlockRow;
 }): React.JSX.Element {
   const { block, id } = row;
-  const editable = block.type !== "divider";
   const type = blockTypeLabel(block.type);
   const label = t("settings.notion.blockRow", { index, type });
   const toggle = useCallback(() => onToggle(id), [id, onToggle]);
@@ -340,7 +400,6 @@ function BlockRow({
       menu={
         <BlockMenu
           disabled={disabled}
-          editable={editable}
           id={id}
           label={label}
           onEdit={onEdit}
@@ -349,7 +408,7 @@ function BlockRow({
       }
       name={type}
       onEdit={editRow}
-      onToggle={editable ? toggle : undefined}
+      onToggle={toggle}
       panelId={panelId}
       panelKey={id}
       required={false}
@@ -442,15 +501,12 @@ export function NotionFormContentBlocks({
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [seenAttempt, setSeenAttempt] = useState(submitAttempt);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
-  const items = useMemo(
-    () => (rows.length > 0 ? contentRows(rows) : []),
-    [rows]
-  );
+  const items = useMemo(() => contentRows(rows), [rows]);
   const displayedIds = useMemo(
     () => items.flatMap(({ block, id: rowId }) => (block ? [rowId] : [])),
     [items]
   );
-  const hintId = rows.length > 0 ? `${id}-hint` : undefined;
+  const hintId = `${id}-hint`;
   const full = rows.length >= NOTION_FORM_BLOCK_LIMIT;
 
   if (submitAttempt !== seenAttempt) {
@@ -494,10 +550,6 @@ export function NotionFormContentBlocks({
     (type: NotionFormBlock["type"]) => {
       const row = { block: newFormBlock(type), id: crypto.randomUUID() };
       onChange([...rows, row]);
-      if (type === "divider") {
-        setFocusTarget({ id: row.id, kind: "menu" });
-        return;
-      }
       edit(row.id);
     },
     [edit, onChange, rows]
@@ -563,15 +615,8 @@ export function NotionFormContentBlocks({
 
   return (
     <Fieldset aria-describedby={hintId} legend={t("settings.notion.blocks")}>
-      {hintId ? (
-        <Hint id={hintId}>{t("settings.notion.blocksHint")}</Hint>
-      ) : null}
-      {/* 最初のブロックと同時にヒントが上に挿入されると、container-type の行リストが Chrome で高さ 0 になるため、状態ごとに作り直す */}
-      <div
-        className="notion-row-list"
-        key={hintId ? "filled" : "empty"}
-        ref={rootRef}
-      >
+      <Hint id={hintId}>{t("settings.notion.blocksHint")}</Hint>
+      <div className="notion-row-list" ref={rootRef}>
         <SortableList disabled={disabled} items={items} onReorder={reorder}>
           {renderRow}
         </SortableList>

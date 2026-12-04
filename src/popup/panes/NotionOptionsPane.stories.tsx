@@ -1378,3 +1378,27 @@ export const ContentBlockAddToNewForm: Story = {
     await expectBlocksRendered(canvasElement, ["ページ本文", "区切り線"]);
   },
 };
+
+export const ContentBlockPositionInRow: Story = {
+  args: {
+    runtime: storyRuntime({
+      ...contentBlocksForm,
+      content: { pageContent: true },
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await openEditor(canvas);
+    await addContentBlock(canvasElement, "区切り線");
+    await expectBlocksRendered(canvasElement, ["ページ本文", "区切り線"]);
+    await userEvent.click(
+      await canvas.findByRole("combobox", { name: "入れる場所" })
+    );
+    await userEvent.click(
+      await page.findByRole("option", { name: "本文の前" })
+    );
+    await expectBlocksRendered(canvasElement, ["区切り線", "ページ本文"]);
+  },
+};

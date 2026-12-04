@@ -440,10 +440,9 @@ export const UnopenableRows: Story = {
       within(pageBody).queryByRole("button", { name: ANY_ROW_CONTROL })
     ).toBeNull();
     await expect(
-      within(divider).queryByRole("button", { name: ANY_ROW_CONTROL })
-    ).toBeNull();
+      within(divider).getByRole("button", { name: ANY_TOGGLE })
+    ).toBeVisible();
     await expect(within(pageBody).queryAllByRole("button")).toHaveLength(0);
-    await expect(within(divider).getAllByRole("button")).toHaveLength(1);
     const toggleLeft = round(
       within(image)
         .getByRole("button", { name: ANY_TOGGLE })

@@ -407,8 +407,7 @@ const contentRows: Story["play"] = async ({ canvasElement }) => {
   const image = rowNamed(blocks, "画像");
   await expect(part(image, "chip-soft")).toHaveTextContent("著者アバター");
   const divider = rowNamed(blocks, "区切り線");
-  await expect(divider.querySelector(".notion-row-arrow")).toBeNull();
-  await expect(within(divider).queryAllByRole("button")).toHaveLength(1);
+  await expect(within(divider).queryAllByRole("button")).toHaveLength(2);
   const body = rowNamed(blocks, "ページ本文");
   await expect(part(body, "notion-row-empty")).toHaveTextContent("保存しない");
   await expect(within(body).queryByRole("button")).toBeNull();

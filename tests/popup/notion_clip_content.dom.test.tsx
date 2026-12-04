@@ -1098,7 +1098,7 @@ describe("Notion form clip action and content settings", () => {
     it("adds the four block types after the page content and saves their values", async () => {
       const requests = await openNewForm();
       await chooseSavedClipAction("Web ページ");
-      expect(blockRowNames()).toEqual([]);
+      expect(blockRowNames()).toEqual(["ページ本文"]);
       await addBlock("テキスト");
       expect(dom.window.document.activeElement).toBe(textArea());
       await writeText("出典メモ");
@@ -1217,7 +1217,7 @@ describe("Notion form clip action and content settings", () => {
         "「ブロック 1（区切り線）」の設定",
         "ブロックを外す"
       );
-      expect(blockRowNames()).toEqual([]);
+      expect(blockRowNames()).toEqual(["ページ本文"]);
       expect(dom.window.document.activeElement).toBe(
         getButton("ブロックを追加")
       );
@@ -1227,13 +1227,13 @@ describe("Notion form clip action and content settings", () => {
       expect(form).not.toHaveProperty("content");
     });
 
-    it("offers no value editing for a divider", async () => {
+    it("lets a divider be edited for its position and removed", async () => {
       await renderSaved(WITH_BLOCKS);
       await click("「ブロック 1（区切り線）」の設定");
       expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+        "値を編集",
         "ブロックを外す",
       ]);
-      expect(() => getButton("「ブロック 1（区切り線）」の値の編集")).toThrow();
     });
 
     it("pauses the list on Bookmark and keeps the blocks in the saved form", async () => {
