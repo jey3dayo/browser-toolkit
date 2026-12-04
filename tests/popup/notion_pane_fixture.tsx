@@ -446,8 +446,11 @@ export function clipActionDescriptionText(
 }
 
 export function clipActionStatus(): HTMLElement | null {
-  const id = clipActionGroup().getAttribute("aria-describedby");
-  return id ? dom.window.document.getElementById(id) : null;
+  return (
+    clipActionGroup()
+      .closest(".notion-clip-action-row")
+      ?.querySelector<HTMLElement>(".notion-clip-status") ?? null
+  );
 }
 
 export async function chooseClipAction(name: string) {

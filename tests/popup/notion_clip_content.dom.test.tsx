@@ -51,6 +51,8 @@ import {
 
 registerNotionPaneFixture();
 
+const DIGIT = /\d/u;
+
 describe("Notion Save Webpage clip", () => {
   const WEBPAGE_FORM: NotionForm = {
     ...FORM,
@@ -96,22 +98,69 @@ describe("Notion Save Webpage clip", () => {
     pageCreates(requests).map((request) => request.blocks);
 
   describe("content status placement", () => {
-    it("puts the status right after the save method radios, outside the form and the radio labels", async () => {
+    it("puts the save method row last in the form, with the status right after the radios and no block count", async () => {
       const { runtime } = clipRuntime(WEBPAGE_FORM);
       await render(runtime);
       await click(CHOOSE_ARTICLES);
+      const form = dom.window.document.querySelector("form");
       const group = clipActionGroup();
       const status = clipActionStatus();
-      expect(status?.textContent).toContain(
-        "ページに 3 件のブロックを保存します。"
+      expect(status?.textContent).toBe(
+        "本文を読み込みました。本文の設定を編集"
       );
+      expect(status?.textContent).not.toContain("件のブロックを保存します");
       expect(status?.previousElementSibling?.contains(group)).toBe(true);
       expect(group.contains(status)).toBe(false);
-      expect(dom.window.document.querySelector("form")?.contains(status)).toBe(
-        false
+      expect(form?.contains(group)).toBe(true);
+      expect(form?.contains(status)).toBe(true);
+      expect(group.closest(".notion-clip-action")?.nextElementSibling).toBe(
+        form?.querySelector(".notion-editor-footer") ?? null
       );
+      expect(
+        dom.window.document.querySelector(
+          ".notion-clip-action .mbu-visually-hidden[role='status']"
+        )?.textContent
+      ).toBe("本文を読み込みました。");
       await chooseClipAction("リンクのみ");
       expect(clipActionStatus()).toBeNull();
+    });
+  });
+
+  describe("persistent live status", () => {
+    it("keeps one status element from loading to ready and fills it in place", async () => {
+      let finish: (
+        result: Awaited<ReturnType<PopupRuntime["readNotionArticleContent"]>>
+      ) => void = () => undefined;
+      const read: PopupRuntime["readNotionArticleContent"] = () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        });
+      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      const live = clipActionStatus()?.querySelector("[role='status']");
+      expect(live?.classList.contains("mbu-visually-hidden")).toBe(true);
+      expect(live?.textContent).toBe("本文を読み込んでいます");
+      expect(live?.hasAttribute("aria-hidden")).toBe(false);
+      expect(live?.id).toBeTruthy();
+      expect(clipActionGroup().getAttribute("aria-describedby")).toBe(live?.id);
+      expect(
+        saveButton().getAttribute("aria-describedby")?.split(" ")
+      ).toContain(live?.id);
+      expect(
+        clipActionStatus()?.querySelector(".mbu-overlay-status-elapsed")
+      ).not.toBeNull();
+      const description = (saveButton().getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => dom.window.document.getElementById(id)?.textContent)
+        .join(" ");
+      expect(description).not.toMatch(DIGIT);
+      await act(async () => {
+        finish(Result.succeed(BODY));
+        await flush(dom.window);
+      });
+      expect(clipActionStatus()?.querySelector("[role='status']")).toBe(live);
+      expect(live?.textContent).toBe("本文を読み込みました。");
     });
   });
 
@@ -134,7 +183,6 @@ describe("Notion Save Webpage clip", () => {
       );
       await render(runtime);
       await click(CHOOSE_ARTICLES);
-      expect(bodyText()).toContain("ページに 6 件のブロックを保存します。");
       await clickSave();
       expect(savedBlocks(requests)).toEqual([
         [
@@ -209,7 +257,6 @@ describe("Notion Save Webpage clip", () => {
       });
       await render(runtime);
       await click(CHOOSE_ARTICLES);
-      expect(bodyText()).toContain("ページに 1 件のブロックを保存します。");
       await clickSave();
       expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
       expect(savedBlocks(requests)).toEqual([[divider]]);
@@ -225,9 +272,7 @@ describe("Notion Save Webpage clip", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(clipAction()).toContain("リンクのみ");
-    expect(clipActionDescriptionText()).toBe(
-      "プロパティだけを保存します。本文は保存しません。"
-    );
+    expect(clipActionDescriptionText()).toBeUndefined();
     await clickSave();
     expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
     expect(pageCreates(requests)).toHaveLength(1);
@@ -243,10 +288,7 @@ describe("Notion Save Webpage clip", () => {
       id: INITIAL_TAB.id,
       url: INITIAL_TAB.url,
     });
-    expect(bodyText()).toContain("ページに 2 件のブロックを保存します。");
-    expect(clipActionDescriptionText()).toBe(
-      "プロパティに加えて、ページの本文も保存します。"
-    );
+    expect(clipActionDescriptionText()).toBeUndefined();
     await chooseClipAction("リンクのみ");
     await chooseClipAction("Web ページ");
     expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
@@ -281,7 +323,6 @@ describe("Notion Save Webpage clip", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(bodyText()).toContain("本文が長いため、途中までを保存します。");
-    expect(bodyText()).toContain("ページに 4 件のブロックを保存します。");
     await clickSave();
     const [blocks] = savedBlocks(requests);
     expect(blocks).toEqual([
@@ -325,11 +366,63 @@ describe("Notion Save Webpage clip", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
+    expect(clipActionDescriptionText()).toBe(
+      "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。"
+    );
+    expect(bodyText()).not.toContain("保存する画像や本文がないため");
+    await clickSave();
+    expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("keeps the nothing-to-save note when the form's image and blocks are all omitted", async () => {
+    const { requests, runtime } = testRuntime({
+      forms: [
+        {
+          ...WEBPAGE_FORM,
+          content: { imageSource: "main-image", pageContent: false },
+        },
+      ],
+      readArticle: async () => Result.succeed({}),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    expect(clipActionDescriptionText()).toBe(
+      "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。"
+    );
     expect(bodyText()).toContain(
+      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
+    );
+    expect(
+      clipActionStatus()?.querySelector("[role='status']")?.textContent
+    ).toBe(
       "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
     );
     await clickSave();
     expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("announces nothing-to-save from the status element that was already there", async () => {
+    const { runtime } = testRuntime({
+      forms: [
+        {
+          ...WEBPAGE_FORM,
+          content: {
+            blocks: [{ position: "after", source: "url", type: "bookmark" }],
+            pageContent: false,
+          },
+        },
+      ],
+      readArticle: async () => Result.succeed({}),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const live = clipActionStatus()?.querySelector("[role='status']");
+    expect(live?.textContent).toBe("");
+    await edit("タイトルのリンク", "ftp://files.example.test/report.pdf");
+    expect(clipActionStatus()?.querySelector("[role='status']")).toBe(live);
+    expect(live?.textContent).toBe(
+      "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。"
+    );
   });
 
   it("omits an unavailable content image with a notice and still saves the body", async () => {
@@ -387,6 +480,41 @@ describe("Notion Save Webpage clip", () => {
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(1);
     expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("keeps the save button the only primary button while the body failed and points it at the status", async () => {
+    const read = vi
+      .fn<PopupRuntime["readNotionArticleContent"]>()
+      .mockResolvedValue(Result.fail("unavailable"));
+    const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const primary = [
+      ...dom.window.document.querySelectorAll("button.btn-primary"),
+    ];
+    expect(primary).toEqual([saveButton()]);
+    expect(
+      [...dom.window.document.querySelectorAll("button.btn-outline")].map(
+        (button) => button.textContent
+      )
+    ).toContain("再試行");
+    const reason = clipActionStatus()?.querySelector(".notion-error-message");
+    expect(reason?.id).toBeTruthy();
+    expect(clipActionGroup().getAttribute("aria-describedby")).toBe(reason?.id);
+    expect(saveButton().getAttribute("aria-describedby")?.split(" ")).toContain(
+      reason?.id
+    );
+    expect(
+      dom.window.document
+        .getElementById(
+          clipActionGroup().getAttribute("aria-describedby") ?? ""
+        )
+        ?.querySelector("button")
+    ).toBeNull();
+    await chooseClipAction("リンクのみ");
+    expect(
+      saveButton().getAttribute("aria-describedby")?.split(" ")
+    ).toHaveLength(1);
   });
 
   it("retries an unreadable body and saves once it is read", async () => {

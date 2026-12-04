@@ -9,17 +9,19 @@ import type { NotionEditSection } from "@/popup/panes";
 import type {
   NotionClipContentView,
   NotionContentFailure,
+  NotionContentState,
 } from "@/popup/panes/notion/notionClipPlan";
-import type { ClipView } from "@/popup/panes/notion/notionClipState";
 import {
   clipActionDescription,
   clipActionLabel,
   contentEditLink,
+  savesOnlyProperties,
 } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   NOTION_CLIP_ACTIONS,
   type NotionClipAction,
   type NotionForm,
+  type NotionFormContent,
   notionFormContent,
 } from "@/schemas/notion";
 
@@ -31,18 +33,20 @@ const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
   unavailable: "notionPane.content.unavailable",
 };
 
-function NotionClipActionGroup({
+export function NotionClipActionControl({
   content,
   disabled,
   form,
   onEdit,
+  reasonId,
 }: {
   content: NotionClipContentView;
   disabled: boolean;
   form: NotionForm;
   onEdit: EditForm;
+  reasonId: string;
 }): React.JSX.Element {
-  const statusId = useId();
+  const labelId = useId();
   const formContent = notionFormContent(form);
   const { action, changeAction } = content;
   const container = useRef<HTMLDivElement>(null);
@@ -70,76 +74,71 @@ function NotionClipActionGroup({
   }, [action]);
   return (
     <div className="notion-clip-action" ref={container}>
-      <RadioFieldset
-        describedBy={action === "bookmark" ? undefined : statusId}
-        disabled={disabled}
-        groups={[
-          {
-            className: "notion-clip-action-options",
-            options: NOTION_CLIP_ACTIONS.map((value) => ({
-              description: clipActionDescription(value, formContent),
-              label: clipActionLabel(value),
-              value,
-            })),
-          },
-        ]}
-        legend={t("settings.notion.clipAction")}
-        name="clipAction"
-        onValueChange={change}
-        radioGroupClassName="mbu-radio-group notion-clip-action-group"
-        value={action}
-      />
-      <NotionClipContentNotice
-        content={content}
-        disabled={disabled}
-        formAction={form.clipAction}
-        id={statusId}
-        onEdit={onEdit}
-        switchToBookmark={switchToBookmark}
-      />
+      <div className="notion-clip-action-row">
+        <span className="notion-clip-action-label" id={labelId}>
+          {t("settings.notion.clipAction")}
+        </span>
+        <div className="notion-clip-action-controls">
+          <RadioFieldset
+            describedBy={hasReason(content) ? reasonId : undefined}
+            disabled={disabled}
+            groups={[
+              {
+                className: "notion-clip-action-options",
+                options: NOTION_CLIP_ACTIONS.map((value) => ({
+                  description: clipActionDescription(value, formContent),
+                  label: clipActionLabel(value),
+                  value,
+                })),
+              },
+            ]}
+            labelledBy={labelId}
+            name="clipAction"
+            onValueChange={change}
+            radioGroupClassName="mbu-radio-group notion-clip-action-group"
+            value={action}
+          />
+          <NotionClipContentNotice
+            content={content}
+            disabled={disabled}
+            formAction={form.clipAction}
+            formContent={formContent}
+            onEdit={onEdit}
+            reasonId={reasonId}
+            switchToBookmark={switchToBookmark}
+          />
+        </div>
+      </div>
     </div>
   );
 }
 
-export function NotionClipActionControl({
-  content,
-  onEdit,
-  view,
-}: {
-  content: NotionClipContentView;
-  onEdit: EditForm;
-  view: ClipView;
-}): React.JSX.Element | null {
-  if (
-    view.screen !== "editing" ||
-    view.existing ||
-    view.error?.kind === "unknown-outcome"
-  ) {
-    return null;
+function hasReason({ action, plan, state }: NotionClipContentView): boolean {
+  return action !== "bookmark" && plan.needsBody && state.status !== "ready";
+}
+
+function bodyStatus(state: NotionContentState): string {
+  if (state.status === "ready") {
+    return t("notionPane.content.loaded");
   }
-  return (
-    <NotionClipActionGroup
-      content={content}
-      disabled={Boolean(view.busy)}
-      form={view.draft.form}
-      onEdit={onEdit}
-    />
-  );
+  return state.status === "failed" ? "" : t("notionPane.content.loading");
 }
 
 function NotionClipContentNotice({
   content,
   disabled,
   formAction,
-  id,
+  formContent,
   onEdit,
+  reasonId,
   switchToBookmark,
 }: {
   content: NotionClipContentView;
   disabled: boolean;
   formAction: NotionClipAction;
-  id: string;
+  formContent: NotionFormContent;
   onEdit: EditForm;
+  reasonId: string;
   switchToBookmark: () => void;
 }): React.JSX.Element | null {
   const { action, plan, reselect, retry, state } = content;
@@ -148,45 +147,58 @@ function NotionClipContentNotice({
   if (action === "bookmark") {
     return null;
   }
+  const nothingToSave = !(
+    plan.blocked ||
+    plan.blocks.length > 0 ||
+    savesOnlyProperties(formContent)
+  );
+  const announcement = [
+    plan.needsBody ? bodyStatus(state) : "",
+    nothingToSave ? t("notionPane.content.nothingToSave") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const loading =
+    plan.needsBody && (state.status === "idle" || state.status === "loading");
   return (
-    <Stack className="notion-clip-status" id={id} spacing="small">
-      {plan.needsBody &&
-      (state.status === "idle" || state.status === "loading") ? (
-        <ProgressStatus label={t("notionPane.content.loading")} standalone />
+    <Stack className="notion-clip-status" spacing="small">
+      <span
+        className="mbu-visually-hidden"
+        id={loading ? reasonId : undefined}
+        role="status"
+      >
+        {announcement}
+      </span>
+      {loading ? (
+        <div aria-hidden="true">
+          <ProgressStatus label={t("notionPane.content.loading")} standalone />
+        </div>
       ) : null}
       {state.status === "failed" && plan.needsBody ? (
         <Stack spacing="small">
-          <p className="notion-error-message" role="alert">
+          <p className="notion-error-message" id={reasonId} role="alert">
             {t(FAILURE_MESSAGE[state.reason])}
           </p>
           <ButtonRow>
             {state.reason === "tab-changed" ? (
-              <Button onClick={reselect} type="button" variant="primary">
+              <Button onClick={reselect} type="button" variant="outline">
                 {t("notionPane.reselectTab")}
               </Button>
             ) : null}
             {state.reason === "unavailable" ? (
-              <Button onClick={retry} type="button" variant="primary">
+              <Button onClick={retry} type="button" variant="outline">
                 {t("notionPane.retry")}
               </Button>
             ) : null}
-            <Button
-              onClick={switchToBookmark}
-              type="button"
-              variant={state.reason === "empty" ? "primary" : "ghost"}
-            >
+            <Button onClick={switchToBookmark} type="button" variant="outline">
               {t("notionPane.content.switchToBookmark")}
             </Button>
           </ButtonRow>
         </Stack>
       ) : null}
-      {plan.blocked ? null : (
-        <Hint role="status">
-          {plan.blocks.length > 0
-            ? t("notionPane.content.ready", { count: plan.blocks.length })
-            : t("notionPane.content.nothingToSave")}
-        </Hint>
-      )}
+      {nothingToSave ? (
+        <Hint aria-hidden="true">{t("notionPane.content.nothingToSave")}</Hint>
+      ) : null}
       {plan.truncated ? <Hint>{t("notionPane.content.truncated")}</Hint> : null}
       {plan.imageOmitted ? (
         <Hint>{t("notionPane.content.imageOmitted")}</Hint>

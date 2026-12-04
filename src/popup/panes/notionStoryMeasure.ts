@@ -31,6 +31,18 @@ function luminance(rgb: number[]): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
+function opacityOf(element: HTMLElement): number {
+  let opacity = 1;
+  for (
+    let node: HTMLElement | null = element;
+    node;
+    node = node.parentElement
+  ) {
+    opacity *= Number(getComputedStyle(node).opacity);
+  }
+  return opacity;
+}
+
 export function contrast(element: HTMLElement): number {
   const backgrounds: string[] = [];
   for (
@@ -41,8 +53,13 @@ export function contrast(element: HTMLElement): number {
     backgrounds.unshift(getComputedStyle(node).backgroundColor);
   }
   const back = luminance(paint(backgrounds));
+  const text = paint([...backgrounds, getComputedStyle(element).color]);
+  const base = paint(backgrounds);
+  const opacity = opacityOf(element);
   const fore = luminance(
-    paint([...backgrounds, getComputedStyle(element).color])
+    text.map(
+      (channel, index) => base[index] + (channel - base[index]) * opacity
+    )
   );
   return (Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05);
 }

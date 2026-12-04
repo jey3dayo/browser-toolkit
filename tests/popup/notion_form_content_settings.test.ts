@@ -14,22 +14,22 @@ describe("clip action labels", () => {
 });
 
 describe("clipActionDescription", () => {
-  it("says a link-only clip saves properties and no body whatever the form holds", () => {
-    expect(clipActionDescription("bookmark", { pageContent: true })).toBe(
-      "プロパティだけを保存します。本文は保存しません。"
-    );
+  it("adds nothing to a link-only clip whatever the form holds", () => {
+    expect(
+      clipActionDescription("bookmark", { pageContent: true })
+    ).toBeUndefined();
     expect(
       clipActionDescription("bookmark", {
         imageSource: "main-image",
         pageContent: false,
       })
-    ).toBe("プロパティだけを保存します。本文は保存しません。");
+    ).toBeUndefined();
   });
 
-  it("says a web page clip with page content saves the body too", () => {
+  it("adds nothing to a web page clip that saves the body", () => {
     expect(
       clipActionDescription("webpage-content", { pageContent: true })
-    ).toBe("プロパティに加えて、ページの本文も保存します。");
+    ).toBeUndefined();
   });
 
   it("names the configured image or blocks when the form does not save the body", () => {

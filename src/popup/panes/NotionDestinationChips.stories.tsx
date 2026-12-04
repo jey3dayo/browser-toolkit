@@ -311,6 +311,9 @@ export const KeepsBodyWhileSwitching: Story = {
         throw new Error("held body missing");
       }
       await expect(canvas.getByLabelText("名前")).toBeInTheDocument();
+      const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+      await expect(held.contains(method)).toBe(true);
+      await expect(method.closest("[inert]")).toBe(held);
       await expect(card?.getBoundingClientRect().height).toBeGreaterThanOrEqual(
         before
       );

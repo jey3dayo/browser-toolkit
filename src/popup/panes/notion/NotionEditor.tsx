@@ -9,43 +9,7 @@ import type { NotionCreatePageInput, NotionError } from "@/schemas/notion";
 import { NotionPropertyFields } from "./NotionPropertyFields";
 import type { AdditionalFieldProps } from "./NotionPropertyInputs";
 import { type DestinationState, NotionRecovery } from "./NotionRecovery";
-import type { NotionTabInput } from "./notionClipInput";
 import type { EditingClip } from "./useNotionClip";
-
-function NotionClipOrigin({
-  dirty,
-  saving,
-  surface,
-  tab,
-}: {
-  dirty: boolean;
-  saving: boolean;
-  surface: PaneSurface;
-  tab: NotionTabInput;
-}): React.JSX.Element {
-  return (
-    <>
-      {tab.hint ? <Hint>{t(`notionPane.tab.${tab.hint}`)}</Hint> : null}
-      {surface === "options" && tab.url ? (
-        <Stack spacing="small" className="notion-tab-source">
-          <Hint>{tab.title}</Hint>
-          <Hint>{tab.url}</Hint>
-        </Stack>
-      ) : null}
-      {surface === "popup" ? (
-        <Hint className="notion-close-note">
-          {saving || dirty
-            ? t(
-                saving
-                  ? "notionPane.savingWhenClosed"
-                  : "notionPane.draftWhenClosed"
-              )
-            : null}
-        </Hint>
-      ) : null}
-    </>
-  );
-}
 
 function notionPreviewMessages(
   draft: EditingClip["draft"]
@@ -99,15 +63,56 @@ function NotionUnavailableFields({
   );
 }
 
+function NotionEditorStatus({
+  busy,
+  dirty,
+  saving,
+  surface,
+}: {
+  busy: EditingClip["busy"];
+  dirty: boolean;
+  saving: boolean;
+  surface: PaneSurface;
+}): React.JSX.Element {
+  return (
+    <div className="notion-editor-status">
+      <ProgressStatus
+        label={
+          busy
+            ? t(
+                busy.kind === "save"
+                  ? "notionPane.saving"
+                  : "notionPane.loading"
+              )
+            : undefined
+        }
+        standalone
+        startedAt={busy?.startedAt}
+      />
+      {surface === "popup" && (saving || dirty) ? (
+        <Hint className="notion-close-note">
+          {t(
+            saving
+              ? "notionPane.savingWhenClosed"
+              : "notionPane.draftWhenClosed"
+          )}
+        </Hint>
+      ) : null}
+    </div>
+  );
+}
+
 export function NotionEditor({
   active,
   blocked,
   changed,
+  clipAction,
   destinationState,
   dirty,
   error,
   headingId,
   changeInput,
+  contentReasonId,
   createOption,
   manageForms,
   openTokenSettings,
@@ -120,11 +125,13 @@ export function NotionEditor({
   active: EditingClip;
   blocked: boolean;
   changed: boolean;
+  clipAction: React.ReactNode;
   destinationState: DestinationState;
   dirty: boolean;
   error?: NotionError;
   headingId: string;
   changeInput: (input: NotionCreatePageInput) => void;
+  contentReasonId?: string;
   createOption: NonNullable<AdditionalFieldProps["onCreateOption"]>;
   manageForms: () => void;
   openTokenSettings: () => void;
@@ -139,12 +146,9 @@ export function NotionEditor({
 
   return (
     <Stack className="notion-clip-editor">
-      <NotionClipOrigin
-        dirty={dirty}
-        saving={saving}
-        surface={surface}
-        tab={draft.tab}
-      />
+      {draft.tab.hint ? (
+        <Hint>{t(`notionPane.tab.${draft.tab.hint}`)}</Hint>
+      ) : null}
       <Form
         aria-labelledby={headingId}
         className="notion-editor notion-editor-inputs"
@@ -176,25 +180,19 @@ export function NotionEditor({
           titleRef={titleRef}
         />
         <NotionUnavailableFields draft={draft} />
+        {clipAction}
         <div className="notion-editor-footer">
-          <div className="notion-editor-status">
-            <ProgressStatus
-              label={
-                busy
-                  ? t(
-                      busy.kind === "save"
-                        ? "notionPane.saving"
-                        : "notionPane.loading"
-                    )
-                  : undefined
-              }
-              standalone
-              startedAt={busy?.startedAt}
-            />
-          </div>
+          <NotionEditorStatus
+            busy={busy}
+            dirty={dirty}
+            saving={saving}
+            surface={surface}
+          />
           <Button
             aria-disabled={Boolean(busy) || blocked}
-            aria-describedby={headingId}
+            aria-describedby={
+              contentReasonId ? `${headingId} ${contentReasonId}` : headingId
+            }
             className="notion-save-button"
             ref={saveButton}
             type="submit"

@@ -258,9 +258,9 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     const fieldLabels = () =>
-      [
-        ...dom.window.document.querySelectorAll(".notion-editor-inputs label"),
-      ].map((label) => label.textContent?.trim());
+      [...dom.window.document.querySelectorAll(".notion-fields label")].map(
+        (label) => label.textContent?.trim()
+      );
     expect(fieldLabels()).toEqual([
       "Title",
       "タイトルのリンク",
@@ -290,7 +290,7 @@ describe("Notion clip pane", () => {
     const assignedWithoutValue = (name: string) =>
       ({ propertyId: `column-${name}`, source: "none", type: "url" }) as const;
     const extraLabels = () =>
-      [...dom.window.document.querySelectorAll(".notion-editor-inputs label")]
+      [...dom.window.document.querySelectorAll(".notion-fields label")]
         .map((label) => label.textContent?.trim())
         .slice(2);
     const runtimeFor = (form: NotionForm) =>
@@ -1176,15 +1176,18 @@ describe("Notion clip pane", () => {
     });
   });
 
-  it("permits the existing web-tab fallback on Options and explains where the values came from", async () => {
+  it("permits the existing web-tab fallback on Options without showing the tab it read from", async () => {
     const { runtime } = testRuntime();
     await render(runtime, "options");
     await click(CHOOSE_ARTICLES);
     expect(runtime.getRecentWebTab).toHaveBeenCalledWith();
     expect(runtime.getActiveTab).not.toHaveBeenCalled();
     expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
-    expect(dom.window.document.body.textContent).toContain(
+    expect(dom.window.document.body.textContent).not.toContain(
       "同じウィンドウの直近の Web タブから入力"
+    );
+    expect(dom.window.document.body.textContent).not.toContain(
+      INITIAL_TAB.title
     );
   });
 
@@ -1325,9 +1328,9 @@ describe("Notion clip pane", () => {
 
   describe("title and URL row labels", () => {
     const rowLabels = () =>
-      [
-        ...dom.window.document.querySelectorAll(".notion-editor-inputs label"),
-      ].map((label) => label.textContent?.trim());
+      [...dom.window.document.querySelectorAll(".notion-fields label")].map(
+        (label) => label.textContent?.trim()
+      );
     const URL_COLUMN = [
       { id: "url", name: "記事 URL", type: "url" },
     ] satisfies NotionDatabaseSchema["properties"];
@@ -2158,27 +2161,23 @@ describe("Notion clip hierarchy", () => {
     expect(hints.at(-1)).toContain("状態 = 資料");
   });
 
-  it("describes each save method under its own radio and keeps the description visible", async () => {
+  it("describes a save method only when it changes what is saved", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
     expect(selectedClipAction()).toBe("リンクのみ");
-    expect(clipActionDescriptionText("リンクのみ")).toBe(
-      "プロパティだけを保存します。本文は保存しません。"
-    );
-    expect(clipActionDescriptionText("Web ページ")).toBe(
-      "プロパティに加えて、ページの本文も保存します。"
-    );
+    expect(clipActionDescriptionText("リンクのみ")).toBeUndefined();
+    expect(clipActionDescriptionText("Web ページ")).toBeUndefined();
   });
 
   it("warns about closing only while the input differs from where it started", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    expect(closeNote()).not.toBeNull();
-    expect(closeNote()?.textContent).toBe("");
+    expect(closeNote()).toBeNull();
     await edit("Title", "変更したタイトル");
     expect(closeNote()?.textContent).toBe(CLOSE_WARNING);
+    expect(closeNote()?.closest(".notion-editor-status")).not.toBeNull();
     await edit("Title", INITIAL_TAB.title);
-    expect(closeNote()?.textContent).toBe("");
+    expect(closeNote()).toBeNull();
   });
 
   it("does not warn about closing when only the save method changes", async () => {
@@ -2186,7 +2185,7 @@ describe("Notion clip hierarchy", () => {
     await renderDirect(runtime);
     await chooseClipAction("Web ページ");
     expect(selectedClipAction()).toBe("Web ページ");
-    expect(closeNote()?.textContent).toBe("");
+    expect(closeNote()).toBeNull();
   });
 
   it("has no close warning on the options surface", async () => {

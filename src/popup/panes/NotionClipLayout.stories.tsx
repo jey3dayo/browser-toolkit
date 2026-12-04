@@ -47,8 +47,11 @@ const STACKED_MAX_WIDTH = 520;
 const ALIGNMENT_TOLERANCE = 1.5;
 const CHIP_ALIGNMENT_TOLERANCE = 4;
 const SAVE_ARTICLES = "保存";
-const BLOCKS_READY = "ページに 1 件のブロックを保存します。";
-const BODY_READY = "ページに 3 件のブロックを保存します。";
+const BLOCKS_ONLY =
+  "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。";
+const NOTHING_CONFIGURED =
+  "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。";
+const BODY_LOADED = "本文を読み込みました。";
 const NOTHING_TO_SAVE =
   "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。";
 const IMAGE_OMITTED =
@@ -56,6 +59,7 @@ const IMAGE_OMITTED =
 const BLOCKS_OMITTED =
   "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。";
 const URL_FORMAT_ERROR = "HTTP(S) の URL を2,000文字以内で入力してください。";
+const DIGIT = /\d/u;
 const LOADING = "本文を読み込んでいます";
 const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const RETRY = "再試行";
@@ -222,14 +226,18 @@ async function loaded(canvas: Canvas): Promise<HTMLElement> {
   return title;
 }
 
+async function bodyRead(canvas: Canvas): Promise<void> {
+  const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
+  await waitFor(() => expect(save).toHaveAttribute("aria-disabled", "false"));
+}
+
 function statusOf(group: HTMLElement): HTMLElement {
-  const status = required(
-    document.getElementById(
-      required(group.getAttribute("aria-describedby"), "aria-describedby")
-    ),
+  return required(
+    group
+      .closest(".notion-clip-action-row")
+      ?.querySelector<HTMLElement>(".notion-clip-status"),
     "status region"
   );
-  return status;
 }
 
 async function expectEditLink(
@@ -241,18 +249,25 @@ async function expectEditLink(
   await expect(link.closest("label")).toBeNull();
   const box = link.getBoundingClientRect();
   const region = status.getBoundingClientRect();
-  await expect(Math.abs(box.left - region.left)).toBeLessThanOrEqual(
+  const textLeft =
+    box.left + Number.parseFloat(getComputedStyle(link).paddingLeft);
+  await expect(Math.abs(textLeft - region.left)).toBeLessThanOrEqual(
     ALIGNMENT_TOLERANCE
   );
   await expect(box.right).toBeLessThanOrEqual(region.right);
   await expect(box.width).toBeLessThan(region.width / 2);
   await expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET_SIZE);
-  await expect(box.top).toBeGreaterThanOrEqual(
-    required(
-      link.previousElementSibling,
-      "status above the link"
-    ).getBoundingClientRect().bottom
-  );
+  const above = [...status.children]
+    .filter(
+      (child) =>
+        child !== link && !child.classList.contains("mbu-visually-hidden")
+    )
+    .at(-1);
+  if (above) {
+    await expect(box.top).toBeGreaterThanOrEqual(
+      above.getBoundingClientRect().bottom
+    );
+  }
   await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
   await expect(contrast(link)).toBeGreaterThanOrEqual(CONTRAST_AA);
   return link;
@@ -450,6 +465,43 @@ export const RowLabelsWithoutUrlColumn: Story = {
   },
 };
 
+const TAB_TITLE = "タブのタイトル";
+const TITLE_URL = "https://example.test/article";
+const TAB_FALLBACK = "同じウィンドウの直近の Web タブから入力";
+const TAB_READ_FAILED =
+  "タブ情報を取得できませんでした。タイトルと URL は手入力できます。";
+
+export const OptionsHasNoOriginRows: Story = {
+  args: paneArgs(layoutRuntime(), "options"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    await expect(
+      canvas.getByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue(TAB_TITLE);
+    await expect(canvasElement.textContent).not.toContain(TAB_FALLBACK);
+    await expect(canvas.queryByText(TAB_TITLE)).toBeNull();
+    await expect(canvas.queryByText(TITLE_URL)).toBeNull();
+    await expect(canvasElement.querySelector(".notion-tab-source")).toBeNull();
+  },
+};
+
+export const OptionsReadFailedHint: Story = {
+  args: paneArgs(
+    {
+      ...layoutRuntime(),
+      getRecentWebTab: async () => Result.fail("no tab"),
+    },
+    "options"
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    await expect(await canvas.findByText(TAB_READ_FAILED)).toBeVisible();
+    await expect(canvasElement.textContent).not.toContain(TAB_FALLBACK);
+  },
+};
+
 export const OptionsNarrowStacked: Story = {
   args: paneArgs(layoutRuntime(), "options"),
   globals: { viewport: { value: "optionsNarrow" } },
@@ -636,20 +688,36 @@ async function expectFailureRegion(
   await expect(status.previousElementSibling?.contains(group)).toBe(true);
   await expect(group.contains(status)).toBe(false);
   await waitFor(() => expect(status.querySelector("button")).not.toBeNull());
-  await expect(group.getAttribute("aria-describedby")).toBe(status.id);
-  const firstField = required(fieldsOf(canvasElement)[0], "first field");
+  const message = required(
+    status.querySelector<HTMLElement>(".notion-error-message"),
+    "failure message"
+  );
+  await expect(group.getAttribute("aria-describedby")).toBe(message.id);
+  await expect(message).toHaveAttribute("role", "alert");
+  const footer = required(
+    canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
+    "footer"
+  );
+  const lastField = required(fieldsOf(canvasElement).at(-1), "last field");
+  await expect(lastField.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    group.getBoundingClientRect().top
+  );
   await expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     status.getBoundingClientRect().top
   );
   await expect(status.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    firstField.getBoundingClientRect().top
+    footer.getBoundingClientRect().top
   );
   await expect(
-    status.getBoundingClientRect().top - group.getBoundingClientRect().bottom
-  ).toBeLessThan(
-    firstField.getBoundingClientRect().top -
-      status.getBoundingClientRect().bottom
-  );
+    Math.abs(
+      status.getBoundingClientRect().left - group.getBoundingClientRect().left
+    )
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  await expect(
+    canvas
+      .getByRole("button", { name: SAVE_ARTICLES })
+      .getAttribute("aria-describedby")
+  ).toContain(message.id);
   const link = await expectEditLink(status, EDIT_CONTENT);
   const found = [...status.querySelectorAll("button")].filter(
     (button) => button !== link
@@ -659,11 +727,11 @@ async function expectFailureRegion(
     Math.max(...found.map((button) => button.getBoundingClientRect().bottom))
   ).toBeLessThan(link.getBoundingClientRect().top);
   await expect(found.filter((button) => button.closest("label"))).toEqual([]);
-  const note = required(
-    canvasElement.querySelector<HTMLElement>(".notion-close-note"),
-    "close note"
-  );
-  const noteHeight = note.getBoundingClientRect().height;
+  await expect([
+    ...canvasElement.querySelectorAll("button.btn-primary"),
+  ]).toEqual([canvas.getByRole("button", { name: SAVE_ARTICLES })]);
+  const firstField = required(fieldsOf(canvasElement)[0], "first field");
+  const firstFieldTop = firstField.getBoundingClientRect().top;
   await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
   await expect(createdPages(failureRequests[reason])).toHaveLength(0);
   await userEvent.click(
@@ -676,7 +744,7 @@ async function expectFailureRegion(
   await expect(group.hasAttribute("aria-describedby")).toBe(false);
   await expect(status.isConnected).toBe(false);
   await expect(canvas.queryByRole("button", { name: EDIT_CONTENT })).toBeNull();
-  await expect(note.getBoundingClientRect().height).toBe(noteHeight);
+  await expect(firstField.getBoundingClientRect().top).toBe(firstFieldTop);
 }
 
 export const ContentEmpty: Story = {
@@ -712,6 +780,8 @@ export const ContentTabChanged: Story = {
 };
 
 type OffCase = {
+  absent?: string[];
+  described: string;
   expected: string[];
   form: NotionForm;
   images?: Record<string, string>;
@@ -719,6 +789,7 @@ type OffCase = {
 
 const OFF_CASES = {
   allOmitted: {
+    described: BLOCKS_ONLY,
     expected: [NOTHING_TO_SAVE, IMAGE_OMITTED, BLOCKS_OMITTED],
     form: {
       ...webpageForm,
@@ -731,7 +802,9 @@ const OFF_CASES = {
     images: {},
   },
   linkOmitted: {
-    expected: [BLOCKS_READY],
+    absent: [NOTHING_TO_SAVE, BLOCKS_OMITTED],
+    described: BLOCKS_ONLY,
+    expected: [],
     form: {
       ...webpageForm,
       content: {
@@ -741,11 +814,15 @@ const OFF_CASES = {
     },
   },
   none: {
-    expected: [NOTHING_TO_SAVE],
+    absent: [NOTHING_TO_SAVE],
+    described: NOTHING_CONFIGURED,
+    expected: [],
     form: { ...webpageForm, content: { pageContent: false } },
   },
   oneOrMore: {
-    expected: [BLOCKS_READY],
+    absent: [NOTHING_TO_SAVE],
+    described: BLOCKS_ONLY,
+    expected: [],
     form: {
       ...webpageForm,
       content: { imageSource: "main-image", pageContent: false },
@@ -771,15 +848,35 @@ function offRuntime({ form: storyForm, images }: OffCase): PopupRuntime {
 async function expectBodyOff(
   canvas: Canvas,
   canvasElement: HTMLElement,
-  expected: string[]
+  { absent = [], described, expected }: OffCase
 ): Promise<void> {
   await loaded(canvas);
   const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
   const status = statusOf(group);
+  await expect(canvas.getByText(described)).toBeVisible();
+  await expect(
+    canvas.getByRole("radio", { name: "Web ページ" })
+  ).toHaveAccessibleDescription(described);
   await Promise.all(
-    expected.map((text) => expect(within(status).getByText(text)).toBeVisible())
+    expected.map((text) =>
+      expect(within(status).getAllByText(text).at(-1)).toBeVisible()
+    )
   );
+  await Promise.all(
+    absent.map((text) => expect(status.textContent).not.toContain(text))
+  );
+  await expect(status.textContent).not.toContain(BODY_LOADED);
   await expect(status.textContent).not.toContain(LOADING);
+  await expect(group.hasAttribute("aria-describedby")).toBe(false);
+  await expect(
+    canvas.getByRole("button", { name: SAVE_ARTICLES })
+  ).not.toHaveAttribute("aria-describedby", expect.stringContaining(" "));
+  const [first, second] = ["Web ページ", "リンクのみ"].map((name) =>
+    canvas.getByRole("radio", { name })
+  );
+  await expect(first?.getBoundingClientRect().top).not.toBe(
+    second?.getBoundingClientRect().top
+  );
   await expect([...status.querySelectorAll("button")]).toEqual([
     await expectEditLink(status, EDIT_CONTENT),
   ]);
@@ -791,7 +888,7 @@ export const BodyOffWithBlocks: Story = {
   args: paneArgs(offRuntime(OFF_CASES.oneOrMore)),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expectBodyOff(canvas, canvasElement, OFF_CASES.oneOrMore.expected);
+    await expectBodyOff(canvas, canvasElement, OFF_CASES.oneOrMore);
   },
 };
 
@@ -799,7 +896,7 @@ export const BodyOffAllOmitted: Story = {
   args: paneArgs(offRuntime(OFF_CASES.allOmitted)),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expectBodyOff(canvas, canvasElement, OFF_CASES.allOmitted.expected);
+    await expectBodyOff(canvas, canvasElement, OFF_CASES.allOmitted);
   },
 };
 
@@ -807,7 +904,7 @@ export const BodyOffNothingConfigured: Story = {
   args: paneArgs(offRuntime(OFF_CASES.none)),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expectBodyOff(canvas, canvasElement, OFF_CASES.none.expected);
+    await expectBodyOff(canvas, canvasElement, OFF_CASES.none);
   },
 };
 
@@ -815,15 +912,23 @@ export const BodyOffLinkOmittedBlocksSave: Story = {
   args: paneArgs(offRuntime(OFF_CASES.linkOmitted)),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expectBodyOff(canvas, canvasElement, OFF_CASES.linkOmitted.expected);
+    await expectBodyOff(canvas, canvasElement, OFF_CASES.linkOmitted);
     const url = canvas.getByRole("textbox", { name: TITLE_LINK });
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
     const status = statusOf(group);
+    const live = required(
+      status.querySelector<HTMLElement>('[role="status"]'),
+      "live status"
+    );
+    await expect(live).toHaveTextContent("");
     await userEvent.clear(url);
     await userEvent.type(url, "ftp://files.example.test/report.pdf");
     await waitFor(() =>
       expect(status).toHaveTextContent(`${NOTHING_TO_SAVE}${BLOCKS_OMITTED}`)
     );
+    await expect(status.querySelector('[role="status"]')).toBe(live);
+    await expect(live).toHaveTextContent(NOTHING_TO_SAVE);
+    await expect(canvas.getByText(BLOCKS_ONLY)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await waitFor(() =>
       expect(url).toHaveAccessibleDescription(
@@ -834,7 +939,8 @@ export const BodyOffLinkOmittedBlocksSave: Story = {
     await expect(status.textContent).not.toContain(URL_FORMAT_ERROR);
     await userEvent.clear(url);
     await userEvent.type(url, "https://example.test/fixed");
-    await waitFor(() => expect(status).toHaveTextContent(BLOCKS_READY));
+    await waitFor(() => expect(status).not.toHaveTextContent(BLOCKS_OMITTED));
+    await expect(status).not.toHaveTextContent(NOTHING_TO_SAVE);
   },
 };
 
@@ -859,6 +965,17 @@ export const LastFieldAboveFooter: Story = {
       expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
         footer.getBoundingClientRect().top
       )
+    );
+    await userEvent.tab();
+    const checked = canvas.getByRole("radio", { name: "リンクのみ" });
+    await expect(checked).toHaveFocus();
+    await waitFor(() =>
+      expect(checked.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        footer.getBoundingClientRect().top
+      )
+    );
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      checked.getBoundingClientRect().top
     );
   },
 };
@@ -920,16 +1037,34 @@ async function expectReadableClip(
 ): Promise<void> {
   await loaded(canvas);
   const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
-  await canvas.findByText(BODY_READY);
+  await bodyRead(canvas);
+  const rowLabel = required(
+    canvasElement.querySelector<HTMLElement>(".notion-clip-action-label"),
+    "save method label"
+  );
+  await expect(rowLabel).toHaveTextContent("保存方法");
+  await expect(group).toHaveAccessibleName("保存方法");
+  await expect(getComputedStyle(rowLabel).opacity).toBe("1");
+  const [first, second] = ["リンクのみ", "Web ページ"].map((name) =>
+    within(canvasElement).getByRole("radio", { name })
+  );
+  await expect(first?.getBoundingClientRect().top).toBe(
+    second?.getBoundingClientRect().top
+  );
   const parts = [
+    rowLabel,
     ...canvasElement.querySelectorAll<HTMLElement>(
-      ".mbu-radio-name, .mbu-radio-description, .notion-clip-status .hint"
+      ".mbu-radio-label, .mbu-radio-name, .mbu-radio-description, .notion-clip-status .hint"
     ),
   ];
-  await expect(parts.length).toBeGreaterThanOrEqual(5);
+  await expect(parts.length).toBeGreaterThanOrEqual(3);
   await expect(Math.min(...parts.map(contrast))).toBeGreaterThanOrEqual(
     CONTRAST_AA
   );
+  await expect(
+    canvasElement.querySelector(".notion-clip-action .mbu-visually-hidden")
+  ).toHaveTextContent(BODY_LOADED);
+  await expect(canvasElement.textContent).not.toContain("件のブロックを保存");
   await expectEditLink(statusOf(group), EDIT_CONTENT);
   await expect(group).toBeVisible();
 }
@@ -971,7 +1106,15 @@ export const RadioKeyboard: Story = {
       canvas.getByRole("button", { name: "このフォームを編集" })
     ).toHaveFocus();
     await userEvent.tab();
+    await expect(title).toHaveFocus();
     const webpage = canvas.getByRole("radio", { name: "Web ページ" });
+    const tabbables = [
+      ...canvasElement.querySelectorAll<HTMLElement>(
+        ".notion-fields input:not([disabled]), .notion-fields textarea:not([disabled]), .notion-fields button:not([disabled])"
+      ),
+    ];
+    required(tabbables.at(-1), "last tabbable field").focus();
+    await userEvent.tab();
     await expect(webpage).toHaveFocus();
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: RETRY })).toHaveFocus();
@@ -984,7 +1127,9 @@ export const RadioKeyboard: Story = {
       canvas.getByRole("button", { name: EDIT_CONTENT })
     ).toHaveFocus();
     await userEvent.tab();
-    await expect(title).toHaveFocus();
+    await expect(
+      canvas.getByRole("button", { name: SAVE_ARTICLES })
+    ).toHaveFocus();
     webpage.focus();
     await userEvent.keyboard("{ArrowLeft}");
     const bookmark = canvas.getByRole("radio", { name: "リンクのみ" });
@@ -999,13 +1144,13 @@ export const RadioKeyboard: Story = {
       await canvas.findByRole("button", { name: RETRY })
     ).toBeVisible();
     await userEvent.click(
-      canvas.getByText("プロパティだけを保存します。本文は保存しません。")
+      canvas.getByText("リンクのみ", { selector: "label" })
     );
     await expect(
       canvas.getByRole("radio", { name: "リンクのみ" })
     ).toBeChecked();
     await userEvent.click(
-      canvas.getByText("Web ページ", { selector: ".mbu-radio-name" })
+      canvas.getByText("Web ページ", { selector: "label" })
     );
     await expect(
       canvas.getByRole("radio", { name: "Web ページ" })
@@ -1022,10 +1167,31 @@ export const EditLinkWhileLoading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await loaded(canvas);
-    const status = statusOf(
-      canvas.getByRole("radiogroup", { name: "保存方法" })
+    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const status = statusOf(group);
+    const live = required(
+      status.querySelector<HTMLElement>('[role="status"]'),
+      "live status"
     );
-    await expect(within(status).getByText(LOADING)).toBeVisible();
+    await expect(live).toHaveTextContent(LOADING);
+    await expect(live.textContent).not.toContain(BODY_LOADED);
+    await expect(
+      within(status)
+        .getAllByText(LOADING)
+        .filter((node) => node !== live)
+    ).toHaveLength(1);
+    await expect(live.hasAttribute("aria-hidden")).toBe(false);
+    await expect(group.getAttribute("aria-describedby")).toBe(live.id);
+    await expect(group).toHaveAccessibleDescription(LOADING);
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
+    await expect(save.getAttribute("aria-describedby")).toContain(live.id);
+    await expect(save).toHaveAccessibleDescription(
+      expect.stringContaining(LOADING)
+    );
+    await expect(save).not.toHaveAccessibleDescription(DIGIT);
+    await expect(
+      status.querySelector(".mbu-overlay-status-elapsed")
+    ).not.toBeNull();
     await expectEditLink(status, EDIT_CONTENT);
     await noHorizontalScroll();
   },
@@ -1041,7 +1207,7 @@ export const EditLinkOpensContentSettings: Story = {
     const canvas = within(canvasElement);
     const title = await loaded(canvas);
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
-    await canvas.findByText(BODY_READY);
+    await bodyRead(canvas);
     const link = await expectEditLink(statusOf(group), EDIT_CONTENT);
     const gear = canvas.getByRole("button", { name: EDIT_THIS_FORM });
     await expect(gear.getBoundingClientRect().bottom).toBeLessThan(
@@ -1098,7 +1264,7 @@ export const EditLinkWhileSaving: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await loaded(canvas);
-    await canvas.findByText(BODY_READY);
+    await bodyRead(canvas);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     const link = canvas.getByRole("button", { name: EDIT_CONTENT });
     await waitFor(() => expect(link).toBeDisabled());
