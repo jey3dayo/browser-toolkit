@@ -7,6 +7,13 @@ export function notionDestinationId({
   return `${databaseId}/${dataSourceId}`;
 }
 
+export function notionDatabaseUrl({
+  databaseId,
+  url,
+}: NotionDatabaseDestination & { url?: string }): string {
+  return url ?? `https://www.notion.so/${databaseId.replaceAll("-", "")}`;
+}
+
 export function normalizeNotionDestinationText(text: string): string {
   return text.replace(/[ \t\r\n]+/gu, " ").replace(/^ | $/gu, "");
 }
