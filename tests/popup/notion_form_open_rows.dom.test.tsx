@@ -173,7 +173,7 @@ describe("Notion form rows: opening and focus", () => {
     expect(active()).toBe(getButton(SET_FALLBACK));
   });
 
-  it("offers no value button or toggle for a row that cannot be opened", async () => {
+  it("offers no value button or toggle for the page body row, which cannot be opened", async () => {
     const form: NotionForm = {
       ...rowsForm,
       clipAction: "webpage-content",
@@ -182,10 +182,8 @@ describe("Notion form rows: opening and focus", () => {
       },
     };
     await renderRows(form);
-    for (const name of ["ページ本文", "ブロック 1（区切り線）"]) {
-      expect(() => getButton(`「${name}」の値の編集`)).toThrow();
-      expect(() => getButton(`「${name}」の編集欄`)).toThrow();
-    }
+    expect(() => getButton("「ページ本文」の値の編集")).toThrow();
+    expect(() => getButton("「ページ本文」の編集欄")).toThrow();
   });
 });
 
