@@ -113,7 +113,14 @@ function rowsOf(settings: HTMLElement): {
   method: HTMLElement;
   all: HTMLElement[];
 } {
-  const all = insideAll(settings, ".notion-setting-row");
+  const form = required(settings.closest("form"), "form");
+  const methodRow = required(
+    within(form)
+      .getByRole("radiogroup", { name: "保存方法" })
+      .closest<HTMLElement>(".notion-setting-row"),
+    "method row"
+  );
+  const all = [...insideAll(settings, ".notion-setting-row"), methodRow];
   const [destination, detection, method] = all;
   return {
     all,
@@ -150,14 +157,15 @@ async function expectStructure(canvas: Canvas): Promise<void> {
   await expect(
     canvas.getByRole("heading", { level: 2, name: "フォームを編集" })
   ).toBeVisible();
-  await expectInOrder([settings, fields, content]);
+  const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+  await expectInOrder([settings, fields, method, content]);
 
   const inner = within(settings);
   await expectInOrder([
     inner.getByRole("group", { name: "保存先" }),
     inner.getByRole("switch", { name: "既存ページを検出" }),
-    inner.getByRole("radiogroup", { name: "保存方法" }),
   ]);
+  await expect(settings).not.toContainElement(method);
   await expect(
     canvas.queryByRole("combobox", { name: "保存方法" })
   ).not.toBeInTheDocument();
@@ -304,7 +312,10 @@ export const Dark: Story = {
       ...rowsOf(settings).all.map(labelOf),
       inside(settings, ".notion-setting-note"),
       inside(settings, ".notion-destination-details"),
-      ...insideAll(settings, ".mbu-radio-label"),
+      ...insideAll(
+        required(settings.closest("form"), "form"),
+        ".mbu-radio-label"
+      ),
     ]);
   },
 };
@@ -747,7 +758,7 @@ const newFormDefaultsPlay: Story["play"] = async ({ canvasElement }) => {
 
   const settings = settingsOf(canvas);
   await expect(
-    await within(settings).findByRole("radio", { name: "Web ページ" })
+    await canvas.findByRole("radio", { name: "Web ページ" })
   ).toBeChecked();
   await expect(
     within(settings).getByRole("switch", { name: "既存ページを検出" })
@@ -797,9 +808,7 @@ export const KeyboardOrder: Story = {
     const detection = within(settings).getByRole("switch", {
       name: "既存ページを検出",
     });
-    const checked = within(settings).getByRole("radio", {
-      name: "リンクのみ",
-    });
+    const checked = canvas.getByRole("radio", { name: "リンクのみ" });
     const firstField = required(
       insideAll(
         fields,
@@ -814,10 +823,19 @@ export const KeyboardOrder: Story = {
     await userEvent.tab();
     await expect(detection).toHaveFocus();
     await userEvent.tab();
+    await expect(firstField).toHaveFocus();
+
+    const lastField = required(
+      insideAll(
+        fields,
+        'button:not([disabled]), a[href], input:not([tabindex="-1"]), [tabindex="0"]'
+      ).at(-1),
+      "last field control"
+    );
+    lastField.focus();
+    await userEvent.tab();
     await expect(checked).toHaveFocus();
     await expect(getComputedStyle(checked).outlineStyle).not.toBe("none");
-    await userEvent.tab();
-    await expect(firstField).toHaveFocus();
   },
 };
 

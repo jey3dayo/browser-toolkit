@@ -311,7 +311,7 @@ export const OpenedRowClearsFooter: Story = {
     await openEditor(within(canvasElement));
     await expectOpenedPanelClearsFooter(
       canvasElement,
-      { control: "「Status」の編集欄", group: "フィールド", name: "Status" },
+      { control: "「Tags」の編集欄", group: "フィールド", name: "Tags" },
       atFooterEdge
     );
     await expectOpenedPanelClearsFooter(

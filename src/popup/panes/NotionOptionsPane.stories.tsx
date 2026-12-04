@@ -133,8 +133,8 @@ export const MappingsLight: Story = {
     const controls = [
       destination,
       detection,
-      saveMethod,
       fields,
+      saveMethod,
       content,
       save,
     ];
@@ -156,8 +156,9 @@ export const MappingsLight: Story = {
     ).not.toBeInTheDocument();
     const settings = canvas.getByRole("group", { name: "フォーム設定" });
     await expect(settings).toContainElement(detection);
-    await expect(settings).toContainElement(saveMethod);
+    await expect(settings).not.toContainElement(saveMethod);
     await expect(settings).not.toContainElement(fields);
+
     await expect(content).toHaveTextContent(
       "「リンクのみ」では本文を保存しません。"
     );
