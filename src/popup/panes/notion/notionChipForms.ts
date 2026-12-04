@@ -46,7 +46,7 @@ function isSelectableForm(
   );
 }
 
-export const NOTION_DESTINATION_CHIP_LIMIT = 3;
+const NOTION_DESTINATION_CHIP_LIMIT = 3;
 const NOTION_DESTINATION_CHIP_CANDIDATE_LIMIT = 8;
 
 export function destinationChipForms(

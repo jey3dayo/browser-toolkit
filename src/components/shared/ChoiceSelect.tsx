@@ -12,7 +12,7 @@ import { Badge } from "@/components/shared/Badge";
 
 type Choice = { id: string; name: string };
 export type ChoiceGroup = { id: string; name: string; items: Choice[] };
-export type ChoiceCreate = {
+type ChoiceCreate = {
   getLabel: (name: string) => string;
   onRequest: (name: string) => void;
 };

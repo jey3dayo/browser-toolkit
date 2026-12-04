@@ -725,7 +725,7 @@ const NotionExistingPageSchema = object({
   title: string(),
   url: NotionPageUrlSchema,
 });
-export const NotionExistingPagesSchema = object({
+const NotionExistingPagesSchema = object({
   existing: pipe(
     array(NotionExistingPageSchema),
     minLength(1),
