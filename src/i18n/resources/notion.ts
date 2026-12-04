@@ -37,10 +37,8 @@ export const notionPane = {
   clipAction: {
     bookmark: "リンクのみ",
     description: {
-      bookmark: "プロパティだけを保存します。本文は保存しません。",
       webpageBlocks:
         "プロパティと、フォームで設定した画像・ブロックを保存します。本文は保存しません。",
-      webpageBody: "プロパティに加えて、ページの本文も保存します。",
       webpageEmpty:
         "このフォームは本文を保存しない設定のため、「リンクのみ」と同じ内容を保存します。",
     },
@@ -54,10 +52,10 @@ export const notionPane = {
     editSettings: "本文の設定を編集",
     empty: "このページから本文を取り出せませんでした。",
     imageOmitted: "本文の先頭に置く画像が見つからないため、画像を省きます。",
+    loaded: "本文を読み込みました。",
     loading: "本文を読み込んでいます",
     nothingToSave:
       "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。",
-    ready: "ページに {{count}} 件のブロックを保存します。",
     result: {
       failed:
         "Notion のページは作成済みですが、本文は {{total}} 件中 {{saved}} 件までしか保存できていません。残りは自動では再送しません。",
@@ -214,7 +212,6 @@ export const notionPane = {
   switchDestination: "保存先を切り替え",
   switchDestinationShort: "切り替え",
   tab: {
-    fallback: "同じウィンドウの直近の Web タブから入力",
     readFailed:
       "タブ情報を取得できませんでした。タイトルと URL は手入力できます。",
     unsupported:

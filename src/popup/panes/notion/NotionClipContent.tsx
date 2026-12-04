@@ -10,16 +10,17 @@ import type {
   NotionClipContentView,
   NotionContentFailure,
 } from "@/popup/panes/notion/notionClipPlan";
-import type { ClipView } from "@/popup/panes/notion/notionClipState";
 import {
   clipActionDescription,
   clipActionLabel,
   contentEditLink,
+  savesOnlyProperties,
 } from "@/popup/panes/notion/notionFormContentSettings";
 import {
   NOTION_CLIP_ACTIONS,
   type NotionClipAction,
   type NotionForm,
+  type NotionFormContent,
   notionFormContent,
 } from "@/schemas/notion";
 
@@ -31,18 +32,20 @@ const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
   unavailable: "notionPane.content.unavailable",
 };
 
-function NotionClipActionGroup({
+export function NotionClipActionControl({
   content,
   disabled,
   form,
   onEdit,
+  statusId,
 }: {
   content: NotionClipContentView;
   disabled: boolean;
   form: NotionForm;
   onEdit: EditForm;
+  statusId: string;
 }): React.JSX.Element {
-  const statusId = useId();
+  const labelId = useId();
   const formContent = notionFormContent(form);
   const { action, changeAction } = content;
   const container = useRef<HTMLDivElement>(null);
@@ -70,60 +73,42 @@ function NotionClipActionGroup({
   }, [action]);
   return (
     <div className="notion-clip-action" ref={container}>
-      <RadioFieldset
-        describedBy={action === "bookmark" ? undefined : statusId}
-        disabled={disabled}
-        groups={[
-          {
-            className: "notion-clip-action-options",
-            options: NOTION_CLIP_ACTIONS.map((value) => ({
-              description: clipActionDescription(value, formContent),
-              label: clipActionLabel(value),
-              value,
-            })),
-          },
-        ]}
-        legend={t("settings.notion.clipAction")}
-        name="clipAction"
-        onValueChange={change}
-        radioGroupClassName="mbu-radio-group notion-clip-action-group"
-        value={action}
-      />
-      <NotionClipContentNotice
-        content={content}
-        disabled={disabled}
-        formAction={form.clipAction}
-        id={statusId}
-        onEdit={onEdit}
-        switchToBookmark={switchToBookmark}
-      />
+      <div className="notion-clip-action-row">
+        <span className="notion-clip-action-label" id={labelId}>
+          {t("settings.notion.clipAction")}
+        </span>
+        <div className="notion-clip-action-controls">
+          <RadioFieldset
+            describedBy={action === "bookmark" ? undefined : statusId}
+            disabled={disabled}
+            groups={[
+              {
+                className: "notion-clip-action-options",
+                options: NOTION_CLIP_ACTIONS.map((value) => ({
+                  description: clipActionDescription(value, formContent),
+                  label: clipActionLabel(value),
+                  value,
+                })),
+              },
+            ]}
+            labelledBy={labelId}
+            name="clipAction"
+            onValueChange={change}
+            radioGroupClassName="mbu-radio-group notion-clip-action-group"
+            value={action}
+          />
+          <NotionClipContentNotice
+            content={content}
+            disabled={disabled}
+            formAction={form.clipAction}
+            formContent={formContent}
+            id={statusId}
+            onEdit={onEdit}
+            switchToBookmark={switchToBookmark}
+          />
+        </div>
+      </div>
     </div>
-  );
-}
-
-export function NotionClipActionControl({
-  content,
-  onEdit,
-  view,
-}: {
-  content: NotionClipContentView;
-  onEdit: EditForm;
-  view: ClipView;
-}): React.JSX.Element | null {
-  if (
-    view.screen !== "editing" ||
-    view.existing ||
-    view.error?.kind === "unknown-outcome"
-  ) {
-    return null;
-  }
-  return (
-    <NotionClipActionGroup
-      content={content}
-      disabled={Boolean(view.busy)}
-      form={view.draft.form}
-      onEdit={onEdit}
-    />
   );
 }
 
@@ -131,6 +116,7 @@ function NotionClipContentNotice({
   content,
   disabled,
   formAction,
+  formContent,
   id,
   onEdit,
   switchToBookmark,
@@ -138,6 +124,7 @@ function NotionClipContentNotice({
   content: NotionClipContentView;
   disabled: boolean;
   formAction: NotionClipAction;
+  formContent: NotionFormContent;
   id: string;
   onEdit: EditForm;
   switchToBookmark: () => void;
@@ -161,31 +148,34 @@ function NotionClipContentNotice({
           </p>
           <ButtonRow>
             {state.reason === "tab-changed" ? (
-              <Button onClick={reselect} type="button" variant="primary">
+              <Button onClick={reselect} type="button" variant="outline">
                 {t("notionPane.reselectTab")}
               </Button>
             ) : null}
             {state.reason === "unavailable" ? (
-              <Button onClick={retry} type="button" variant="primary">
+              <Button onClick={retry} type="button" variant="outline">
                 {t("notionPane.retry")}
               </Button>
             ) : null}
             <Button
               onClick={switchToBookmark}
               type="button"
-              variant={state.reason === "empty" ? "primary" : "ghost"}
+              variant={state.reason === "empty" ? "outline" : "ghost"}
             >
               {t("notionPane.content.switchToBookmark")}
             </Button>
           </ButtonRow>
         </Stack>
       ) : null}
-      {plan.blocked ? null : (
-        <Hint role="status">
-          {plan.blocks.length > 0
-            ? t("notionPane.content.ready", { count: plan.blocks.length })
-            : t("notionPane.content.nothingToSave")}
-        </Hint>
+      {plan.needsBody && state.status === "ready" ? (
+        <span className="mbu-visually-hidden" role="status">
+          {t("notionPane.content.loaded")}
+        </span>
+      ) : null}
+      {plan.blocked ||
+      plan.blocks.length > 0 ||
+      savesOnlyProperties(formContent) ? null : (
+        <Hint>{t("notionPane.content.nothingToSave")}</Hint>
       )}
       {plan.truncated ? <Hint>{t("notionPane.content.truncated")}</Hint> : null}
       {plan.imageOmitted ? (

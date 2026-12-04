@@ -46,20 +46,25 @@ export function clipActionLabel(action: NotionClipAction): string {
   return t(CLIP_ACTION_LABEL[action]);
 }
 
+export function savesOnlyProperties(content: NotionFormContent): boolean {
+  return !(
+    content.pageContent ||
+    content.imageSource ||
+    content.blocks?.length
+  );
+}
+
 export function clipActionDescription(
   action: NotionClipAction,
   content: NotionFormContent
-): string {
-  if (action === "bookmark") {
-    return t("notionPane.clipAction.description.bookmark");
-  }
-  if (content.pageContent) {
-    return t("notionPane.clipAction.description.webpageBody");
+): string | undefined {
+  if (action === "bookmark" || content.pageContent) {
+    return undefined;
   }
   return t(
-    content.imageSource || content.blocks?.length
-      ? "notionPane.clipAction.description.webpageBlocks"
-      : "notionPane.clipAction.description.webpageEmpty"
+    savesOnlyProperties(content)
+      ? "notionPane.clipAction.description.webpageEmpty"
+      : "notionPane.clipAction.description.webpageBlocks"
   );
 }
 

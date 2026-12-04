@@ -166,7 +166,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
       {
         name: "the body was read",
         read: readBody,
-        shown: "ページに 1 件のブロックを保存します。",
+        shown: "本文を読み込みました。",
       },
       {
         name: "the page has no body",

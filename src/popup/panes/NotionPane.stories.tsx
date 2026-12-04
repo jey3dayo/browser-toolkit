@@ -28,9 +28,11 @@ import {
   webpageForm,
   webpageRuntime,
 } from "./notionClipStoryFixtures";
+import { required } from "./notionStoryMeasure";
 
 const CHOOSE_ANY = /を選択$/u;
 const BLOCK_COUNT_NOTICE = /ブロック/u;
+const BODY_LOADED = "本文を読み込みました。";
 const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 const SAVE_ARTICLES = "保存";
@@ -188,10 +190,6 @@ export const Saved: Story = {
     await userEvent.tab();
     await expect(
       canvas.getByRole("button", { name: EDIT_THIS_FORM })
-    ).toHaveFocus();
-    await userEvent.tab();
-    await expect(
-      canvas.getByRole("radio", { name: "リンクのみ" })
     ).toHaveFocus();
     await userEvent.tab();
     const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
@@ -449,7 +447,7 @@ export const FieldSettings: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     const labels = [
-      ...canvasElement.querySelectorAll(".notion-editor-inputs label"),
+      ...canvasElement.querySelectorAll(".notion-fields label"),
     ].map((label) => label.textContent?.trim());
     await expect(labels).toEqual([
       TITLE_COLUMN,
@@ -997,9 +995,16 @@ type RequestLog = ReturnType<typeof fn<(request: NotionRequest) => void>>;
 const readyRequests: RequestLog = fn();
 const emptyRequests: RequestLog = fn();
 const switchRequests: RequestLog = fn();
+const enterOnRadioRequests: RequestLog = fn();
 const switchRead = fn<PopupRuntime["readNotionArticleContent"]>(async () =>
   Result.succeed(storyBody)
 );
+
+async function bodyRead(canvas: ReturnType<typeof within>): Promise<void> {
+  const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
+  await waitFor(() => expect(save).toHaveAttribute("aria-disabled", "false"));
+  await expect(await canvas.findByText(BODY_LOADED)).toBeInTheDocument();
+}
 
 function createdPages(requests: RequestLog) {
   return requests.mock.calls.flatMap(([request]) =>
@@ -1023,12 +1028,11 @@ export const SaveWebpageReady: Story = {
     await expect(
       canvas.getByRole("radio", { name: "Web ページ" })
     ).toBeChecked();
-    await expect(
-      await canvas.findByText("ページに 4 件のブロックを保存します。")
-    ).toBeVisible();
+    await bodyRead(canvas);
     await expect(
       canvas.getByText("本文が長いため、途中までを保存します。")
     ).toBeVisible();
+    await expect(canvasElement.textContent).not.toContain("件のブロックを保存");
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByText("本文が長いため、途中までを保存しました。")
@@ -1073,9 +1077,7 @@ export const SaveWebpageAddedBlocks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    await expect(
-      await canvas.findByText("ページに 6 件のブロックを保存します。")
-    ).toBeVisible();
+    await bodyRead(canvas);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await canvas.findByRole("button", { name: "クリップ画面に戻る" });
     const [created] = createdPages(addedBlocksRequests);
@@ -1118,9 +1120,7 @@ export const SaveWebpageBlockOmitted: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    await expect(
-      await canvas.findByText("ページに 3 件のブロックを保存します。")
-    ).toBeVisible();
+    await bodyRead(canvas);
     await expect(
       canvas.getByText(
         "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
@@ -1184,9 +1184,7 @@ export const ClipActionSwitch: Story = {
     ).toBeChecked();
     await expect(switchRead).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
-    await expect(
-      await canvas.findByText("ページに 2 件のブロックを保存します。")
-    ).toBeVisible();
+    await bodyRead(canvas);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
@@ -1258,13 +1256,18 @@ export const ClipScreen: Story = {
     await expectGearBeside(canvas, switcher);
     const method = canvas.getByRole("radiogroup", { name: "保存方法" });
     await expect(method.getBoundingClientRect().top).toBeGreaterThan(
-      switcher.getBoundingClientRect().bottom
+      title.getBoundingClientRect().bottom
+    );
+    const footer = required(
+      canvasElement.querySelector(".notion-editor-footer"),
+      "footer"
+    );
+    await expect(method.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      footer.getBoundingClientRect().top
     );
     const bookmark = canvas.getByRole("radio", { name: "リンクのみ" });
     await expect(bookmark).toBeChecked();
-    await expect(bookmark).toHaveAccessibleDescription(
-      "プロパティだけを保存します。本文は保存しません。"
-    );
+    await expect(bookmark).not.toHaveAccessibleDescription();
     await expect(
       canvas.getByRole("button", { name: SAVE_ARTICLES })
     ).toHaveTextContent("保存");
@@ -1309,6 +1312,39 @@ export const ClipEnterSaves: Story = {
     await expect(
       await canvas.findByRole("heading", { name: "Notion に保存しました" })
     ).toBeVisible();
+  },
+};
+
+export const ClipEnterOnRadioDoesNotSave: Story = {
+  args: {
+    ...storyArgs("success"),
+    direct: true,
+    runtime: createNotionStoryRuntime("success", schema, form, {
+      onRequest: enterOnRadioRequests,
+    }),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    await waitFor(() => expect(title).toHaveFocus());
+    const bookmark = canvas.getByRole("radio", { name: "リンクのみ" });
+    bookmark.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.queryByRole("heading", { name: "Notion に保存しました" })
+    ).not.toBeInTheDocument();
+    await expect(createdPages(enterOnRadioRequests)).toHaveLength(0);
+    await expect(bookmark).toBeChecked();
+    title.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+    ).toBeVisible();
+    await expect(createdPages(enterOnRadioRequests)).toHaveLength(1);
+    await expect(createdPages(enterOnRadioRequests)[0]).not.toHaveProperty(
+      "blocks"
+    );
   },
 };
 
@@ -1372,17 +1408,20 @@ export const ClipUnsavedWarning: Story = {
     const canvas = within(canvasElement);
     const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     await waitFor(() => expect(title).toHaveFocus());
-    const note = canvasElement.querySelector(".notion-close-note");
-    if (!note) {
-      throw new Error("Close note is missing");
-    }
-    await expect(note).toHaveTextContent("");
-    const before = title.getBoundingClientRect().top;
+    await expect(canvasElement.querySelector(".notion-close-note")).toBeNull();
+    const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const titleTop = title.getBoundingClientRect().top;
+    const methodTop = method.getBoundingClientRect().top;
     await userEvent.type(title, "追記");
+    const note = required(
+      canvasElement.querySelector(".notion-editor-status .notion-close-note"),
+      "close note in the footer"
+    );
     await expect(note).toHaveTextContent(
       "ポップアップを閉じると、編集中の入力が消えます。"
     );
-    await expect(title.getBoundingClientRect().top).toBe(before);
+    await expect(title.getBoundingClientRect().top).toBe(titleTop);
+    await expect(method.getBoundingClientRect().top).toBe(methodTop);
   },
 };
 
@@ -1393,18 +1432,12 @@ export const ClipActionOptions: Story = {
     const canvas = within(canvasElement);
     const bookmark = await canvas.findByRole("radio", { name: "リンクのみ" });
     const webpage = canvas.getByRole("radio", { name: "Web ページ" });
-    await expect(bookmark).toHaveAccessibleDescription(
-      "プロパティだけを保存します。本文は保存しません。"
+    await expect(bookmark).not.toHaveAccessibleDescription();
+    await expect(webpage).not.toHaveAccessibleDescription();
+    await expect(bookmark.getBoundingClientRect().top).toBeCloseTo(
+      webpage.getBoundingClientRect().top,
+      0
     );
-    await expect(webpage).toHaveAccessibleDescription(
-      "プロパティに加えて、ページの本文も保存します。"
-    );
-    await expect(
-      canvas.getByText("プロパティだけを保存します。本文は保存しません。")
-    ).toBeVisible();
-    await expect(
-      canvas.getByText("プロパティに加えて、ページの本文も保存します。")
-    ).toBeVisible();
   },
 };
 

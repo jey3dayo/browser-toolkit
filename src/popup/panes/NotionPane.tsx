@@ -109,6 +109,7 @@ type NotionClipEditorProps = {
   changeInput: (input: NotionCreatePageInput) => void;
   createOption: ComponentProps<typeof NotionEditor>["createOption"];
   dismissExisting: () => void;
+  editForm: (section?: NotionEditSection) => void;
   manageForms: () => void;
   openExisting: (page: NotionExistingPage) => void;
   openTokenSettings: () => void;
@@ -240,6 +241,7 @@ function NotionClipEditor({
   changeInput,
   createOption,
   dismissExisting,
+  editForm,
   manageForms,
   openExisting,
   openTokenSettings,
@@ -251,6 +253,7 @@ function NotionClipEditor({
   titleRef,
 }: NotionClipEditorProps): React.JSX.Element {
   const { busy, draft } = active;
+  const contentStatusId = useId();
   const blocked =
     changed ||
     localUnavailable ||
@@ -304,11 +307,21 @@ function NotionClipEditor({
       active={active}
       blocked={blocked}
       changed={changed}
+      clipAction={
+        <NotionClipActionControl
+          content={content}
+          disabled={Boolean(busy)}
+          form={draft.form}
+          onEdit={editForm}
+          statusId={contentStatusId}
+        />
+      }
       destinationState={destinationState}
       dirty={dirty}
       error={error}
       headingId={headingId}
       changeInput={changeInput}
+      contentStatusId={content.plan.blocked ? contentStatusId : undefined}
       createOption={createOption}
       manageForms={manageForms}
       openTokenSettings={openTokenSettings}
@@ -680,11 +693,6 @@ export function NotionPane({
         />
       ) : null}
       <NotionHeldBody held={Boolean(card.held)}>
-        <NotionClipActionControl
-          content={clip.content}
-          onEdit={editForm}
-          view={shown}
-        />
         {shown.screen === "editing" &&
         shown.error?.kind === "unknown-outcome" ? (
           <NotionUnknownOutcome
@@ -724,6 +732,7 @@ export function NotionPane({
             changeInput={clip.changeInput}
             createOption={clip.createOption}
             dismissExisting={backToEditor}
+            editForm={editForm}
             manageForms={manageForms}
             openExisting={openPage}
             openTokenSettings={openTokenSettings}

@@ -30,7 +30,7 @@ export type NotionTabInput = {
   reloading?: boolean;
   title?: string;
   url?: string;
-  hint?: "fallback" | "readFailed" | "unsupported";
+  hint?: "readFailed" | "unsupported";
 };
 
 export type NotionClipDraft = {
@@ -75,7 +75,6 @@ export async function readNotionTab(
       return { hint: "unsupported" };
     }
     return {
-      hint: surface === "options" ? "fallback" : undefined,
       id,
       ...(loading && { loading: true }),
       ...(pendingUrl && { reloading: true }),
