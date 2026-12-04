@@ -209,19 +209,56 @@ describe("choose-at-save columns on the clip screen", () => {
     const body = dom.window.document.body.textContent ?? "";
     expect(body).not.toContain("ページから値を取得できませんでした");
     expect(body).not.toContain("ページに値が見つかりませんでした");
-    expect(body).not.toContain("初期値が設定されていません");
   });
 
-  it("keeps the notice for a column left unselected without choose-at-save", async () => {
+  it("shows no hint for a column with no initial value assigned", async () => {
     const { runtime } = sakeRuntime({
       ...SAKE_FORM,
       fieldSources: [{ propertyId: "rank", source: "none", type: "select" }],
     });
     await openClip(runtime);
-    expect(dom.window.document.body.textContent).toContain(
-      "初期値が設定されていません"
-    );
+    const body = dom.window.document.body.textContent ?? "";
+    expect(body).not.toContain("初期値が設定されていません");
+    expect(body).not.toContain("未指定のまま保存できます");
   });
+
+  it.each([
+    [
+      "absent",
+      async () => Result.succeed({}),
+      "ページに値が見つかりませんでした",
+    ],
+    [
+      "unavailable",
+      async () => Result.fail("unavailable" as const),
+      "ページから値を取得できませんでした",
+    ],
+  ])(
+    "keeps the hint for a page-sourced column that is %s",
+    async (_reason, readArticle, hint) => {
+      const { runtime } = testRuntime({
+        forms: [
+          {
+            ...FORM,
+            fieldSources: [
+              { propertyId: "memo", source: "author", type: "rich_text" },
+            ],
+          },
+        ],
+        readArticle,
+        respond: (request) =>
+          request.action === "notionGetDatabaseSchema"
+            ? Result.succeed(
+                schema(SOURCE_A, [
+                  { id: "memo", name: "メモ", type: "rich_text" },
+                ])
+              )
+            : Result.succeed(PAGE),
+      });
+      await openClip(runtime);
+      expect(dom.window.document.body.textContent).toContain(hint);
+    }
+  );
 
   it("blocks saving a required choose-at-save column until one is chosen", async () => {
     const { requests, runtime } = sakeRuntime({
@@ -329,23 +366,6 @@ describe("reloading a form whose column became choose-at-save", () => {
     expect(pageCreates(requests)).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(
       "必須のフィールドです。選択してください。"
-    );
-  });
-
-  it("drops the unselected notice of the previous revision for a column that became choose-at-save", async () => {
-    const { runtime } = sakeRuntime({
-      ...SAKE_FORM,
-      fieldSources: [{ propertyId: "rank", source: "none", type: "select" }],
-    });
-    await openClip(runtime);
-    expect(dom.window.document.body.textContent).toContain(
-      "初期値が設定されていません"
-    );
-    await runtime.storageLocalSet({ notionForms: [chosenAtSave] });
-    await publishForm(chosenAtSave);
-    await click("フォームを再読み込み");
-    expect(dom.window.document.body.textContent).not.toContain(
-      "初期値が設定されていません"
     );
   });
 
