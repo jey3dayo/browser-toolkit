@@ -70,12 +70,20 @@ describe("initialFormSettings", () => {
     schemaVersion: 1,
   };
 
-  it("starts a new form on Save Webpage with the body, the main image and detection on", () => {
+  it("starts a new form on Save Webpage with the body, the main image, the main image cover and detection on", () => {
     expect(initialFormSettings()).toEqual({
       clipAction: "webpage-content",
       content: { imageSource: "main-image", pageContent: true },
+      coverSource: "main-image",
       detectExistingPages: true,
     });
+  });
+
+  it("gives a saved form its stored cover, and no cover when it stored none", () => {
+    expect(initialFormSettings(stored).coverSource).toBeUndefined();
+    expect(
+      initialFormSettings({ ...stored, coverSource: "site-icon" }).coverSource
+    ).toBe("site-icon");
   });
 
   it("gives a saved form its stored settings, with the body kept when it never stored content", () => {

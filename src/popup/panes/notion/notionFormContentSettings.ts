@@ -5,28 +5,33 @@ import {
   type NotionClipAction,
   type NotionForm,
   type NotionFormContent,
+  type NotionImageSource,
   notionFormContent,
 } from "@/schemas/notion";
 
 const NEW_FORM_SETTINGS = {
   clipAction: "webpage-content",
   content: { imageSource: "main-image", pageContent: true },
+  coverSource: "main-image",
   detectExistingPages: true,
 } satisfies {
   clipAction: NotionClipAction;
   content: NotionFormContent;
+  coverSource: NotionImageSource;
   detectExistingPages: boolean;
 };
 
 export function initialFormSettings(form?: NotionForm): {
   clipAction: NotionClipAction;
   content: NotionFormContent;
+  coverSource?: NotionImageSource;
   detectExistingPages: boolean;
 } {
   return form
     ? {
         clipAction: form.clipAction,
         content: notionFormContent(form),
+        coverSource: form.coverSource,
         detectExistingPages: form.detectExistingPages,
       }
     : NEW_FORM_SETTINGS;
