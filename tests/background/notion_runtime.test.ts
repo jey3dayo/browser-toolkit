@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetNotionDiscovery } from "@/background/notion_cached_reads";
@@ -723,8 +724,22 @@ describe("Notion runtime listener", () => {
   });
 
   describe("request priority", () => {
+    const NOTION_ORIGIN = "https://api.notion.com";
     const OTHER_DATABASE = "00000000-0000-4000-8000-0000000000a1";
     const OTHER_SOURCE = "00000000-0000-4000-8000-0000000000a2";
+
+    beforeEach(() => {
+      vi.spyOn(crypto.subtle, "digest").mockImplementation((_, data) => {
+        const bytes = ArrayBuffer.isView(data) ? data : new Uint8Array(data);
+        return Promise.resolve(
+          Uint8Array.from(createHash("sha256").update(bytes).digest()).buffer
+        );
+      });
+    });
+
+    afterEach(() => {
+      vi.mocked(crypto.subtle.digest).mockRestore();
+    });
 
     async function readsInOrder(
       earlier: Record<string, unknown>,
@@ -776,9 +791,15 @@ describe("Notion runtime listener", () => {
         return Promise.reject(new Error(`Unexpected request: ${target}`));
       });
       const connection = send(TEST_CONNECTION);
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(() => {
+        expect(network.mock.calls.map(([url]) => String(url))).toContain(
+          `${NOTION_ORIGIN}/v1/users/me`
+        );
+      });
       const queuedEarlier = send(earlier);
+      await vi.advanceTimersByTimeAsync(0);
       const queuedLater = send(later);
+      await vi.advanceTimersByTimeAsync(0);
       first.resolve(
         Response.json({
           id: PAGE,
@@ -789,7 +810,7 @@ describe("Notion runtime listener", () => {
       );
       await Promise.all([connection, queuedEarlier, queuedLater]);
       return network.mock.calls.map(([url]) =>
-        String(url).replace("https://api.notion.com", "")
+        String(url).replace(NOTION_ORIGIN, "")
       );
     }
 
