@@ -31,14 +31,16 @@ jobs:
           pr_files_limit: '50'
 
           # 除外は行数チェックだけでなく size / risk ラベルの算出にも効く。
-          # 文言カタログ・token CSS・ドキュメントは変更規模に数えない方針で除外している。
+          # 文言カタログ・マイグレーション履歴・token CSS・ドキュメントは変更規模に数えない方針で除外している。
           additional_exclude_patterns: |
             src/i18n/resources.ts
+            src/storage/migrations.ts
             src/styles/tokens/components/popup-pane-options.css
             src/styles/tokens/components/popup-notion-form-rows.css
             src/styles/tokens/components/popup-notion-settings.css
             src/styles/tokens/components/popup-notion-clip.css
             src/styles/tokens/components/popup-search-groups.css
+            src/styles/tokens/components/popup-controls.css
             docs/**
             plans/**
             **/*.generated.ts
