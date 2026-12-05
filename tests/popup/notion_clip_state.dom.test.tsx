@@ -272,7 +272,11 @@ describe("Notion clip form refresh", () => {
 });
 
 describe("Notion clip save during a connection change", () => {
-  it("characterized as-is: drops without notice a save whose token was replaced while it was being checked, then saves after the connection settled", async () => {
+  const STALE_CONNECTION =
+    "Notion の接続が変わりました。保存先を再取得してください。";
+  const UNKNOWN_OUTCOME = "保存が完了した可能性があります。";
+
+  it("discards a save whose token was replaced while it was being checked, tells the user, and saves after the connection settled", async () => {
     const { requests, runtime } = testRuntime();
     const { gated, hold, release } = gatedRuntime(runtime);
     await render(gated);
@@ -284,12 +288,36 @@ describe("Notion clip save during a connection change", () => {
     await release();
     expect(pageCreates(requests)).toHaveLength(0);
     expect(getInput("Title").value).toBe("接続変更中の入力");
+    expect(bodyText()).toContain(STALE_CONNECTION);
     expect(saveButton().getAttribute("aria-disabled")).not.toBe("true");
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(1);
     expect(pageCreates(requests)[0]).toMatchObject({
       title: "接続変更中の入力",
     });
+  });
+
+  it("keeps the unknown outcome of an earlier save when a resend is discarded because the token was replaced", async () => {
+    const { requests, runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(request.dataSourceId))
+          : Result.fail({ kind: "unknown-outcome" }),
+    });
+    const { gated, hold, release } = gatedRuntime(runtime);
+    await render(gated, "options");
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "送信した記事");
+    await clickSave();
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(bodyText()).toContain(UNKNOWN_OUTCOME);
+    hold();
+    await click("未作成を確認して再送");
+    await replaceToken(gated, "ntn_replaced_during_resend");
+    await release();
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(bodyText()).toContain(UNKNOWN_OUTCOME);
+    expect(bodyText()).not.toContain(STALE_CONNECTION);
   });
 });
 

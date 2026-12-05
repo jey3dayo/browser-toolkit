@@ -346,16 +346,25 @@ export function useNotionFormEditor({
         properties,
         propertyId || undefined
       );
-      setInputDraft({ ...next, url: next.url || input.url });
-      setSelectedUrlId(propertyId || null);
-      setFieldSources((current) =>
-        current.filter((entry) => entry.propertyId !== propertyId)
+      const leavingMapping = fieldSources.find(
+        (entry) =>
+          entry.propertyId === urlPropertyId && entry.source !== "fixed"
       );
-      if (!propertyId && form) {
+      setInputDraft({
+        ...next,
+        url: next.url || input.url,
+        values: next.values.filter(
+          (entry) => entry.propertyId !== leavingMapping?.propertyId
+        ),
+      });
+      setSelectedUrlId(propertyId || null);
+      if (propertyId) {
+        setDetectExistingPages(true);
+      } else if (form) {
         setDetectExistingPages(false);
       }
     },
-    [form, input, properties, urlPropertyId]
+    [fieldSources, form, input, properties, urlPropertyId]
   );
 
   const reloadError = getReloadError(stale, saveError);

@@ -1637,6 +1637,7 @@ describe("Notion form editor", () => {
             form.defaults[0],
             { propertyId: "new-url", type: "url", value: FORM.defaultUrl },
           ],
+          detectExistingPages: true,
           urlPropertyId: "new-url",
         },
         operation: "update",

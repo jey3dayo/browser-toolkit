@@ -36,7 +36,7 @@ import { useNotionClipRefresh } from "@/popup/panes/notion/useNotionClipRefresh"
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
-import type { NotionForm } from "@/schemas/notion";
+import type { NotionError, NotionForm } from "@/schemas/notion";
 
 import { notionDestinationId } from "@/utils/notion_destination";
 
@@ -44,6 +44,14 @@ export type {
   EditingClip,
   LocalClipState,
 } from "@/popup/panes/notion/notionClipState";
+
+function blockedSave(
+  editing: EditingClip,
+  recoveryError: NotionError | undefined,
+  kind: NotionError["kind"]
+): EditingClip {
+  return { ...editing, error: recoveryError ?? { kind } };
+}
 
 export function useNotionClip(
   runtime: PopupRuntime,
@@ -292,10 +300,7 @@ export function useNotionClip(
           return;
         }
         if (Result.isFailure(token)) {
-          setView({
-            ...editing,
-            error: recoveryError ?? { kind: token.error },
-          });
+          setView(blockedSave(editing, recoveryError, token.error));
           return;
         }
         if (
@@ -305,7 +310,7 @@ export function useNotionClip(
             token.value
           )
         ) {
-          setView(editing);
+          setView(blockedSave(editing, recoveryError, "stale-connection"));
           await reload();
           return;
         }
