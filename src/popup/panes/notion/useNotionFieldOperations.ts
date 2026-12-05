@@ -10,6 +10,7 @@ import {
   type FieldFlag,
   fixedSourcesForEmptyRows,
   isRecommendedProperty,
+  keepDormantFieldSetting,
   materializeFieldSettings,
   removeFieldAssignment,
   replaceFieldAssignment,
@@ -36,6 +37,7 @@ export function useNotionFieldOperations({
   setFieldSettings,
   setFieldSources,
   setInputDraft,
+  urlPropertyId,
 }: {
   fieldRows: NotionProperty[];
   fieldSettings: NotionFieldSetting[];
@@ -48,6 +50,7 @@ export function useNotionFieldOperations({
   setFieldSettings: Dispatch<SetStateAction<NotionFieldSetting[]>>;
   setFieldSources: Dispatch<SetStateAction<NotionFieldMapping[]>>;
   setInputDraft: Dispatch<SetStateAction<NotionCreatePageInput | null>>;
+  urlPropertyId: string | undefined;
 }) {
   const changeInput = useCallback(
     (next: NotionCreatePageInput) => {
@@ -76,10 +79,16 @@ export function useNotionFieldOperations({
   const applyAssignment = useCallback(
     (next: FieldAssignment) => {
       setFieldSources(next.fieldSources);
-      setFieldSettings(next.fieldSettings);
+      setFieldSettings(
+        keepDormantFieldSetting(
+          next.fieldSettings,
+          fieldSettings,
+          urlPropertyId
+        )
+      );
       setInputDraft({ ...input, values: next.values });
     },
-    [input]
+    [fieldSettings, input, urlPropertyId]
   );
   const currentAssignment = useCallback(
     (): FieldAssignment => ({
@@ -101,10 +110,14 @@ export function useNotionFieldOperations({
         ]);
       }
       setFieldSettings(
-        setFieldFlag(rowIds, fieldSettings, propertyId, flag, on)
+        keepDormantFieldSetting(
+          setFieldFlag(rowIds, fieldSettings, propertyId, flag, on),
+          fieldSettings,
+          urlPropertyId
+        )
       );
     },
-    [fieldSettings, recommendedSources, rowIds]
+    [fieldSettings, recommendedSources, rowIds, urlPropertyId]
   );
   const reorderFields = useCallback(
     (orderedIds: string[], draggedId?: string) => {
@@ -120,9 +133,15 @@ export function useNotionFieldOperations({
           ...listed,
         ]);
       }
-      setFieldSettings(materializeFieldSettings(orderedIds, fieldSettings));
+      setFieldSettings(
+        keepDormantFieldSetting(
+          materializeFieldSettings(orderedIds, fieldSettings),
+          fieldSettings,
+          urlPropertyId
+        )
+      );
     },
-    [fieldSettings, recommendedSources]
+    [fieldSettings, recommendedSources, urlPropertyId]
   );
   const addField = useCallback(
     (property: NotionProperty) =>

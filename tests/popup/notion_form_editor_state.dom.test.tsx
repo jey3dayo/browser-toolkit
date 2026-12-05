@@ -11,10 +11,12 @@ import type {
 import { flush } from "../helpers/async";
 import { selectBaseUiOption } from "../helpers/forms";
 import {
+  chooseMenuItem,
   click,
   DATABASE,
   deferred,
   dom,
+  edit,
   FORM,
   FORM_A,
   getButton,
@@ -283,25 +285,59 @@ describe("Notion form editor: the URL column", () => {
     { id: "ref", name: "Ref", type: "url" },
   ];
 
-  it("characterized as-is: keeps detection off when a URL column is chosen again after the title link", async () => {
-    const form: NotionForm = {
-      ...FORM,
-      defaults: [
-        FORM.defaults[0],
-        { propertyId: "source", type: "url", value: FORM.defaultUrl ?? "" },
-      ],
-      defaultUrl: undefined,
-      detectExistingPages: true,
-      urlPropertyId: "source",
-    };
+  const toggleDetection = async () => {
+    await act(async () => {
+      dom.window.document
+        .querySelector<HTMLElement>('[role="switch"]')
+        ?.click();
+      await flush(dom.window);
+    });
+  };
+  const chooseUrlColumn = (option: string) =>
+    chooseFromSelect("元ページの URL を入れる列", option);
+  const reviewNote = () =>
+    [...dom.window.document.querySelectorAll('[role="status"]')]
+      .map((note) => note.textContent ?? "")
+      .join("");
+  const REVIEW_DEFAULTS = "保存先で変更された項目の初期値を見直してください。";
+
+  const detectingForm: NotionForm = {
+    ...FORM,
+    defaults: [
+      FORM.defaults[0],
+      { propertyId: "source", type: "url", value: FORM.defaultUrl ?? "" },
+    ],
+    defaultUrl: undefined,
+    detectExistingPages: true,
+    urlPropertyId: "source",
+  };
+
+  it("turns detection on again when a URL column is chosen again after the title link", async () => {
     const { requests, runtime } = runtimeFor({
-      form,
+      form: detectingForm,
       properties: urlColumns,
     });
-    await renderEditor(runtime, form);
+    await renderEditor(runtime, detectingForm);
     await openRow("Source");
-    await chooseFromSelect("元ページの URL を入れる列", "タイトルのリンク");
-    await chooseFromSelect("元ページの URL を入れる列", "Source");
+    await chooseUrlColumn("タイトルのリンク");
+    await chooseUrlColumn("Source");
+    await click("フォームを保存");
+    expect(lastSavedForm(requests)).toMatchObject({
+      detectExistingPages: true,
+      urlPropertyId: "source",
+    });
+  });
+
+  it("saves detection as off when the user turns it off after choosing the URL column again", async () => {
+    const { requests, runtime } = runtimeFor({
+      form: detectingForm,
+      properties: urlColumns,
+    });
+    await renderEditor(runtime, detectingForm);
+    await openRow("Source");
+    await chooseUrlColumn("タイトルのリンク");
+    await chooseUrlColumn("Source");
+    await toggleDetection();
     await click("フォームを保存");
     expect(lastSavedForm(requests)).toMatchObject({
       detectExistingPages: false,
@@ -309,29 +345,244 @@ describe("Notion form editor: the URL column", () => {
     });
   });
 
-  it("characterized as-is: forgets the field assignment of a column that was the URL column for a while", async () => {
-    const form: NotionForm = {
+  it("keeps detection off when the same URL column is chosen again after the user turned it off", async () => {
+    const { requests, runtime } = runtimeFor({
+      form: detectingForm,
+      properties: urlColumns,
+    });
+    await renderEditor(runtime, detectingForm);
+    await openRow("Source");
+    await toggleDetection();
+    await chooseUrlColumn("Source");
+    await click("フォームを保存");
+    expect(lastSavedForm(requests)).toMatchObject({
+      detectExistingPages: false,
+      urlPropertyId: "source",
+    });
+  });
+
+  describe("a field assignment of a column that was the URL column for a while", () => {
+    const assigned: NotionForm = {
       ...FORM,
       defaults: [
         FORM.defaults[0],
         { propertyId: "source", type: "url", value: FORM.defaultUrl ?? "" },
       ],
       defaultUrl: undefined,
+      fieldSettings: [{ propertyId: "ref", required: true }],
       fieldSources: [{ propertyId: "ref", source: "url", type: "url" }],
       urlPropertyId: "source",
     };
-    const { requests, runtime } = runtimeFor({
-      form,
-      properties: urlColumns,
+
+    it("is kept with its settings once the column is no longer the URL column", async () => {
+      const { requests, runtime } = runtimeFor({
+        form: assigned,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, assigned);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      expect(lastSavedForm(requests)).toMatchObject({
+        fieldSettings: [{ propertyId: "ref", required: true }],
+        fieldSources: [{ propertyId: "ref", source: "url", type: "url" }],
+        urlPropertyId: "source",
+      });
+      expect(lastSavedForm(requests).defaults).not.toContainEqual(
+        expect.objectContaining({ propertyId: "ref" })
+      );
     });
-    await renderEditor(runtime, form);
-    await openRow("Source");
-    await chooseFromSelect("元ページの URL を入れる列", "Ref");
-    await chooseFromSelect("元ページの URL を入れる列", "Source");
-    await click("フォームを保存");
-    const saved = lastSavedForm(requests);
-    expect(saved.urlPropertyId).toBe("source");
-    expect(saved.fieldSources).toBeUndefined();
+
+    it("is not reported as lost while the column is the URL column", async () => {
+      const { runtime } = runtimeFor({
+        form: assigned,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, assigned);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      expect(reviewNote()).not.toContain(REVIEW_DEFAULTS);
+    });
+
+    it("is not saved while the column is the URL column", async () => {
+      const { requests, runtime } = runtimeFor({
+        form: assigned,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, assigned);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await click("フォームを保存");
+      const saved = lastSavedForm(requests);
+      expect(saved.urlPropertyId).toBe("ref");
+      expect(saved.fieldSources).toBeUndefined();
+      expect(saved.fieldSettings).toBeUndefined();
+    });
+
+    it("keeps the settings of the column when another field is changed while it is the URL column", async () => {
+      const withMemo: NotionForm = {
+        ...assigned,
+        fieldSources: [
+          ...(assigned.fieldSources ?? []),
+          { propertyId: "memo", source: "none", type: "rich_text" },
+        ],
+      };
+      const { requests, runtime } = runtimeFor({
+        form: withMemo,
+        properties: [
+          ...urlColumns,
+          { id: "memo", name: "メモ", type: "rich_text" },
+        ],
+      });
+      await renderEditor(runtime, withMemo);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await click("「メモ」の設定");
+      await chooseMenuItem("必須");
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      const saved = lastSavedForm(requests);
+      expect(saved.fieldSettings).toContainEqual({
+        propertyId: "ref",
+        required: true,
+      });
+      expect(saved.fieldSettings).toContainEqual({
+        propertyId: "memo",
+        required: true,
+      });
+    });
+  });
+
+  describe("a fixed value of a column that is the URL column for a while", () => {
+    const FIXED = "https://example.test/ref-fixed";
+    const EDITED = "https://example.test/edited";
+    const fixed: NotionForm = {
+      ...FORM,
+      defaults: [
+        FORM.defaults[0],
+        { propertyId: "source", type: "url", value: FORM.defaultUrl ?? "" },
+        { propertyId: "ref", type: "url", value: FIXED },
+      ],
+      defaultUrl: undefined,
+      fieldSources: [{ propertyId: "ref", source: "fixed", type: "url" }],
+      urlPropertyId: "source",
+    };
+    const editUrlInput = () => edit("取得できない場合の URL", EDITED);
+    const savedValues = (
+      requests: ReturnType<typeof testRuntime>["requests"],
+      propertyId: string
+    ) =>
+      lastSavedForm(requests).defaults.filter(
+        (entry) => entry.propertyId === propertyId
+      );
+
+    it("is restored to the column, apart from the URL input, when the column is no longer the URL column", async () => {
+      const { requests, runtime } = runtimeFor({
+        form: fixed,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, fixed);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await editUrlInput();
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      expect(savedValues(requests, "ref")).toEqual([
+        { propertyId: "ref", type: "url", value: FIXED },
+      ]);
+      expect(savedValues(requests, "source")).toEqual([
+        { propertyId: "source", type: "url", value: EDITED },
+      ]);
+    });
+
+    it("stays empty when the column has a fixed source with no value and is no longer the URL column", async () => {
+      const emptied: NotionForm = {
+        ...fixed,
+        defaults: fixed.defaults.filter(
+          ({ propertyId }) => propertyId !== "ref"
+        ),
+      };
+      const { requests, runtime } = runtimeFor({
+        form: emptied,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, emptied);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await editUrlInput();
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      expect(savedValues(requests, "ref")).toEqual([]);
+      expect(savedValues(requests, "source")).toEqual([
+        { propertyId: "source", type: "url", value: EDITED },
+      ]);
+      expect(lastSavedForm(requests).fieldSources).toEqual([
+        { propertyId: "ref", source: "fixed", type: "url" },
+      ]);
+    });
+
+    it("keeps a value of a column with no assignment when the column is no longer the URL column", async () => {
+      const unassigned: NotionForm = { ...fixed, fieldSources: undefined };
+      const { requests, runtime } = runtimeFor({
+        form: unassigned,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, unassigned);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await editUrlInput();
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      expect(savedValues(requests, "ref")).toEqual([
+        { propertyId: "ref", type: "url", value: FIXED },
+      ]);
+      expect(savedValues(requests, "source")).toEqual([
+        { propertyId: "source", type: "url", value: EDITED },
+      ]);
+    });
+
+    it("is not saved while the column is the URL column", async () => {
+      const { requests, runtime } = runtimeFor({
+        form: fixed,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, fixed);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await editUrlInput();
+      await click("フォームを保存");
+      expect(savedValues(requests, "ref")).toEqual([
+        { propertyId: "ref", type: "url", value: EDITED },
+      ]);
+    });
+  });
+
+  describe("an assignment of a column whose type changed to the URL type", () => {
+    const retyped: NotionForm = {
+      ...FORM,
+      defaults: [
+        FORM.defaults[0],
+        { propertyId: "source", type: "url", value: FORM.defaultUrl ?? "" },
+      ],
+      defaultUrl: undefined,
+      fieldSources: [{ propertyId: "ref", source: "url", type: "rich_text" }],
+      urlPropertyId: "source",
+    };
+
+    it("is not reported as lost while the column is the URL column, and is again once it is not", async () => {
+      const { runtime } = runtimeFor({
+        form: retyped,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, retyped);
+      expect(reviewNote()).toContain("Ref");
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      expect(reviewNote()).not.toContain("Ref");
+      await chooseUrlColumn("Source");
+      expect(reviewNote()).toContain("Ref");
+    });
   });
 });
 

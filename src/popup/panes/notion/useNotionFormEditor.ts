@@ -53,6 +53,7 @@ import type {
   NotionFieldSetting,
   NotionForm,
   NotionFormContent,
+  NotionPropertyValue,
 } from "@/schemas/notion";
 
 export type NotionFormEditorProps = {
@@ -114,6 +115,9 @@ export function useNotionFormEditor({
   );
   const initialUrlId = form && (form.urlPropertyId ?? null);
   const [selectedUrlId, setSelectedUrlId] = useState(initialUrlId);
+  const [parkedValue, setParkedValue] = useState<NotionPropertyValue | null>(
+    null
+  );
   const [selection, setSelection] = useState<NotionDatabaseDestination | null>(
     () =>
       form
@@ -232,6 +236,7 @@ export function useNotionFormEditor({
     setFieldSettings,
     setFieldSources,
     setInputDraft,
+    urlPropertyId,
   });
   const errors = validateNotionPropertyInput(input, properties, false);
   const blockErrors = useMemo(() => formBlockErrors(blockRows), [blockRows]);
@@ -281,6 +286,7 @@ export function useNotionFormEditor({
         });
         clearSchema();
         setSelectedUrlId(undefined);
+        setParkedValue(null);
         setDismissedRecommended(new Set());
         if (form) {
           setDetectExistingPages(false);
@@ -341,21 +347,40 @@ export function useNotionFormEditor({
       if (propertyId === null) {
         return;
       }
-      const { input: next } = readNotionPropertyInput(
-        toNotionFormDefaults(input, properties, urlPropertyId),
-        properties,
-        propertyId || undefined
-      );
-      setInputDraft({ ...next, url: next.url || input.url });
       setSelectedUrlId(propertyId || null);
-      setFieldSources((current) =>
-        current.filter((entry) => entry.propertyId !== propertyId)
-      );
       if (!propertyId && form) {
         setDetectExistingPages(false);
       }
+      if (propertyId === (urlPropertyId ?? "")) {
+        return;
+      }
+      if (propertyId) {
+        setDetectExistingPages(true);
+      }
+      const restored =
+        parkedValue && parkedValue.propertyId === urlPropertyId
+          ? [parkedValue]
+          : [];
+      const keepsValue =
+        restored.length > 0 ||
+        fieldSources.some((entry) => entry.propertyId === urlPropertyId);
+      const defaults = toNotionFormDefaults(
+        { ...input, values: [...input.values, ...restored] },
+        properties,
+        keepsValue ? undefined : urlPropertyId
+      );
+      const parked = defaults.find(
+        (entry) => entry.propertyId === propertyId && entry.type === "url"
+      );
+      const { input: next } = readNotionPropertyInput(
+        defaults.filter((entry) => entry !== parked),
+        properties,
+        propertyId || undefined
+      );
+      setParkedValue(parked ?? null);
+      setInputDraft({ ...next, url: input.url });
     },
-    [form, input, properties, urlPropertyId]
+    [fieldSources, form, input, parkedValue, properties, urlPropertyId]
   );
 
   const reloadError = getReloadError(stale, saveError);

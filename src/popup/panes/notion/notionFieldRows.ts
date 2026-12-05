@@ -122,6 +122,19 @@ export function materializeFieldSettings(
   });
 }
 
+export function keepDormantFieldSetting(
+  next: NotionFieldSetting[],
+  previous: readonly NotionFieldSetting[],
+  urlPropertyId: string | undefined
+): NotionFieldSetting[] {
+  const dormant = previous.find(
+    ({ propertyId }) => propertyId === urlPropertyId
+  );
+  return dormant && !next.some(({ propertyId }) => propertyId === urlPropertyId)
+    ? [...next, dormant]
+    : next;
+}
+
 export function sameFieldSettings(
   rows: readonly { id: string }[],
   left: readonly NotionFieldSetting[],
