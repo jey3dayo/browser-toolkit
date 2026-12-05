@@ -1,11 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PaneSurface } from "@/popup/panes";
-import {
-  canUseNotionUrlColumn,
-  readNotionClipSchema,
-  updateNotionClipSchema,
-} from "@/popup/panes/notion/notionClipInput";
+import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import { loadClipDraft } from "@/popup/panes/notion/notionClipLoad";
 import {
   resolveClipSave,
@@ -30,24 +26,17 @@ import {
   formsComparedWith,
   pendingDirectCandidate,
 } from "@/popup/panes/notion/notionDirectClip";
-import {
-  sameNotionInput,
-  validateNotionPropertyInput,
-  withCreatedOption,
-} from "@/popup/panes/notion/notionPropertyValues";
+import { sameNotionInput } from "@/popup/panes/notion/notionPropertyValues";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { useLocalClipState } from "@/popup/panes/notion/useLocalClipState";
 import { useNotionChips } from "@/popup/panes/notion/useNotionChips";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
+import { useNotionClipEdits } from "@/popup/panes/notion/useNotionClipEdits";
+import { useNotionClipRefresh } from "@/popup/panes/notion/useNotionClipRefresh";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
-import type {
-  NotionCreatePageInput,
-  NotionError,
-  NotionForm,
-  NotionProperty,
-} from "@/schemas/notion";
+import type { NotionForm } from "@/schemas/notion";
 
 import { notionDestinationId } from "@/utils/notion_destination";
 
@@ -245,142 +234,22 @@ export function useNotionClip(
     [view]
   );
 
-  const changeInput = useCallback((input: NotionCreatePageInput) => {
-    if (busy.current) {
-      return;
-    }
-    setView((current) => {
-      if (current.screen !== "editing") {
-        return current;
-      }
-      return {
-        ...current,
-        draft: { ...current.draft, input },
-        fields: current.fields
-          ? validateNotionPropertyInput(
-              input,
-              current.draft.schema.properties,
-              true,
-              current.draft.form.fieldSettings
-            )
-          : undefined,
-      };
-    });
-  }, []);
-
-  const createOption = useCallback(
-    async (
-      property: NotionProperty,
-      name: string
-    ): Promise<Result.Result<void, NotionError>> => {
-      if (view.screen !== "editing") {
-        return Result.fail({ kind: "invalid-request" });
-      }
-      const { form: target } = view.draft;
-      const request = serial.current;
-      const result = await sendNotionRequest(runtime, {
-        action: "notionCreateOption",
-        databaseId: target.databaseId,
-        dataSourceId: target.dataSourceId,
-        name,
-        propertyId: property.id,
-      });
-      if (Result.isFailure(result)) {
-        return Result.fail(result.error);
-      }
-      if (request !== serial.current) {
-        return Result.succeed();
-      }
-      const { optionId, properties } = result.value;
-      setView((current) => {
-        if (
-          current.screen !== "editing" ||
-          current.draft.form.id !== target.id
-        ) {
-          return current;
-        }
-        const input = withCreatedOption(
-          current.draft.input,
-          property,
-          optionId
-        );
-        const schema = { ...current.draft.schema, properties };
-        return {
-          ...current,
-          draft: { ...current.draft, input, schema },
-          fields: current.fields
-            ? validateNotionPropertyInput(
-                input,
-                properties,
-                true,
-                current.draft.form.fieldSettings
-              )
-            : undefined,
-        };
-      });
-      return Result.succeed();
-    },
-    [runtime, view]
+  const { changeInput, createOption, dismissExisting } = useNotionClipEdits(
+    runtime,
+    view,
+    setView,
+    serial,
+    busy
   );
-
-  const refreshForm = useCallback(async () => {
-    if (
-      busy.current ||
-      view.screen !== "editing" ||
-      view.error?.kind === "unknown-outcome"
-    ) {
-      return;
-    }
-    const { draft } = view;
-    const request = serial.current;
-    busy.current = true;
-    setView({
-      ...view,
-      busy: { kind: "refresh", startedAt: performance.now() },
-    });
-    try {
-      const stored = await reload();
-      if (request !== serial.current) {
-        return;
-      }
-      const selected = currentForm({ formId: draft.form.id, local: stored });
-      if (!selected) {
-        const error: NotionError = {
-          kind: stored.status === "error" ? "storage" : "stale-form",
-        };
-        setView({ ...view, draft, error });
-        return;
-      }
-      const schema = await readNotionClipSchema(runtime, selected, true);
-      if (request !== serial.current) {
-        return;
-      }
-      if (Result.isFailure(schema)) {
-        setView({ ...view, draft, error: schema.error });
-        if (schema.error.kind === "token-missing") {
-          guardToken();
-        }
-        return;
-      }
-      setView({
-        draft: updateNotionClipSchema(
-          draft,
-          selected,
-          schema.value,
-          view.initialInput.values
-        ),
-        initialInput: updateNotionClipSchema(
-          { ...draft, input: view.initialInput },
-          selected,
-          schema.value,
-          view.initialInput.values
-        ).input,
-        screen: "editing",
-      });
-    } finally {
-      busy.current = false;
-    }
-  }, [guardToken, reload, runtime, view]);
+  const refreshForm = useNotionClipRefresh({
+    busy,
+    guardToken,
+    reload,
+    runtime,
+    serial,
+    setView,
+    view,
+  });
 
   const saveConnection =
     !stale &&
@@ -504,16 +373,6 @@ export function useNotionClip(
       return submit(true);
     }
   }, [hasExisting, submit]);
-  const dismissExisting = useCallback(() => {
-    if (busy.current) {
-      return;
-    }
-    setView((current) =>
-      current.screen === "editing" && current.existing
-        ? { ...current, existing: undefined }
-        : current
-    );
-  }, []);
 
   return {
     back,
