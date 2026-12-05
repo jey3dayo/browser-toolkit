@@ -53,6 +53,7 @@ import type {
   NotionFieldSetting,
   NotionForm,
   NotionFormContent,
+  NotionPropertyValue,
 } from "@/schemas/notion";
 
 export type NotionFormEditorProps = {
@@ -114,6 +115,9 @@ export function useNotionFormEditor({
   );
   const initialUrlId = form && (form.urlPropertyId ?? null);
   const [selectedUrlId, setSelectedUrlId] = useState(initialUrlId);
+  const [parkedValue, setParkedValue] = useState<NotionPropertyValue | null>(
+    null
+  );
   const [selection, setSelection] = useState<NotionDatabaseDestination | null>(
     () =>
       form
@@ -232,6 +236,7 @@ export function useNotionFormEditor({
     setFieldSettings,
     setFieldSources,
     setInputDraft,
+    urlPropertyId,
   });
   const errors = validateNotionPropertyInput(input, properties, false);
   const blockErrors = useMemo(() => formBlockErrors(blockRows), [blockRows]);
@@ -281,6 +286,7 @@ export function useNotionFormEditor({
         });
         clearSchema();
         setSelectedUrlId(undefined);
+        setParkedValue(null);
         setDismissedRecommended(new Set());
         if (form) {
           setDetectExistingPages(false);
@@ -341,8 +347,30 @@ export function useNotionFormEditor({
       if (propertyId === null) {
         return;
       }
+      setSelectedUrlId(propertyId || null);
+      if (!propertyId && form) {
+        setDetectExistingPages(false);
+      }
+      if (propertyId === (urlPropertyId ?? "")) {
+        return;
+      }
+      if (propertyId) {
+        setDetectExistingPages(true);
+      }
+      const restored =
+        parkedValue && parkedValue.propertyId === urlPropertyId
+          ? [parkedValue]
+          : [];
+      const defaults = toNotionFormDefaults(
+        { ...input, values: [...input.values, ...restored] },
+        properties,
+        restored.length > 0 ? undefined : urlPropertyId
+      );
+      const parked = defaults.find(
+        (entry) => entry.propertyId === propertyId && entry.type === "url"
+      );
       const { input: next } = readNotionPropertyInput(
-        toNotionFormDefaults(input, properties, urlPropertyId),
+        defaults.filter((entry) => entry !== parked),
         properties,
         propertyId || undefined
       );
@@ -350,21 +378,16 @@ export function useNotionFormEditor({
         (entry) =>
           entry.propertyId === urlPropertyId && entry.source !== "fixed"
       );
+      setParkedValue(parked ?? null);
       setInputDraft({
         ...next,
-        url: next.url || input.url,
+        url: input.url,
         values: next.values.filter(
           (entry) => entry.propertyId !== leavingMapping?.propertyId
         ),
       });
-      setSelectedUrlId(propertyId || null);
-      if (propertyId) {
-        setDetectExistingPages(true);
-      } else if (form) {
-        setDetectExistingPages(false);
-      }
     },
-    [fieldSources, form, input, properties, urlPropertyId]
+    [fieldSources, form, input, parkedValue, properties, urlPropertyId]
   );
 
   const reloadError = getReloadError(stale, saveError);

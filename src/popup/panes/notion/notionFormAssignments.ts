@@ -66,10 +66,11 @@ function reconcileFieldSources(
   for (const entry of fieldSources) {
     const { propertyId, type } = entry;
     const property = byId.get(propertyId);
+    if (propertyId === urlPropertyId) {
+      continue;
+    }
     if (property?.type === type) {
-      if (propertyId !== urlPropertyId) {
-        currentFieldSources.push(entry);
-      }
+      currentFieldSources.push(entry);
     } else {
       lostSources.push(
         property?.name ??
