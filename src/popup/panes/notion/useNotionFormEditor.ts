@@ -361,10 +361,13 @@ export function useNotionFormEditor({
         parkedValue && parkedValue.propertyId === urlPropertyId
           ? [parkedValue]
           : [];
+      const keepsValue =
+        restored.length > 0 ||
+        fieldSources.some((entry) => entry.propertyId === urlPropertyId);
       const defaults = toNotionFormDefaults(
         { ...input, values: [...input.values, ...restored] },
         properties,
-        restored.length > 0 ? undefined : urlPropertyId
+        keepsValue ? undefined : urlPropertyId
       );
       const parked = defaults.find(
         (entry) => entry.propertyId === propertyId && entry.type === "url"
@@ -374,18 +377,8 @@ export function useNotionFormEditor({
         properties,
         propertyId || undefined
       );
-      const leavingMapping = fieldSources.find(
-        (entry) =>
-          entry.propertyId === urlPropertyId && entry.source !== "fixed"
-      );
       setParkedValue(parked ?? null);
-      setInputDraft({
-        ...next,
-        url: input.url,
-        values: next.values.filter(
-          (entry) => entry.propertyId !== leavingMapping?.propertyId
-        ),
-      });
+      setInputDraft({ ...next, url: input.url });
     },
     [fieldSources, form, input, parkedValue, properties, urlPropertyId]
   );

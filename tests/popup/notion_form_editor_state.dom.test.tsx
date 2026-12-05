@@ -496,6 +496,52 @@ describe("Notion form editor: the URL column", () => {
       ]);
     });
 
+    it("stays empty when the column has a fixed source with no value and is no longer the URL column", async () => {
+      const emptied: NotionForm = {
+        ...fixed,
+        defaults: fixed.defaults.filter(
+          ({ propertyId }) => propertyId !== "ref"
+        ),
+      };
+      const { requests, runtime } = runtimeFor({
+        form: emptied,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, emptied);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await editUrlInput();
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      expect(savedValues(requests, "ref")).toEqual([]);
+      expect(savedValues(requests, "source")).toEqual([
+        { propertyId: "source", type: "url", value: EDITED },
+      ]);
+      expect(lastSavedForm(requests).fieldSources).toEqual([
+        { propertyId: "ref", source: "fixed", type: "url" },
+      ]);
+    });
+
+    it("keeps a value of a column with no assignment when the column is no longer the URL column", async () => {
+      const unassigned: NotionForm = { ...fixed, fieldSources: undefined };
+      const { requests, runtime } = runtimeFor({
+        form: unassigned,
+        properties: urlColumns,
+      });
+      await renderEditor(runtime, unassigned);
+      await openRow("Source");
+      await chooseUrlColumn("Ref");
+      await editUrlInput();
+      await chooseUrlColumn("Source");
+      await click("フォームを保存");
+      expect(savedValues(requests, "ref")).toEqual([
+        { propertyId: "ref", type: "url", value: FIXED },
+      ]);
+      expect(savedValues(requests, "source")).toEqual([
+        { propertyId: "source", type: "url", value: EDITED },
+      ]);
+    });
+
     it("is not saved while the column is the URL column", async () => {
       const { requests, runtime } = runtimeFor({
         form: fixed,
