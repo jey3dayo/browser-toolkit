@@ -54,7 +54,10 @@
 
 body:not(.is-options)
   .content-body
-  :is(div, section):has(.notion-editor-footer):not(.notion-editor-inputs) {
+  :is(div, section):has(.notion-editor-footer):not(
+    .notion-editor-inputs,
+    [hidden]
+  ) {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

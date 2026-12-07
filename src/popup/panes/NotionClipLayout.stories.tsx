@@ -7,8 +7,9 @@ import "@/styles/tokens/components.css";
 
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { Button } from "@/components/shared/Button";
 import { TabsPanel, TabsRoot } from "@/components/shared/Tabs";
 import {
   PopupContent,
@@ -160,6 +161,36 @@ function ClipSurface(props: PaneProps): React.JSX.Element {
           </PopupContentBody>
         </PopupContent>
         <Sidebar onOpenOptions={fn()} surface={surface} />
+      </PopupShell>
+    </TabsRoot>
+  );
+}
+
+function KeepMountedPanes(props: PaneProps): React.JSX.Element {
+  const [pane, setPane] = useState("pane-home");
+  const showTable = useCallback(() => setPane("pane-table"), []);
+  const showClip = useCallback(() => setPane("pane-home"), []);
+  return (
+    <TabsRoot onValueChange={setPane} value={pane}>
+      <PopupShell>
+        <PopupContent>
+          <PopupContentBody>
+            <TabsPanel keepMounted value="pane-home">
+              <NotionPane {...props} />
+            </TabsPanel>
+            <TabsPanel value="pane-table">
+              <p>テーブル</p>
+            </TabsPanel>
+          </PopupContentBody>
+        </PopupContent>
+        <div>
+          <Button onClick={showTable} type="button">
+            テーブルへ
+          </Button>
+          <Button onClick={showClip} type="button">
+            クリップへ
+          </Button>
+        </div>
       </PopupShell>
     </TabsRoot>
   );
@@ -769,6 +800,41 @@ export const ContentUnavailable: Story = {
       SWITCH_TO_BOOKMARK,
     ]);
   },
+};
+
+export const PaneSwitchHidesClip: Story = {
+  args: paneArgs(layoutRuntime()),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await loaded(canvas);
+    const footer = required(
+      canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
+      "footer"
+    );
+    const panel = required(
+      footer.closest<HTMLElement>('[role="tabpanel"]'),
+      "clip panel"
+    );
+    await expect(panel).toBeVisible();
+    await expect(getComputedStyle(panel).display).not.toBe("none");
+    await userEvent.click(canvas.getByRole("button", { name: "テーブルへ" }));
+    await waitFor(() => expect(panel).toHaveAttribute("hidden"));
+    await expect(getComputedStyle(panel).display).toBe("none");
+    await expect(
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>(
+          ".notion-clip-editor, .notion-editor-inputs"
+        ),
+      ].filter((element) => element.getClientRects().length > 0)
+    ).toEqual([]);
+    await expect(title).not.toBeVisible();
+    await expect(canvas.getByText("テーブル")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "クリップへ" }));
+    await waitFor(() => expect(panel).not.toHaveAttribute("hidden"));
+    await expect(getComputedStyle(panel).display).not.toBe("none");
+    await expect(title).toBeVisible();
+  },
+  render: (args) => <KeepMountedPanes {...args} />,
 };
 
 export const ContentUnavailableDark: Story = {
