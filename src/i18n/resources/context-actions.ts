@@ -28,7 +28,7 @@ export const actions = {
     copy: "コピー",
     defaultTitle: "出力",
     empty: "アクションを実行すると結果がここに表示されます",
-    running: "実行中...",
+    running: "実行中…",
   },
   reorder: {
     description:
@@ -75,7 +75,7 @@ export const calendarPane = {
   openSettings: "→ 設定を開く",
   outputTitle: "出力",
   run: "抽出する",
-  running: "抽出中...",
+  running: "抽出中…",
   success: {
     completed: "完了しました",
     copied: "コピーしました",
@@ -111,7 +111,7 @@ export const overlay = {
     jumpToLatest: "最新の応答へ移動",
     placeholder: "フォローアップの質問を入力（Enter で送信）",
     send: "フォローアップを送信",
-    thinking: "考え中...",
+    thinking: "考え中…",
     transcriptLabel: "フォローアップの会話履歴",
     user: "あなた",
   },
@@ -154,7 +154,7 @@ export const overlay = {
     elapsedMinutes: "{{minutes}}分{{seconds}}秒",
     elapsedSeconds: "{{seconds}}秒",
     error: "エラー",
-    loading: "処理中...",
+    loading: "処理中…",
   },
   theme: {
     description: "自動・ライト・ダークを順に切り替えます。",
