@@ -315,7 +315,7 @@
 }
 
 .actions-page .action-kind-badge {
-  color: var(--actions-accent);
+  color: color-mix(in oklab, var(--actions-accent) 55%, var(--actions-ink));
   background: color-mix(in oklab, var(--actions-accent) 8%, transparent);
   border: 1px solid color-mix(in oklab, var(--actions-accent) 12%, transparent);
   border-radius: var(--radius-pill);

@@ -230,7 +230,7 @@ input[type="checkbox"] {
 }
 
 .focus-diagnostic-status--neutral {
-  color: var(--text-sub);
+  color: color-mix(in oklab, var(--text-sub) 70%, var(--text));
   background: color-mix(in oklab, var(--color-text) 8%, transparent);
   border: 1px solid color-mix(in oklab, var(--line) 85%, transparent);
 }
@@ -469,7 +469,10 @@ input[type="checkbox"] {
   padding: 10px 12px;
   font-size: var(--font-size-sm);
   font-weight: 700;
-  color: var(--primitive-color-neutral-0);
+  color: light-dark(
+    var(--primitive-color-neutral-0),
+    var(--primitive-color-neutral-950)
+  );
   background: color-mix(in oklab, var(--color-danger) 92%, transparent);
   border-radius: var(--radius-md);
   box-shadow: 0 10px 24px var(--primitive-alpha-black-30);
