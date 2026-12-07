@@ -1,6 +1,9 @@
 import { Result } from "@praha/byethrow";
 import type { ChatCompletionAdapter, ChatRequestBody } from "@/ai/adapter";
-import { isAllowedApiOrigin } from "@/constants/api-endpoints";
+import {
+  describeDisallowedApiEndpoint,
+  isAllowedApiOrigin,
+} from "@/constants/api-endpoints";
 import { API_FETCH_TIMEOUT_MS } from "@/constants/timeouts";
 import { FetchTimeoutError } from "@/utils/custom-errors";
 import { toErrorMessage } from "@/utils/errors";
@@ -80,11 +83,7 @@ function fetchChatCompletionJson(
   const { url, init } = adapter.buildRequest(token, body);
 
   if (!isAllowedApiOrigin(url)) {
-    return Promise.resolve(
-      Result.fail(
-        `セキュリティエラー: 許可されていないAPIエンドポイント (${new URL(url).origin})`
-      )
-    );
+    return Promise.resolve(Result.fail(describeDisallowedApiEndpoint(url)));
   }
 
   return Result.pipe(

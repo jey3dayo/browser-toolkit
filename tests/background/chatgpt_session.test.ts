@@ -282,6 +282,30 @@ describe("background: chatgpt_session", () => {
       expect(state.errorMessage).toContain("セキュリティエラー");
     });
 
+    it("fails the code exchange without throwing when the token URL is unparsable", async () => {
+      vi.doMock("@/ai/chatgpt/oauth", async (importOriginal) => ({
+        ...(await importOriginal<typeof import("@/ai/chatgpt/oauth")>()),
+        CHATGPT_TOKEN_URL: "not-a-url?token=secret",
+      }));
+      try {
+        const { mod, pending } = await startAndGetPending();
+        const calls = recordFetch(() => tokenSuccess(pending.nonce));
+
+        await mod.handleChatGptTabUpdated(
+          pending.tabId,
+          callbackUrl(pending.state)
+        );
+
+        expect(calls).toHaveLength(0);
+        const state = await mod.getChatGptAuthState();
+        expect(state.status).toBe("failed");
+        expect(state.errorMessage).toContain("不正なURL");
+        expect(state.errorMessage).not.toContain("secret");
+      } finally {
+        vi.doUnmock("@/ai/chatgpt/oauth");
+      }
+    });
+
     it.each([
       {
         failure: "the token response is invalid JSON",

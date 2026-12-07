@@ -15,7 +15,10 @@ import {
   persistSignedInCredentials,
 } from "@/background/chatgpt_session_storage";
 import { storageLocalRemove, storageLocalSet } from "@/background/storage";
-import { isAllowedApiOrigin } from "@/constants/api-endpoints";
+import {
+  describeDisallowedApiEndpoint,
+  isAllowedApiOrigin,
+} from "@/constants/api-endpoints";
 import type { ChatGptCredentials, ChatGptSignInState } from "@/schemas/chatgpt";
 import { toErrorMessage } from "@/utils/errors";
 import { fetchWithTimeout } from "@/utils/fetch-with-timeout";
@@ -45,9 +48,7 @@ async function postForm(
   params: Record<string, string>
 ): Promise<Result.Result<FormResponse, string>> {
   if (!isAllowedApiOrigin(url)) {
-    return Result.fail(
-      `セキュリティエラー: 許可されていないAPIエンドポイント (${new URL(url).origin})`
-    );
+    return Result.fail(describeDisallowedApiEndpoint(url));
   }
   try {
     const response = await fetchWithTimeout(fetch, url, {
