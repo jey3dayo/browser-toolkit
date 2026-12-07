@@ -100,4 +100,13 @@ describe("src/utils/date_utils.ts", () => {
       "2026-12-04T05:30:00.000Z"
     );
   });
+
+  it("does not treat a spaced negative offset as a timezone", () => {
+    expect(parseDateTimeLoose("2026-12-04 10:00 -11:00")).toBeNull();
+  });
+
+  it("rejects a spaced timezone offset outside the valid range", () => {
+    expect(parseDateTimeLoose("2026-12-04 14:30 +24:00")).toBeNull();
+    expect(parseDateTimeLoose("2026-12-04 14:30 +09:60")).toBeNull();
+  });
 });

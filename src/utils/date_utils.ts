@@ -10,7 +10,7 @@ import {
 
 const TZ_OFFSET_NO_COLON_REGEX = /([+-]\d{2})(\d{2})$/;
 const TIME_BEFORE_TZ_OFFSET_REGEX =
-  /(\d{1,2}:\d{2}(?::\d{2})?) ([+-]\d{2}:\d{2})$/;
+  /(\d{1,2}:\d{2}(?::\d{2})?) (\+(?:0\d|1[0-4]):[0-5]\d)$/;
 const TIME_HHMM_REGEX = /\d{1,2}:\d{2}/;
 const YYYYMMDD_REGEX = /^\d{8}$/;
 

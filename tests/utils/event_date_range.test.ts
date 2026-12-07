@@ -132,4 +132,13 @@ describe("src/utils/event_date_range.ts", () => {
       startUtc: "20251216T010000Z",
     });
   });
+
+  it("keeps the default one hour end when the end looks like a spaced negative offset", () => {
+    const withoutEnd = computeEventDateRange({ start: "2026-12-04 10:00" });
+    const withRangeLikeEnd = computeEventDateRange({
+      end: "2026-12-04 10:00 -11:00",
+      start: "2026-12-04 10:00",
+    });
+    expect(withRangeLikeEnd).toEqual(withoutEnd);
+  });
 });
