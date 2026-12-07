@@ -9,6 +9,8 @@ import {
 } from "date-fns";
 
 const TZ_OFFSET_NO_COLON_REGEX = /([+-]\d{2})(\d{2})$/;
+const TIME_BEFORE_TZ_OFFSET_REGEX =
+  /(\d{1,2}:\d{2}(?::\d{2})?) (\+(?:0\d|1[0-4]):[0-5]\d)$/;
 const TIME_HHMM_REGEX = /\d{1,2}:\d{2}/;
 const YYYYMMDD_REGEX = /^\d{8}$/;
 
@@ -24,10 +26,12 @@ function normalizeDateTimeInput(value: string): string {
     .replace(/\s+/g, " ")
     .replace(TZ_OFFSET_NO_COLON_REGEX, "$1:$2")
     .replace(
-      /(\d{1,2})時(\d{1,2})分?/g,
-      (_m, h, m) => `${h}:${String(m).padStart(2, "0")}`
+      /(\d{1,2})時(\d{1,2})(?:分(?:(\d{1,2})秒)?)?/g,
+      (_m, h, m, s) =>
+        `${h}:${String(m).padStart(2, "0")}${s ? `:${String(s).padStart(2, "0")}` : ""}`
     )
     .replace(/(\d{1,2})時(?!\d)/g, "$1:00")
+    .replace(TIME_BEFORE_TZ_OFFSET_REGEX, "$1$2")
     .replace(/[分秒]/g, "")
     .replace(/\bJST\b/gi, "")
     .replace(/\b日本時間\b/g, "")
