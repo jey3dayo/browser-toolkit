@@ -52,6 +52,25 @@
   min-width: 0;
 }
 
+body:not(.is-options)
+  .content-body
+  :is(div, section):has(.notion-editor-footer):not(.notion-editor-inputs) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.notion-editor-inputs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.notion-editor-inputs > .notion-editor-footer {
+  margin-top: auto;
+}
+
 .notion-editor-footer {
   position: sticky;
   bottom: 0;
@@ -150,6 +169,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-clip-status {
+  gap: var(--spacing-xs);
   min-width: 0;
 }
 

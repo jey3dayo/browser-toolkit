@@ -51,9 +51,9 @@ const BODY_LOADED = "本文を読み込みました。";
 const NOTHING_TO_SAVE =
   "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。";
 const IMAGE_OMITTED =
-  "本文の先頭に置く画像が見つからないため、画像を省きます。";
+  "本文の先頭の画像なしで保存します。画像が見つかりませんでした。";
 const BLOCKS_OMITTED =
-  "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。";
+  "追加したブロックのうち 1 件を省いて保存します。画像や URL を取得できませんでした。";
 const URL_FORMAT_ERROR = "HTTP(S) の URL を2,000文字以内で入力してください。";
 const DIGIT = /\d/u;
 const LOADING = "本文を読み込んでいます";
@@ -241,7 +241,7 @@ async function expectEditLink(
   label: string
 ): Promise<HTMLElement> {
   const link = within(status).getByRole("button", { name: label });
-  await expect(status.lastElementChild).toBe(link);
+  await expect(status.firstElementChild).toBe(link);
   await expect(link.closest("label")).toBeNull();
   const box = link.getBoundingClientRect();
   const region = status.getBoundingClientRect();
@@ -253,17 +253,15 @@ async function expectEditLink(
   await expect(box.right).toBeLessThanOrEqual(region.right);
   await expect(box.width).toBeLessThan(region.width / 2);
   await expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET_SIZE);
-  const above = [...status.children]
-    .filter(
-      (child) =>
-        child !== link && !child.classList.contains("mbu-visually-hidden")
-    )
-    .at(-1);
-  if (above) {
-    await expect(box.top).toBeGreaterThanOrEqual(
-      above.getBoundingClientRect().bottom
-    );
-  }
+  const below = [...status.children].filter(
+    (child) =>
+      child !== link &&
+      !child.classList.contains("mbu-visually-hidden") &&
+      child.getBoundingClientRect().height > 0
+  );
+  await expect(
+    below.filter((child) => child.getBoundingClientRect().top < box.bottom)
+  ).toEqual([]);
   await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
   await expect(contrast(link)).toBeGreaterThanOrEqual(CONTRAST_AA);
   return link;
@@ -720,8 +718,8 @@ async function expectFailureRegion(
   );
   await expect(found.map((button) => button.textContent)).toEqual(buttons);
   await expect(
-    Math.max(...found.map((button) => button.getBoundingClientRect().bottom))
-  ).toBeLessThan(link.getBoundingClientRect().top);
+    Math.min(...found.map((button) => button.getBoundingClientRect().top))
+  ).toBeGreaterThan(link.getBoundingClientRect().bottom);
   await expect(found.filter((button) => button.closest("label"))).toEqual([]);
   await expect([
     ...canvasElement.querySelectorAll("button.btn-primary"),
@@ -948,14 +946,14 @@ export const RadioKeyboard: Story = {
     await userEvent.tab();
     await expect(webpage).toHaveFocus();
     await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: EDIT_CONTENT })
+    ).toHaveFocus();
+    await userEvent.tab();
     await expect(canvas.getByRole("button", { name: RETRY })).toHaveFocus();
     await userEvent.tab();
     await expect(
       canvas.getByRole("button", { name: SWITCH_TO_BOOKMARK })
-    ).toHaveFocus();
-    await userEvent.tab();
-    await expect(
-      canvas.getByRole("button", { name: EDIT_CONTENT })
     ).toHaveFocus();
     await userEvent.tab();
     await expect(

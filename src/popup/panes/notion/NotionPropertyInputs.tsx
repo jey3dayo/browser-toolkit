@@ -42,6 +42,7 @@ export type TextFieldProps = {
   inputRef?: React.Ref<HTMLInputElement>;
   labelHidden?: boolean;
   marked?: boolean;
+  placeholder?: string;
   supplement?: React.ReactNode;
 };
 
@@ -70,6 +71,7 @@ export function NotionTextField({
   inputRef,
   labelHidden,
   marked,
+  placeholder,
   supplement,
 }: TextFieldProps): React.JSX.Element {
   const errorId = `${id}-error`;
@@ -93,6 +95,7 @@ export function NotionTextField({
           maxLength ?? (type === "date" ? undefined : NOTION_TEXT_LIMIT)
         }
         onValueChange={onChange}
+        placeholder={placeholder}
         ref={inputRef}
         required={required}
         type={type}

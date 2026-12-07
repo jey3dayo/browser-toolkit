@@ -319,6 +319,7 @@ function NotionCoverField({
       hint={field.value ? undefined : hint}
       icon="image"
       label={t("notionPane.cover")}
+      placeholder={t("notionPane.coverPlaceholder")}
       type="url"
     />
   );

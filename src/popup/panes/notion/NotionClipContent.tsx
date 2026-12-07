@@ -149,6 +149,16 @@ function NotionClipContentNotice({
     plan.needsBody && (state.status === "idle" || state.status === "loading");
   return (
     <Stack className="notion-clip-status" spacing="small">
+      <Button
+        className="notion-clip-edit-link"
+        disabled={disabled}
+        onClick={edit}
+        size="small"
+        type="button"
+        variant="ghost"
+      >
+        {label}
+      </Button>
       <span
         className="mbu-visually-hidden"
         id={loading ? reasonId : undefined}
@@ -197,16 +207,6 @@ function NotionClipContentNotice({
           })}
         </Hint>
       ) : null}
-      <Button
-        className="notion-clip-edit-link"
-        disabled={disabled}
-        onClick={edit}
-        size="small"
-        type="button"
-        variant="ghost"
-      >
-        {label}
-      </Button>
     </Stack>
   );
 }

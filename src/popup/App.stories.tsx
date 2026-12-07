@@ -26,7 +26,7 @@ export const Default: Story = {
     const canvas = within(canvasElement);
 
     const home = await canvas.findByRole("tabpanel", {
-      name: "Notion保存",
+      name: "Notion 保存",
     });
     expect(home).toBeVisible();
     expect(

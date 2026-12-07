@@ -184,7 +184,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       const status = statusRegion();
       expect(status.textContent).toContain(shown);
-      expect(status.lastElementChild).toBe(getButton(EDIT_CONTENT));
+      expect(status.firstElementChild).toBe(getButton(EDIT_CONTENT));
       expect(getButton(EDIT_CONTENT).closest("label")).toBeNull();
     });
 
@@ -208,7 +208,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       await chooseClipAction("Web ページ");
 
-      expect(statusRegion().lastElementChild).toBe(getButton(EDIT_FORM));
+      expect(statusRegion().firstElementChild).toBe(getButton(EDIT_FORM));
       expect(hasButton(EDIT_CONTENT)).toBe(false);
     });
 
