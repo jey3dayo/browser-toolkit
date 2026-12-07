@@ -107,7 +107,7 @@
     --text-sub: #6b7080;
     --accent: #4f5fe0;
     --accent-2: #4f5fe0;
-    --danger: #d64545;
+    --danger: #c93838;
     --shadow: 0 16px 44px rgba(0, 0, 0, 0.28);
     --radius: 14px;
 
@@ -118,7 +118,7 @@
     --mbu-text: #16181d;
     --mbu-text-muted: #6b7080;
     --mbu-accent: #4f5fe0;
-    --mbu-danger: #d64545;
+    --mbu-danger: #c93838;
     --mbu-radius: 14px;
     --mbu-shadow: 0 16px 44px rgba(0, 0, 0, 0.28);
     --mbu-focus-ring: 2px solid rgba(79, 95, 224, 0.55);
@@ -137,7 +137,7 @@
       --text-sub: #6b7080;
       --accent: #4f5fe0;
       --accent-2: #4f5fe0;
-      --danger: #d64545;
+      --danger: #c93838;
       --shadow: 0 16px 44px rgba(0, 0, 0, 0.28);
       --radius: 14px;
 
@@ -148,7 +148,7 @@
       --mbu-text: #16181d;
       --mbu-text-muted: #6b7080;
       --mbu-accent: #4f5fe0;
-      --mbu-danger: #d64545;
+      --mbu-danger: #c93838;
       --mbu-radius: 14px;
       --mbu-shadow: 0 16px 44px rgba(0, 0, 0, 0.28);
       --mbu-focus-ring: 2px solid rgba(79, 95, 224, 0.55);
