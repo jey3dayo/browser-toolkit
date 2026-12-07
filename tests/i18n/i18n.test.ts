@@ -41,7 +41,7 @@ describe("i18n", () => {
     expect(i18n.t("actions.target.source", { source: "選択範囲" })).toBe(
       "使用元: 選択範囲"
     );
-    expect(i18n.t("actions.output.running")).toBe("実行中...");
+    expect(i18n.t("actions.output.running")).toBe("実行中…");
     expect(i18n.t("tableSort.enabledCount", { count: 2 })).toBe(
       "2個のテーブルでソートを有効化しました"
     );

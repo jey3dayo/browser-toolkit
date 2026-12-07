@@ -238,7 +238,7 @@ describe("content overlay (React + Shadow DOM)", () => {
     const shadow = host?.shadowRoot ?? null;
     expect(shadow).not.toBeNull();
 
-    expect(shadow?.textContent).toContain("処理中...");
+    expect(shadow?.textContent).toContain("処理中…");
     expect(shadow?.querySelector('[data-testid="overlay-copy"]')).toBeNull();
   });
 
@@ -749,7 +749,7 @@ describe("content overlay (React + Shadow DOM)", () => {
       '[data-message-id="overlay-chat-thinking"]'
     );
     expect(thinkingItem?.getAttribute("data-scroll-anchor")).toBe("false");
-    expect(thinkingItem?.textContent).toContain("考え中...");
+    expect(thinkingItem?.textContent).toContain("考え中…");
     expect(
       thinkingItem?.querySelectorAll(".mbu-overlay-loader-grid").length
     ).toBe(1);

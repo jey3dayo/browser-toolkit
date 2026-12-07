@@ -95,7 +95,7 @@ export const Loading: Story = {
     );
     const shadow = host?.shadowRoot ?? null;
     expect(shadow).not.toBeNull();
-    expect(shadow?.textContent).toContain("処理中...");
+    expect(shadow?.textContent).toContain("処理中…");
     expect(shadow?.querySelector('[data-testid="overlay-copy"]')).toBeNull();
   },
 };
