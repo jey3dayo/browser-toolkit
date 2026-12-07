@@ -9,7 +9,7 @@ export function storageSyncGet<T = unknown>(
 ): Promise<Result.Result<T, StorageError>> {
   return new Promise((resolve) => {
     if (!chrome.storage?.sync) {
-      resolve(Result.succeed({} as T));
+      resolve(Result.fail({ type: "unavailable" }));
       return;
     }
 
@@ -34,7 +34,7 @@ export function storageLocalGet<T = unknown>(
 ): Promise<Result.Result<T, StorageError>> {
   return new Promise((resolve) => {
     if (!chrome.storage?.local) {
-      resolve(Result.succeed({} as T));
+      resolve(Result.fail({ type: "unavailable" }));
       return;
     }
 
@@ -59,7 +59,7 @@ export function storageLocalSet(
 ): Promise<Result.Result<void, StorageError>> {
   return new Promise((resolve) => {
     if (!chrome.storage?.local) {
-      resolve(Result.succeed(undefined));
+      resolve(Result.fail({ type: "unavailable" }));
       return;
     }
 
