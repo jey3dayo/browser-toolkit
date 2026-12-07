@@ -103,7 +103,7 @@ function PopupHome(
     <PopupShell>
       <PopupContent>
         <PopupContentHeader>
-          <h1 className="content-title">Notion に保存</h1>
+          <h1 className="content-title">Notion 保存</h1>
         </PopupContentHeader>
         <PopupContentBody>
           <HomePane {...props} />

@@ -163,7 +163,6 @@ export const navigation = {
   history: "履歴",
   historyAria: "アクション履歴",
   home: "Notion 保存",
-  homeHeading: "Notion に保存",
   searchBlocklist: "検索ブロック",
   searchEngines: "検索エンジン",
   searchGroups: "まとめて検索",
