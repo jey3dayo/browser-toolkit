@@ -1,41 +1,16 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
+import { guardRuntimeRequest } from "@/background/runtime_guard";
 import { runtimeHandlers } from "@/background/runtime_handlers";
 import {
   dispatchNotionRuntimeRequest,
   isNotionRuntimeAction,
 } from "@/background/runtime_notion_handlers";
+import { isAllowedExtensionPageSender } from "@/background/runtime_sender";
 import type { RuntimeSendResponse } from "@/background/runtime_types";
 import { t } from "@/i18n";
 import { NOTION_PROTOCOL_VERSION, NotionRequestSchema } from "@/schemas/notion";
 import { isRecord } from "@/utils/guards";
-
-const NOTION_SENDER_PAGES = ["popup.html", "options.html"];
-
-function isAllowedNotionSender(sender: chrome.runtime.MessageSender): boolean {
-  if (
-    !sender.url ||
-    typeof sender.id !== "string" ||
-    sender.id !== chrome.runtime.id
-  ) {
-    return false;
-  }
-  try {
-    const url = new URL(sender.url);
-    return NOTION_SENDER_PAGES.some((page) => {
-      const allowed = new URL(chrome.runtime.getURL(page));
-      return (
-        url.protocol === allowed.protocol &&
-        url.host === allowed.host &&
-        url.pathname === allowed.pathname &&
-        !url.username &&
-        !url.password
-      );
-    });
-  } catch {
-    return false;
-  }
-}
 
 function hasAction(request: unknown): request is { action: string } {
   return isRecord(request) && typeof request.action === "string";
@@ -59,7 +34,7 @@ export function registerRuntimeMessageHandlers(): void {
         return false;
       }
       if (isNotionRuntimeAction(request.action)) {
-        if (!isAllowedNotionSender(sender)) {
+        if (!isAllowedExtensionPageSender(sender)) {
           sendResponse(Result.fail({ kind: "forbidden" }));
           return false;
         }
@@ -83,8 +58,13 @@ export function registerRuntimeMessageHandlers(): void {
         sendResponse(Result.fail(t("background.runtime.unknownAction")));
         return false;
       }
+      const guarded = guardRuntimeRequest(request, sender);
+      if (Result.isFailure(guarded)) {
+        sendResponse(guarded);
+        return false;
+      }
       const handler = runtimeHandlers[request.action];
-      return handler(request as never, sendResponse);
+      return handler(guarded.value as never, sendResponse);
     }
   );
 }
