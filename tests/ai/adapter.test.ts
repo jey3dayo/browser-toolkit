@@ -216,6 +216,18 @@ describe("ai/adapter", () => {
       expect(anthropicAdapter.extractText({ content: [] })).toBeNull();
     });
 
+    it.each([[null], [42], ["x"], [{}], [{ text: 1 }]])(
+      "returns null when content[0] is %j",
+      (first) => {
+        expect(anthropicAdapter.extractText({ content: [first] })).toBeNull();
+      }
+    );
+
+    it("returns null when content is not an array", () => {
+      expect(anthropicAdapter.extractText({ content: "x" })).toBeNull();
+      expect(anthropicAdapter.extractText("x")).toBeNull();
+    });
+
     it("extracts error message from error response", () => {
       const errorResponse = {
         error: { message: "API error occurred" },

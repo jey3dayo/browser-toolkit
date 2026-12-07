@@ -10,6 +10,7 @@
  */
 
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
+import { isRecord } from "@/utils/guards";
 import type { ChatCompletionAdapter, ChatRequestBody } from "./adapter";
 import { extractApiErrorMessage } from "./adapter-helpers";
 
@@ -54,15 +55,15 @@ export const anthropicAdapter: ChatCompletionAdapter = {
   },
 
   extractText(json: unknown): string | null {
-    if (typeof json !== "object" || json === null) {
+    if (!isRecord(json)) {
       return null;
     }
-    const { content } = json as { content?: unknown };
+    const { content } = json;
     if (!Array.isArray(content) || content.length === 0) {
       return null;
     }
-    const first = content[0] as { text?: unknown };
-    if (typeof first.text !== "string") {
+    const [first] = content;
+    if (!isRecord(first) || typeof first.text !== "string") {
       return null;
     }
     return first.text.trim();
