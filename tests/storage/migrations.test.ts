@@ -33,11 +33,17 @@ function setupChromeMocks() {
           }
           callback(result);
         }),
+        remove: vi.fn((keys, callback) => {
+          for (const key of Array.isArray(keys) ? keys : [keys]) {
+            mockStorage.delete(key);
+          }
+          if (callback) {
+            callback();
+          }
+        }),
         set: vi.fn((items, callback) => {
           for (const [key, value] of Object.entries(items)) {
-            if (value === undefined) {
-              mockStorage.delete(key);
-            } else {
+            if (value !== undefined) {
               mockStorage.set(key, value);
             }
           }
@@ -120,51 +126,116 @@ describe("Storage Migrations", () => {
   });
 
   describe("backupBeforeMigration", () => {
-    it("should create backup with current data", async () => {
-      mockStorage.set("testKey", "testValue");
+    it("should create backup with the data migrations touch", async () => {
+      mockStorage.set("aiModel", "gpt-4");
       await setSchemaVersion(3);
 
       await backupBeforeMigration(3);
 
       const backups = listStoredBackups();
-      expect(backups.length).toBeGreaterThanOrEqual(1);
+      expect(backups).toHaveLength(1);
       expect(backups[0].version).toBe(3);
-      expect(backups[0].localData).toMatchObject({ testKey: "testValue" });
+      expect(backups[0].localData).toEqual({ aiModel: "gpt-4" });
     });
 
-    it("should not create an empty snapshot when sync/local data exists", async () => {
+    it("should back up search settings from sync data", async () => {
       mockStorage.set("searchEngines", [{ id: "builtin:amazon-jp" }]);
-      mockStorage.set("openaiApiToken", "sk-test123");
 
       await backupBeforeMigration(3);
 
-      const backups = listStoredBackups();
-      const [backup] = backups;
-      expect(backup.localData.searchEngines).toEqual([
+      const [backup] = listStoredBackups();
+      expect(backup.syncData.searchEngines).toEqual([
         { id: "builtin:amazon-jp" },
       ]);
-      expect(backup.localData.openaiApiToken).toBe("sk-test123");
+    });
+
+    it("should not include credentials or earlier backups", async () => {
+      const credentialKeys = [
+        "openaiApiToken",
+        "anthropicApiToken",
+        "zaiApiToken",
+        "notionApiToken",
+        "chatgptCredentials",
+        "chatgptClientId",
+        "chatgptClientSubject",
+        "chatgptHostId",
+      ];
+      for (const key of credentialKeys) {
+        mockStorage.set(key, `secret-${key}`);
+      }
+      mockStorage.set("aiModel", "gpt-4");
+      mockStorage.set("backup_3_1700000000000", {
+        localData: { openaiApiToken: "secret-legacy" },
+        syncData: {},
+        timestamp: 1_700_000_000_000,
+        version: 3,
+      });
+
+      await backupBeforeMigration(4);
+
+      const backups = listStoredBackups();
+      expect(backups).toHaveLength(1);
+      const serialized = JSON.stringify(backups);
+      expect(serialized).not.toContain("secret-");
+      expect(serialized).not.toContain("backup_");
+      for (const key of credentialKeys) {
+        expect(backups[0].localData).not.toHaveProperty(key);
+        expect(backups[0].syncData).not.toHaveProperty(key);
+      }
     });
   });
 
   describe("cleanOldBackups", () => {
-    it("should keep only last 3 backups", async () => {
+    function seedBackup(key: string): void {
+      mockStorage.set(key, { localData: {}, syncData: {} });
+    }
+
+    function storedBackupKeys(): string[] {
+      return [...mockStorage.keys()].filter((key) => key.startsWith("backup_"));
+    }
+
+    it("should remove old backups from storage", async () => {
       const baseTime = Date.now();
       for (let i = 0; i < 5; i += 1) {
-        const backup: BackupData = {
-          localData: {},
-          syncData: {},
-          timestamp: baseTime + i * 1000,
-          version: i,
-        };
-        mockStorage.set(`backup_${i}_${backup.timestamp}`, backup);
+        seedBackup(`backup_scoped_${i}_${baseTime + i * 1000}`);
       }
 
       await cleanOldBackups();
 
-      const backups = listStoredBackups();
-      expect(backups).toHaveLength(3);
-      expect(backups.map((backup) => backup.version)).toEqual([4, 3, 2]);
+      expect(chrome.storage.local.remove).toHaveBeenCalledTimes(1);
+      expect(storedBackupKeys().sort()).toEqual(
+        [2, 3, 4].map((i) => `backup_scoped_${i}_${baseTime + i * 1000}`)
+      );
+    });
+
+    it("should order by timestamp then version regardless of digit count", async () => {
+      seedBackup("backup_scoped_9_1700000000000");
+      seedBackup("backup_scoped_10_1700000000000");
+      seedBackup("backup_scoped_2_999999999999");
+      seedBackup("backup_scoped_11_1800000000000");
+      seedBackup("backup_scoped_100_1699999999999");
+
+      await cleanOldBackups();
+
+      expect(storedBackupKeys().sort()).toEqual([
+        "backup_scoped_10_1700000000000",
+        "backup_scoped_11_1800000000000",
+        "backup_scoped_9_1700000000000",
+      ]);
+    });
+
+    it("should remove legacy and unparseable backups even when they look newest", async () => {
+      seedBackup("backup_5_1900000000000");
+      seedBackup("backup_scoped_garbage");
+      seedBackup("backup_scoped_4_1700000000000");
+      seedBackup("backup_scoped_5_1700000001000");
+
+      await cleanOldBackups();
+
+      expect(storedBackupKeys().sort()).toEqual([
+        "backup_scoped_4_1700000000000",
+        "backup_scoped_5_1700000001000",
+      ]);
     });
   });
 
@@ -173,6 +244,20 @@ describe("Storage Migrations", () => {
       await expect(runMigrations()).resolves.not.toThrow();
 
       expect(await getCurrentSchemaVersion()).toBeGreaterThan(0);
+    });
+
+    it("should remove legacy backups even when already at the latest version", async () => {
+      await runMigrations();
+      mockStorage.set("backup_5_1700000000000", {
+        localData: { openaiApiToken: "secret-legacy" },
+        syncData: {},
+        timestamp: 1_700_000_000_000,
+        version: 5,
+      });
+
+      await runMigrations();
+
+      expect(mockStorage.has("backup_5_1700000000000")).toBe(false);
     });
 
     it("should skip completed migrations", async () => {
