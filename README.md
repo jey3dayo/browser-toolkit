@@ -18,6 +18,12 @@
 
 ## スクリーンショット
 
+### Notion クリップ
+
+![Notion クリップ](docs/images/notion-clip.png)
+
+ポップアップを開くと、いま見ているタブのタイトルと URL が登録済みフォームの入力欄に入ります。内容を確認して「保存」を押すと、Notion のデータベースにページとして保存されます。「Web ページ」を選べば、ページ本文も保存できます。
+
 ### Context Actions（要約）
 
 ![要約機能](docs/images/context-action-summary.png)

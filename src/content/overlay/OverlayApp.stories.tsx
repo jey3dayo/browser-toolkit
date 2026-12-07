@@ -21,6 +21,14 @@ const LONG_PRIMARY_TEXT = [
   "",
   ...Array.from({ length: 18 }, (_, i) => `追加行 ${i + 1}: ダミーテキスト`),
 ].join("\n");
+const READY_SUMMARY_TEXT = [
+  "Rust の非同期ランタイムを自作しながら、async/await の仕組みを解説した記事です。",
+  "- Future は poll されるたびに Ready か Pending を返す状態機械で、await はその連鎖にあたる",
+  "- Waker は、待っていたタスクを再び実行キューに戻すための通知手段",
+  "- 数百行の最小ランタイムで、タイマーとチャネルを扱う例を示している",
+].join("\n");
+const READY_SELECTION_SECONDARY =
+  "選択範囲:\nFuture は poll されるたびに Ready か Pending を返す状態機械であり、Waker を通じて再開を通知する。";
 const CONTEXT_SELECTION_TEXT =
   "来週の定例ミーティングは2/12(木)10:00-11:00、Google Meetで実施します。";
 const CONTEXT_SELECTION_SECONDARY = `選択範囲:\n${CONTEXT_SELECTION_TEXT}`;
@@ -95,8 +103,8 @@ export const Loading: Story = {
 export const Ready: Story = {
   args: {
     mode: "text",
-    primary: "要約結果（storybook）",
-    secondary: "選択範囲:\n引用テキスト",
+    primary: READY_SUMMARY_TEXT,
+    secondary: READY_SELECTION_SECONDARY,
     source: "selection",
     status: "ready",
     title: "要約",

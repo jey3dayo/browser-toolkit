@@ -17,6 +17,8 @@ import {
   createNotionStoryRuntime,
   form,
   type Scenario,
+  STORY_TAB_TITLE,
+  STORY_TAB_URL,
   type StoryExtras,
   savedPage,
   schema,
@@ -194,7 +196,7 @@ export const Saved: Story = {
     await userEvent.tab();
     const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
     await expect(title).toHaveFocus();
-    await expect(title).toHaveValue("タブのタイトル");
+    await expect(title).toHaveValue(STORY_TAB_TITLE);
     await userEvent.clear(title);
     await userEvent.type(title, "保存するタイトル");
 
@@ -223,7 +225,7 @@ export const Saved: Story = {
     ).toHaveFocus();
     await expect(
       canvas.getByRole("textbox", { name: TITLE_COLUMN })
-    ).toHaveValue("タブのタイトル");
+    ).toHaveValue(STORY_TAB_TITLE);
     await expect(
       canvas.getByRole("button", { name: SAVE_ARTICLES })
     ).toBeVisible();
@@ -297,7 +299,7 @@ export const SavingDark: Story = {
     await expect(
       canvas.getByRole("button", { name: "保存先を切り替え" })
     ).toBeDisabled();
-    await expect(title).toHaveValue("タブのタイトル");
+    await expect(title).toHaveValue(STORY_TAB_TITLE);
     await expect(save.getBoundingClientRect().top).toBe(before.top);
     const elapsed = status.querySelector(".mbu-overlay-status-elapsed");
     await expect(elapsed).toHaveAttribute("aria-hidden", "true");
@@ -866,7 +868,7 @@ export const ExistingPageFound: Story = {
     await expect(canvas.getByText(existingPage.title)).toBeVisible();
     await expect(canvas.getByText(existingPage.url)).toBeVisible();
     await expect(
-      canvas.getByText("元ページの URL https://example.test/article")
+      canvas.getByText(`元ページの URL ${STORY_TAB_URL}`)
     ).toBeVisible();
     await expect(
       canvas.queryByRole("radiogroup", { name: "保存方法" })
@@ -894,7 +896,7 @@ export const ExistingPageBackToInput: Story = {
     ).toHaveFocus();
     await expect(
       canvas.getByRole("textbox", { name: TITLE_COLUMN })
-    ).toHaveValue("タブのタイトル");
+    ).toHaveValue(STORY_TAB_TITLE);
   },
 };
 
