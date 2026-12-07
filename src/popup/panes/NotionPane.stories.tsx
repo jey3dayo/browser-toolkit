@@ -38,7 +38,7 @@ const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 const SAVE_ARTICLES = "保存";
 const EDIT_THIS_FORM = "このフォームを編集";
 const COVER_OMITTED_NOTE =
-  "表紙なしで保存します。公開 HTTPS の画像 URL が見つかりませんでした。";
+  "表紙なしで保存します。このページには表紙にできる画像がありません。";
 
 const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,

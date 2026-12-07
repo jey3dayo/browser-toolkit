@@ -35,7 +35,7 @@ import {
 } from "./notion_pane_fixture";
 
 const EDIT_CONTENT = "本文の設定を編集";
-const EDIT_FORM = "本文の設定を編集";
+const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const CLIP_ARTICLES = /^「記事一覧 · .*」でクリップ$/u;
@@ -219,6 +219,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
       await chooseClipAction("Web ページ");
 
       expect(statusRegion().firstElementChild).toBe(getButton(EDIT_FORM));
+      expect(hasButton(EDIT_CONTENT)).toBe(false);
     });
 
     it("cannot be used while the clip is being saved", async () => {

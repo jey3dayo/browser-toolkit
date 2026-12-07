@@ -37,7 +37,7 @@ const FORM_MISSING =
   "編集するフォームが見つかりません。削除された可能性があります。";
 const UNKNOWN_FORM_ID = "5f0c2b1a-7d3e-4c9a-8b6f-1e2d3c4b5a69";
 const EDIT_CONTENT = "本文の設定を編集";
-const EDIT_FORM = "本文の設定を編集";
+const EDIT_FORM = "フォームを編集";
 const CONTENT_IMAGE = "本文の先頭に置く画像";
 const CONTENT_PAUSED =
   "「リンクのみ」では本文を保存しません。「Web ページ」を選ぶと、この設定で保存します。";
@@ -514,6 +514,9 @@ export const FormLinkFromBookmarkClip: Story = {
     await expect(canvas.queryByRole("button", { name: EDIT_FORM })).toBeNull();
     await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
     const link = await canvas.findByRole("button", { name: EDIT_FORM });
+    await expect(
+      canvas.queryByRole("button", { name: EDIT_CONTENT })
+    ).toBeNull();
 
     await userEvent.click(link);
 

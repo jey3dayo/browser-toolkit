@@ -61,7 +61,7 @@ const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const RETRY = "再試行";
 const RESELECT = "対象を選び直す";
 const EDIT_CONTENT = "本文の設定を編集";
-const EDIT_FORM = "本文の設定を編集";
+const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
@@ -1115,6 +1115,9 @@ export const EditLinkBookmarkFormDark: Story = {
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
     await waitFor(() => expect(group).toHaveAttribute("aria-describedby"));
     const link = await expectEditLink(statusOf(group), EDIT_FORM, "last");
+    await expect(
+      canvas.queryByRole("button", { name: EDIT_CONTENT })
+    ).toBeNull();
     await noHorizontalScroll();
     await userEvent.click(link);
     await expect(args.navigate).toHaveBeenLastCalledWith("pane-notion", {

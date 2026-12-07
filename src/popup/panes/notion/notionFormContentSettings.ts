@@ -50,10 +50,9 @@ export function contentEditLink(formAction: NotionClipAction): {
   label: string;
   section?: NotionEditSection;
 } {
-  const label = t("notionPane.content.editSettings");
   return formAction === "webpage-content"
-    ? { label, section: "content" }
-    : { label };
+    ? { label: t("notionPane.content.editSettings"), section: "content" }
+    : { label: t("notionPane.content.editForm") };
 }
 
 export function storedFormContent(

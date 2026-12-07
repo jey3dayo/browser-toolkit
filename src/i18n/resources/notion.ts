@@ -42,6 +42,7 @@ export const notionPane = {
   content: {
     blocksOmitted:
       "追加したブロックのうち {{count}} 件を省いて保存します。画像や URL を取得できませんでした。",
+    editForm: "フォームを編集",
     editSettings: "本文の設定を編集",
     empty: "このページから本文を取り出せませんでした。",
     imageOmitted:
@@ -66,10 +67,11 @@ export const notionPane = {
   },
   cover: "表紙",
   coverFallback:
-    "表紙なしで保存します。公開 HTTPS の画像 URL が見つかりませんでした。",
+    "表紙なしで保存します。このページには表紙にできる画像がありません。",
   coverOmitted: "空欄のときは表紙なしで保存します。",
   coverPlaceholder: "画像 URL を貼ると表紙になります",
-  coverUnavailable: "表紙なしで保存します。元ページから取得できませんでした。",
+  coverUnavailable:
+    "表紙なしで保存します。元ページの情報を取得できませんでした。",
   createForm: "フォームを作成",
   destinationCaption: "保存先",
   destinationChips: "保存先の切り替え",
