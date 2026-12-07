@@ -1,6 +1,7 @@
 import {
   STORAGE_RESERVED_KEYS,
   storageLocalGet,
+  storageLocalRemove,
   storageLocalSet,
   storageSyncGet,
   storageSyncSet,
@@ -20,14 +21,49 @@ import {
   normalizeSearchEngines,
   YANDEX_SEARCH_ENGINE,
 } from "@/search_engines";
-import type { LocalStorageData } from "@/storage/types";
+import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 import { runSequentially } from "@/utils/async";
 
 interface Migration {
   description: string;
+  localKeys: readonly string[];
   migrate: () => Promise<void>;
+  syncKeys: readonly string[];
   version: number;
 }
+
+const AI_SETTINGS_LOCAL_KEYS: (keyof LocalStorageData)[] = [
+  "aiProvider",
+  "aiModel",
+  "aiCustomPrompt",
+  "openaiApiToken",
+  "openaiModel",
+  "openaiCustomPrompt",
+];
+
+const SEARCH_ENGINES_SYNC_KEYS: (keyof SyncStorageData)[] = ["searchEngines"];
+
+const SEARCH_ENGINE_GROUPS_SYNC_KEYS: (keyof SyncStorageData)[] = [
+  "searchEngineGroups",
+];
+
+const SEARCH_SETTINGS_SYNC_KEYS: (keyof SyncStorageData)[] = [
+  ...SEARCH_ENGINES_SYNC_KEYS,
+  ...SEARCH_ENGINE_GROUPS_SYNC_KEYS,
+];
+
+const CREDENTIAL_LOCAL_KEYS: ReadonlySet<string> = new Set<
+  keyof LocalStorageData
+>([
+  "openaiApiToken",
+  "anthropicApiToken",
+  "zaiApiToken",
+  "notionApiToken",
+  "chatgptCredentials",
+  "chatgptClientId",
+  "chatgptClientSubject",
+  "chatgptHostId",
+]);
 
 const SOUNDHOUSE_SEARCH_ENGINE_V2: SearchEngine = {
   enabled: true,
@@ -198,15 +234,12 @@ function renameDefaultSearchEngineGroups(
 const migrations: Migration[] = [
   {
     description: "Migrate legacy OpenAI settings to unified AI settings",
+    localKeys: AI_SETTINGS_LOCAL_KEYS,
     migrate: async () => {
-      const data = (await storageLocalGet([
-        "aiProvider",
-        "aiModel",
-        "aiCustomPrompt",
-        "openaiApiToken",
-        "openaiModel",
-        "openaiCustomPrompt",
-      ])) as Record<string, unknown>;
+      const data = (await storageLocalGet(AI_SETTINGS_LOCAL_KEYS)) as Record<
+        string,
+        unknown
+      >;
 
       const updates: Partial<LocalStorageData> = {};
 
@@ -227,15 +260,17 @@ const migrations: Migration[] = [
         console.log("[migration v1] AI settings migrated:", updates);
       }
     },
+    syncKeys: [],
     version: 1,
   },
   {
     description: "Add SoundHouse to default search settings",
+    localKeys: [],
     migrate: async () => {
-      const data = (await storageSyncGet([
-        "searchEngines",
-        "searchEngineGroups",
-      ])) as Record<string, unknown>;
+      const data = (await storageSyncGet(SEARCH_SETTINGS_SYNC_KEYS)) as Record<
+        string,
+        unknown
+      >;
 
       const updates: {
         searchEngineGroups?: SearchEngineGroup[];
@@ -273,12 +308,14 @@ const migrations: Migration[] = [
         console.log("[migration v2] SoundHouse search settings migrated");
       }
     },
+    syncKeys: SEARCH_SETTINGS_SYNC_KEYS,
     version: 2,
   },
   {
     description: "Add Yandex to default search settings",
+    localKeys: [],
     migrate: async () => {
-      const data = (await storageSyncGet(["searchEngines"])) as Record<
+      const data = (await storageSyncGet(SEARCH_ENGINES_SYNC_KEYS)) as Record<
         string,
         unknown
       >;
@@ -292,16 +329,18 @@ const migrations: Migration[] = [
         }
       }
     },
+    syncKeys: SEARCH_ENGINES_SYNC_KEYS,
     version: 3,
   },
   {
     description:
       "Add flea-market search engines and split the default shopping group",
+    localKeys: [],
     migrate: async () => {
-      const data = (await storageSyncGet([
-        "searchEngines",
-        "searchEngineGroups",
-      ])) as Record<string, unknown>;
+      const data = (await storageSyncGet(SEARCH_SETTINGS_SYNC_KEYS)) as Record<
+        string,
+        unknown
+      >;
 
       const updates: {
         searchEngineGroups?: SearchEngineGroup[];
@@ -332,15 +371,16 @@ const migrations: Migration[] = [
         console.log("[migration v4] Search settings migrated");
       }
     },
+    syncKeys: SEARCH_SETTINGS_SYNC_KEYS,
     version: 4,
   },
   {
     description: "Rename default search engine groups to clearer names",
+    localKeys: [],
     migrate: async () => {
-      const data = (await storageSyncGet(["searchEngineGroups"])) as Record<
-        string,
-        unknown
-      >;
+      const data = (await storageSyncGet(
+        SEARCH_ENGINE_GROUPS_SYNC_KEYS
+      )) as Record<string, unknown>;
 
       if (Array.isArray(data.searchEngineGroups)) {
         const searchEngineGroups = normalizeSearchEngineGroups(
@@ -354,6 +394,7 @@ const migrations: Migration[] = [
         }
       }
     },
+    syncKeys: SEARCH_ENGINE_GROUPS_SYNC_KEYS,
     version: 5,
   },
 ];
@@ -375,8 +416,46 @@ export interface BackupData {
 
 const SCHEMA_VERSION_KEY = STORAGE_RESERVED_KEYS.SCHEMA_VERSION;
 const MIGRATION_LOG_KEY = STORAGE_RESERVED_KEYS.MIGRATION_LOG;
-const BACKUP_KEY_PREFIX = STORAGE_RESERVED_KEYS.BACKUP_PREFIX;
+const BACKUP_KEY_PREFIX = `${STORAGE_RESERVED_KEYS.BACKUP_PREFIX}scoped_`;
+const BACKUP_KEY_PATTERN = new RegExp(`^${BACKUP_KEY_PREFIX}(\\d+)_(\\d+)$`);
 const MAX_BACKUPS = 3;
+
+function collectBackupKeys(
+  select: (migration: Migration) => readonly string[]
+): string[] {
+  return [...new Set(migrations.flatMap(select))].filter(
+    (key) => !CREDENTIAL_LOCAL_KEYS.has(key)
+  );
+}
+
+const BACKUP_SYNC_KEYS = collectBackupKeys((migration) => migration.syncKeys);
+const BACKUP_LOCAL_KEYS = [
+  ...new Set([
+    ...collectBackupKeys((migration) => migration.localKeys),
+    ...BACKUP_SYNC_KEYS,
+    STORAGE_RESERVED_KEYS.FALLBACK_KEYS_MARKER,
+  ]),
+];
+
+interface ParsedBackupKey {
+  key: string;
+  timestamp: number;
+  version: number;
+}
+
+function parseBackupKey(key: string): ParsedBackupKey | undefined {
+  const match = BACKUP_KEY_PATTERN.exec(key);
+  const version = Number(match?.[1]);
+  const timestamp = Number(match?.[2]);
+  if (!(Number.isSafeInteger(version) && Number.isSafeInteger(timestamp))) {
+    return undefined;
+  }
+  return { key, timestamp, version };
+}
+
+function compareNewestFirst(a: ParsedBackupKey, b: ParsedBackupKey): number {
+  return b.timestamp - a.timestamp || b.version - a.version;
+}
 
 export async function getCurrentSchemaVersion(): Promise<number> {
   const data = (await storageLocalGet([SCHEMA_VERSION_KEY])) as Record<
@@ -411,8 +490,10 @@ export async function getMigrationLog(): Promise<MigrationLogEntry[]> {
 
 export async function backupBeforeMigration(version: number): Promise<void> {
   try {
-    const syncData = await storageSyncGet(null);
-    const localData = await storageLocalGet(null);
+    await removeUnusableBackups();
+
+    const syncData = await storageSyncGet(BACKUP_SYNC_KEYS);
+    const localData = await storageLocalGet(BACKUP_LOCAL_KEYS);
 
     const backup: BackupData = {
       localData: localData as Record<string, unknown>,
@@ -424,7 +505,7 @@ export async function backupBeforeMigration(version: number): Promise<void> {
     const backupKey = `${BACKUP_KEY_PREFIX}${version}_${backup.timestamp}`;
     await storageLocalSet({ [backupKey]: backup });
 
-    await cleanOldBackups();
+    await cleanOldBackups(backupKey);
   } catch (error) {
     console.error("[migrations] Backup failed:", error);
     throw new Error(
@@ -434,19 +515,39 @@ export async function backupBeforeMigration(version: number): Promise<void> {
   }
 }
 
-export async function cleanOldBackups(): Promise<void> {
+async function listBackupKeys(): Promise<string[]> {
   const allData = await storageLocalGet(null);
-  const backupKeys = Object.keys(allData as Record<string, unknown>)
-    .filter((key) => key.startsWith(BACKUP_KEY_PREFIX))
-    .sort()
-    .reverse();
+  return Object.keys(allData as Record<string, unknown>).filter((key) =>
+    key.startsWith(STORAGE_RESERVED_KEYS.BACKUP_PREFIX)
+  );
+}
 
-  const keysToRemove = backupKeys.slice(MAX_BACKUPS);
+async function removeUnusableBackups(): Promise<void> {
+  const unusableKeys = (await listBackupKeys()).filter(
+    (key) => parseBackupKey(key) === undefined
+  );
+  if (unusableKeys.length > 0) {
+    await storageLocalRemove(unusableKeys);
+  }
+}
+
+export async function cleanOldBackups(keepKey?: string): Promise<void> {
+  const storedKeys = await listBackupKeys();
+  const newestFirst = storedKeys
+    .map(parseBackupKey)
+    .filter((parsed) => parsed !== undefined)
+    .filter((parsed) => parsed.key !== keepKey)
+    .sort(compareNewestFirst)
+    .map((parsed) => parsed.key);
+  const keysToKeep = new Set(
+    keepKey === undefined
+      ? newestFirst.slice(0, MAX_BACKUPS)
+      : [keepKey, ...newestFirst.slice(0, MAX_BACKUPS - 1)]
+  );
+
+  const keysToRemove = storedKeys.filter((key) => !keysToKeep.has(key));
   if (keysToRemove.length > 0) {
-    const removeObj = Object.fromEntries(
-      keysToRemove.map((key) => [key, undefined])
-    );
-    await storageLocalSet(removeObj);
+    await storageLocalRemove(keysToRemove);
   }
 }
 
@@ -461,6 +562,7 @@ export async function runMigrations(): Promise<void> {
 
   if (currentVersion >= targetVersion) {
     console.log(`[migrations] Already at latest version: ${currentVersion}`);
+    await cleanOldBackups();
     return;
   }
 
