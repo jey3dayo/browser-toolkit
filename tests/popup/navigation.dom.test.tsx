@@ -369,7 +369,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     }
   );
 
-  it("names the home tab 'Notion 保存' while its pane heading stays 'Notion に保存'", async () => {
+  it("names the home tab and its pane heading 'Notion 保存'", async () => {
     vi.unstubAllGlobals();
     mountDom("chrome-extension://test/popup.html#pane-home");
 
@@ -393,7 +393,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     );
     expect(
       dom.window.document.querySelector("h1.content-title")?.textContent
-    ).toBe("Notion に保存");
+    ).toBe("Notion 保存");
 
     act(() => {
       root.unmount();
