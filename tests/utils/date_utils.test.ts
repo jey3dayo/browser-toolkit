@@ -9,6 +9,19 @@ import {
 
 const YYYYMMDD_REGEX = /^\d{8}$/;
 
+function localParts(date: Date | null): number[] | null {
+  return date
+    ? [
+        date.getFullYear(),
+        date.getMonth() + 1,
+        date.getDate(),
+        date.getHours(),
+        date.getMinutes(),
+        date.getSeconds(),
+      ]
+    : null;
+}
+
 describe("src/utils/date_utils.ts", () => {
   it("parses date-only inputs to YYYYMMDD", () => {
     expect(parseDateOnlyToYyyyMmDd("2025-1-2")).toBe("20250102");
@@ -56,5 +69,35 @@ describe("src/utils/date_utils.ts", () => {
 
   it("does not treat a trailing 4-digit number as a time", () => {
     expect(parseDateTimeLoose("2025-12-16 1000")).toBeNull();
+  });
+
+  it("parses Japanese hour, minute and second notation", () => {
+    const parsed = parseDateTimeLoose("2026年12月4日 14時30分45秒");
+    expect(localParts(parsed)).toEqual([2026, 12, 4, 14, 30, 45]);
+  });
+
+  it("parses Japanese hour and minute notation without seconds", () => {
+    const parsed = parseDateTimeLoose("2026年12月4日 14時30分");
+    expect(localParts(parsed)).toEqual([2026, 12, 4, 14, 30, 0]);
+  });
+
+  it("parses full-width digits and colons", () => {
+    const parsed = parseDateTimeLoose("２０２６年１２月４日 １４：３０");
+    expect(localParts(parsed)).toEqual([2026, 12, 4, 14, 30, 0]);
+  });
+
+  it("parses a JST suffix as local time", () => {
+    expect(localParts(parseDateTimeLoose("2026-12-04 14:30 JST"))).toEqual([
+      2026, 12, 4, 14, 30, 0,
+    ]);
+  });
+
+  it("parses a timezone offset separated from the time by a space", () => {
+    expect(parseDateTimeLoose("2026-12-04 14:30 +09:00")?.toISOString()).toBe(
+      "2026-12-04T05:30:00.000Z"
+    );
+    expect(parseDateTimeLoose("2026-12-04 14:30 +0900")?.toISOString()).toBe(
+      "2026-12-04T05:30:00.000Z"
+    );
   });
 });
