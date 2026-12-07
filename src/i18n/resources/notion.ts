@@ -41,11 +41,12 @@ export const notionPane = {
   clipAgain: "クリップ画面に戻る",
   content: {
     blocksOmitted:
-      "追加したブロックのうち {{count}} 件は、画像や URL を取得できないため省きます。",
+      "追加したブロックのうち {{count}} 件を省いて保存します。画像や URL を取得できませんでした。",
     editForm: "フォームを編集",
     editSettings: "本文の設定を編集",
     empty: "このページから本文を取り出せませんでした。",
-    imageOmitted: "本文の先頭に置く画像が見つからないため、画像を省きます。",
+    imageOmitted:
+      "画像を入れずに保存します。本文の先頭に置く画像が見つかりませんでした。",
     loaded: "本文を読み込みました。",
     loading: "本文を読み込んでいます",
     nothingToSave:
@@ -65,10 +66,12 @@ export const notionPane = {
     unavailable: "本文を読み取れませんでした。",
   },
   cover: "表紙",
-  coverFallback: "公開 HTTPS の画像 URL が見つからないため、表紙を省きます。",
-  coverOmitted: "空欄のまま保存すると表紙を省きます。",
+  coverFallback:
+    "表紙なしで保存します。このページには表紙にできる画像がありません。",
+  coverOmitted: "空欄のときは表紙なしで保存します。",
+  coverPlaceholder: "画像 URL を貼ると表紙になります",
   coverUnavailable:
-    "元ページから表紙の URL を取得できなかったため、表紙を省きます。",
+    "表紙なしで保存します。元ページの情報を取得できませんでした。",
   createForm: "フォームを作成",
   destinationCaption: "保存先",
   destinationChips: "保存先の切り替え",

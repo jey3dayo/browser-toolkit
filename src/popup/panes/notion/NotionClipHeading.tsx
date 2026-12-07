@@ -41,7 +41,7 @@ function NotionClipHeadingActions({
           onClick={onSwitch}
           size="small"
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           {t(
             toOptionsList

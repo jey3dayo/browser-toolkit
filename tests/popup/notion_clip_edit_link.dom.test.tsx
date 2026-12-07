@@ -184,8 +184,35 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       const status = statusRegion();
       expect(status.textContent).toContain(shown);
-      expect(status.lastElementChild).toBe(getButton(EDIT_CONTENT));
-      expect(getButton(EDIT_CONTENT).closest("label")).toBeNull();
+      const link = getButton(EDIT_CONTENT);
+      expect(status.lastElementChild).toBe(link);
+      expect(link.closest("label")).toBeNull();
+    });
+
+    it("keeps focus on the link when the body read fails while it is focused", async () => {
+      let fail: () => void = () => undefined;
+      const { runtime } = clipRuntime(
+        WEBPAGE_FORM,
+        () =>
+          new Promise((resolve) => {
+            fail = () => resolve(Result.fail("unavailable"));
+          })
+      );
+      await renderDirect(runtime);
+
+      const link = getButton(EDIT_CONTENT);
+      link.focus();
+      expect(dom.window.document.activeElement).toBe(link);
+
+      fail();
+      await flush(dom.window);
+
+      expect(dom.window.document.body.textContent).toContain(
+        "本文を読み取れませんでした。"
+      );
+      expect(getButton(EDIT_CONTENT)).toBe(link);
+      expect(link.isConnected).toBe(true);
+      expect(dom.window.document.activeElement).toBe(link);
     });
 
     it("leaves with the region when this clip is switched to Bookmark", async () => {

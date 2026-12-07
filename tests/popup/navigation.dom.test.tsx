@@ -317,7 +317,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       dom.window.document
         .querySelector('[data-value="pane-home"]')
         ?.getAttribute("aria-label")
-    ).toBe("Notion保存");
+    ).toBe("Notion 保存");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'
@@ -369,7 +369,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     }
   );
 
-  it("names the home tab 'Notion保存' while its pane heading stays 'Notion に保存'", async () => {
+  it("names the home tab 'Notion 保存' while its pane heading stays 'Notion に保存'", async () => {
     vi.unstubAllGlobals();
     mountDom("chrome-extension://test/popup.html#pane-home");
 
@@ -387,9 +387,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     const homeTab = dom.window.document.querySelector(
       '[role="tab"][data-value="pane-home"]'
     );
-    expect(homeTab?.getAttribute("aria-label")).toBe("Notion保存");
+    expect(homeTab?.getAttribute("aria-label")).toBe("Notion 保存");
     expect(homeTab?.querySelector(".nav-label")?.textContent).toBe(
-      "Notion保存"
+      "Notion 保存"
     );
     expect(
       dom.window.document.querySelector("h1.content-title")?.textContent

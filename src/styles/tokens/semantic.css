@@ -71,6 +71,7 @@
   --color-border-ui: var(--primitive-alpha-white-10);
   --color-text: var(--primitive-color-neutral-100);
   --color-text-muted: var(--primitive-color-neutral-300);
+  --button-disabled-opacity: 0.8;
 
   --color-primary: var(--primitive-color-accent-500);
   --color-primary-strong: var(--primitive-color-accent-600);
@@ -106,6 +107,7 @@
   --color-border-ui: var(--primitive-alpha-ink-12);
   --color-text: var(--primitive-color-neutral-900-light);
   --color-text-muted: var(--primitive-color-neutral-600);
+  --button-disabled-opacity: 0.6;
 
   --color-primary: var(--primitive-color-accent-700);
   --color-primary-strong: var(--primitive-color-accent-800);
@@ -142,6 +144,7 @@
     --color-border-ui: var(--primitive-alpha-ink-12);
     --color-text: var(--primitive-color-neutral-900-light);
     --color-text-muted: var(--primitive-color-neutral-600);
+    --button-disabled-opacity: 0.6;
 
     --color-primary: var(--primitive-color-accent-700);
     --color-primary-strong: var(--primitive-color-accent-800);

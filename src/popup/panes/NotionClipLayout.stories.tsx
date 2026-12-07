@@ -7,8 +7,9 @@ import "@/styles/tokens/components.css";
 
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { Button } from "@/components/shared/Button";
 import { TabsPanel, TabsRoot } from "@/components/shared/Tabs";
 import {
   PopupContent,
@@ -53,9 +54,9 @@ const BODY_LOADED = "本文を読み込みました。";
 const NOTHING_TO_SAVE =
   "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。";
 const IMAGE_OMITTED =
-  "本文の先頭に置く画像が見つからないため、画像を省きます。";
+  "画像を入れずに保存します。本文の先頭に置く画像が見つかりませんでした。";
 const BLOCKS_OMITTED =
-  "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。";
+  "追加したブロックのうち 1 件を省いて保存します。画像や URL を取得できませんでした。";
 const URL_FORMAT_ERROR = "HTTP(S) の URL を2,000文字以内で入力してください。";
 const DIGIT = /\d/u;
 const LOADING = "本文を読み込んでいます";
@@ -167,6 +168,36 @@ function ClipSurface(props: PaneProps): React.JSX.Element {
   );
 }
 
+function KeepMountedPanes(props: PaneProps): React.JSX.Element {
+  const [pane, setPane] = useState("pane-home");
+  const showTable = useCallback(() => setPane("pane-table"), []);
+  const showClip = useCallback(() => setPane("pane-home"), []);
+  return (
+    <TabsRoot onValueChange={setPane} value={pane}>
+      <PopupShell>
+        <PopupContent>
+          <PopupContentBody>
+            <TabsPanel keepMounted value="pane-home">
+              <NotionPane {...props} />
+            </TabsPanel>
+            <TabsPanel value="pane-table">
+              <p>テーブル</p>
+            </TabsPanel>
+          </PopupContentBody>
+        </PopupContent>
+        <div>
+          <Button onClick={showTable} type="button">
+            テーブルへ
+          </Button>
+          <Button onClick={showClip} type="button">
+            クリップへ
+          </Button>
+        </div>
+      </PopupShell>
+    </TabsRoot>
+  );
+}
+
 const meta = {
   component: ClipSurface,
   globals: { theme: "light", viewport: { value: "popupSize" } },
@@ -240,10 +271,14 @@ function statusOf(group: HTMLElement): HTMLElement {
 
 async function expectEditLink(
   status: HTMLElement,
-  label: string
+  label: string,
+  position: "first" | "last" = "first"
 ): Promise<HTMLElement> {
   const link = within(status).getByRole("button", { name: label });
-  await expect(status.lastElementChild).toBe(link);
+  const visible = [...status.children].filter(
+    (child) => !child.classList.contains("mbu-visually-hidden")
+  );
+  await expect(visible.at(-1)).toBe(link);
   await expect(link.closest("label")).toBeNull();
   const box = link.getBoundingClientRect();
   const region = status.getBoundingClientRect();
@@ -255,17 +290,17 @@ async function expectEditLink(
   await expect(box.right).toBeLessThanOrEqual(region.right);
   await expect(box.width).toBeLessThan(region.width / 2);
   await expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET_SIZE);
-  const above = [...status.children]
-    .filter(
-      (child) =>
-        child !== link && !child.classList.contains("mbu-visually-hidden")
-    )
-    .at(-1);
-  if (above) {
-    await expect(box.top).toBeGreaterThanOrEqual(
-      above.getBoundingClientRect().bottom
-    );
-  }
+  const below = [...status.children].filter(
+    (child) =>
+      child !== link &&
+      !child.classList.contains("mbu-visually-hidden") &&
+      child.getBoundingClientRect().height > 0
+  );
+  await expect(
+    position === "first"
+      ? below.filter((child) => child.getBoundingClientRect().top < box.bottom)
+      : below.filter((child) => child.getBoundingClientRect().bottom > box.top)
+  ).toEqual([]);
   await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
   await expect(contrast(link)).toBeGreaterThanOrEqual(CONTRAST_AA);
   return link;
@@ -716,14 +751,17 @@ async function expectFailureRegion(
       .getByRole("button", { name: SAVE_ARTICLES })
       .getAttribute("aria-describedby")
   ).toContain(message.id);
-  const link = await expectEditLink(status, EDIT_CONTENT);
+  const link = await expectEditLink(status, EDIT_CONTENT, "last");
   const found = [...status.querySelectorAll("button")].filter(
     (button) => button !== link
   );
   await expect(found.map((button) => button.textContent)).toEqual(buttons);
+  await expect(message.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    Math.min(...found.map((button) => button.getBoundingClientRect().top))
+  );
   await expect(
     Math.max(...found.map((button) => button.getBoundingClientRect().bottom))
-  ).toBeLessThan(link.getBoundingClientRect().top);
+  ).toBeLessThanOrEqual(link.getBoundingClientRect().top);
   await expect(found.filter((button) => button.closest("label"))).toEqual([]);
   await expect([
     ...canvasElement.querySelectorAll("button.btn-primary"),
@@ -763,6 +801,79 @@ export const ContentUnavailable: Story = {
       RETRY,
       SWITCH_TO_BOOKMARK,
     ]);
+  },
+};
+
+export const PaneSwitchHidesClip: Story = {
+  args: paneArgs(layoutRuntime()),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await loaded(canvas);
+    const footer = required(
+      canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
+      "footer"
+    );
+    const panel = required(
+      footer.closest<HTMLElement>('[role="tabpanel"]'),
+      "clip panel"
+    );
+    await expect(panel).toBeVisible();
+    await expect(getComputedStyle(panel).display).not.toBe("none");
+    await userEvent.click(canvas.getByRole("button", { name: "テーブルへ" }));
+    await waitFor(() => expect(panel).toHaveAttribute("hidden"));
+    await expect(getComputedStyle(panel).display).toBe("none");
+    await expect(
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>(
+          ".notion-clip-editor, .notion-editor-inputs"
+        ),
+      ].filter((element) => element.getClientRects().length > 0)
+    ).toEqual([]);
+    await expect(title).not.toBeVisible();
+    await expect(canvas.getByText("テーブル")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "クリップへ" }));
+    await waitFor(() => expect(panel).not.toHaveAttribute("hidden"));
+    await expect(getComputedStyle(panel).display).not.toBe("none");
+    await expect(title).toBeVisible();
+  },
+  render: (args) => <KeepMountedPanes {...args} />,
+};
+
+export const ContentUnavailableDark: Story = {
+  args: paneArgs(failingRuntime("unavailable")),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
+    const status = statusOf(group);
+    const message = await waitFor(() =>
+      required(
+        status.querySelector<HTMLElement>(".notion-error-message"),
+        "failure message"
+      )
+    );
+    const retry = within(status).getByRole("button", { name: RETRY });
+    const switcher = within(status).getByRole("button", {
+      name: SWITCH_TO_BOOKMARK,
+    });
+    const link = await expectEditLink(status, EDIT_CONTENT, "last");
+    const footer = required(
+      canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
+      "footer"
+    );
+    await expect(message.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      retry.getBoundingClientRect().top
+    );
+    await expect(retry.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      link.getBoundingClientRect().top
+    );
+    await expect(switcher.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      link.getBoundingClientRect().top
+    );
+    await expect(link.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      footer.getBoundingClientRect().top
+    );
   },
 };
 
@@ -1071,7 +1182,7 @@ export const EditLinkBookmarkFormDark: Story = {
     await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
     await waitFor(() => expect(group).toHaveAttribute("aria-describedby"));
-    const link = await expectEditLink(statusOf(group), EDIT_FORM);
+    const link = await expectEditLink(statusOf(group), EDIT_FORM, "last");
     await expect(
       canvas.queryByRole("button", { name: EDIT_CONTENT })
     ).toBeNull();

@@ -617,7 +617,7 @@ describe("Notion clip pane", () => {
     const { body } = dom.window.document;
     expect(body.textContent).not.toContain("タイトルを入力してください");
     expect(body.textContent).toContain("ページに値が見つかりませんでした");
-    expect(body.textContent).toContain("表紙を省きます");
+    expect(body.textContent).toContain("表紙なしで保存します");
     await clickSave();
     const [saved] = pageCreates(requests);
     expect(saved).toMatchObject({ title: INITIAL_TAB.url, values: [] });

@@ -39,6 +39,8 @@ const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 const SAVE_ARTICLES = "保存";
 const EDIT_THIS_FORM = "このフォームを編集";
+const COVER_OMITTED_NOTE =
+  "表紙なしで保存します。このページには表紙にできる画像がありません。";
 
 const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
@@ -1123,7 +1125,7 @@ export const SaveWebpageBlockOmitted: Story = {
     await bodyRead(canvas);
     await expect(
       canvas.getByText(
-        "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
+        "追加したブロックのうち 1 件を省いて保存します。画像や URL を取得できませんでした。"
       )
     ).toBeVisible();
   },
@@ -1237,7 +1239,6 @@ export const ClipActionLongDestination: Story = {
 
 export const ClipScreen: Story = {
   args: { ...storyArgs("success"), direct: true },
-  globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
@@ -1272,6 +1273,48 @@ export const ClipScreen: Story = {
       canvas.getByRole("button", { name: SAVE_ARTICLES })
     ).toHaveTextContent("保存");
   },
+};
+
+export const ClipCoverMissing: Story = {
+  args: {
+    ...storyArgs("success"),
+    direct: true,
+    runtime: {
+      ...createNotionStoryRuntime("success", schema, {
+        ...form,
+        coverSource: "main-image",
+      }),
+      readNotionArticle: async () => Result.succeed({ images: {} }),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const cover = await canvas.findByRole("textbox", { name: "表紙" });
+    await expect(cover).toHaveValue("");
+    await expect(cover).toHaveAttribute(
+      "placeholder",
+      "画像 URL を貼ると表紙になります"
+    );
+    await expect(cover).toHaveAccessibleDescription(COVER_OMITTED_NOTE);
+    await expect(canvas.getAllByText(COVER_OMITTED_NOTE)).toHaveLength(1);
+    const footer = required(
+      canvasElement.querySelector(".notion-editor-footer"),
+      "footer"
+    );
+    await expect(cover.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      footer.getBoundingClientRect().top
+    );
+  },
+};
+
+export const ClipCoverMissingDark: Story = {
+  ...ClipCoverMissing,
+  globals: { theme: "dark" },
+};
+
+export const ClipScreenDark: Story = {
+  ...ClipScreen,
+  globals: { theme: "dark" },
 };
 
 export const ClipEditGearDark: Story = {

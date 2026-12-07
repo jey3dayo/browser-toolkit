@@ -206,7 +206,7 @@ describe("Notion Save Webpage clip", () => {
       await click(CHOOSE_ARTICLES);
       await edit("タイトルのリンク", "chrome://extensions");
       expect(bodyText()).toContain(
-        "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
+        "追加したブロックのうち 1 件を省いて保存します。画像や URL を取得できませんでした。"
       );
       await clickSave();
       expect(pageCreates(requests)).toEqual([]);
@@ -238,7 +238,7 @@ describe("Notion Save Webpage clip", () => {
         url: INITIAL_TAB.url,
       });
       expect(bodyText()).toContain(
-        "追加したブロックのうち 1 件は、画像や URL を取得できないため省きます。"
+        "追加したブロックのうち 1 件を省いて保存します。画像や URL を取得できませんでした。"
       );
       await clickSave();
       expect(savedBlocks(requests)).toEqual([
@@ -332,7 +332,7 @@ describe("Notion Save Webpage clip", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(bodyText()).toContain("画像を省きます");
+    expect(bodyText()).toContain("画像を入れずに保存します");
     await clickSave();
     expect(savedBlocks(requests)).toEqual([BODY.blocks]);
   });

@@ -147,8 +147,25 @@ function NotionClipContentNotice({
     .join(" ");
   const loading =
     plan.needsBody && (state.status === "idle" || state.status === "loading");
+  const failed = state.status === "failed" && plan.needsBody;
+  const editLink = (
+    <Button
+      className="notion-clip-edit-link"
+      disabled={disabled}
+      onClick={edit}
+      size="small"
+      type="button"
+      variant="ghost"
+    >
+      {label}
+    </Button>
+  );
   return (
-    <Stack className="notion-clip-status" spacing="small">
+    <Stack
+      className="notion-clip-status"
+      data-failed={failed || undefined}
+      spacing="small"
+    >
       <span
         className="mbu-visually-hidden"
         id={loading ? reasonId : undefined}
@@ -161,7 +178,7 @@ function NotionClipContentNotice({
           <ProgressStatus label={t("notionPane.content.loading")} standalone />
         </div>
       ) : null}
-      {state.status === "failed" && plan.needsBody ? (
+      {failed ? (
         <Stack spacing="small">
           <p className="notion-error-message" id={reasonId} role="alert">
             {t(FAILURE_MESSAGE[state.reason])}
@@ -197,16 +214,7 @@ function NotionClipContentNotice({
           })}
         </Hint>
       ) : null}
-      <Button
-        className="notion-clip-edit-link"
-        disabled={disabled}
-        onClick={edit}
-        size="small"
-        type="button"
-        variant="ghost"
-      >
-        {label}
-      </Button>
+      {editLink}
     </Stack>
   );
 }
