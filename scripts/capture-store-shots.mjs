@@ -41,7 +41,7 @@ const SHOTS = [
         .locator(".mbu-overlay-primary-text")
         .waitFor({ timeout: READY_TIMEOUT_MS });
     },
-    theme: "dark",
+    theme: "light",
     viewport: PAGE_VIEWPORT,
   },
   {
@@ -52,7 +52,7 @@ const SHOTS = [
         .locator(".mbu-overlay-event-table")
         .waitFor({ timeout: READY_TIMEOUT_MS });
     },
-    theme: "dark",
+    theme: "light",
     viewport: PAGE_VIEWPORT,
   },
   {
@@ -64,7 +64,7 @@ const SHOTS = [
         .waitFor({ timeout: READY_TIMEOUT_MS });
     },
     target: "#storybook-root .pane-surface",
-    theme: "dark",
+    theme: "light",
     viewport: POPUP_VIEWPORT,
   },
 ];
