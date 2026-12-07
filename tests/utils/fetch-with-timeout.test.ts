@@ -47,17 +47,17 @@ describe("fetchWithTimeout", () => {
   it("タイムアウトで中断された場合はAbortErrorをFetchTimeoutErrorに変換", async () => {
     vi.useFakeTimers();
     try {
-      const mockFetch = vi.fn().mockImplementation(
+      const mockFetch = vi.fn<typeof fetch>().mockImplementation(
         (_url, options) =>
           new Promise((_resolve, reject) => {
-            options.signal.addEventListener("abort", () => {
+            options?.signal?.addEventListener("abort", () => {
               reject(new DOMException("aborted", "AbortError"));
             });
           })
       );
 
       const pending = fetchWithTimeout(
-        mockFetch as unknown as typeof fetch,
+        mockFetch,
         "https://example.com",
         {},
         5000
@@ -72,17 +72,17 @@ describe("fetchWithTimeout", () => {
 
   it("呼び出し側signalで中断された場合は元のAbortErrorをスローする", async () => {
     const callerController = new AbortController();
-    const mockFetch = vi.fn().mockImplementation(
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(
       (_url, options) =>
         new Promise((_resolve, reject) => {
-          options.signal.addEventListener("abort", () => {
-            reject(options.signal.reason);
+          options?.signal?.addEventListener("abort", () => {
+            reject(options.signal?.reason);
           });
         })
     );
 
     const pending = fetchWithTimeout(
-      mockFetch as unknown as typeof fetch,
+      mockFetch,
       "https://example.com",
       { signal: callerController.signal },
       5000
@@ -103,13 +103,13 @@ describe("fetchWithTimeout", () => {
     try {
       const callerController = new AbortController();
       const mockFetch = vi
-        .fn()
+        .fn<typeof fetch>()
         .mockRejectedValue(new DOMException("aborted", "AbortError"));
       callerController.abort();
 
       await expect(
         fetchWithTimeout(
-          mockFetch as unknown as typeof fetch,
+          mockFetch,
           "https://example.com",
           { signal: callerController.signal },
           5000
