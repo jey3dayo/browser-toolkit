@@ -161,8 +161,11 @@ function NotionClipContentNotice({
     </Button>
   );
   return (
-    <Stack className="notion-clip-status" spacing="small">
-      {failed ? null : editLink}
+    <Stack
+      className="notion-clip-status"
+      data-failed={failed || undefined}
+      spacing="small"
+    >
       <span
         className="mbu-visually-hidden"
         id={loading ? reasonId : undefined}
@@ -197,7 +200,6 @@ function NotionClipContentNotice({
           </ButtonRow>
         </Stack>
       ) : null}
-      {failed ? editLink : null}
       {nothingToSave ? (
         <Hint aria-hidden="true">{t("notionPane.content.nothingToSave")}</Hint>
       ) : null}
@@ -212,6 +214,7 @@ function NotionClipContentNotice({
           })}
         </Hint>
       ) : null}
+      {editLink}
     </Stack>
   );
 }

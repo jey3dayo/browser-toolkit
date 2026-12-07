@@ -176,6 +176,14 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-width: 0;
 }
 
+.notion-clip-status > .notion-clip-edit-link {
+  order: -1;
+}
+
+.notion-clip-status[data-failed] > .notion-clip-edit-link {
+  order: 0;
+}
+
 .notion-clip-edit-link {
   justify-self: start;
   padding: var(--spacing-xs);

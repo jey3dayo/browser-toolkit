@@ -157,12 +157,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
   });
 
   describe("in the content status region", () => {
-    it.each<{
-      name: string;
-      read: ContentRead;
-      shown: string;
-      failed?: boolean;
-    }>([
+    it.each<{ name: string; read: ContentRead; shown: string }>([
       {
         name: "the body is loading",
         read: () => new Promise<never>(() => undefined),
@@ -174,28 +169,50 @@ describe("Notion clip link to the form editor (D-6)", () => {
         shown: "本文を読み込みました。",
       },
       {
-        failed: true,
         name: "the page has no body",
         read: async () => Result.fail("empty"),
         shown: "このページから本文を取り出せませんでした。",
       },
       {
-        failed: true,
         name: "the body could not be read",
         read: async () => Result.fail("unavailable"),
         shown: "本文を読み取れませんでした。",
       },
-    ])("closes the region while $name", async ({ failed, read, shown }) => {
+    ])("closes the region while $name", async ({ read, shown }) => {
       const { runtime } = clipRuntime(WEBPAGE_FORM, read);
       await renderDirect(runtime);
 
       const status = statusRegion();
       expect(status.textContent).toContain(shown);
       const link = getButton(EDIT_CONTENT);
-      expect(failed ? status.lastElementChild : status.firstElementChild).toBe(
-        link
-      );
+      expect(status.lastElementChild).toBe(link);
       expect(link.closest("label")).toBeNull();
+    });
+
+    it("keeps focus on the link when the body read fails while it is focused", async () => {
+      let fail: () => void = () => undefined;
+      const { runtime } = clipRuntime(
+        WEBPAGE_FORM,
+        () =>
+          new Promise((resolve) => {
+            fail = () => resolve(Result.fail("unavailable"));
+          })
+      );
+      await renderDirect(runtime);
+
+      const link = getButton(EDIT_CONTENT);
+      link.focus();
+      expect(dom.window.document.activeElement).toBe(link);
+
+      fail();
+      await flush(dom.window);
+
+      expect(dom.window.document.body.textContent).toContain(
+        "本文を読み取れませんでした。"
+      );
+      expect(getButton(EDIT_CONTENT)).toBe(link);
+      expect(link.isConnected).toBe(true);
+      expect(dom.window.document.activeElement).toBe(link);
     });
 
     it("leaves with the region when this clip is switched to Bookmark", async () => {
@@ -218,7 +235,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       await chooseClipAction("Web ページ");
 
-      expect(statusRegion().firstElementChild).toBe(getButton(EDIT_FORM));
+      expect(statusRegion().lastElementChild).toBe(getButton(EDIT_FORM));
       expect(hasButton(EDIT_CONTENT)).toBe(false);
     });
 

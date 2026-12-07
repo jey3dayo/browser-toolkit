@@ -106,7 +106,7 @@ describe("Notion Save Webpage clip", () => {
       const group = clipActionGroup();
       const status = clipActionStatus();
       expect(status?.textContent).toBe(
-        "本文の設定を編集本文を読み込みました。"
+        "本文を読み込みました。本文の設定を編集"
       );
       expect(status?.textContent).not.toContain("件のブロックを保存します");
       expect(status?.previousElementSibling?.contains(group)).toBe(true);

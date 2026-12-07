@@ -276,7 +276,7 @@ async function expectEditLink(
   const visible = [...status.children].filter(
     (child) => !child.classList.contains("mbu-visually-hidden")
   );
-  await expect(position === "first" ? visible[0] : visible.at(-1)).toBe(link);
+  await expect(visible.at(-1)).toBe(link);
   await expect(link.closest("label")).toBeNull();
   const box = link.getBoundingClientRect();
   const region = status.getBoundingClientRect();
