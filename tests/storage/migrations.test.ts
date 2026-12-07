@@ -11,6 +11,7 @@ import {
 
 const mockStorage = new Map<string, any>();
 let rejectBackupWrites: (() => boolean) | undefined;
+let rejectSyncReads = false;
 const LEGACY_BACKUP_KEY = /^backup_\d/;
 const NEW_BACKUP_KEY_V7 = /^backup_scoped_7_\d+$/;
 
@@ -68,6 +69,14 @@ function setupChromeMocks() {
       },
       sync: {
         get: vi.fn((keys, callback) => {
+          if (rejectSyncReads) {
+            global.chrome.runtime.lastError = {
+              message: "sync read failed",
+            };
+            callback({});
+            global.chrome.runtime.lastError = undefined;
+            return;
+          }
           const result: Record<string, any> = {};
           if (keys === null || keys === undefined) {
             for (const [key, value] of mockStorage.entries()) {
@@ -127,6 +136,7 @@ function hasLegacyBackup(): boolean {
 describe("Storage Migrations", () => {
   beforeEach(() => {
     rejectBackupWrites = undefined;
+    rejectSyncReads = false;
     mockStorage.clear();
     setupChromeMocks();
     vi.clearAllMocks();
@@ -223,7 +233,7 @@ describe("Storage Migrations", () => {
       expect(storedBackupKeys()).toHaveLength(1);
     });
 
-    it("should leave no legacy backup behind when the write fails", async () => {
+    it("should keep existing backups and drop legacy ones when the write fails", async () => {
       seedBackup("backup_3_1700000000000");
       seedBackup("backup_scoped_1_1700000000001");
       seedBackup("backup_scoped_2_1700000000002");
@@ -233,9 +243,21 @@ describe("Storage Migrations", () => {
       await expect(backupBeforeMigration(4)).rejects.toThrow("Backup failed");
 
       expect(storedBackupKeys().sort()).toEqual([
+        "backup_scoped_1_1700000000001",
         "backup_scoped_2_1700000000002",
         "backup_scoped_3_1700000000003",
       ]);
+    });
+
+    it("should drop legacy backups even when reading sync data fails", async () => {
+      seedBackup("backup_3_1700000000000");
+      seedBackup("backup_scoped_garbage");
+      seedBackup("backup_scoped_1_1700000000001");
+      rejectSyncReads = true;
+
+      await expect(backupBeforeMigration(4)).rejects.toThrow("Backup failed");
+
+      expect(storedBackupKeys()).toEqual(["backup_scoped_1_1700000000001"]);
     });
 
     it("should keep the new backup when the clock went backwards", async () => {

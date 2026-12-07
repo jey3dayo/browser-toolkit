@@ -484,6 +484,8 @@ export async function getMigrationLog(): Promise<MigrationLogEntry[]> {
 
 export async function backupBeforeMigration(version: number): Promise<void> {
   try {
+    await removeUnusableBackups();
+
     const syncData = await storageSyncGet(BACKUP_SYNC_KEYS);
     const localData = await storageLocalGet(BACKUP_LOCAL_KEYS);
 
@@ -495,7 +497,6 @@ export async function backupBeforeMigration(version: number): Promise<void> {
     };
 
     const backupKey = `${BACKUP_KEY_PREFIX}${version}_${backup.timestamp}`;
-    await cleanOldBackups(undefined, MAX_BACKUPS - 1);
     await storageLocalSet({ [backupKey]: backup });
 
     await cleanOldBackups(backupKey);
@@ -508,14 +509,24 @@ export async function backupBeforeMigration(version: number): Promise<void> {
   }
 }
 
-export async function cleanOldBackups(
-  keepKey?: string,
-  maxBackups = MAX_BACKUPS
-): Promise<void> {
+async function listBackupKeys(): Promise<string[]> {
   const allData = await storageLocalGet(null);
-  const storedKeys = Object.keys(allData as Record<string, unknown>).filter(
-    (key) => key.startsWith(STORAGE_RESERVED_KEYS.BACKUP_PREFIX)
+  return Object.keys(allData as Record<string, unknown>).filter((key) =>
+    key.startsWith(STORAGE_RESERVED_KEYS.BACKUP_PREFIX)
   );
+}
+
+async function removeUnusableBackups(): Promise<void> {
+  const unusableKeys = (await listBackupKeys()).filter(
+    (key) => parseBackupKey(key) === undefined
+  );
+  if (unusableKeys.length > 0) {
+    await storageLocalRemove(unusableKeys);
+  }
+}
+
+export async function cleanOldBackups(keepKey?: string): Promise<void> {
+  const storedKeys = await listBackupKeys();
   const newestFirst = storedKeys
     .map(parseBackupKey)
     .filter((parsed) => parsed !== undefined)
@@ -524,8 +535,8 @@ export async function cleanOldBackups(
     .map((parsed) => parsed.key);
   const keysToKeep = new Set(
     keepKey === undefined
-      ? newestFirst.slice(0, maxBackups)
-      : [keepKey, ...newestFirst.slice(0, maxBackups - 1)]
+      ? newestFirst.slice(0, MAX_BACKUPS)
+      : [keepKey, ...newestFirst.slice(0, MAX_BACKUPS - 1)]
   );
 
   const keysToRemove = storedKeys.filter((key) => !keysToKeep.has(key));
