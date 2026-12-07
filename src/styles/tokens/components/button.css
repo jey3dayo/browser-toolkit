@@ -18,7 +18,7 @@
 .btn[aria-disabled="true"] {
   cursor: not-allowed;
   box-shadow: none;
-  opacity: 0.6;
+  opacity: var(--button-disabled-opacity);
   transform: none;
 }
 

@@ -332,7 +332,7 @@ describe("Notion Save Webpage clip", () => {
     });
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    expect(bodyText()).toContain("画像なしで保存します");
+    expect(bodyText()).toContain("画像を入れずに保存します");
     await clickSave();
     expect(savedBlocks(requests)).toEqual([BODY.blocks]);
   });

@@ -37,7 +37,8 @@ const RESEND = /再送/u;
 const CHOOSE_ARTICLES = /^「記事データベース · .*」を選択$/u;
 const SAVE_ARTICLES = "保存";
 const EDIT_THIS_FORM = "このフォームを編集";
-const COVER_OMITTED_NOTE = "表紙なしで保存します。";
+const COVER_OMITTED_NOTE =
+  "表紙なしで保存します。公開 HTTPS の画像 URL が見つかりませんでした。";
 
 const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
@@ -1236,7 +1237,6 @@ export const ClipActionLongDestination: Story = {
 
 export const ClipScreen: Story = {
   args: { ...storyArgs("success"), direct: true },
-  globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
@@ -1285,7 +1285,6 @@ export const ClipCoverMissing: Story = {
       readNotionArticle: async () => Result.succeed({ images: {} }),
     },
   },
-  globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const cover = await canvas.findByRole("textbox", { name: "表紙" });
@@ -1308,6 +1307,11 @@ export const ClipCoverMissing: Story = {
 
 export const ClipCoverMissingDark: Story = {
   ...ClipCoverMissing,
+  globals: { theme: "dark" },
+};
+
+export const ClipScreenDark: Story = {
+  ...ClipScreen,
   globals: { theme: "dark" },
 };
 

@@ -51,7 +51,7 @@ const BODY_LOADED = "本文を読み込みました。";
 const NOTHING_TO_SAVE =
   "保存する画像や本文がないため、「リンクのみ」と同じ内容で保存します。";
 const IMAGE_OMITTED =
-  "本文の先頭の画像なしで保存します。画像が見つかりませんでした。";
+  "画像を入れずに保存します。本文の先頭に置く画像が見つかりませんでした。";
 const BLOCKS_OMITTED =
   "追加したブロックのうち 1 件を省いて保存します。画像や URL を取得できませんでした。";
 const URL_FORMAT_ERROR = "HTTP(S) の URL を2,000文字以内で入力してください。";
@@ -61,7 +61,7 @@ const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const RETRY = "再試行";
 const RESELECT = "対象を選び直す";
 const EDIT_CONTENT = "本文の設定を編集";
-const EDIT_FORM = "フォームを編集";
+const EDIT_FORM = "本文の設定を編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
@@ -238,10 +238,14 @@ function statusOf(group: HTMLElement): HTMLElement {
 
 async function expectEditLink(
   status: HTMLElement,
-  label: string
+  label: string,
+  position: "first" | "last" = "first"
 ): Promise<HTMLElement> {
   const link = within(status).getByRole("button", { name: label });
-  await expect(status.firstElementChild).toBe(link);
+  const visible = [...status.children].filter(
+    (child) => !child.classList.contains("mbu-visually-hidden")
+  );
+  await expect(position === "first" ? visible[0] : visible.at(-1)).toBe(link);
   await expect(link.closest("label")).toBeNull();
   const box = link.getBoundingClientRect();
   const region = status.getBoundingClientRect();
@@ -260,7 +264,9 @@ async function expectEditLink(
       child.getBoundingClientRect().height > 0
   );
   await expect(
-    below.filter((child) => child.getBoundingClientRect().top < box.bottom)
+    position === "first"
+      ? below.filter((child) => child.getBoundingClientRect().top < box.bottom)
+      : below.filter((child) => child.getBoundingClientRect().bottom > box.top)
   ).toEqual([]);
   await expect(getComputedStyle(link).textDecorationLine).toBe("underline");
   await expect(contrast(link)).toBeGreaterThanOrEqual(CONTRAST_AA);
@@ -712,14 +718,17 @@ async function expectFailureRegion(
       .getByRole("button", { name: SAVE_ARTICLES })
       .getAttribute("aria-describedby")
   ).toContain(message.id);
-  const link = await expectEditLink(status, EDIT_CONTENT);
+  const link = await expectEditLink(status, EDIT_CONTENT, "last");
   const found = [...status.querySelectorAll("button")].filter(
     (button) => button !== link
   );
   await expect(found.map((button) => button.textContent)).toEqual(buttons);
-  await expect(
+  await expect(message.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     Math.min(...found.map((button) => button.getBoundingClientRect().top))
-  ).toBeGreaterThan(link.getBoundingClientRect().bottom);
+  );
+  await expect(
+    Math.max(...found.map((button) => button.getBoundingClientRect().bottom))
+  ).toBeLessThanOrEqual(link.getBoundingClientRect().top);
   await expect(found.filter((button) => button.closest("label"))).toEqual([]);
   await expect([
     ...canvasElement.querySelectorAll("button.btn-primary"),
@@ -759,6 +768,44 @@ export const ContentUnavailable: Story = {
       RETRY,
       SWITCH_TO_BOOKMARK,
     ]);
+  },
+};
+
+export const ContentUnavailableDark: Story = {
+  args: paneArgs(failingRuntime("unavailable")),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
+    const status = statusOf(group);
+    const message = await waitFor(() =>
+      required(
+        status.querySelector<HTMLElement>(".notion-error-message"),
+        "failure message"
+      )
+    );
+    const retry = within(status).getByRole("button", { name: RETRY });
+    const switcher = within(status).getByRole("button", {
+      name: SWITCH_TO_BOOKMARK,
+    });
+    const link = await expectEditLink(status, EDIT_CONTENT, "last");
+    const footer = required(
+      canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
+      "footer"
+    );
+    await expect(message.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      retry.getBoundingClientRect().top
+    );
+    await expect(retry.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      link.getBoundingClientRect().top
+    );
+    await expect(switcher.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      link.getBoundingClientRect().top
+    );
+    await expect(link.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      footer.getBoundingClientRect().top
+    );
   },
 };
 
@@ -946,14 +993,14 @@ export const RadioKeyboard: Story = {
     await userEvent.tab();
     await expect(webpage).toHaveFocus();
     await userEvent.tab();
-    await expect(
-      canvas.getByRole("button", { name: EDIT_CONTENT })
-    ).toHaveFocus();
-    await userEvent.tab();
     await expect(canvas.getByRole("button", { name: RETRY })).toHaveFocus();
     await userEvent.tab();
     await expect(
       canvas.getByRole("button", { name: SWITCH_TO_BOOKMARK })
+    ).toHaveFocus();
+    await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: EDIT_CONTENT })
     ).toHaveFocus();
     await userEvent.tab();
     await expect(
@@ -1067,10 +1114,7 @@ export const EditLinkBookmarkFormDark: Story = {
     await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
     const group = canvas.getByRole("radiogroup", { name: "保存方法" });
     await waitFor(() => expect(group).toHaveAttribute("aria-describedby"));
-    const link = await expectEditLink(statusOf(group), EDIT_FORM);
-    await expect(
-      canvas.queryByRole("button", { name: EDIT_CONTENT })
-    ).toBeNull();
+    const link = await expectEditLink(statusOf(group), EDIT_FORM, "last");
     await noHorizontalScroll();
     await userEvent.click(link);
     await expect(args.navigate).toHaveBeenLastCalledWith("pane-notion", {

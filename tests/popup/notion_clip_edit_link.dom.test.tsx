@@ -35,7 +35,7 @@ import {
 } from "./notion_pane_fixture";
 
 const EDIT_CONTENT = "本文の設定を編集";
-const EDIT_FORM = "フォームを編集";
+const EDIT_FORM = "本文の設定を編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const SWITCH_TO_BOOKMARK = "今回は「リンクのみ」に切り替える";
 const CLIP_ARTICLES = /^「記事一覧 · .*」でクリップ$/u;
@@ -157,7 +157,12 @@ describe("Notion clip link to the form editor (D-6)", () => {
   });
 
   describe("in the content status region", () => {
-    it.each<{ name: string; read: ContentRead; shown: string }>([
+    it.each<{
+      name: string;
+      read: ContentRead;
+      shown: string;
+      failed?: boolean;
+    }>([
       {
         name: "the body is loading",
         read: () => new Promise<never>(() => undefined),
@@ -169,23 +174,28 @@ describe("Notion clip link to the form editor (D-6)", () => {
         shown: "本文を読み込みました。",
       },
       {
+        failed: true,
         name: "the page has no body",
         read: async () => Result.fail("empty"),
         shown: "このページから本文を取り出せませんでした。",
       },
       {
+        failed: true,
         name: "the body could not be read",
         read: async () => Result.fail("unavailable"),
         shown: "本文を読み取れませんでした。",
       },
-    ])("closes the region while $name", async ({ read, shown }) => {
+    ])("closes the region while $name", async ({ failed, read, shown }) => {
       const { runtime } = clipRuntime(WEBPAGE_FORM, read);
       await renderDirect(runtime);
 
       const status = statusRegion();
       expect(status.textContent).toContain(shown);
-      expect(status.firstElementChild).toBe(getButton(EDIT_CONTENT));
-      expect(getButton(EDIT_CONTENT).closest("label")).toBeNull();
+      const link = getButton(EDIT_CONTENT);
+      expect(failed ? status.lastElementChild : status.firstElementChild).toBe(
+        link
+      );
+      expect(link.closest("label")).toBeNull();
     });
 
     it("leaves with the region when this clip is switched to Bookmark", async () => {
@@ -209,7 +219,6 @@ describe("Notion clip link to the form editor (D-6)", () => {
       await chooseClipAction("Web ページ");
 
       expect(statusRegion().firstElementChild).toBe(getButton(EDIT_FORM));
-      expect(hasButton(EDIT_CONTENT)).toBe(false);
     });
 
     it("cannot be used while the clip is being saved", async () => {
