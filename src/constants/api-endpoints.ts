@@ -18,3 +18,8 @@ export function isAllowedApiOrigin(url: string): boolean {
     return false;
   }
 }
+
+export function describeDisallowedApiEndpoint(url: string): string {
+  const origin = URL.canParse(url) ? new URL(url).origin : "不正なURL";
+  return `セキュリティエラー: 許可されていないAPIエンドポイント (${origin})`;
+}

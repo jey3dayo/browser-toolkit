@@ -7,14 +7,15 @@ export function fetchWithTimeout(
   init: RequestInit = {},
   timeoutMs = API_FETCH_TIMEOUT_MS
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const timeoutController = new AbortController();
+  const callerSignal = init.signal;
+  const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
 
   return fetchFn(url, {
     ...init,
-    signal: init.signal
-      ? AbortSignal.any([controller.signal, init.signal])
-      : controller.signal,
+    signal: callerSignal
+      ? AbortSignal.any([timeoutController.signal, callerSignal])
+      : timeoutController.signal,
   })
     .then((response) => {
       clearTimeout(timeoutId);
@@ -22,10 +23,7 @@ export function fetchWithTimeout(
     })
     .catch((error: unknown) => {
       clearTimeout(timeoutId);
-      if (
-        error instanceof Error &&
-        (error.name === "AbortError" || error.name === "TimeoutError")
-      ) {
+      if (timeoutController.signal.aborted && !callerSignal?.aborted) {
         throw new FetchTimeoutError(timeoutMs);
       }
       throw error;

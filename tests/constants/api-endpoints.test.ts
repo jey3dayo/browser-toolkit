@@ -5,12 +5,31 @@ import { array, object, parse, string } from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   ALLOWED_API_ORIGINS,
+  describeDisallowedApiEndpoint,
   isAllowedApiOrigin,
 } from "@/constants/api-endpoints";
 
 const WHITESPACE_REGEX = /\s+/;
 
 describe("API Endpoints Whitelist", () => {
+  describe("describeDisallowedApiEndpoint", () => {
+    it("URL として解釈できる場合は origin だけを含める", () => {
+      expect(
+        describeDisallowedApiEndpoint(
+          "https://user:pass@evil.com/path?token=secret"
+        )
+      ).toBe(
+        "セキュリティエラー: 許可されていないAPIエンドポイント (https://evil.com)"
+      );
+    });
+
+    it("不正な URL でも例外を投げず入力値を含めない", () => {
+      expect(describeDisallowedApiEndpoint("not-a-url?token=secret")).toBe(
+        "セキュリティエラー: 許可されていないAPIエンドポイント (不正なURL)"
+      );
+    });
+  });
+
   describe("isAllowedApiOrigin", () => {
     it("should allow OpenAI API", () => {
       expect(

@@ -266,4 +266,21 @@ describe.each(requests)("$name transport failures", ({ run }) => {
       )
     );
   });
+
+  it("rejects an unparsable endpoint without throwing or exposing the url", async () => {
+    const url = "not-a-url?token=secret";
+    const fetchFn = vi.fn<typeof fetch>();
+    const adapter = createAdapter({
+      buildRequest: () => ({ init: { method: "POST" }, url }),
+    });
+
+    const result = await run(fetchFn, adapter);
+
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(result).toEqual(
+      Result.fail(
+        "セキュリティエラー: 許可されていないAPIエンドポイント (不正なURL)"
+      )
+    );
+  });
 });
