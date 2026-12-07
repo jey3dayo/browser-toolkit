@@ -60,12 +60,10 @@ async function applySearchBlocklistMutation(
     return loaded;
   }
 
-  const mutated = applySearchBlocklistRuleMutation(loaded.value.partition, {
-    op: request.op,
-    pattern: request.pattern,
-    ruleId: request.ruleId,
-    ruleIds: request.ruleIds,
-  });
+  const mutated = applySearchBlocklistRuleMutation(
+    loaded.value.partition,
+    request
+  );
   if (Result.isFailure(mutated)) {
     return mutated;
   }

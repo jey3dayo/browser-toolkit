@@ -61,6 +61,8 @@ export const background = {
       "アクションが見つかりません（ポップアップの「アクション」タブで保存し直してください）",
     chatFailed: "チャット応答に失敗しました",
     eventSummaryFailed: "イベント要約に失敗しました",
+    forbiddenSender: "この画面からは実行できない操作です",
+    invalidRequest: "リクエストの形式が正しくありません",
     openSettingsFailed: "設定画面を開けませんでした",
     tokenHint:
       "API トークンや ChatGPT プランが未設定の場合は、設定画面で設定してください。",

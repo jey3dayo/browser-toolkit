@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { safeParse } from "valibot";
 import type {
   SearchBlocklistMutateRequest,
   SearchBlocklistMutateResponse,
@@ -13,6 +14,7 @@ import type {
   SyncStorageData,
   TestOpenAiTokenRequest,
 } from "@/popup/runtime";
+import { SearchBlocklistMutateRequestSchema } from "@/schemas/runtime_requests";
 import {
   applySearchBlocklistRuleMutation,
   partitionStoredSearchBlocklistRules,
@@ -96,24 +98,7 @@ function getMessageAction(message: unknown): unknown {
 function isSearchBlocklistMutateRequest(
   value: unknown
 ): value is SearchBlocklistMutateRequest {
-  if (!isRecord(value) || value.action !== "searchBlocklistMutate") {
-    return false;
-  }
-  if (
-    value.op !== "add" &&
-    value.op !== "remove" &&
-    value.op !== "update" &&
-    value.op !== "purgeCorrupted"
-  ) {
-    return false;
-  }
-  return (
-    (value.pattern === undefined || typeof value.pattern === "string") &&
-    (value.ruleId === undefined || typeof value.ruleId === "string") &&
-    (value.ruleIds === undefined ||
-      (Array.isArray(value.ruleIds) &&
-        value.ruleIds.every((ruleId) => typeof ruleId === "string")))
-  );
+  return safeParse(SearchBlocklistMutateRequestSchema, value).success;
 }
 
 export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
@@ -142,12 +127,7 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
       stored.searchBlocklistRules
     );
 
-    const mutated = applySearchBlocklistRuleMutation(partition, {
-      op: request.op,
-      pattern: request.pattern,
-      ruleId: request.ruleId,
-      ruleIds: request.ruleIds,
-    });
+    const mutated = applySearchBlocklistRuleMutation(partition, request);
     if (Result.isFailure(mutated)) {
       return mutated;
     }

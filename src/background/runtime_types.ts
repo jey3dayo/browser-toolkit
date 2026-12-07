@@ -17,8 +17,18 @@ import type {
   NotionRequest,
   NotionResolvedDestination,
 } from "@/schemas/notion";
-import type { SearchBlocklistRuleMutation } from "@/search-blocklist/rules";
+import type {
+  ChatGptSignInRequest,
+  SearchBlocklistMutateRequest,
+  TestAiTokenRequest,
+} from "@/schemas/runtime_requests";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
+
+export type {
+  ChatGptSignInRequest,
+  SearchBlocklistMutateRequest,
+  TestAiTokenRequest,
+} from "@/schemas/runtime_requests";
 
 export type ChatMessage = {
   role: "user" | "assistant";
@@ -37,10 +47,6 @@ export type OpenPopupPaneRequest = {
   action: "openPopupPane";
   paneId: string;
 };
-
-export type SearchBlocklistMutateRequest = {
-  action: "searchBlocklistMutate";
-} & SearchBlocklistRuleMutation;
 
 export type SearchBlocklistMutateResponse = Result.Result<
   { rules: SearchBlocklistRule[]; revision: number; skippedCount: number },
@@ -82,13 +88,12 @@ export type NotionResponse<TAction extends NotionAction = NotionAction> =
   Result.Result<NotionSuccessByAction[TAction], NotionError>;
 
 export type ChatGptAuthStateRequest = { action: "chatgptAuthState" };
-export type ChatGptSignInRequest = { action: "chatgptSignIn" };
 export type ChatGptSignOutRequest = { action: "chatgptSignOut" };
 
 type RuntimeRequest =
   | NotionRequest
   | BackgroundRequest
-  | { action: "testOpenAiToken"; token?: string }
+  | TestAiTokenRequest
   | { action: "summarizeEvent"; target: SummaryTarget }
   | OpenPopupPaneRequest
   | SearchBlocklistMutateRequest

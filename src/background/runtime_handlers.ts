@@ -13,6 +13,7 @@ import type {
   OpenPopupPaneRequest,
   RuntimeSendResponse,
   SummarizeEventRequest,
+  TestAiTokenRequest,
 } from "@/background/runtime_types";
 import type {
   BackgroundRequest,
@@ -131,7 +132,7 @@ function handleRunContextActionRequest(
 }
 
 function handleTestAiTokenRequest(
-  request: { action: "testAiToken" | "testOpenAiToken"; token?: string },
+  request: TestAiTokenRequest,
   sendResponse: RuntimeSendResponse
 ): boolean {
   (async () => {
