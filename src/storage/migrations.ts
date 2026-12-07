@@ -439,12 +439,12 @@ interface ParsedBackupKey {
 
 function parseBackupKey(key: string): ParsedBackupKey | undefined {
   const match = BACKUP_KEY_PATTERN.exec(key);
-  const version = match?.[1];
-  const timestamp = match?.[2];
-  if (version === undefined || timestamp === undefined) {
+  const version = Number(match?.[1]);
+  const timestamp = Number(match?.[2]);
+  if (!(Number.isSafeInteger(version) && Number.isSafeInteger(timestamp))) {
     return undefined;
   }
-  return { key, timestamp: Number(timestamp), version: Number(version) };
+  return { key, timestamp, version };
 }
 
 function compareNewestFirst(a: ParsedBackupKey, b: ParsedBackupKey): number {
@@ -495,9 +495,10 @@ export async function backupBeforeMigration(version: number): Promise<void> {
     };
 
     const backupKey = `${BACKUP_KEY_PREFIX}${version}_${backup.timestamp}`;
+    await cleanOldBackups(undefined, MAX_BACKUPS - 1);
     await storageLocalSet({ [backupKey]: backup });
 
-    await cleanOldBackups();
+    await cleanOldBackups(backupKey);
   } catch (error) {
     console.error("[migrations] Backup failed:", error);
     throw new Error(
@@ -507,18 +508,24 @@ export async function backupBeforeMigration(version: number): Promise<void> {
   }
 }
 
-export async function cleanOldBackups(): Promise<void> {
+export async function cleanOldBackups(
+  keepKey?: string,
+  maxBackups = MAX_BACKUPS
+): Promise<void> {
   const allData = await storageLocalGet(null);
   const storedKeys = Object.keys(allData as Record<string, unknown>).filter(
     (key) => key.startsWith(STORAGE_RESERVED_KEYS.BACKUP_PREFIX)
   );
+  const newestFirst = storedKeys
+    .map(parseBackupKey)
+    .filter((parsed) => parsed !== undefined)
+    .filter((parsed) => parsed.key !== keepKey)
+    .sort(compareNewestFirst)
+    .map((parsed) => parsed.key);
   const keysToKeep = new Set(
-    storedKeys
-      .map(parseBackupKey)
-      .filter((parsed) => parsed !== undefined)
-      .sort(compareNewestFirst)
-      .slice(0, MAX_BACKUPS)
-      .map((parsed) => parsed.key)
+    keepKey === undefined
+      ? newestFirst.slice(0, maxBackups)
+      : [keepKey, ...newestFirst.slice(0, maxBackups - 1)]
   );
 
   const keysToRemove = storedKeys.filter((key) => !keysToKeep.has(key));

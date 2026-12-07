@@ -10,6 +10,9 @@ import {
 } from "@/storage/migrations";
 
 const mockStorage = new Map<string, any>();
+let rejectBackupWrites: (() => boolean) | undefined;
+const LEGACY_BACKUP_KEY = /^backup_\d/;
+const NEW_BACKUP_KEY_V7 = /^backup_scoped_7_\d+$/;
 
 function setupChromeMocks() {
   global.chrome = {
@@ -42,6 +45,17 @@ function setupChromeMocks() {
           }
         }),
         set: vi.fn((items, callback) => {
+          const writesBackup = Object.keys(items).some((key) =>
+            key.startsWith("backup_scoped_")
+          );
+          if (writesBackup && rejectBackupWrites?.()) {
+            global.chrome.runtime.lastError = {
+              message: "QUOTA_BYTES quota exceeded",
+            };
+            callback?.();
+            global.chrome.runtime.lastError = undefined;
+            return;
+          }
           for (const [key, value] of Object.entries(items)) {
             if (value !== undefined) {
               mockStorage.set(key, value);
@@ -98,8 +112,21 @@ function listStoredBackups(): BackupData[] {
     .sort((a, b) => b.timestamp - a.timestamp);
 }
 
+function seedBackup(key: string): void {
+  mockStorage.set(key, { localData: {}, syncData: {} });
+}
+
+function storedBackupKeys(): string[] {
+  return [...mockStorage.keys()].filter((key) => key.startsWith("backup_"));
+}
+
+function hasLegacyBackup(): boolean {
+  return storedBackupKeys().some((key) => LEGACY_BACKUP_KEY.test(key));
+}
+
 describe("Storage Migrations", () => {
   beforeEach(() => {
+    rejectBackupWrites = undefined;
     mockStorage.clear();
     setupChromeMocks();
     vi.clearAllMocks();
@@ -185,15 +212,48 @@ describe("Storage Migrations", () => {
     });
   });
 
+  describe("backupBeforeMigration ordering", () => {
+    it("should free legacy backups before writing so a full quota does not block the backup", async () => {
+      seedBackup("backup_3_1700000000000");
+      rejectBackupWrites = hasLegacyBackup;
+
+      await backupBeforeMigration(4);
+
+      expect(hasLegacyBackup()).toBe(false);
+      expect(storedBackupKeys()).toHaveLength(1);
+    });
+
+    it("should leave no legacy backup behind when the write fails", async () => {
+      seedBackup("backup_3_1700000000000");
+      seedBackup("backup_scoped_1_1700000000001");
+      seedBackup("backup_scoped_2_1700000000002");
+      seedBackup("backup_scoped_3_1700000000003");
+      rejectBackupWrites = () => true;
+
+      await expect(backupBeforeMigration(4)).rejects.toThrow("Backup failed");
+
+      expect(storedBackupKeys().sort()).toEqual([
+        "backup_scoped_2_1700000000002",
+        "backup_scoped_3_1700000000003",
+      ]);
+    });
+
+    it("should keep the new backup when the clock went backwards", async () => {
+      seedBackup("backup_scoped_1_9000000000001");
+      seedBackup("backup_scoped_2_9000000000002");
+      seedBackup("backup_scoped_3_9000000000003");
+
+      await backupBeforeMigration(7);
+
+      const keys = storedBackupKeys().sort();
+      expect(keys).toHaveLength(3);
+      expect(keys).toContain("backup_scoped_2_9000000000002");
+      expect(keys).toContain("backup_scoped_3_9000000000003");
+      expect(keys.some((key) => NEW_BACKUP_KEY_V7.test(key))).toBe(true);
+    });
+  });
+
   describe("cleanOldBackups", () => {
-    function seedBackup(key: string): void {
-      mockStorage.set(key, { localData: {}, syncData: {} });
-    }
-
-    function storedBackupKeys(): string[] {
-      return [...mockStorage.keys()].filter((key) => key.startsWith("backup_"));
-    }
-
     it("should remove old backups from storage", async () => {
       const baseTime = Date.now();
       for (let i = 0; i < 5; i += 1) {
@@ -224,9 +284,25 @@ describe("Storage Migrations", () => {
       ]);
     });
 
+    it("should break timestamp ties by version at the retention boundary", async () => {
+      seedBackup("backup_scoped_1_1700000001000");
+      seedBackup("backup_scoped_2_1700000002000");
+      seedBackup("backup_scoped_5_1700000000000");
+      seedBackup("backup_scoped_6_1700000000000");
+
+      await cleanOldBackups();
+
+      expect(storedBackupKeys().sort()).toEqual([
+        "backup_scoped_1_1700000001000",
+        "backup_scoped_2_1700000002000",
+        "backup_scoped_6_1700000000000",
+      ]);
+    });
+
     it("should remove legacy and unparseable backups even when they look newest", async () => {
       seedBackup("backup_5_1900000000000");
       seedBackup("backup_scoped_garbage");
+      seedBackup(`backup_scoped_1_${"9".repeat(400)}`);
       seedBackup("backup_scoped_4_1700000000000");
       seedBackup("backup_scoped_5_1700000001000");
 

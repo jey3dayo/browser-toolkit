@@ -327,7 +327,7 @@ export async function prepareAiInput(params: {
 
 ## ストレージマイグレーション運用
 
-`src/storage/migrations.ts` は、拡張機能のインストール・更新時に `runMigrations()` から順番に実行されます。スキーマバージョン（`schemaVersion`）と実行ログ（`migrationLog`）は `chrome.storage.local` の予約キーで管理しており、マイグレーション実行前には `backupBeforeMigration()` で、マイグレーションが読み書きするキーだけのスナップショットを `chrome.storage.local` に保存します。各マイグレーションは対象キーを `localKeys` / `syncKeys` で宣言し、`migrate` の読み込みと同じ定数を使います。API トークンと ChatGPT のセッション情報（`openaiApiToken`、`anthropicApiToken`、`zaiApiToken`、`notionApiToken`、`chatgptCredentials`、`chatgptClientId`、`chatgptClientSubject`、`chatgptHostId`）、および過去のバックアップは、マイグレーションが読むキーに含まれていても写しません。
+`src/storage/migrations.ts` は、拡張機能のインストール・更新時に `runMigrations()` から順番に実行されます。スキーマバージョン（`schemaVersion`）と実行ログ（`migrationLog`）は `chrome.storage.local` の予約キーで管理しており、マイグレーション実行前には `backupBeforeMigration()` で、全マイグレーションが読む／書くキーのうち認証情報を除いたものだけのスナップショットを `chrome.storage.local` に保存します。各マイグレーションは対象キーを `localKeys` / `syncKeys` で宣言し、`migrate` の読み込みと同じ定数を使います。API トークンと ChatGPT のセッション情報（`openaiApiToken`、`anthropicApiToken`、`zaiApiToken`、`notionApiToken`、`chatgptCredentials`、`chatgptClientId`、`chatgptClientSubject`、`chatgptHostId`）、および過去のバックアップは、マイグレーションが読むキーに含まれていても写しません。
 
 ### Notion フォーム
 
@@ -416,7 +416,7 @@ popup は描画の前にこの記録を一度だけ読み、読んだ時点で�
 
 - background のコンソールで `[migrations]` または `Failed to run storage migrations` のログを確認します。
 - マイグレーション履歴は `getMigrationLog()` で取得できます。
-- バックアップは `backup_scoped_<version>_<timestamp>` のキー名で `chrome.storage.local` に直近 3 件まで保持されます。`cleanOldBackups()` がキーを解析して `timestamp`、同値なら `version` の数値の大きい順に並べ、4 件目以降を `storageLocalRemove` で削除します。旧形式の `backup_<version>_<timestamp>` と解析できない `backup_` 始まりのキーは、新しさにかかわらずすべて削除します（旧形式のバックアップには `local` 全体の写しとして API トークンが平文で入っているため）。この掃除は、新しいバックアップの作成後と、`runMigrations()` がスキーマを最新と判断して実行を省くときにも行います。自動リストア用の UI や関数は設けていないため、復旧が必要な場合は Service Worker の DevTools から `chrome.storage.local` の該当バックアップを直接参照して手動で戻します。
+- バックアップは `backup_scoped_<version>_<timestamp>` のキー名で `chrome.storage.local` に直近 3 件まで保持されます。`cleanOldBackups()` がキーを解析して `timestamp`、同値なら `version` の数値の大きい順に並べ、4 件目以降を `storageLocalRemove` で削除します。`timestamp` と `version` が安全な整数として読めないキーは解析できないものとして扱います。旧形式の `backup_<version>_<timestamp>` と解析できない `backup_` 始まりのキーは、新しさにかかわらずすべて削除します（旧形式のバックアップには `local` 全体の写しとして API トークンが平文で入っているため）。掃除は新しいバックアップを書く前に先に行い（旧形式をすべて、新形式は 2 件まで残して削除します）、`storage.local` の容量が少なく書き込みが失敗しても、旧形式の平文が残らないようにします。書き込み後にも、作成したバックアップを必ず残したうえで掃除します（端末の時計が戻っていても、作成直後のバックアップは消えません）。`runMigrations()` がスキーマを最新と判断して実行を省くときにも掃除します。自動リストア用の UI や関数は設けていないため、復旧が必要な場合は Service Worker の DevTools から `chrome.storage.local` の該当バックアップを直接参照して手動で戻します。
 - 新しいマイグレーションを追加する際は、複数回実行されてもデータが重複しないべき等な実装にしてください。
 
 ### 変更時の検証
