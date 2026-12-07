@@ -41,7 +41,10 @@
 }
 
 .btn-delete {
-  color: light-dark(CanvasText, var(--primitive-color-neutral-950));
+  color: light-dark(
+    var(--primitive-color-neutral-0),
+    var(--primitive-color-neutral-950)
+  );
   background: var(--color-danger);
 }
 

@@ -12,7 +12,7 @@
 }
 
 .chip-soft {
-  color: color-mix(in oklab, var(--color-primary) 65%, var(--color-text));
+  color: color-mix(in oklab, var(--color-primary) 55%, var(--color-text));
   background: color-mix(
     in oklab,
     var(--color-primary) var(--accent-mix-14),
@@ -69,7 +69,6 @@
   margin: 0 0 6px;
   font-size: var(--font-size-sm);
   color: var(--text-sub);
-  opacity: 0.9;
 }
 
 .mbu-separator {
@@ -87,7 +86,6 @@
 .field-name {
   font-size: var(--font-size-sm);
   color: var(--text-sub);
-  opacity: 0.9;
 }
 
 .field-row {

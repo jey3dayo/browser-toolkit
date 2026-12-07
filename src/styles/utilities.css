@@ -129,7 +129,7 @@
 .action-kind-badge {
   padding: 2px 8px;
   font-size: var(--font-size-sm);
-  color: var(--color-primary);
+  color: color-mix(in oklab, var(--color-primary) 55%, var(--color-text));
   white-space: nowrap;
   background: color-mix(
     in oklab,

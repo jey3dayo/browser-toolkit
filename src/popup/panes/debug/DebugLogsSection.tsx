@@ -67,7 +67,7 @@ export function DebugLogsSection(
               data-testid="hide-debug-logs"
               onClick={handleHideLogsClick}
               type="button"
-              variant="danger"
+              variant="ghost"
             >
               {t("common.close")}
             </Button>

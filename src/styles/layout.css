@@ -110,12 +110,17 @@
 
 .nav-item.active,
 .nav-item[aria-selected="true"] {
-  color: var(--color-primary);
+  color: var(--color-text);
   background-color: color-mix(
     in oklab,
     var(--color-primary) var(--accent-mix-15),
     transparent
   );
+}
+
+.nav-item.active .nav-icon,
+.nav-item[aria-selected="true"] .nav-icon {
+  color: var(--color-primary);
 }
 
 .nav-item:focus-visible {
