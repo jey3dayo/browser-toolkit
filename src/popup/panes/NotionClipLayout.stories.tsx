@@ -26,6 +26,8 @@ import type {
 import {
   createNotionStoryRuntime,
   form,
+  STORY_TAB_TITLE,
+  STORY_TAB_URL,
   schema,
   storyBody,
   storyImages,
@@ -443,7 +445,7 @@ export const RowLabelsWithUrlColumn: Story = {
     await expect(canvas.queryByText(FIXED_URL_LABEL)).toBeNull();
     await expect(canvas.getAllByText("出典")).toHaveLength(1);
     await expect(canvas.getByRole("textbox", { name: "出典" })).toHaveValue(
-      "https://example.test/article"
+      STORY_TAB_URL
     );
   },
 };
@@ -461,8 +463,8 @@ export const RowLabelsWithoutUrlColumn: Story = {
   },
 };
 
-const TAB_TITLE = "タブのタイトル";
-const TITLE_URL = "https://example.test/article";
+const TAB_TITLE = STORY_TAB_TITLE;
+const TITLE_URL = STORY_TAB_URL;
 const TAB_FALLBACK = "同じウィンドウの直近の Web タブから入力";
 const TAB_READ_FAILED =
   "タブ情報を取得できませんでした。タイトルと URL は手入力できます。";
@@ -1055,7 +1057,7 @@ export const EditLinkOpensContentSettings: Story = {
       section: "content",
       surface: "options",
     });
-    await expect(title).toHaveValue("タブのタイトル");
+    await expect(title).toHaveValue(STORY_TAB_TITLE);
   },
 };
 

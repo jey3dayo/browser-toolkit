@@ -14,6 +14,10 @@ import type { NotionBlock } from "@/schemas/notion_blocks";
 
 export const TITLE_COLUMN = "記事タイトル";
 export const TITLE_LINK = "タイトルのリンク";
+export const STORY_TAB_TITLE =
+  "Rust で作る非同期ランタイム入門: Future と Waker の仕組み";
+export const STORY_TAB_URL =
+  "https://example.com/articles/rust-async-runtime-basics";
 
 export const schema: NotionDatabaseSchema = {
   databaseId: "83e076b0-c28d-43e7-9d5c-ca09aa784a8d",
@@ -116,8 +120,8 @@ export function createNotionStoryRuntime(
   const base = createStoryPopupRuntime({
     activeTab: {
       id: 17,
-      title: "タブのタイトル",
-      url: "https://example.test/article",
+      title: STORY_TAB_TITLE,
+      url: STORY_TAB_URL,
     },
     local: {
       notionApiToken:
