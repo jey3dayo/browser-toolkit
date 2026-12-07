@@ -14,6 +14,40 @@ function baseEvent(overrides: Partial<ExtractedEvent> = {}): ExtractedEvent {
   };
 }
 
+const utf8 = new TextEncoder();
+
+function physicalLines(ics: string | null): string[] {
+  return (ics ?? "").split("\r\n");
+}
+
+function unfoldProperty(ics: string | null, name: string): string | null {
+  const lines = physicalLines(ics);
+  const index = lines.findIndex((line) => line.startsWith(`${name}:`));
+  if (index === -1) {
+    return null;
+  }
+  let value = lines[index];
+  for (const line of lines.slice(index + 1)) {
+    if (!line.startsWith(" ")) {
+      break;
+    }
+    value += line.slice(1);
+  }
+  return value;
+}
+
+function expectFoldedWithinLimit(ics: string | null): void {
+  for (const line of physicalLines(ics)) {
+    expect(utf8.encode(line).length).toBeLessThanOrEqual(75);
+  }
+}
+
+function expectNoSplitCodePoints(ics: string | null): void {
+  for (const line of physicalLines(ics)) {
+    expect(line).toBe(line.toWellFormed());
+  }
+}
+
 describe("src/utils/ics.ts", () => {
   it("escapes special characters and strips \\r", () => {
     const ics = buildIcs(
@@ -58,6 +92,72 @@ describe("src/utils/ics.ts", () => {
       }
     }
     expect(reconstructed).toBe(longTitle);
+  });
+
+  it("folds long Japanese text so every physical line stays within 75 octets", () => {
+    const description = "会議の議事録を共有します。".repeat(20);
+    const ics = buildIcs(baseEvent({ description }));
+    expect(ics).not.toBeNull();
+    expectFoldedWithinLimit(ics);
+    expectNoSplitCodePoints(ics);
+    expect(unfoldProperty(ics, "DESCRIPTION")).toBe(
+      `DESCRIPTION:${description}`
+    );
+  });
+
+  it("does not split surrogate pairs at a fold boundary", () => {
+    for (let prefix = 0; prefix < 8; prefix += 1) {
+      const title = `${"A".repeat(60 + prefix)}${"😀".repeat(30)}`;
+      const ics = buildIcs(baseEvent({ title }));
+      expect(ics).not.toBeNull();
+      expectFoldedWithinLimit(ics);
+      expectNoSplitCodePoints(ics);
+      expect(unfoldProperty(ics, "SUMMARY")).toBe(`SUMMARY:${title}`);
+    }
+  });
+
+  it("keeps a line of exactly 75 octets unfolded and folds a 76-octet line", () => {
+    const exact = buildIcs(
+      baseEvent({ title: "A".repeat(75 - "SUMMARY:".length) })
+    );
+    expect(physicalLines(exact)).toContain(`SUMMARY:${"A".repeat(67)}`);
+    expect(unfoldProperty(exact, "SUMMARY")).toBe(`SUMMARY:${"A".repeat(67)}`);
+    expect(physicalLines(exact).some((line) => line.startsWith(" "))).toBe(
+      false
+    );
+
+    const over = buildIcs(baseEvent({ title: "A".repeat(68) }));
+    expect(physicalLines(over)).toContain(`SUMMARY:${"A".repeat(67)}`);
+    expect(physicalLines(over)).toContain(" A");
+    expectFoldedWithinLimit(over);
+  });
+
+  it("folds at the 75-octet boundary with multi-byte characters", () => {
+    const exact = buildIcs(baseEvent({ title: `${"あ".repeat(22)}A` }));
+    expect(physicalLines(exact)).toContain(`SUMMARY:${"あ".repeat(22)}A`);
+
+    const over = buildIcs(baseEvent({ title: `${"あ".repeat(22)}AB` }));
+    expect(physicalLines(over)).toContain(`SUMMARY:${"あ".repeat(22)}A`);
+    expect(physicalLines(over)).toContain(" B");
+
+    const shifted = buildIcs(baseEvent({ title: "あ".repeat(23) }));
+    expect(physicalLines(shifted)).toContain(`SUMMARY:${"あ".repeat(22)}`);
+    expect(physicalLines(shifted)).toContain(" あ");
+    expectFoldedWithinLimit(shifted);
+  });
+
+  it("keeps continuation lines within 75 octets including the leading space", () => {
+    const description = "あ".repeat(200) + "😀".repeat(50) + "A".repeat(200);
+    const ics = buildIcs(baseEvent({ description }));
+    expectFoldedWithinLimit(ics);
+    expectNoSplitCodePoints(ics);
+    const continuation = physicalLines(ics).filter((line) =>
+      line.startsWith(" ")
+    );
+    expect(continuation.length).toBeGreaterThan(1);
+    expect(unfoldProperty(ics, "DESCRIPTION")).toBe(
+      `DESCRIPTION:${description}`
+    );
   });
 
   it("formats an all-day event with exclusive end date", () => {

@@ -21,15 +21,23 @@ export function buildIcs(event: ExtractedEvent): string | null {
       .replace(/\r/g, "");
 
   const foldLine = (line: string): string => {
-    const max = 75;
-    if (line.length <= max) {
-      return line;
+    const encoder = new TextEncoder();
+    const segments: string[] = [];
+    let current = "";
+    let currentOctets = 0;
+    for (const char of line) {
+      const charOctets = encoder.encode(char).length;
+      const limit = segments.length === 0 ? 75 : 74;
+      if (currentOctets + charOctets > limit) {
+        segments.push(current);
+        current = "";
+        currentOctets = 0;
+      }
+      current += char;
+      currentOctets += charOctets;
     }
-    let out = "";
-    for (let i = 0; i < line.length; i += max) {
-      out += (i === 0 ? "" : "\r\n ") + line.slice(i, i + max);
-    }
-    return out;
+    segments.push(current);
+    return segments.join("\r\n ");
   };
 
   const range = computeEventDateRange({
