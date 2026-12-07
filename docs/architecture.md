@@ -327,7 +327,7 @@ export async function prepareAiInput(params: {
 
 ## ストレージマイグレーション運用
 
-`src/storage/migrations.ts` は、拡張機能のインストール・更新時に `runMigrations()` から順番に実行されます。スキーマバージョン（`schemaVersion`）と実行ログ（`migrationLog`）は `chrome.storage.local` の予約キーで管理しており、マイグレーション実行前には `backupBeforeMigration()` で、全マイグレーションが読む／書くキーのうち認証情報を除いたものだけのスナップショットを `chrome.storage.local` に保存します。各マイグレーションは対象キーを `localKeys` / `syncKeys` で宣言し、`migrate` の読み込みと同じ定数を使います。API トークンと ChatGPT のセッション情報（`openaiApiToken`、`anthropicApiToken`、`zaiApiToken`、`notionApiToken`、`chatgptCredentials`、`chatgptClientId`、`chatgptClientSubject`、`chatgptHostId`）、および過去のバックアップは、マイグレーションが読むキーに含まれていても写しません。
+`src/storage/migrations.ts` は、拡張機能のインストール・更新時に `runMigrations()` から順番に実行されます。スキーマバージョン（`schemaVersion`）と実行ログ（`migrationLog`）は `chrome.storage.local` の予約キーで管理しており、マイグレーション実行前には `backupBeforeMigration()` で、全マイグレーションが読む／書くキーのうち認証情報を除いたものだけのスナップショットを `chrome.storage.local` に保存します。`storage.sync` の容量などで `storage.local` へ退避されたキーに備え、`sync` のキーの `local` 側の値と退避マーカー（`__storage_fallback_keys__`）も `localData` に写します。各マイグレーションは対象キーを `localKeys` / `syncKeys` で宣言し、`migrate` の読み込みと同じ定数を使います。API トークンと ChatGPT のセッション情報（`openaiApiToken`、`anthropicApiToken`、`zaiApiToken`、`notionApiToken`、`chatgptCredentials`、`chatgptClientId`、`chatgptClientSubject`、`chatgptHostId`）、および過去のバックアップは、マイグレーションが読むキーに含まれていても写しません。
 
 ### Notion フォーム
 

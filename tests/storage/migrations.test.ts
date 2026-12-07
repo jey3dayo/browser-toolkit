@@ -186,6 +186,69 @@ describe("Storage Migrations", () => {
       ]);
     });
 
+    it("should keep the local copy of sync keys moved to local when the fallback marker read fails", async () => {
+      const syncMap = new Map<string, unknown>([
+        ["searchEngineGroups", [{ name: "旧値" }]],
+      ]);
+      const localMap = new Map<string, unknown>([
+        ["searchEngineGroups", [{ name: "私の比較名" }]],
+        ["__storage_fallback_keys__", ["searchEngineGroups"]],
+      ]);
+      let markerReadFailures = 1;
+      const pick = (map: Map<string, unknown>, keys: string[] | null) =>
+        Object.fromEntries(
+          [...map.entries()].filter(([key]) => !keys || keys.includes(key))
+        );
+      global.chrome = {
+        runtime: { lastError: undefined },
+        storage: {
+          local: {
+            get: vi.fn((keys, callback) => {
+              const isMarkerRead =
+                Array.isArray(keys) &&
+                keys.length === 1 &&
+                keys[0] === "__storage_fallback_keys__";
+              if (isMarkerRead && markerReadFailures > 0) {
+                markerReadFailures -= 1;
+                global.chrome.runtime.lastError = { message: "read failed" };
+                callback({});
+                global.chrome.runtime.lastError = undefined;
+                return;
+              }
+              callback(pick(localMap, keys));
+            }),
+            remove: vi.fn((keys, callback) => {
+              for (const key of Array.isArray(keys) ? keys : [keys]) {
+                localMap.delete(key);
+              }
+              callback?.();
+            }),
+            set: vi.fn((items, callback) => {
+              for (const [key, value] of Object.entries(items)) {
+                localMap.set(key, value);
+              }
+              callback?.();
+            }),
+          },
+          sync: {
+            get: vi.fn((keys, callback) => callback(pick(syncMap, keys))),
+          },
+        },
+      } as any;
+
+      await backupBeforeMigration(3);
+
+      const [backup] = [...localMap.entries()]
+        .filter(([key]) => key.startsWith("backup_scoped_"))
+        .map(([, value]) => value as BackupData);
+      expect(backup.localData.searchEngineGroups).toEqual([
+        { name: "私の比較名" },
+      ]);
+      expect(backup.localData.__storage_fallback_keys__).toEqual([
+        "searchEngineGroups",
+      ]);
+    });
+
     it("should not include credentials or earlier backups", async () => {
       const credentialKeys = [
         "openaiApiToken",

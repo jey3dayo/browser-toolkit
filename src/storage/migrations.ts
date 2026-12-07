@@ -428,8 +428,14 @@ function collectBackupKeys(
   );
 }
 
-const BACKUP_LOCAL_KEYS = collectBackupKeys((migration) => migration.localKeys);
 const BACKUP_SYNC_KEYS = collectBackupKeys((migration) => migration.syncKeys);
+const BACKUP_LOCAL_KEYS = [
+  ...new Set([
+    ...collectBackupKeys((migration) => migration.localKeys),
+    ...BACKUP_SYNC_KEYS,
+    STORAGE_RESERVED_KEYS.FALLBACK_KEYS_MARKER,
+  ]),
+];
 
 interface ParsedBackupKey {
   key: string;
