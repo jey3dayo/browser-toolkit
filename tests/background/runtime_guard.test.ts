@@ -19,6 +19,20 @@ const SEARCH_PAGE = {
   url: "https://www.google.com/search?q=example",
 };
 
+const SELECTION_TARGET = {
+  source: "selection",
+  text: "2026-12-10 10:00 から会議",
+  title: "Example page",
+  url: "https://example.com/article",
+};
+const CONTENT_SCRIPT_PAGE_TARGET = {
+  source: "page",
+  text: "",
+  title: "",
+  url: "https://example.com/",
+};
+const PAGE_TARGET = { source: "page", text: "本文".repeat(100_000) };
+
 const GUARDED_ACTIONS = [
   "testAiToken",
   "testOpenAiToken",
@@ -29,7 +43,9 @@ const GUARDED_ACTIONS = [
   "downloadDebugLogs",
   "getDebugLogStats",
   "getDebugLogs",
+  "runContextAction",
   "searchBlocklistMutate",
+  "summarizeEvent",
 ] as const;
 type GuardedAction = (typeof GUARDED_ACTIONS)[number];
 
@@ -41,6 +57,36 @@ const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
   downloadDebugLogs: [{ action: "downloadDebugLogs" }],
   getDebugLogStats: [{ action: "getDebugLogStats" }],
   getDebugLogs: [{ action: "getDebugLogs" }],
+  runContextAction: [
+    {
+      action: "runContextAction",
+      actionId: "summarize",
+      source: "popup",
+      tabId: 12,
+      target: SELECTION_TARGET,
+    },
+    {
+      action: "runContextAction",
+      actionId: "builtin-calendar",
+      source: "popup",
+      tabId: 12,
+      target: PAGE_TARGET,
+    },
+    {
+      action: "runContextAction",
+      actionId: "translate",
+      source: "popup",
+      tabId: 12,
+      target: CONTENT_SCRIPT_PAGE_TARGET,
+    },
+    { action: "runContextAction", actionId: "translate", tabId: 0 },
+    {
+      action: "runContextAction",
+      actionId: "translate",
+      source: "contextMenu",
+      tabId: 3,
+    },
+  ],
   searchBlocklistMutate: [
     { action: "searchBlocklistMutate", op: "add", pattern: "*://a.test/*" },
     { action: "searchBlocklistMutate", op: "remove", ruleIds: ["rule-1"] },
@@ -51,6 +97,11 @@ const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
       ruleId: "rule-1",
     },
     { action: "searchBlocklistMutate", op: "purgeCorrupted" },
+  ],
+  summarizeEvent: [
+    { action: "summarizeEvent", target: SELECTION_TARGET },
+    { action: "summarizeEvent", target: PAGE_TARGET },
+    { action: "summarizeEvent", target: CONTENT_SCRIPT_PAGE_TARGET },
   ],
   testAiToken: [
     { action: "testAiToken" },
@@ -70,6 +121,41 @@ const INVALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
   downloadDebugLogs: [{ action: "downloadDebugLogs", extra: true }],
   getDebugLogStats: [{ action: "getDebugLogStats", extra: true }],
   getDebugLogs: [{ action: "getDebugLogs", extra: true }],
+  runContextAction: [
+    { action: "runContextAction", actionId: "a", extra: true, tabId: 1 },
+    { action: "runContextAction", actionId: "a", tabId: "1" },
+    { action: "runContextAction", actionId: "a", tabId: 1.5 },
+    { action: "runContextAction", actionId: "a" },
+    { action: "runContextAction", tabId: 1 },
+    { action: "runContextAction", actionId: 1, tabId: 1 },
+    { action: "runContextAction", actionId: "a", source: "page", tabId: 1 },
+    { action: "runContextAction", actionId: "a", source: null, tabId: 1 },
+    { action: "runContextAction", actionId: "a", tabId: 1, target: null },
+    {
+      action: "runContextAction",
+      actionId: "a",
+      tabId: 1,
+      target: { source: "selection" },
+    },
+    {
+      action: "runContextAction",
+      actionId: "a",
+      tabId: 1,
+      target: { ...SELECTION_TARGET, source: "frame" },
+    },
+    {
+      action: "runContextAction",
+      actionId: "a",
+      tabId: 1,
+      target: { ...SELECTION_TARGET, extra: true },
+    },
+    {
+      action: "runContextAction",
+      actionId: "a",
+      tabId: 1,
+      target: { ...SELECTION_TARGET, url: 1 },
+    },
+  ],
   searchBlocklistMutate: [
     { action: "searchBlocklistMutate" },
     { action: "searchBlocklistMutate", op: "drop" },
@@ -83,6 +169,15 @@ const INVALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
       extra: true,
       op: "purgeCorrupted",
     },
+  ],
+  summarizeEvent: [
+    { action: "summarizeEvent" },
+    { action: "summarizeEvent", target: null },
+    { action: "summarizeEvent", target: { source: "page" } },
+    { action: "summarizeEvent", target: { source: "tab", text: "a" } },
+    { action: "summarizeEvent", target: { ...PAGE_TARGET, title: 1 } },
+    { action: "summarizeEvent", target: { ...PAGE_TARGET, extra: true } },
+    { action: "summarizeEvent", extra: true, target: PAGE_TARGET },
   ],
   testAiToken: [
     { action: "testAiToken", token: 1 },

@@ -4,6 +4,9 @@ import { flush } from "../helpers/async";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const BACKGROUND_IMPORT_TEST_TIMEOUT_MS = 15_000;
+const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const EXTENSION_ROOT = `chrome-extension://${EXTENSION_ID}`;
+const POPUP_SENDER = { id: EXTENSION_ID, url: `${EXTENSION_ROOT}/popup.html` };
 
 describe("background: OpenAI model selection", () => {
   let listeners: Array<(...args: unknown[]) => unknown>;
@@ -33,6 +36,11 @@ describe("background: OpenAI model selection", () => {
         callback(items);
       }
     );
+
+    Object.assign(chromeStub.runtime, {
+      getURL: (page: string) => `${EXTENSION_ROOT}/${page}`,
+      id: EXTENSION_ID,
+    });
 
     vi.stubGlobal("chrome", chromeStub);
   });
@@ -82,7 +90,7 @@ describe("background: OpenAI model selection", () => {
           action: "summarizeEvent",
           target: { source: "page", text: "hello", title: "t", url: "u" },
         },
-        {},
+        POPUP_SENDER,
         sendResponse
       );
 
