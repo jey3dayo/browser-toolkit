@@ -190,7 +190,7 @@ Buttons use semantic variants: primary for the main action, outline for secondar
 
 Inputs, selects, textareas, fieldsets, switches, toggles, tabs, dialogs, popovers, menus, tooltips, and scroll areas should use the existing shared primitives before adding local markup. Form labels and helper text stay close to their control and use muted text. A multi-select combobox keeps its selected chips and the search input inside one bordered frame that shows focus. A disabled select option or menu item rests in muted text with the not-allowed cursor and no highlight background, and a description line under its label says why it is disabled. A select or combobox list taller than its popup fades its last items into the popup over `--spacing-xl` until it is scrolled to the end, and a flat list of nine or more items ends its height in the middle of an item, so the items below the edge are never hidden without a cue. Shorter lists keep the standard height and show every item without scrolling.
 
-A tab panel is a focus stop, so keyboard focus on the panel itself draws the ring inside its edge (negative `outline-offset`) and never outside it, where it would read as the border of a surface.
+A tab panel that holds a focusable control is not a Tab stop (`tabindex="-1"`), so the panel never draws a ring and each control keeps its own. A panel with no focusable control (an empty or text-only state) stays a Tab stop and draws its ring inside its edge (negative `outline-offset`), never outside it, where it would read as the border of a surface.
 
 A heading or section that receives programmatic focus to announce a screen change or the place the user was sent to (`tabindex="-1"`) is not a control and draws no focus ring.
 

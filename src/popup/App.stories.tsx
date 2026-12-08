@@ -54,15 +54,44 @@ export const Default: Story = {
   },
 };
 
-async function expectTabPanelRingInside(canvasElement: HTMLElement) {
+async function expectTabEntersPanelControl(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  const home = await canvas.findByRole("tabpanel", { name: "Notion 保存" });
-  await userEvent.tab();
-  home.focus();
-  expect(home.ownerDocument.activeElement).toBe(home);
-  expect(home.matches(":focus-visible")).toBe(true);
+  await userEvent.click(await canvas.findByRole("tab", { name: "アクション" }));
+  const panel = await canvas.findByRole("tabpanel", { name: "アクション" });
+  await waitFor(() => {
+    expect(within(panel).getAllByRole("button").length).toBeGreaterThan(0);
+  });
+  expect(panel.tabIndex).toBe(-1);
 
-  const style = getComputedStyle(home);
+  const [control] = within(panel).getAllByRole("button");
+  control.focus();
+  await userEvent.tab({ shift: true });
+  expect(panel.ownerDocument.activeElement).not.toBe(panel);
+  expect(getComputedStyle(panel).outlineStyle).toBe("none");
+
+  await userEvent.tab();
+  expect(panel.ownerDocument.activeElement).not.toBe(panel);
+  expect(panel.contains(panel.ownerDocument.activeElement)).toBe(true);
+  expect(getComputedStyle(panel).outlineStyle).toBe("none");
+  expect(getComputedStyle(control).outlineStyle).toBe("solid");
+}
+
+async function expectTextOnlyPanelRingInside(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await userEvent.click(
+    await canvas.findByRole("tab", { name: "アクション履歴" })
+  );
+  const panel = await canvas.findByRole("tabpanel", { name: "アクション履歴" });
+  await waitFor(() => {
+    expect(panel.tabIndex).toBe(0);
+  });
+  expect(within(panel).queryAllByRole("button")).toHaveLength(0);
+
+  await userEvent.tab();
+  panel.focus();
+  expect(panel.matches(":focus-visible")).toBe(true);
+
+  const style = getComputedStyle(panel);
   const width = Number.parseFloat(style.outlineWidth);
   const offset = Number.parseFloat(style.outlineOffset);
   expect(style.outlineStyle).toBe("solid");
@@ -71,17 +100,35 @@ async function expectTabPanelRingInside(canvasElement: HTMLElement) {
   expect(offset + width).toBeLessThanOrEqual(0);
 }
 
-export const TabPanelFocusRing: Story = {
-  globals: { theme: "light" },
+export const TabPanelIsNotATabStop: Story = {
   play: async ({ canvasElement }) => {
-    await expectTabPanelRingInside(canvasElement);
+    await expectTabEntersPanelControl(canvasElement);
   },
 };
 
-export const TabPanelFocusRingDark: Story = {
+export const TabPanelIsNotATabStopDark: Story = {
   globals: { theme: "dark" },
   play: async ({ canvasElement }) => {
-    await expectTabPanelRingInside(canvasElement);
+    await expectTabEntersPanelControl(canvasElement);
+  },
+};
+
+export const TextOnlyTabPanelFocusRing: Story = {
+  args: {
+    surface: "options",
+  },
+  play: async ({ canvasElement }) => {
+    await expectTextOnlyPanelRingInside(canvasElement);
+  },
+};
+
+export const TextOnlyTabPanelFocusRingDark: Story = {
+  args: {
+    surface: "options",
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    await expectTextOnlyPanelRingInside(canvasElement);
   },
 };
 
