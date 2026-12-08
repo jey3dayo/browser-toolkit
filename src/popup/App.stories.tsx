@@ -72,6 +72,7 @@ async function expectTabPanelRingInside(canvasElement: HTMLElement) {
 }
 
 export const TabPanelFocusRing: Story = {
+  globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     await expectTabPanelRingInside(canvasElement);
   },
