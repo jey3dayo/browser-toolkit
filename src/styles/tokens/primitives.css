@@ -81,3 +81,61 @@
   /* Typography */
   --primitive-font-sans: "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
 }
+
+:root,
+:host {
+  --primitive-color-option-gray-light-bg: #d6d8de;
+  --primitive-color-option-gray-dark-bg: #43464e;
+  --primitive-color-option-gray-light-fg: #2c3038;
+  --primitive-color-option-gray-dark-fg: #ececef;
+  --primitive-color-option-gray-light-dot: #5a606d;
+  --primitive-color-option-gray-dark-dot: #a6abb6;
+  --primitive-color-option-brown-light-bg: #efe4de;
+  --primitive-color-option-brown-dark-bg: #5a3b2c;
+  --primitive-color-option-brown-light-fg: #5b3a29;
+  --primitive-color-option-brown-dark-fg: #f2e3da;
+  --primitive-color-option-brown-light-dot: #9a5f42;
+  --primitive-color-option-brown-dark-dot: #c58a6a;
+  --primitive-color-option-orange-light-bg: #fbe3d0;
+  --primitive-color-option-orange-dark-bg: #6b3f16;
+  --primitive-color-option-orange-light-fg: #7a3d0a;
+  --primitive-color-option-orange-dark-fg: #fbe6d2;
+  --primitive-color-option-orange-light-dot: #bf5f14;
+  --primitive-color-option-orange-dark-dot: #f0953f;
+  --primitive-color-option-yellow-light-bg: #fcefc7;
+  --primitive-color-option-yellow-dark-bg: #5e4a14;
+  --primitive-color-option-yellow-light-fg: #6b4e00;
+  --primitive-color-option-yellow-dark-fg: #fbefc8;
+  --primitive-color-option-yellow-light-dot: #a37700;
+  --primitive-color-option-yellow-dark-dot: #e8bb2e;
+  --primitive-color-option-green-light-bg: #dcefe0;
+  --primitive-color-option-green-dark-bg: #24543a;
+  --primitive-color-option-green-light-fg: #1f5a37;
+  --primitive-color-option-green-dark-fg: #dcf1e3;
+  --primitive-color-option-green-light-dot: #2b7d4e;
+  --primitive-color-option-green-dark-dot: #5fc088;
+  --primitive-color-option-blue-light-bg: #d9e8f5;
+  --primitive-color-option-blue-dark-bg: #234a70;
+  --primitive-color-option-blue-light-fg: #1d4f7c;
+  --primitive-color-option-blue-dark-fg: #dbeafa;
+  --primitive-color-option-blue-light-dot: #2a70ae;
+  --primitive-color-option-blue-dark-dot: #5aa7ea;
+  --primitive-color-option-purple-light-bg: #e9e0f3;
+  --primitive-color-option-purple-dark-bg: #45306a;
+  --primitive-color-option-purple-light-fg: #51307a;
+  --primitive-color-option-purple-dark-fg: #eadff8;
+  --primitive-color-option-purple-light-dot: #8553bc;
+  --primitive-color-option-purple-dark-dot: #a67fe0;
+  --primitive-color-option-pink-light-bg: #f8e1ec;
+  --primitive-color-option-pink-dark-bg: #632d4a;
+  --primitive-color-option-pink-light-fg: #7a2a52;
+  --primitive-color-option-pink-dark-fg: #fbe3ee;
+  --primitive-color-option-pink-light-dot: #bd4580;
+  --primitive-color-option-pink-dark-dot: #e57fb2;
+  --primitive-color-option-red-light-bg: #fde2de;
+  --primitive-color-option-red-dark-bg: #6a2f2a;
+  --primitive-color-option-red-light-fg: #8a2a20;
+  --primitive-color-option-red-dark-fg: #fde4e0;
+  --primitive-color-option-red-light-dot: #c93a2c;
+  --primitive-color-option-red-dark-dot: #f0786b;
+}

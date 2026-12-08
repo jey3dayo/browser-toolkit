@@ -7,11 +7,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import type { PopupRuntime } from "@/popup/runtime";
-import type {
-  NotionDatabaseSchema,
-  NotionExistingPages,
-  NotionForm,
-  NotionRequest,
+import {
+  NOTION_OPTION_COLORS,
+  type NotionDatabaseSchema,
+  type NotionExistingPages,
+  type NotionForm,
+  type NotionRequest,
 } from "@/schemas/notion";
 import {
   createNotionStoryRuntime,
@@ -489,6 +490,7 @@ const choiceSchema: NotionDatabaseSchema = {
       id: "tags",
       name: "Tags",
       options: Array.from({ length: 32 }, (_, index) => ({
+        color: NOTION_OPTION_COLORS[index % NOTION_OPTION_COLORS.length],
         id: String(index + 1),
         name: `Tag ${index + 1}`,
       })),
@@ -502,10 +504,10 @@ const choiceSchema: NotionDatabaseSchema = {
       id: "status",
       name: "Status",
       options: [
-        { id: "draft", name: "Draft" },
-        { id: "review", name: "Review" },
-        { id: "published", name: "Published" },
-        { id: "later", name: "Later" },
+        { color: "gray", id: "draft", name: "Draft" },
+        { color: "blue", id: "review", name: "Review" },
+        { color: "green", id: "published", name: "Published" },
+        { color: "orange", id: "later", name: "Later" },
       ],
       type: "status",
     },

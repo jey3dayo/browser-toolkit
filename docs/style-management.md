@@ -28,6 +28,7 @@ Browser Toolkit では、UI のスタイルを **Design Tokens**（CSS カスタ
    - パレット色、余白、角丸、影、タイポグラフィなどの物理的な基準値
 2. **Semantic tokens**（`src/styles/tokens/semantic.css`）
    - 背景面・文字色・枠線・アクセント色など用途別の値（ライト・ダークの各テーマに対応）
+   - Notion の選択肢の色（`--notion-option-<色>-bg|fg|dot`）もここに置く。実色は `primitives.css` の `--primitive-color-option-<色>-{light,dark}-{bg,fg,dot}` だけに持ち、semantic は `light-dark()` でテーマごとの primitive を参照する（`color-scheme` がテーマで切り替わるため、3 つのテーマブロックには複製しない）。コントラストの契約は `tests/styles/notion_option_colors.test.ts` が検査する
 3. **Component tokens**（`src/styles/tokens/components.css`）
    - ボタン・入力欄・カードなどのコンポーネント固有トークンと、ポップアップ・ShadowRoot 間で共有するコンポーネントスタイル（トースト、オーバーレイなど）
 

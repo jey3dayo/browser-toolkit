@@ -7,6 +7,7 @@ const badgeVariants = cva("", {
       badgeInfo: "badge badge-info",
       badgeNeutral: "badge badge-neutral",
       chipNeutral: "chip chip-neutral",
+      chipOption: "chip chip-option",
       chipSoft: "chip chip-soft",
       focusDiagnosticActive:
         "focus-diagnostic-status focus-diagnostic-status--active",

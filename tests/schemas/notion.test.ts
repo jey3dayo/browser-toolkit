@@ -6,6 +6,7 @@ import {
   NOTION_EXISTING_PAGE_LIMIT,
   NOTION_FORM_BLOCK_LIMIT,
   NOTION_FORM_SCHEMA_VERSION,
+  NOTION_OPTION_COLORS,
   NOTION_PROTOCOL_VERSION,
   NotionApiSourceSchema,
   NotionContactTextSchema,
@@ -13,11 +14,13 @@ import {
   NotionCreatePageSuccessSchema,
   NotionExternalFileUrlSchema,
   NotionFormsSchema,
+  NotionGetDatabaseSchemaSuccessSchema,
   NotionNumberSchema,
   NotionRequestSchema,
   notionFieldSources,
   notionFormContent,
 } from "@/schemas/notion";
+import { safeParseNotionCache } from "@/schemas/notion_cache";
 import { legacyReadLaterForm } from "../fixtures/notionLegacyForms";
 
 describe("NotionNumberSchema", () => {
@@ -115,6 +118,153 @@ describe("NotionApiSourceSchema", () => {
       { id: "f", name: "Files", type: "files" },
       { id: "t", name: "Phone", type: "phone_number" },
     ]);
+  });
+});
+
+describe("option colors", () => {
+  const SOURCE = "00000000-0000-4000-8000-000000000002";
+  const DATABASE = "00000000-0000-4000-8000-000000000001";
+  const DESTINATION = { databaseId: DATABASE, dataSourceId: SOURCE };
+
+  function source(properties: Record<string, unknown>) {
+    return safeParse(NotionApiSourceSchema, {
+      id: SOURCE,
+      in_trash: false,
+      object: "data_source",
+      parent: { database_id: DATABASE, type: "database_id" },
+      properties,
+    });
+  }
+
+  it("reads the color of select, multi_select and status options", () => {
+    const result = source({
+      Stage: {
+        id: "s",
+        name: "Stage",
+        status: {
+          groups: [
+            { color: "gray", id: "g", name: "To-do", option_ids: ["o3"] },
+          ],
+          options: [{ color: "blue", id: "o3", name: "Open" }],
+        },
+        type: "status",
+      },
+      Tags: {
+        id: "t",
+        multi_select: {
+          options: NOTION_OPTION_COLORS.map((color) => ({
+            color,
+            id: color,
+            name: color,
+          })),
+        },
+        name: "Tags",
+        type: "multi_select",
+      },
+      Type: {
+        id: "y",
+        name: "Type",
+        select: { options: [{ color: "purple", id: "o1", name: "Memo" }] },
+        type: "select",
+      },
+    });
+    expect(result.success).toBe(true);
+    const properties = result.success ? result.output.properties : [];
+    const colorsOf = (id: string) =>
+      properties.flatMap((property) =>
+        property.id === id && "options" in property
+          ? property.options.map((option) => option.color)
+          : []
+      );
+    expect(colorsOf("t")).toEqual([...NOTION_OPTION_COLORS]);
+    expect(colorsOf("y")).toEqual(["purple"]);
+    expect(colorsOf("s")).toEqual(["blue"]);
+  });
+
+  it("keeps an option without a color readable and has no color key", () => {
+    const result = source({
+      Type: {
+        id: "y",
+        name: "Type",
+        select: { options: [{ id: "o1", name: "Memo" }] },
+        type: "select",
+      },
+    });
+    expect(result.success && result.output.properties).toStrictEqual([
+      {
+        id: "y",
+        name: "Type",
+        options: [{ id: "o1", name: "Memo" }],
+        type: "select",
+      },
+    ]);
+  });
+
+  it("reads an unknown or non-string color as default", () => {
+    const result = source({
+      Type: {
+        id: "y",
+        name: "Type",
+        select: {
+          options: [
+            { color: "teal", id: "o1", name: "Memo" },
+            { color: null, id: "o2", name: "Note" },
+            { color: 3, id: "o3", name: "Idea" },
+          ],
+        },
+        type: "select",
+      },
+    });
+    expect(result.success).toBe(true);
+    const [property] = result.success ? result.output.properties : [];
+    expect(
+      property && "options" in property
+        ? property.options.map(({ color }) => color)
+        : []
+    ).toEqual(["default", "default", "default"]);
+  });
+
+  it("passes the color through the schema response and the destination cache", () => {
+    const properties = [
+      {
+        id: "t",
+        name: "Tags",
+        options: [{ color: "red", id: "o1", name: "Urgent" }],
+        type: "multi_select",
+      },
+    ];
+    const response = safeParse(NotionGetDatabaseSchemaSuccessSchema, {
+      ...DESTINATION,
+      properties,
+    });
+    expect(response.success && response.output.properties).toEqual(properties);
+    const cache = safeParseNotionCache({
+      connection: "a".repeat(64),
+      destinations: {},
+      schemas: {
+        [SOURCE]: { fetchedAt: 1, properties },
+      },
+    });
+    expect(cache?.schemas[SOURCE]?.properties).toEqual(properties);
+  });
+
+  it("reads a cache saved before colors existed without a color key", () => {
+    const properties = [
+      {
+        id: "s",
+        name: "Stage",
+        options: [{ id: "o1", name: "Open" }],
+        type: "status",
+      },
+    ];
+    const cache = safeParseNotionCache({
+      connection: "a".repeat(64),
+      destinations: {},
+      schemas: { [SOURCE]: { fetchedAt: 1, properties } },
+      searchSchemas: { fetchedAt: 1, properties: { [SOURCE]: properties } },
+    });
+    expect(cache?.schemas[SOURCE]?.properties).toStrictEqual(properties);
+    expect(cache?.searchSchemas?.properties[SOURCE]).toStrictEqual(properties);
   });
 });
 

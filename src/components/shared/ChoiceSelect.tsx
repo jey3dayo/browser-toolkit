@@ -9,8 +9,13 @@ import {
 } from "react";
 import { Icon } from "@/components/icon";
 import { Badge } from "@/components/shared/Badge";
+import type { NotionOptionColor } from "@/schemas/notion";
 
-type Choice = { id: string; name: string };
+export type Choice = {
+  color?: NotionOptionColor;
+  id: string;
+  name: string;
+};
 export type ChoiceGroup = { id: string; name: string; items: Choice[] };
 type ChoiceCreate = {
   getLabel: (name: string) => string;
@@ -29,6 +34,7 @@ type ChoiceSelectProps = {
   options: Choice[];
   placeholder: string;
   required?: boolean;
+  valuePill?: boolean;
 } & (
   | {
       getRemoveLabel: (name: string) => string;
@@ -56,6 +62,10 @@ function preventSubmit(event: KeyboardEvent<HTMLInputElement>): void {
   }
 }
 
+function optionColor(choice: Choice): NotionOptionColor {
+  return choice.color ?? "default";
+}
+
 function ChoiceRow(choice: Choice) {
   if (choice.id === CREATE_ID) {
     return (
@@ -75,7 +85,14 @@ function ChoiceRow(choice: Choice) {
       key={choice.id}
       value={choice.id}
     >
-      {choice.name}
+      <span className="mbu-choice-select-item-label">
+        <span
+          aria-hidden="true"
+          className="option-dot"
+          data-option-color={optionColor(choice)}
+        />
+        <span className="mbu-choice-select-item-name">{choice.name}</span>
+      </span>
       <Combobox.ItemIndicator
         aria-hidden="true"
         className="mbu-select-indicator"
@@ -138,10 +155,12 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
     groups,
     placeholder,
     required,
+    valuePill,
   } = props;
-  const selectedLabel = props.multiple
-    ? ""
-    : (options.find((choice) => choice.id === props.selected)?.name ?? "");
+  const selectedChoice = props.multiple
+    ? undefined
+    : options.find((choice) => choice.id === props.selected);
+  const selectedLabel = selectedChoice?.name ?? "";
   const [inputText, setInputText] = useState(selectedLabel);
   const [syncedLabel, setSyncedLabel] = useState(selectedLabel);
   if (syncedLabel !== selectedLabel) {
@@ -241,7 +260,10 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
         <Combobox.Chips className="mbu-choice-select-chips" ref={chipsFrame}>
           {choices.map((choice) => (
             <Combobox.Chip key={choice.id}>
-              <Badge variant="chipSoft">
+              <Badge
+                data-option-color={optionColor(choice)}
+                variant="chipOption"
+              >
                 <span>{choice.name}</span>
                 <Combobox.ChipRemove
                   aria-label={props.getRemoveLabel(choice.name)}
@@ -271,8 +293,21 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
       onValueChange={changeValue}
       value={selected || null}
     >
-      <Combobox.InputGroup className="mbu-choice-select-input">
+      <Combobox.InputGroup
+        className="mbu-choice-select-input"
+        data-value-pill={valuePill && selectedChoice ? "" : undefined}
+      >
         {input}
+        {valuePill && selectedChoice ? (
+          <Badge
+            aria-hidden="true"
+            className="mbu-choice-select-pill"
+            data-option-color={optionColor(selectedChoice)}
+            variant="chipOption"
+          >
+            <span>{selectedChoice.name}</span>
+          </Badge>
+        ) : null}
         <Combobox.Clear
           aria-label={props.clearLabel}
           className="mbu-choice-select-remove"
