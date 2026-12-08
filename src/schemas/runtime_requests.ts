@@ -1,13 +1,40 @@
 import {
   array,
+  type GenericSchema,
   type InferOutput,
+  integer,
   literal,
+  number,
   optional,
   picklist,
+  pipe,
   strictObject,
   string,
   variant,
 } from "valibot";
+import type { BackgroundRequest } from "@/background/types";
+import type { SummaryTarget } from "@/content-script-messages";
+
+export const SummaryTargetSchema: GenericSchema<SummaryTarget> = strictObject({
+  source: picklist(["selection", "page"]),
+  text: string(),
+  title: optional(string()),
+  url: optional(string()),
+});
+
+export const RunContextActionRequestSchema: GenericSchema<BackgroundRequest> =
+  strictObject({
+    action: literal("runContextAction"),
+    actionId: string(),
+    source: optional(picklist(["popup", "contextMenu"])),
+    tabId: pipe(number(), integer()),
+    target: optional(SummaryTargetSchema),
+  });
+
+export const SummarizeEventRequestSchema = strictObject({
+  action: literal("summarizeEvent"),
+  target: SummaryTargetSchema,
+}) satisfies GenericSchema<{ action: "summarizeEvent"; target: SummaryTarget }>;
 
 export const TestAiTokenRequestSchema = strictObject({
   action: picklist(["testAiToken", "testOpenAiToken"]),

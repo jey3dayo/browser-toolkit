@@ -13,7 +13,9 @@ import {
   DownloadDebugLogsRequestSchema,
   GetDebugLogStatsRequestSchema,
   GetDebugLogsRequestSchema,
+  RunContextActionRequestSchema,
   SearchBlocklistMutateRequestSchema,
+  SummarizeEventRequestSchema,
   TestAiTokenRequestSchema,
 } from "@/schemas/runtime_requests";
 
@@ -35,6 +37,7 @@ const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
   ["downloadDebugLogs", extensionPageOnly(DownloadDebugLogsRequestSchema)],
   ["getDebugLogStats", extensionPageOnly(GetDebugLogStatsRequestSchema)],
   ["getDebugLogs", extensionPageOnly(GetDebugLogsRequestSchema)],
+  ["runContextAction", extensionPageOnly(RunContextActionRequestSchema)],
   [
     "searchBlocklistMutate",
     {
@@ -42,6 +45,7 @@ const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
       schema: SearchBlocklistMutateRequestSchema,
     },
   ],
+  ["summarizeEvent", extensionPageOnly(SummarizeEventRequestSchema)],
   ["testAiToken", extensionPageOnly(TestAiTokenRequestSchema)],
   ["testOpenAiToken", extensionPageOnly(TestAiTokenRequestSchema)],
 ]);
