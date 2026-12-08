@@ -111,7 +111,19 @@ const INVALID_CONTENT_SCRIPT_REQUESTS: Record<
   ],
 };
 
+const BLOB_UUID = "0b9d4c3e-6f1a-4c7e-9a52-3d8e1f2a4b6c";
+
 const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
+  "blob page created by an http origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:http://localhost:3000/${BLOB_UUID}`,
+  },
+  "blob page created by an https origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:https://example.com/${BLOB_UUID}`,
+  },
   "google search page": SEARCH_PAGE,
   "google.co.jp search page": {
     ...SEARCH_PAGE,
@@ -135,6 +147,31 @@ const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
 };
 
 const NON_CONTENT_SCRIPT_SENDERS: Record<string, Record<string, unknown>> = {
+  "blob page created by a credentialed origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:https://user:pass@example.com/${BLOB_UUID}`,
+  },
+  "blob page created by a file page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:file:///${BLOB_UUID}`,
+  },
+  "blob page created by an extension page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:${EXTENSION_ROOT}/${BLOB_UUID}`,
+  },
+  "blob page created by an opaque origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:null/${BLOB_UUID}`,
+  },
+  "blob page without an origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "blob:",
+  },
   "chrome internal page": {
     id: EXTENSION_ID,
     tab: { id: 7 },
@@ -571,6 +608,7 @@ describe("background: guarded runtime actions", () => {
       expect(entry?.matches).toEqual(["<all_urls>"]);
       expect(entry).not.toHaveProperty("all_frames");
       expect(entry).not.toHaveProperty("match_about_blank");
+      expect(entry).not.toHaveProperty("match_origin_as_fallback");
     });
   });
 });

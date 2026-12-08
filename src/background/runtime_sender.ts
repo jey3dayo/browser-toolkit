@@ -1,5 +1,6 @@
 const EXTENSION_PAGES = ["popup.html", "options.html"];
 const CONTENT_SCRIPT_PROTOCOLS = ["http:", "https:", "file:"];
+const BLOB_ORIGIN_PROTOCOLS = ["http:", "https:"];
 const SEARCH_BLOCKLIST_HOSTS = ["www.google.com", "www.google.co.jp"];
 const SEARCH_BLOCKLIST_PATH_PREFIX = "/search";
 
@@ -62,6 +63,31 @@ export function isAllowedSearchBlocklistSender(
   );
 }
 
+function parseBlobCreatorUrl(url: URL): URL | null {
+  try {
+    return new URL(url.pathname);
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedContentScriptUrl(url: URL): boolean {
+  if (url.protocol === "blob:") {
+    const creator = parseBlobCreatorUrl(url);
+    return (
+      creator !== null &&
+      BLOB_ORIGIN_PROTOCOLS.includes(creator.protocol) &&
+      !creator.username &&
+      !creator.password
+    );
+  }
+  return (
+    CONTENT_SCRIPT_PROTOCOLS.includes(url.protocol) &&
+    !url.username &&
+    !url.password
+  );
+}
+
 export function isAllowedContentScriptSender(
   sender: chrome.runtime.MessageSender
 ): boolean {
@@ -69,11 +95,7 @@ export function isAllowedContentScriptSender(
   if (!(url && sender.tab)) {
     return false;
   }
-  return (
-    CONTENT_SCRIPT_PROTOCOLS.includes(url.protocol) &&
-    !url.username &&
-    !url.password
-  );
+  return isAllowedContentScriptUrl(url);
 }
 
 export function isAllowedExtensionPageOrSearchBlocklistSender(
