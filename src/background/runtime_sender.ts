@@ -1,3 +1,4 @@
+const EXTENSION_PROTOCOL = "chrome-extension:";
 const EXTENSION_PAGES = ["popup.html", "options.html"];
 const SEARCH_BLOCKLIST_HOSTS = ["www.google.com", "www.google.co.jp"];
 const SEARCH_BLOCKLIST_PATH_PREFIX = "/search";
@@ -59,6 +60,16 @@ export function isAllowedSearchBlocklistSender(
     SEARCH_BLOCKLIST_HOSTS.includes(url.hostname) &&
     url.pathname.startsWith(SEARCH_BLOCKLIST_PATH_PREFIX)
   );
+}
+
+export function isAllowedContentScriptSender(
+  sender: chrome.runtime.MessageSender
+): boolean {
+  const url = parseSenderUrl(sender);
+  if (!(url && sender.tab)) {
+    return false;
+  }
+  return url.protocol !== EXTENSION_PROTOCOL;
 }
 
 export function isAllowedExtensionPageOrSearchBlocklistSender(

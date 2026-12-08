@@ -48,9 +48,7 @@ describe("background: runtime unknown action handling", () => {
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 
-    const knownAction = Object.keys(
-      runtimeHandlers
-    )[0] as keyof typeof runtimeHandlers;
+    const knownAction = "downloadImage";
     const handlerSpy = vi
       .spyOn(runtimeHandlers, knownAction)
       .mockReturnValue(true);

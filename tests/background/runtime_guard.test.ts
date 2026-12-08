@@ -49,6 +49,145 @@ const GUARDED_ACTIONS = [
 ] as const;
 type GuardedAction = (typeof GUARDED_ACTIONS)[number];
 
+const CONTENT_SCRIPT_ACTIONS = ["chatFollowUp", "openPopupPane"] as const;
+type ContentScriptAction = (typeof CONTENT_SCRIPT_ACTIONS)[number];
+
+const OVERLAY_CHAT_REQUEST = {
+  action: "chatFollowUp",
+  context: "要約の本文\n2 行目",
+  messages: [
+    { content: "もう少し詳しく", role: "user" },
+    { content: "エラー: 応答の取得に失敗しました", role: "assistant" },
+    { content: "もう一度お願いします", role: "user" },
+  ],
+};
+
+const VALID_CONTENT_SCRIPT_REQUESTS: Record<
+  ContentScriptAction,
+  Record<string, unknown>[]
+> = {
+  chatFollowUp: [
+    OVERLAY_CHAT_REQUEST,
+    {
+      action: "chatFollowUp",
+      context: "",
+      messages: [{ content: "", role: "user" }],
+    },
+    { action: "chatFollowUp", context: "本文".repeat(100_000), messages: [] },
+  ],
+  openPopupPane: [
+    { action: "openPopupPane", paneId: "pane-settings" },
+    { action: "openPopupPane", paneId: "pane-search-blocklist" },
+    { action: "openPopupPane", paneId: "not-a-real-pane" },
+  ],
+};
+
+const INVALID_CONTENT_SCRIPT_REQUESTS: Record<
+  ContentScriptAction,
+  Record<string, unknown>[]
+> = {
+  chatFollowUp: [
+    { ...OVERLAY_CHAT_REQUEST, extra: true },
+    { ...OVERLAY_CHAT_REQUEST, messages: "hello" },
+    { ...OVERLAY_CHAT_REQUEST, messages: { content: "a", role: "user" } },
+    { ...OVERLAY_CHAT_REQUEST, messages: [null] },
+    { ...OVERLAY_CHAT_REQUEST, messages: [{ content: "a", role: "system" }] },
+    { ...OVERLAY_CHAT_REQUEST, messages: [{ content: "a" }] },
+    { ...OVERLAY_CHAT_REQUEST, messages: [{ role: "user" }] },
+    { ...OVERLAY_CHAT_REQUEST, messages: [{ content: 1, role: "user" }] },
+    {
+      ...OVERLAY_CHAT_REQUEST,
+      messages: [{ content: "a", extra: true, role: "user" }],
+    },
+    { ...OVERLAY_CHAT_REQUEST, context: 1 },
+    { action: "chatFollowUp", messages: OVERLAY_CHAT_REQUEST.messages },
+    { action: "chatFollowUp", context: "a" },
+  ],
+  openPopupPane: [
+    { action: "openPopupPane" },
+    { action: "openPopupPane", paneId: 1 },
+    { action: "openPopupPane", paneId: null },
+    { action: "openPopupPane", extra: true, paneId: "pane-settings" },
+  ],
+};
+
+const BLOB_UUID = "0b9d4c3e-6f1a-4c7e-9a52-3d8e1f2a4b6c";
+
+const OTHER_EXTENSION_ROOT = `chrome-extension://${"c".repeat(32)}`;
+
+const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
+  "about:blank page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "about:blank",
+  },
+  "blob page created by an http origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:http://localhost:3000/${BLOB_UUID}`,
+  },
+  "blob page created by an https origin": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `blob:https://example.com/${BLOB_UUID}`,
+  },
+  "data page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "data:text/html,<p>a</p>",
+  },
+  "google search page": SEARCH_PAGE,
+  "google.co.jp search page": {
+    ...SEARCH_PAGE,
+    url: "https://www.google.co.jp/search?q=example",
+  },
+  "http page with a port": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "http://localhost:3000/path?q=1#hash",
+  },
+  "https page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "https://example.com/article",
+  },
+  "local file page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "file:///Users/example/page.html",
+  },
+};
+
+const NON_CONTENT_SCRIPT_SENDERS: Record<string, Record<string, unknown>> = {
+  "empty sender": {},
+  "extension id mismatch": {
+    ...OVERLAY_SENDERS["https page"],
+    id: "b".repeat(32),
+  },
+  "extension id missing": { tab: { id: 7 }, url: "https://example.com/" },
+  "extension options page": OPTIONS,
+  "extension options page opened in a tab": { ...OPTIONS, tab: { id: 7 } },
+  "extension popup page": POPUP,
+  "extension popup page opened in a tab": { ...POPUP, tab: { id: 7 } },
+  "page of another extension": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `${OTHER_EXTENSION_ROOT}/popup.html`,
+  },
+  "page without tab": { id: EXTENSION_ID, url: "https://example.com/" },
+  "page without url": { id: EXTENSION_ID, tab: { id: 7 } },
+  "unlisted extension page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `${EXTENSION_ROOT}/other.html`,
+  },
+  "unparsable url": { id: EXTENSION_ID, tab: { id: 7 }, url: "not a url" },
+  "web page without extension id": {
+    tab: { id: 7 },
+    url: "https://example.com/",
+  },
+};
+
 const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
   chatgptAuthState: [{ action: "chatgptAuthState" }],
   chatgptSignIn: [{ action: "chatgptSignIn" }],
@@ -256,7 +395,7 @@ afterEach(() => {
 });
 
 function dispatch(
-  action: GuardedAction,
+  action: GuardedAction | ContentScriptAction,
   request: Record<string, unknown>,
   sender: Record<string, unknown>
 ) {
@@ -268,7 +407,7 @@ function dispatch(
 }
 
 function expectDelivered(
-  action: GuardedAction,
+  action: GuardedAction | ContentScriptAction,
   request: Record<string, unknown>,
   sender: Record<string, unknown>
 ) {
@@ -284,7 +423,7 @@ function expectDelivered(
 }
 
 function expectRejected(
-  action: GuardedAction,
+  action: GuardedAction | ContentScriptAction,
   request: Record<string, unknown>,
   sender: Record<string, unknown>,
   message: string
@@ -395,6 +534,42 @@ describe("background: guarded runtime actions", () => {
           "searchBlocklistMutate",
           VALID_REQUESTS.searchBlocklistMutate[0],
           { ...SEARCH_PAGE, url }
+        );
+        vi.restoreAllMocks();
+      }
+    });
+  });
+
+  describe.each(CONTENT_SCRIPT_ACTIONS)("%s from content scripts", (action) => {
+    it.each(Object.entries(OVERLAY_SENDERS))(
+      "delivers valid requests from a %s",
+      (_name, sender) => {
+        for (const request of VALID_CONTENT_SCRIPT_REQUESTS[action]) {
+          expectDelivered(action, request, sender);
+          vi.restoreAllMocks();
+        }
+      }
+    );
+
+    it.each(Object.entries(NON_CONTENT_SCRIPT_SENDERS))(
+      "rejects %s",
+      (_name, sender) => {
+        expectRejected(
+          action,
+          VALID_CONTENT_SCRIPT_REQUESTS[action][0],
+          sender,
+          t("background.runtime.forbiddenSender")
+        );
+      }
+    );
+
+    it("rejects malformed bodies from an allowed sender", () => {
+      for (const request of INVALID_CONTENT_SCRIPT_REQUESTS[action]) {
+        expectRejected(
+          action,
+          request,
+          OVERLAY_SENDERS["https page"],
+          t("background.runtime.invalidRequest")
         );
         vi.restoreAllMocks();
       }
