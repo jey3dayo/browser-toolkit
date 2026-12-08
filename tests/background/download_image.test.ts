@@ -2,6 +2,13 @@ import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
+const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const X_SENDER = {
+  id: EXTENSION_ID,
+  tab: { id: 7 },
+  url: "https://x.com/example/status/1",
+};
+
 describe("background: downloadImage handler", () => {
   let chromeStub: ChromeStub;
   let listeners: Array<(...args: unknown[]) => unknown>;
@@ -10,6 +17,7 @@ describe("background: downloadImage handler", () => {
     vi.resetModules();
     listeners = [];
     chromeStub = createChromeStub({ listeners });
+    Object.assign(chromeStub.runtime, { id: EXTENSION_ID });
     vi.stubGlobal("chrome", chromeStub);
   });
 
@@ -30,7 +38,7 @@ describe("background: downloadImage handler", () => {
         action: "downloadImage",
         url: "https://pbs.twimg.com/media/AbCdEfGh?format=webp&name=large",
       },
-      {},
+      X_SENDER,
       sendResponse
     );
 
@@ -59,7 +67,7 @@ describe("background: downloadImage handler", () => {
         action: "downloadImage",
         url: "https://pbs.twimg.com.evil.com/media/AbCdEfGh",
       },
-      {},
+      X_SENDER,
       sendResponse
     );
 
@@ -84,7 +92,7 @@ describe("background: downloadImage handler", () => {
     const sendResponse = vi.fn();
     listener(
       { action: "downloadImage", url: "https://pbs.twimg.com/media/AbCdEfGh" },
-      {},
+      X_SENDER,
       sendResponse
     );
 

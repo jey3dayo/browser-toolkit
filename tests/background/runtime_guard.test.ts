@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
+import { RUNTIME_GUARDS } from "@/background/runtime_guard";
 import { runtimeHandlers } from "@/background/runtime_handlers";
 import { t } from "@/i18n";
+import { requestImageDownload } from "@/image-zoom/download-request";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -49,7 +51,11 @@ const GUARDED_ACTIONS = [
 ] as const;
 type GuardedAction = (typeof GUARDED_ACTIONS)[number];
 
-const CONTENT_SCRIPT_ACTIONS = ["chatFollowUp", "openPopupPane"] as const;
+const CONTENT_SCRIPT_ACTIONS = [
+  "chatFollowUp",
+  "downloadImage",
+  "openPopupPane",
+] as const;
 type ContentScriptAction = (typeof CONTENT_SCRIPT_ACTIONS)[number];
 
 const OVERLAY_CHAT_REQUEST = {
@@ -74,6 +80,13 @@ const VALID_CONTENT_SCRIPT_REQUESTS: Record<
       messages: [{ content: "", role: "user" }],
     },
     { action: "chatFollowUp", context: "本文".repeat(100_000), messages: [] },
+  ],
+  downloadImage: [
+    {
+      action: "downloadImage",
+      url: "https://pbs.twimg.com/media/AbCdEfGh?format=jpg&name=large",
+    },
+    { action: "downloadImage", url: "" },
   ],
   openPopupPane: [
     { action: "openPopupPane", paneId: "pane-settings" },
@@ -102,6 +115,16 @@ const INVALID_CONTENT_SCRIPT_REQUESTS: Record<
     { ...OVERLAY_CHAT_REQUEST, context: 1 },
     { action: "chatFollowUp", messages: OVERLAY_CHAT_REQUEST.messages },
     { action: "chatFollowUp", context: "a" },
+  ],
+  downloadImage: [
+    { action: "downloadImage" },
+    { action: "downloadImage", url: 1 },
+    { action: "downloadImage", url: null },
+    {
+      action: "downloadImage",
+      extra: true,
+      url: "https://pbs.twimg.com/media/AbCdEfGh",
+    },
   ],
   openPopupPane: [
     { action: "openPopupPane" },
@@ -155,6 +178,16 @@ const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
     id: EXTENSION_ID,
     tab: { id: 7 },
     url: "file:///Users/example/page.html",
+  },
+  "twitter.com page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "https://twitter.com/example/status/1",
+  },
+  "x.com page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "https://x.com/example/status/1",
   },
 };
 
@@ -574,5 +607,29 @@ describe("background: guarded runtime actions", () => {
         vi.restoreAllMocks();
       }
     });
+  });
+
+  describe("downloadImage", () => {
+    it("delivers the request that requestImageDownload sends from x.com", async () => {
+      const sendMessage = vi.fn().mockResolvedValue({
+        type: "Success",
+        value: {},
+      });
+      Object.assign(chromeStub.runtime, { sendMessage });
+
+      const result = await requestImageDownload(
+        "https://pbs.twimg.com/media/AbCdEfGh?format=webp&name=large"
+      );
+
+      expect(Result.isSuccess(result)).toBe(true);
+      const [request] = sendMessage.mock.calls[0];
+      expectDelivered("downloadImage", request, OVERLAY_SENDERS["x.com page"]);
+    });
+  });
+
+  it("registers a guard for every runtime handler", () => {
+    for (const action of Object.keys(runtimeHandlers)) {
+      expect(RUNTIME_GUARDS.has(action), action).toBe(true);
+    }
   });
 });

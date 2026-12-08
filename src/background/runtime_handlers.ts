@@ -23,10 +23,7 @@ import type {
   SummaryTarget,
 } from "@/background/types";
 import { t } from "@/i18n";
-import {
-  parseDownloadImageRequest,
-  validateTwimgMediaUrl,
-} from "@/image-zoom/download-url";
+import { validateTwimgMediaUrl } from "@/image-zoom/download-url";
 import { coercePaneId, getPaneSurfacePage } from "@/popup/panes";
 import { debugLog } from "@/utils/debug_log";
 import { showErrorNotification } from "@/utils/notifications";
@@ -250,13 +247,7 @@ function handleDownloadImageRequest(
   sendResponse: RuntimeSendResponse
 ): boolean {
   (async () => {
-    const parsed = parseDownloadImageRequest(request);
-    if (!parsed) {
-      sendResponse(Result.fail(t("imageZoom.errors.downloadFailed")));
-      return;
-    }
-
-    const validated = validateTwimgMediaUrl(parsed.url);
+    const validated = validateTwimgMediaUrl(request.url);
     if (Result.isFailure(validated)) {
       sendResponse(validated);
       return;

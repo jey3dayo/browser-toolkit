@@ -1,12 +1,4 @@
 import { Result } from "@praha/byethrow";
-import {
-  type BaseIssue,
-  type BaseSchema,
-  literal,
-  object,
-  safeParse,
-  string,
-} from "valibot";
 import { t } from "@/i18n";
 import {
   mediaPathSegment,
@@ -95,15 +87,3 @@ export type DownloadImagePayload = {
   action: "downloadImage";
   url: string;
 };
-
-const downloadImageRequestSchema = object({
-  action: literal("downloadImage"),
-  url: string(),
-}) satisfies BaseSchema<unknown, DownloadImagePayload, BaseIssue<unknown>>;
-
-export function parseDownloadImageRequest(
-  value: unknown
-): DownloadImagePayload | null {
-  const parsed = safeParse(downloadImageRequestSchema, value);
-  return parsed.success ? parsed.output : null;
-}
