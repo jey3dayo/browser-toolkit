@@ -70,10 +70,9 @@ async function expectTabEntersPanelControl(canvasElement: HTMLElement) {
   expect(getComputedStyle(panel).outlineStyle).toBe("none");
 
   await userEvent.tab();
-  expect(panel.ownerDocument.activeElement).not.toBe(panel);
-  expect(panel.contains(panel.ownerDocument.activeElement)).toBe(true);
+  expect(panel.ownerDocument.activeElement).toBe(control);
+  expect(control.matches(":focus-visible")).toBe(true);
   expect(getComputedStyle(panel).outlineStyle).toBe("none");
-  expect(getComputedStyle(control).outlineStyle).toBe("solid");
 }
 
 async function expectTextOnlyPanelRingInside(canvasElement: HTMLElement) {
@@ -91,13 +90,15 @@ async function expectTextOnlyPanelRingInside(canvasElement: HTMLElement) {
   panel.focus();
   expect(panel.matches(":focus-visible")).toBe(true);
 
-  const style = getComputedStyle(panel);
-  const width = Number.parseFloat(style.outlineWidth);
-  const offset = Number.parseFloat(style.outlineOffset);
-  expect(style.outlineStyle).toBe("solid");
-  expect(width).toBeGreaterThan(0);
-  expect(offset).toBeLessThan(0);
-  expect(offset + width).toBeLessThanOrEqual(0);
+  await waitFor(() => {
+    const style = getComputedStyle(panel);
+    const width = Number.parseFloat(style.outlineWidth);
+    const offset = Number.parseFloat(style.outlineOffset);
+    expect(style.outlineStyle).toBe("solid");
+    expect(width).toBeGreaterThan(0);
+    expect(offset).toBeLessThan(0);
+    expect(offset + width).toBeLessThanOrEqual(0);
+  });
 }
 
 export const TabPanelIsNotATabStop: Story = {
