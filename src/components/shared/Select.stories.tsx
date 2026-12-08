@@ -70,7 +70,7 @@ function SelectDescriptionStory(): React.JSX.Element {
 
   return (
     <Select
-      ariaLabel="保存方法"
+      ariaLabel="内容"
       onValueChange={setValue}
       options={DESCRIBED_OPTIONS}
       triggerTestId={TRIGGER_TEST_ID}
