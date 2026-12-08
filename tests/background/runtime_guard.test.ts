@@ -22,14 +22,24 @@ const SEARCH_PAGE = {
 const GUARDED_ACTIONS = [
   "testAiToken",
   "testOpenAiToken",
+  "chatgptAuthState",
   "chatgptSignIn",
+  "chatgptSignOut",
+  "clearDebugLogs",
+  "downloadDebugLogs",
+  "getDebugLogStats",
   "getDebugLogs",
   "searchBlocklistMutate",
 ] as const;
 type GuardedAction = (typeof GUARDED_ACTIONS)[number];
 
 const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
+  chatgptAuthState: [{ action: "chatgptAuthState" }],
   chatgptSignIn: [{ action: "chatgptSignIn" }],
+  chatgptSignOut: [{ action: "chatgptSignOut" }],
+  clearDebugLogs: [{ action: "clearDebugLogs" }],
+  downloadDebugLogs: [{ action: "downloadDebugLogs" }],
+  getDebugLogStats: [{ action: "getDebugLogStats" }],
   getDebugLogs: [{ action: "getDebugLogs" }],
   searchBlocklistMutate: [
     { action: "searchBlocklistMutate", op: "add", pattern: "*://a.test/*" },
@@ -53,7 +63,12 @@ const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
 };
 
 const INVALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
+  chatgptAuthState: [{ action: "chatgptAuthState", extra: true }],
   chatgptSignIn: [{ action: "chatgptSignIn", extra: true }],
+  chatgptSignOut: [{ action: "chatgptSignOut", extra: true }],
+  clearDebugLogs: [{ action: "clearDebugLogs", extra: true }],
+  downloadDebugLogs: [{ action: "downloadDebugLogs", extra: true }],
+  getDebugLogStats: [{ action: "getDebugLogStats", extra: true }],
   getDebugLogs: [{ action: "getDebugLogs", extra: true }],
   searchBlocklistMutate: [
     { action: "searchBlocklistMutate" },
@@ -80,6 +95,11 @@ const INVALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
 };
 
 const FORBIDDEN_SENDERS: Record<string, Record<string, unknown>> = {
+  "content script on an arbitrary https page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "https://example.com/",
+  },
   "empty sender": {},
   "extension id mismatch": { ...POPUP, id: "b".repeat(32) },
   "extension id missing": { url: POPUP.url },

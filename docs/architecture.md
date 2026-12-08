@@ -179,7 +179,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 - すべてのメッセージ形式を Union 型で定義し、未知の action には即座に失敗応答を返す
 - 非同期応答を行うリスナーは `return true` を返し、メッセージチャネルを閉じないようにする
 - Notion 系のアクションは、送信元が拡張自身の `popup.html` / `options.html` であることと `NotionRequestSchema` による本文の検証を通してから handler に渡す
-- `testAiToken`・`testOpenAiToken`・`chatgptSignIn`・`getDebugLogs`・`searchBlocklistMutate` も、同じように送信元と本文を検証してから handler に渡す（表は `src/background/runtime_guard.ts`、スキーマは `src/schemas/runtime_requests.ts`、送信元の判定は `src/background/runtime_sender.ts`）。`searchBlocklistMutate` だけは、検索結果ページのコンテンツスクリプト（`https://www.google.com` と `https://www.google.co.jp` の `/search` 配下、タブ付き）からも受け付け、残りは拡張ページ限定にする。拒否時は `Result.fail` に表示用の文字列を載せて返す。上記以外のアクションは、まだ送信元も本文も検証していない
+- `testAiToken`・`testOpenAiToken`・`chatgptAuthState`・`chatgptSignIn`・`chatgptSignOut`・`downloadDebugLogs`・`clearDebugLogs`・`getDebugLogStats`・`getDebugLogs`・`searchBlocklistMutate` も、同じように送信元と本文を検証してから handler に渡す（表は `src/background/runtime_guard.ts`、スキーマは `src/schemas/runtime_requests.ts`、送信元の判定は `src/background/runtime_sender.ts`）。`searchBlocklistMutate` だけは、検索結果ページのコンテンツスクリプト（`https://www.google.com` と `https://www.google.co.jp` の `/search` 配下、タブ付き）からも受け付け、残りは拡張ページ限定にする。拒否時は `Result.fail` に表示用の文字列を載せて返す。上記以外のアクションは、まだ送信元も本文も検証していない
 
 ## ID 生成システム
 
