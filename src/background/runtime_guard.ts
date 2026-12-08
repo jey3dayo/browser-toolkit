@@ -1,11 +1,13 @@
 import { Result } from "@praha/byethrow";
 import { type GenericSchema, safeParse } from "valibot";
 import {
+  isAllowedContentScriptSender,
   isAllowedExtensionPageOrSearchBlocklistSender,
   isAllowedExtensionPageSender,
 } from "@/background/runtime_sender";
 import { t } from "@/i18n";
 import {
+  ChatFollowUpRequestSchema,
   ChatGptAuthStateRequestSchema,
   ChatGptSignInRequestSchema,
   ChatGptSignOutRequestSchema,
@@ -13,6 +15,7 @@ import {
   DownloadDebugLogsRequestSchema,
   GetDebugLogStatsRequestSchema,
   GetDebugLogsRequestSchema,
+  OpenPopupPaneRequestSchema,
   RunContextActionRequestSchema,
   SearchBlocklistMutateRequestSchema,
   SummarizeEventRequestSchema,
@@ -29,7 +32,13 @@ const extensionPageOnly = (schema: GenericSchema): RuntimeGuard => ({
   schema,
 });
 
+const contentScriptOnly = (schema: GenericSchema): RuntimeGuard => ({
+  isAllowedSender: isAllowedContentScriptSender,
+  schema,
+});
+
 const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
+  ["chatFollowUp", contentScriptOnly(ChatFollowUpRequestSchema)],
   ["chatgptAuthState", extensionPageOnly(ChatGptAuthStateRequestSchema)],
   ["chatgptSignIn", extensionPageOnly(ChatGptSignInRequestSchema)],
   ["chatgptSignOut", extensionPageOnly(ChatGptSignOutRequestSchema)],
@@ -37,6 +46,7 @@ const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
   ["downloadDebugLogs", extensionPageOnly(DownloadDebugLogsRequestSchema)],
   ["getDebugLogStats", extensionPageOnly(GetDebugLogStatsRequestSchema)],
   ["getDebugLogs", extensionPageOnly(GetDebugLogsRequestSchema)],
+  ["openPopupPane", contentScriptOnly(OpenPopupPaneRequestSchema)],
   ["runContextAction", extensionPageOnly(RunContextActionRequestSchema)],
   [
     "searchBlocklistMutate",

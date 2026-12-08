@@ -12,6 +12,10 @@ import {
   string,
   variant,
 } from "valibot";
+import type {
+  ChatFollowUpRequest,
+  OpenPopupPaneRequest,
+} from "@/background/runtime_types";
 import type { BackgroundRequest } from "@/background/types";
 import type { SummaryTarget } from "@/content-script-messages";
 
@@ -35,6 +39,22 @@ export const SummarizeEventRequestSchema = strictObject({
   action: literal("summarizeEvent"),
   target: SummaryTargetSchema,
 }) satisfies GenericSchema<{ action: "summarizeEvent"; target: SummaryTarget }>;
+
+export const ChatFollowUpRequestSchema = strictObject({
+  action: literal("chatFollowUp"),
+  context: string(),
+  messages: array(
+    strictObject({
+      content: string(),
+      role: picklist(["user", "assistant"]),
+    })
+  ),
+}) satisfies GenericSchema<ChatFollowUpRequest>;
+
+export const OpenPopupPaneRequestSchema = strictObject({
+  action: literal("openPopupPane"),
+  paneId: string(),
+}) satisfies GenericSchema<OpenPopupPaneRequest>;
 
 export const TestAiTokenRequestSchema = strictObject({
   action: picklist(["testAiToken", "testOpenAiToken"]),

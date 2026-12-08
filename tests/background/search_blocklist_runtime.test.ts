@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
+const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const CONTENT_SCRIPT_SENDER = {
+  id: EXTENSION_ID,
+  tab: { id: 7 },
+  url: "https://example.com/article",
+};
+
 type ExtendedChromeStub = ChromeStub & {
   tabs: ChromeStub["tabs"] & { create: ReturnType<typeof vi.fn> };
   runtime: ChromeStub["runtime"] & { getURL: ReturnType<typeof vi.fn> };
@@ -15,6 +22,7 @@ function stubChromeWithTabsCreate(
     url: createProperties.url,
   }));
   chromeStub.runtime.getURL = vi.fn((path: string) => path);
+  Object.assign(chromeStub.runtime, { id: EXTENSION_ID });
   vi.stubGlobal("chrome", chromeStub);
   return chromeStub;
 }
@@ -42,7 +50,7 @@ describe("background: search blocklist runtime requests", () => {
     const sendResponse = vi.fn();
     listener(
       { action: "openPopupPane", paneId: "pane-history" },
-      {},
+      CONTENT_SCRIPT_SENDER,
       sendResponse
     );
     await Promise.resolve();
@@ -65,7 +73,7 @@ describe("background: search blocklist runtime requests", () => {
     const sendResponse = vi.fn();
     listener(
       { action: "openPopupPane", paneId: "not-a-real-pane" },
-      {},
+      CONTENT_SCRIPT_SENDER,
       sendResponse
     );
     await Promise.resolve();
@@ -88,7 +96,7 @@ describe("background: search blocklist runtime requests", () => {
     const sendResponse = vi.fn();
     listener(
       { action: "openPopupPane", paneId: "pane-settings" },
-      {},
+      CONTENT_SCRIPT_SENDER,
       sendResponse
     );
     await Promise.resolve();
