@@ -116,7 +116,7 @@ function rowsOf(settings: HTMLElement): {
   const form = required(settings.closest("form"), "form");
   const methodRow = required(
     within(form)
-      .getByRole("radiogroup", { name: "保存方法" })
+      .getByRole("radiogroup", { name: "内容" })
       .closest<HTMLElement>(".notion-setting-row"),
     "method row"
   );
@@ -157,7 +157,7 @@ async function expectStructure(canvas: Canvas): Promise<void> {
   await expect(
     canvas.getByRole("heading", { level: 2, name: "フォームを編集" })
   ).toBeVisible();
-  const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+  const method = canvas.getByRole("radiogroup", { name: "内容" });
   await expectInOrder([settings, fields, method, content]);
 
   const inner = within(settings);
@@ -167,7 +167,7 @@ async function expectStructure(canvas: Canvas): Promise<void> {
   ]);
   await expect(settings).not.toContainElement(method);
   await expect(
-    canvas.queryByRole("combobox", { name: "保存方法" })
+    canvas.queryByRole("combobox", { name: "内容" })
   ).not.toBeInTheDocument();
   await expect(rowsOf(settings).all).toHaveLength(3);
 
@@ -252,7 +252,7 @@ async function expectNoteWrapsEvenly(canvas: Canvas): Promise<void> {
 }
 
 async function expectRadioChoices(canvas: Canvas): Promise<void> {
-  const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+  const method = canvas.getByRole("radiogroup", { name: "内容" });
   const link = within(method).getByRole("radio", { name: "リンクのみ" });
   const web = within(method).getByRole("radio", { name: "Web ページ" });
   await expect(link).toBeChecked();
@@ -853,7 +853,7 @@ export const DisabledWhileSchemaUnavailable: Story = {
       await canvas.findByRole("button", { name: EDIT_FORM })
     );
     const method = await canvas.findByRole("radiogroup", {
-      name: "保存方法",
+      name: "内容",
     });
     await expect(method).toHaveAttribute("aria-disabled", "true");
     await expect(

@@ -250,7 +250,7 @@ export const settings = {
     checkingCreatedDestination: "保存先を確認中",
     chooseUrlProperty: "URL 列を選択",
     clearDestinationSearch: "検索をクリア",
-    clipAction: "保存方法",
+    clipAction: "内容",
     clipForm: "このフォームでクリップ",
     clipNamedForm: "「{{name}}」でクリップ",
     columnDestination: "Notion の列",

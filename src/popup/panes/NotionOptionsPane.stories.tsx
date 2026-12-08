@@ -125,7 +125,7 @@ export const MappingsLight: Story = {
     const page = within(canvasElement.ownerDocument.body);
     await openMappings(canvas);
     const detection = canvas.getByRole("switch", { name: "既存ページを検出" });
-    const saveMethod = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const saveMethod = canvas.getByRole("radiogroup", { name: "内容" });
     const fields = canvas.getByRole("group", { name: "フィールド" });
     const content = canvas.getByRole("group", { name: "本文" });
     const save = canvas.getByRole("button", { name: "フォームを保存" });
@@ -152,7 +152,7 @@ export const MappingsLight: Story = {
       within(saveMethod).getByRole("radio", { name: "リンクのみ" })
     ).toBeChecked();
     await expect(
-      canvas.queryByRole("combobox", { name: "保存方法" })
+      canvas.queryByRole("combobox", { name: "内容" })
     ).not.toBeInTheDocument();
     const settings = canvas.getByRole("group", { name: "フォーム設定" });
     await expect(settings).toContainElement(detection);

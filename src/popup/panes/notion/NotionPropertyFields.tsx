@@ -95,8 +95,7 @@ export function NotionPropertyFields({
   const titleProperty = properties.find(({ type }) => type === "title");
   const titleId = titleProperty?.id;
   const urlLabel = urlFieldLabel(properties, urlPropertyId);
-  const storedUrlHint = urlPropertyId ? undefined : t("notionPane.titleLink");
-  const urlHint = input.url ? storedUrlHint : t("notionPane.manualUrl");
+  const urlHint = input.url ? undefined : t("notionPane.manualUrl");
   const titleMessage = titleId ? messages.get(titleId) : undefined;
   return (
     <Stack className="notion-fields" spacing="small">

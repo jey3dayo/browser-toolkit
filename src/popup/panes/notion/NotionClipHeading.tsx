@@ -101,7 +101,6 @@ function NotionClipHeading({
       className="notion-clip-destination"
       data-visually-hidden={visuallyHidden || undefined}
     >
-      <Hint className={hidden}>{t("notionPane.destinationCaption")}</Hint>
       <div className="notion-clip-heading">
         <PaneTitle
           className={hidden}

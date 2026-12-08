@@ -666,7 +666,7 @@ describe("Notion form clip action and content settings", () => {
       return (
         labelId !== null &&
         dom.window.document.getElementById(labelId)?.textContent?.trim() ===
-          "保存方法"
+          "内容"
       );
     });
     if (!group) {

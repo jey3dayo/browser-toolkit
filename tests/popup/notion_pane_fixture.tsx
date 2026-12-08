@@ -409,7 +409,7 @@ function textOfLabelledBy(element: Element): string {
 export function clipActionGroup(): HTMLElement {
   const group = [
     ...dom.window.document.querySelectorAll<HTMLElement>('[role="radiogroup"]'),
-  ].find((candidate) => textOfLabelledBy(candidate) === "保存方法");
+  ].find((candidate) => textOfLabelledBy(candidate) === "内容");
   if (!group) {
     throw new Error("Clip action radio group not found");
   }

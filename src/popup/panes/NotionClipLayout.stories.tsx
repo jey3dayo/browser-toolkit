@@ -716,7 +716,7 @@ async function expectFailureRegion(
   buttons: string[]
 ): Promise<void> {
   await loaded(canvas);
-  const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
+  const group = await canvas.findByRole("radiogroup", { name: "内容" });
   const status = statusOf(group);
   await expect(status.previousElementSibling?.contains(group)).toBe(true);
   await expect(group.contains(status)).toBe(false);
@@ -845,7 +845,7 @@ export const ContentUnavailableDark: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await loaded(canvas);
-    const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
+    const group = await canvas.findByRole("radiogroup", { name: "内容" });
     const status = statusOf(group);
     const message = await waitFor(() =>
       required(
@@ -980,14 +980,14 @@ async function expectReadableClip(
   canvasElement: HTMLElement
 ): Promise<void> {
   await loaded(canvas);
-  const group = await canvas.findByRole("radiogroup", { name: "保存方法" });
+  const group = await canvas.findByRole("radiogroup", { name: "内容" });
   await bodyRead(canvas);
   const rowLabel = required(
     canvasElement.querySelector<HTMLElement>(".notion-clip-action-label"),
     "save method label"
   );
-  await expect(rowLabel).toHaveTextContent("保存方法");
-  await expect(group).toHaveAccessibleName("保存方法");
+  await expect(rowLabel).toHaveTextContent("内容");
+  await expect(group).toHaveAccessibleName("内容");
   await expect(getComputedStyle(rowLabel).opacity).toBe("1");
   const [first, second] = ["リンクのみ", "Web ページ"].map((name) =>
     within(canvasElement).getByRole("radio", { name })
@@ -1111,7 +1111,7 @@ export const EditLinkWhileLoading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await loaded(canvas);
-    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const group = canvas.getByRole("radiogroup", { name: "内容" });
     const status = statusOf(group);
     const live = required(
       status.querySelector<HTMLElement>('[role="status"]'),
@@ -1150,7 +1150,7 @@ export const EditLinkOpensContentSettings: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const title = await loaded(canvas);
-    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const group = canvas.getByRole("radiogroup", { name: "内容" });
     await bodyRead(canvas);
     const link = await expectEditLink(statusOf(group), EDIT_CONTENT);
     const gear = canvas.getByRole("button", { name: EDIT_THIS_FORM });
@@ -1180,7 +1180,7 @@ export const EditLinkBookmarkFormDark: Story = {
     await loaded(canvas);
     await expect(canvas.queryByRole("button", { name: EDIT_FORM })).toBeNull();
     await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
-    const group = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const group = canvas.getByRole("radiogroup", { name: "内容" });
     await waitFor(() => expect(group).toHaveAttribute("aria-describedby"));
     const link = await expectEditLink(statusOf(group), EDIT_FORM, "last");
     await expect(

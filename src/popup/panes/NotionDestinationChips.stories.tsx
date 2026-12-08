@@ -237,9 +237,7 @@ export const Default: Story = {
 
     const heading = await canvas.findByRole("heading", { name: "種類（酒）" });
     await expect(heading.getBoundingClientRect().width).toBeLessThanOrEqual(1);
-    await expect(canvas.getByText("保存先").getBoundingClientRect().width).toBe(
-      1
-    );
+    await expect(canvas.queryByText("保存先")).not.toBeInTheDocument();
     await expect(
       canvas.queryByRole("button", { name: "保存先を切り替え" })
     ).not.toBeInTheDocument();
@@ -311,7 +309,7 @@ export const KeepsBodyWhileSwitching: Story = {
         throw new Error("held body missing");
       }
       await expect(canvas.getByLabelText("名前")).toBeInTheDocument();
-      const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+      const method = canvas.getByRole("radiogroup", { name: "内容" });
       await expect(held.contains(method)).toBe(true);
       await expect(method.closest("[inert]")).toBe(held);
       await expect(card?.getBoundingClientRect().height).toBeGreaterThanOrEqual(
@@ -537,9 +535,7 @@ export const SingleForm: Story = {
     await expect(
       canvas.queryByRole("button", { name: OTHER })
     ).not.toBeInTheDocument();
-    await expect(
-      canvas.getByText("保存先").getBoundingClientRect().width
-    ).toBeGreaterThan(1);
+    await expect(canvas.queryByText("保存先")).not.toBeInTheDocument();
     await expect(
       canvas.getByRole("button", { name: "保存先を切り替え" })
     ).toBeVisible();
