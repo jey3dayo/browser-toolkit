@@ -6,7 +6,12 @@ import {
 } from "@/background/runtime_sender";
 import { t } from "@/i18n";
 import {
+  ChatGptAuthStateRequestSchema,
   ChatGptSignInRequestSchema,
+  ChatGptSignOutRequestSchema,
+  ClearDebugLogsRequestSchema,
+  DownloadDebugLogsRequestSchema,
+  GetDebugLogStatsRequestSchema,
   GetDebugLogsRequestSchema,
   SearchBlocklistMutateRequestSchema,
   TestAiTokenRequestSchema,
@@ -23,7 +28,12 @@ const extensionPageOnly = (schema: GenericSchema): RuntimeGuard => ({
 });
 
 const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
+  ["chatgptAuthState", extensionPageOnly(ChatGptAuthStateRequestSchema)],
   ["chatgptSignIn", extensionPageOnly(ChatGptSignInRequestSchema)],
+  ["chatgptSignOut", extensionPageOnly(ChatGptSignOutRequestSchema)],
+  ["clearDebugLogs", extensionPageOnly(ClearDebugLogsRequestSchema)],
+  ["downloadDebugLogs", extensionPageOnly(DownloadDebugLogsRequestSchema)],
+  ["getDebugLogStats", extensionPageOnly(GetDebugLogStatsRequestSchema)],
   ["getDebugLogs", extensionPageOnly(GetDebugLogsRequestSchema)],
   [
     "searchBlocklistMutate",

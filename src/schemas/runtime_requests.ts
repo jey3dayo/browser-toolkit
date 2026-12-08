@@ -22,6 +22,26 @@ export const GetDebugLogsRequestSchema = strictObject({
   action: literal("getDebugLogs"),
 });
 
+export const DownloadDebugLogsRequestSchema = strictObject({
+  action: literal("downloadDebugLogs"),
+});
+
+export const ClearDebugLogsRequestSchema = strictObject({
+  action: literal("clearDebugLogs"),
+});
+
+export const GetDebugLogStatsRequestSchema = strictObject({
+  action: literal("getDebugLogStats"),
+});
+
+export const ChatGptAuthStateRequestSchema = strictObject({
+  action: literal("chatgptAuthState"),
+});
+
+export const ChatGptSignOutRequestSchema = strictObject({
+  action: literal("chatgptSignOut"),
+});
+
 export const SearchBlocklistMutateRequestSchema = variant("op", [
   strictObject({
     action: literal("searchBlocklistMutate"),
