@@ -54,6 +54,36 @@ export const Default: Story = {
   },
 };
 
+async function expectTabPanelRingInside(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  const home = await canvas.findByRole("tabpanel", { name: "Notion 保存" });
+  await userEvent.tab();
+  home.focus();
+  expect(home.ownerDocument.activeElement).toBe(home);
+  expect(home.matches(":focus-visible")).toBe(true);
+
+  const style = getComputedStyle(home);
+  const width = Number.parseFloat(style.outlineWidth);
+  const offset = Number.parseFloat(style.outlineOffset);
+  expect(style.outlineStyle).toBe("solid");
+  expect(width).toBeGreaterThan(0);
+  expect(offset).toBeLessThan(0);
+  expect(offset + width).toBeLessThanOrEqual(0);
+}
+
+export const TabPanelFocusRing: Story = {
+  play: async ({ canvasElement }) => {
+    await expectTabPanelRingInside(canvasElement);
+  },
+};
+
+export const TabPanelFocusRingDark: Story = {
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    await expectTabPanelRingInside(canvasElement);
+  },
+};
+
 export const Options: Story = {
   args: {
     surface: "options",

@@ -16,6 +16,10 @@
   outline-offset: var(--focus-ring-offset);
 }
 
+[role="tabpanel"]:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-offset));
+}
+
 .mbu-surface {
   isolation: isolate;
 }
