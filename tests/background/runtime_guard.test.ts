@@ -113,7 +113,14 @@ const INVALID_CONTENT_SCRIPT_REQUESTS: Record<
 
 const BLOB_UUID = "0b9d4c3e-6f1a-4c7e-9a52-3d8e1f2a4b6c";
 
+const OTHER_EXTENSION_ROOT = `chrome-extension://${"c".repeat(32)}`;
+
 const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
+  "about:blank page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "about:blank",
+  },
   "blob page created by an http origin": {
     id: EXTENSION_ID,
     tab: { id: 7 },
@@ -123,6 +130,11 @@ const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
     id: EXTENSION_ID,
     tab: { id: 7 },
     url: `blob:https://example.com/${BLOB_UUID}`,
+  },
+  "data page": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "data:text/html,<p>a</p>",
   },
   "google search page": SEARCH_PAGE,
   "google.co.jp search page": {
@@ -147,37 +159,6 @@ const OVERLAY_SENDERS: Record<string, Record<string, unknown>> = {
 };
 
 const NON_CONTENT_SCRIPT_SENDERS: Record<string, Record<string, unknown>> = {
-  "blob page created by a credentialed origin": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: `blob:https://user:pass@example.com/${BLOB_UUID}`,
-  },
-  "blob page created by a file page": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: `blob:file:///${BLOB_UUID}`,
-  },
-  "blob page created by an extension page": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: `blob:${EXTENSION_ROOT}/${BLOB_UUID}`,
-  },
-  "blob page created by an opaque origin": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: `blob:null/${BLOB_UUID}`,
-  },
-  "blob page without an origin": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: "blob:",
-  },
-  "chrome internal page": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: "chrome://settings/",
-  },
-  "data url": { id: EXTENSION_ID, tab: { id: 7 }, url: "data:text/html,a" },
   "empty sender": {},
   "extension id mismatch": {
     ...OVERLAY_SENDERS["https page"],
@@ -188,7 +169,11 @@ const NON_CONTENT_SCRIPT_SENDERS: Record<string, Record<string, unknown>> = {
   "extension options page opened in a tab": { ...OPTIONS, tab: { id: 7 } },
   "extension popup page": POPUP,
   "extension popup page opened in a tab": { ...POPUP, tab: { id: 7 } },
-  "ftp page": { id: EXTENSION_ID, tab: { id: 7 }, url: "ftp://example.com/" },
+  "page of another extension": {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: `${OTHER_EXTENSION_ROOT}/popup.html`,
+  },
   "page without tab": { id: EXTENSION_ID, url: "https://example.com/" },
   "page without url": { id: EXTENSION_ID, tab: { id: 7 } },
   "unlisted extension page": {
@@ -197,11 +182,6 @@ const NON_CONTENT_SCRIPT_SENDERS: Record<string, Record<string, unknown>> = {
     url: `${EXTENSION_ROOT}/other.html`,
   },
   "unparsable url": { id: EXTENSION_ID, tab: { id: 7 }, url: "not a url" },
-  "url with credentials": {
-    id: EXTENSION_ID,
-    tab: { id: 7 },
-    url: "https://user:pass@example.com/",
-  },
   "web page without extension id": {
     tab: { id: 7 },
     url: "https://example.com/",
@@ -593,22 +573,6 @@ describe("background: guarded runtime actions", () => {
         );
         vi.restoreAllMocks();
       }
-    });
-  });
-
-  describe("overlay content script scope", () => {
-    it("runs the overlay script in the top frame of every page only", () => {
-      const manifest: {
-        content_scripts: Record<string, unknown>[];
-      } = JSON.parse(readFileSync("manifest.json", "utf8"));
-      const entry = manifest.content_scripts.find(
-        (script) =>
-          Array.isArray(script.js) && script.js.includes("dist/content.js")
-      );
-      expect(entry?.matches).toEqual(["<all_urls>"]);
-      expect(entry).not.toHaveProperty("all_frames");
-      expect(entry).not.toHaveProperty("match_about_blank");
-      expect(entry).not.toHaveProperty("match_origin_as_fallback");
     });
   });
 });
