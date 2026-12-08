@@ -495,15 +495,13 @@ describe("Notion destination chips: what is shown", () => {
     expect(title?.textContent).toBe("記事一覧");
     expect(title?.classList.contains("mbu-visually-hidden")).toBe(true);
     expect(
-      dom.window.document
-        .querySelector(".notion-clip-destination .hint")
-        ?.classList.contains("mbu-visually-hidden")
-    ).toBe(true);
+      dom.window.document.querySelector(".notion-clip-destination .hint")
+    ).toBeNull();
     expect(() => getButton("保存先を切り替え")).toThrow();
     expect(getButton("このフォームを編集")).toBeTruthy();
   });
 
-  it("hides the destination details along with the caption and name when the chips are shown, and keeps them without chips", async () => {
+  it("hides the destination details along with the name when the chips are shown, and keeps them without chips", async () => {
     const withParent = (
       pairs: { databaseId: string; dataSourceId: string }[]
     ) => resolveNames(pairs).map((pair) => ({ ...pair, parentLabel: "Home" }));

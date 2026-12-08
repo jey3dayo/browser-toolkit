@@ -478,7 +478,7 @@ async function chooseClipAction(
   canvas: ReturnType<typeof within>,
   option: RegExp
 ): Promise<void> {
-  const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+  const method = canvas.getByRole("radiogroup", { name: "内容" });
   await userEvent.click(within(method).getByRole("radio", { name: option }));
 }
 

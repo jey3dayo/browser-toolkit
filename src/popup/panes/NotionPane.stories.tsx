@@ -872,9 +872,7 @@ export const ExistingPageFound: Story = {
     await expect(
       canvas.getByText(`元ページの URL ${STORY_TAB_URL}`)
     ).toBeVisible();
-    await expect(
-      canvas.queryByRole("radiogroup", { name: "保存方法" })
-    ).toBeNull();
+    await expect(canvas.queryByRole("radiogroup", { name: "内容" })).toBeNull();
     const open = canvas.getByRole("button", { name: "既存ページを開く" });
     const saveNew = canvas.getByRole("button", { name: "新規に保存" });
     await expect(open).toHaveClass("btn-primary");
@@ -1157,7 +1155,7 @@ export const SaveWebpageEmpty: Story = {
     await expect(bookmark).toBeChecked();
     await expect(bookmark).toHaveFocus();
     await expect(
-      canvas.getByRole("radiogroup", { name: "保存方法" })
+      canvas.getByRole("radiogroup", { name: "内容" })
     ).not.toHaveAccessibleDescription(BLOCK_COUNT_NOTICE);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
@@ -1224,7 +1222,7 @@ export const ClipActionLongDestination: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: CHOOSE_ANY })
     );
-    const action = await canvas.findByRole("radiogroup", { name: "保存方法" });
+    const action = await canvas.findByRole("radiogroup", { name: "内容" });
     const root = canvasElement.getBoundingClientRect();
     const rect = action.getBoundingClientRect();
     await expect(rect.left).toBeGreaterThanOrEqual(root.left);
@@ -1247,7 +1245,7 @@ export const ClipScreen: Story = {
       throw new Error("Title field is not an input");
     }
     await expect(title.selectionStart).toBe(title.value.length);
-    await expect(canvas.getByText("保存先")).toBeVisible();
+    await expect(canvas.queryByText("保存先")).not.toBeInTheDocument();
     const heading = canvas.getByRole("heading", { name: "記事データベース" });
     const switcher = canvas.getByRole("button", { name: "保存先を切り替え" });
     await expect(switcher).toHaveTextContent("切り替え");
@@ -1255,7 +1253,7 @@ export const ClipScreen: Story = {
       switcher.getBoundingClientRect().left
     );
     await expectGearBeside(canvas, switcher);
-    const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const method = canvas.getByRole("radiogroup", { name: "内容" });
     await expect(method.getBoundingClientRect().top).toBeGreaterThan(
       title.getBoundingClientRect().bottom
     );
@@ -1452,7 +1450,7 @@ export const ClipUnsavedWarning: Story = {
     const title = await canvas.findByRole("textbox", { name: TITLE_COLUMN });
     await waitFor(() => expect(title).toHaveFocus());
     await expect(canvasElement.querySelector(".notion-close-note")).toBeNull();
-    const method = canvas.getByRole("radiogroup", { name: "保存方法" });
+    const method = canvas.getByRole("radiogroup", { name: "内容" });
     const titleTop = title.getBoundingClientRect().top;
     const methodTop = method.getBoundingClientRect().top;
     await userEvent.type(title, "追記");

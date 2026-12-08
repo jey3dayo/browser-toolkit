@@ -340,7 +340,7 @@ describe("Notion edit round trip (M7)", () => {
         expect(
           dom.window.document.querySelector("button.notion-save-button")
         ).toBeNull();
-        expect(bodyText()).not.toContain("保存方法");
+        expect(bodyText()).not.toContain("内容");
         expect(hasButton(EDIT_THIS_FORM)).toBe(false);
         expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
         expect(

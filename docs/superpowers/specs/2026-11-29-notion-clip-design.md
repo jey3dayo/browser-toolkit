@@ -64,7 +64,7 @@
 
 ### 決定（2026-11-30、タイトルリンク案）
 
-**URL 列のない DB での元ページ URL の保存先。** タイトルのテキストに元ページ URL をリンクとして付けます。フォームの画面には「この保存先ではタイトルにリンクを付けます」と表示します。これにより、URL 列のない DB でもプロパティだけで保存できます。実 DB でタイトルにリンクが保持され、開けることは未確認です。[Title の値](https://developers.notion.com/reference/page-property-values#title) · [Rich text のリンク](https://developers.notion.com/reference/rich-text)
+**URL 列のない DB での元ページ URL の保存先。** タイトルのテキストに元ページ URL をリンクとして付けます。フォームの画面に固定の説明は出しません（2026-12-08 に削除）。これにより、URL 列のない DB でもプロパティだけで保存できます。実 DB でタイトルにリンクが保持され、開けることは未確認です。[Title の値](https://developers.notion.com/reference/page-property-values#title) · [Rich text のリンク](https://developers.notion.com/reference/rich-text)
 
 ## データと実行境界
 

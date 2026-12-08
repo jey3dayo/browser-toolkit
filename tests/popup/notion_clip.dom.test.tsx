@@ -2118,11 +2118,13 @@ describe("Notion clip hierarchy", () => {
     });
   }
 
-  it("puts the caption, the destination with its switch button and the details at the top", async () => {
+  it("puts the destination with its switch button and the details at the top", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
     const top = dom.window.document.querySelector(".notion-clip-destination");
-    expect(top?.firstElementChild?.textContent).toBe("保存先");
+    expect(
+      top?.firstElementChild?.classList.contains("notion-clip-heading")
+    ).toBe(true);
     const title = dom.window.document.querySelector("h2");
     expect(title?.textContent).toBe("記事一覧");
     const switchButton = getButton("保存先を切り替え");

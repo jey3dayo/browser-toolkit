@@ -73,7 +73,6 @@ export const notionPane = {
   coverUnavailable:
     "表紙なしで保存します。元ページの情報を取得できませんでした。",
   createForm: "フォームを作成",
-  destinationCaption: "保存先",
   destinationChips: "保存先の切り替え",
   detectionEnabled: "既存ページを検出する設定",
   discard: "破棄して移動",
@@ -216,7 +215,6 @@ export const notionPane = {
   targetLost:
     "フォームを編集しているあいだに、対象のページが閉じられたか、別のページに変わりました。対象を選び直してください。",
   title: "タイトル",
-  titleLink: "この保存先ではタイトルにリンクを付けます。",
   titleLinkMapping: "タイトルに元 URL",
   tokenMissing: "Notion の連携トークンを設定してください。",
   unavailableMappings: "割当を確認できません。再取得してください。",
