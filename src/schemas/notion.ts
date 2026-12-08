@@ -93,10 +93,13 @@ export {
   NotionApiSearchSchema,
   NotionApiSourceSchema,
 } from "./notion-api";
+export type { NotionOptionColor } from "./notion-shared";
 export {
+  NOTION_OPTION_COLORS,
   NOTION_TEXT_LIMIT,
   NotionDatabaseUrlSchema,
   NotionExternalFileUrlSchema,
+  NotionOptionColorSchema,
   NotionTextSchema,
   NotionWebUrlSchema,
 } from "./notion-shared";

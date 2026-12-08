@@ -211,3 +211,34 @@
   --mbu-toast-screen-inset: var(--toast-screen-inset);
   --mbu-toast-surface-inset: var(--toast-surface-inset);
 }
+
+:root,
+:host {
+  --notion-option-gray-bg: light-dark(#e8e8ea, #43464e);
+  --notion-option-gray-fg: light-dark(#3a3d45, #ececef);
+  --notion-option-gray-dot: light-dark(#767b88, #a6abb6);
+  --notion-option-brown-bg: light-dark(#efe4de, #5a3b2c);
+  --notion-option-brown-fg: light-dark(#5b3a29, #f2e3da);
+  --notion-option-brown-dot: light-dark(#9a5f42, #c58a6a);
+  --notion-option-orange-bg: light-dark(#fbe3d0, #6b3f16);
+  --notion-option-orange-fg: light-dark(#7a3d0a, #fbe6d2);
+  --notion-option-orange-dot: light-dark(#bf5f14, #f0953f);
+  --notion-option-yellow-bg: light-dark(#fcefc7, #5e4a14);
+  --notion-option-yellow-fg: light-dark(#6b4e00, #fbefc8);
+  --notion-option-yellow-dot: light-dark(#a37700, #e8bb2e);
+  --notion-option-green-bg: light-dark(#dcefe0, #24543a);
+  --notion-option-green-fg: light-dark(#1f5a37, #dcf1e3);
+  --notion-option-green-dot: light-dark(#2b7d4e, #5fc088);
+  --notion-option-blue-bg: light-dark(#d9e8f5, #234a70);
+  --notion-option-blue-fg: light-dark(#1d4f7c, #dbeafa);
+  --notion-option-blue-dot: light-dark(#2a70ae, #5aa7ea);
+  --notion-option-purple-bg: light-dark(#e9e0f3, #45306a);
+  --notion-option-purple-fg: light-dark(#51307a, #eadff8);
+  --notion-option-purple-dot: light-dark(#8553bc, #a67fe0);
+  --notion-option-pink-bg: light-dark(#f8e1ec, #632d4a);
+  --notion-option-pink-fg: light-dark(#7a2a52, #fbe3ee);
+  --notion-option-pink-dot: light-dark(#bd4580, #e57fb2);
+  --notion-option-red-bg: light-dark(#fde2de, #6a2f2a);
+  --notion-option-red-fg: light-dark(#8a2a20, #fde4e0);
+  --notion-option-red-dot: light-dark(#c93a2c, #f0786b);
+}

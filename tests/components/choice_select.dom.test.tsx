@@ -2,6 +2,7 @@ import { act, useCallback, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChoiceSelect } from "@/components/shared/ChoiceSelect";
+import { NOTION_OPTION_COLORS } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -317,5 +318,116 @@ describe("ChoiceSelect", () => {
     expect(getInput().value).toBe("Red");
     await render(element("blue"));
     expect(getInput().value).toBe("Blue");
+  });
+
+  describe("option colors", () => {
+    const COLORED = NOTION_OPTION_COLORS.map((color) => ({
+      color,
+      id: color,
+      name: color,
+    }));
+
+    function chipColors(): (string | null)[] {
+      return Array.from(host.querySelectorAll<HTMLElement>(".chip-option")).map(
+        (chip) => chip.getAttribute("data-option-color")
+      );
+    }
+
+    it("multiple: 選択済みチップが 10 色それぞれの色属性を持つ", async () => {
+      await render(
+        <ChoiceSelect
+          emptyMessage="候補がありません"
+          getRemoveLabel={removeLabel}
+          id="field"
+          multiple
+          onSelect={vi.fn()}
+          options={COLORED}
+          placeholder="検索"
+          selected={COLORED.map(({ id }) => id)}
+        />
+      );
+      expect(chipColors()).toEqual([...NOTION_OPTION_COLORS]);
+      expect(host.querySelector(".chip-soft")).toBeNull();
+    });
+
+    it("multiple: 色のない選択肢は default として扱う", async () => {
+      await render(
+        <ChoiceSelect
+          emptyMessage="候補がありません"
+          getRemoveLabel={removeLabel}
+          id="field"
+          multiple
+          onSelect={vi.fn()}
+          options={OPTIONS}
+          placeholder="検索"
+          selected={["blue"]}
+        />
+      );
+      expect(chipColors()).toEqual(["default"]);
+    });
+
+    it("single: 候補の先頭に同じ色のドットを出す", async () => {
+      await render(
+        <ChoiceSelect
+          clearLabel="クリア"
+          emptyMessage="候補がありません"
+          id="field"
+          onSelect={vi.fn()}
+          options={COLORED}
+          placeholder="選択"
+          selected=""
+          showLabel="開く"
+        />
+      );
+      await type("");
+      await press("ArrowDown");
+      const dots = Array.from(
+        document.body.querySelectorAll<HTMLElement>(
+          ".mbu-select-item .option-dot"
+        )
+      ).map((dot) => dot.getAttribute("data-option-color"));
+      expect(dots).toEqual([...NOTION_OPTION_COLORS]);
+    });
+
+    it("single: valuePill のときだけ選択済みの値を色付きのピルで重ねる", async () => {
+      const element = (valuePill: boolean) => (
+        <ChoiceSelect
+          clearLabel="クリア"
+          emptyMessage="候補がありません"
+          id="field"
+          onSelect={vi.fn()}
+          options={COLORED}
+          placeholder="選択"
+          selected="green"
+          showLabel="開く"
+          valuePill={valuePill}
+        />
+      );
+      await render(element(false));
+      expect(host.querySelector(".mbu-choice-select-pill")).toBeNull();
+      await render(element(true));
+      const pill = host.querySelector(".mbu-choice-select-pill");
+      expect(pill?.getAttribute("data-option-color")).toBe("green");
+      expect(pill?.getAttribute("aria-hidden")).toBe("true");
+      expect(pill?.textContent).toBe("green");
+      expect(getInput().value).toBe("green");
+    });
+
+    it("single: valuePill でも未選択ならピルを出さない", async () => {
+      await render(
+        <ChoiceSelect
+          clearLabel="クリア"
+          emptyMessage="候補がありません"
+          id="field"
+          onSelect={vi.fn()}
+          options={COLORED}
+          placeholder="選択"
+          selected=""
+          showLabel="開く"
+          valuePill
+        />
+      );
+      expect(host.querySelector(".mbu-choice-select-pill")).toBeNull();
+    });
   });
 });

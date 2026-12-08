@@ -19,10 +19,11 @@ import {
 import { Sidebar } from "@/popup/components/Sidebar";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import type { PopupRuntime } from "@/popup/runtime";
-import type {
-  NotionDatabaseSchema,
-  NotionForm,
-  NotionRequest,
+import {
+  NOTION_OPTION_COLORS,
+  type NotionDatabaseSchema,
+  type NotionForm,
+  type NotionRequest,
 } from "@/schemas/notion";
 import {
   createNotionStoryRuntime,
@@ -77,7 +78,11 @@ const layoutSchema: NotionDatabaseSchema = {
     {
       id: "tags",
       name: "Tags",
-      options: TAG_NAMES.map((name, index) => ({ id: `tag-${index}`, name })),
+      options: TAG_NAMES.map((name, index) => ({
+        color: NOTION_OPTION_COLORS[index % NOTION_OPTION_COLORS.length],
+        id: `tag-${index}`,
+        name,
+      })),
       type: "multi_select",
     },
     {

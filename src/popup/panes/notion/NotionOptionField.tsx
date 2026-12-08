@@ -284,6 +284,7 @@ export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
           placeholder={props.unselectedLabel}
           selected={props.selected}
           showLabel={t("notionPane.choices.show", { name: property.name })}
+          valuePill={property.type === "status"}
         />
       )}
       {confirmation ? (

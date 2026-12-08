@@ -20,6 +20,79 @@
   );
 }
 
+.chip-option {
+  color: var(--option-fg, var(--color-text));
+  background: var(--option-bg, var(--color-surface-2));
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+}
+
+.chip-option::before,
+.option-dot {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--option-dot, var(--color-text-muted));
+  border-radius: var(--radius-pill);
+}
+
+.chip-option::before {
+  content: "";
+}
+
+[data-option-color="gray"] {
+  --option-bg: var(--notion-option-gray-bg);
+  --option-fg: var(--notion-option-gray-fg);
+  --option-dot: var(--notion-option-gray-dot);
+}
+
+[data-option-color="brown"] {
+  --option-bg: var(--notion-option-brown-bg);
+  --option-fg: var(--notion-option-brown-fg);
+  --option-dot: var(--notion-option-brown-dot);
+}
+
+[data-option-color="orange"] {
+  --option-bg: var(--notion-option-orange-bg);
+  --option-fg: var(--notion-option-orange-fg);
+  --option-dot: var(--notion-option-orange-dot);
+}
+
+[data-option-color="yellow"] {
+  --option-bg: var(--notion-option-yellow-bg);
+  --option-fg: var(--notion-option-yellow-fg);
+  --option-dot: var(--notion-option-yellow-dot);
+}
+
+[data-option-color="green"] {
+  --option-bg: var(--notion-option-green-bg);
+  --option-fg: var(--notion-option-green-fg);
+  --option-dot: var(--notion-option-green-dot);
+}
+
+[data-option-color="blue"] {
+  --option-bg: var(--notion-option-blue-bg);
+  --option-fg: var(--notion-option-blue-fg);
+  --option-dot: var(--notion-option-blue-dot);
+}
+
+[data-option-color="purple"] {
+  --option-bg: var(--notion-option-purple-bg);
+  --option-fg: var(--notion-option-purple-fg);
+  --option-dot: var(--notion-option-purple-dot);
+}
+
+[data-option-color="pink"] {
+  --option-bg: var(--notion-option-pink-bg);
+  --option-fg: var(--notion-option-pink-fg);
+  --option-dot: var(--notion-option-pink-dot);
+}
+
+[data-option-color="red"] {
+  --option-bg: var(--notion-option-red-bg);
+  --option-fg: var(--notion-option-red-fg);
+  --option-dot: var(--notion-option-red-dot);
+}
+
 .chip-neutral {
   color: var(--color-text);
   background: var(--color-surface-2);

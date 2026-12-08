@@ -1,9 +1,13 @@
 import {
   array,
   check,
+  fallback,
+  type InferOutput,
   maxLength,
   nonEmpty,
   object,
+  optional,
+  picklist,
   pipe,
   string,
   toLowerCase,
@@ -121,7 +125,24 @@ export const NotionDatabaseUrlSchema = pipe(
   })
 );
 
-export const OptionSchema = object(NamedPropertySchema);
+export const NOTION_OPTION_COLORS = [
+  "default",
+  "gray",
+  "brown",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+  "red",
+] as const;
+export const NotionOptionColorSchema = picklist(NOTION_OPTION_COLORS);
+export type NotionOptionColor = InferOutput<typeof NotionOptionColorSchema>;
+export const OptionSchema = object({
+  ...NamedPropertySchema,
+  color: optional(fallback(NotionOptionColorSchema, "default")),
+});
 export const StatusGroupsSchema = array(
   object({ ...NamedPropertySchema, option_ids: array(IdSchema) })
 );
