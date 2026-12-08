@@ -204,6 +204,18 @@ export const StatusPill: Story = {
     expect(colorOf(pill)).toBe("blue");
     expect(pill.getAttribute("aria-hidden")).toBe("true");
     expect(getComputedStyle(pill).visibility).toBe("visible");
+    const label = pill.querySelector("span");
+    if (!label) {
+      throw new Error("status pill label is missing");
+    }
+    const field = getComputedStyle(input);
+    const textStart =
+      input.getBoundingClientRect().left +
+      Number.parseFloat(field.borderLeftWidth) +
+      Number.parseFloat(field.paddingLeft);
+    expect(
+      Math.abs(label.getBoundingClientRect().left - textStart)
+    ).toBeLessThanOrEqual(1);
     await userEvent.click(input);
     await waitFor(() => {
       expect(getComputedStyle(pill).visibility).toBe("hidden");

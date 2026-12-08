@@ -214,31 +214,112 @@
 
 :root,
 :host {
-  --notion-option-gray-bg: light-dark(#e8e8ea, #43464e);
-  --notion-option-gray-fg: light-dark(#3a3d45, #ececef);
-  --notion-option-gray-dot: light-dark(#767b88, #a6abb6);
-  --notion-option-brown-bg: light-dark(#efe4de, #5a3b2c);
-  --notion-option-brown-fg: light-dark(#5b3a29, #f2e3da);
-  --notion-option-brown-dot: light-dark(#9a5f42, #c58a6a);
-  --notion-option-orange-bg: light-dark(#fbe3d0, #6b3f16);
-  --notion-option-orange-fg: light-dark(#7a3d0a, #fbe6d2);
-  --notion-option-orange-dot: light-dark(#bf5f14, #f0953f);
-  --notion-option-yellow-bg: light-dark(#fcefc7, #5e4a14);
-  --notion-option-yellow-fg: light-dark(#6b4e00, #fbefc8);
-  --notion-option-yellow-dot: light-dark(#a37700, #e8bb2e);
-  --notion-option-green-bg: light-dark(#dcefe0, #24543a);
-  --notion-option-green-fg: light-dark(#1f5a37, #dcf1e3);
-  --notion-option-green-dot: light-dark(#2b7d4e, #5fc088);
-  --notion-option-blue-bg: light-dark(#d9e8f5, #234a70);
-  --notion-option-blue-fg: light-dark(#1d4f7c, #dbeafa);
-  --notion-option-blue-dot: light-dark(#2a70ae, #5aa7ea);
-  --notion-option-purple-bg: light-dark(#e9e0f3, #45306a);
-  --notion-option-purple-fg: light-dark(#51307a, #eadff8);
-  --notion-option-purple-dot: light-dark(#8553bc, #a67fe0);
-  --notion-option-pink-bg: light-dark(#f8e1ec, #632d4a);
-  --notion-option-pink-fg: light-dark(#7a2a52, #fbe3ee);
-  --notion-option-pink-dot: light-dark(#bd4580, #e57fb2);
-  --notion-option-red-bg: light-dark(#fde2de, #6a2f2a);
-  --notion-option-red-fg: light-dark(#8a2a20, #fde4e0);
-  --notion-option-red-dot: light-dark(#c93a2c, #f0786b);
+  --notion-option-gray-bg: light-dark(
+    var(--primitive-color-option-gray-light-bg),
+    var(--primitive-color-option-gray-dark-bg)
+  );
+  --notion-option-gray-fg: light-dark(
+    var(--primitive-color-option-gray-light-fg),
+    var(--primitive-color-option-gray-dark-fg)
+  );
+  --notion-option-gray-dot: light-dark(
+    var(--primitive-color-option-gray-light-dot),
+    var(--primitive-color-option-gray-dark-dot)
+  );
+  --notion-option-brown-bg: light-dark(
+    var(--primitive-color-option-brown-light-bg),
+    var(--primitive-color-option-brown-dark-bg)
+  );
+  --notion-option-brown-fg: light-dark(
+    var(--primitive-color-option-brown-light-fg),
+    var(--primitive-color-option-brown-dark-fg)
+  );
+  --notion-option-brown-dot: light-dark(
+    var(--primitive-color-option-brown-light-dot),
+    var(--primitive-color-option-brown-dark-dot)
+  );
+  --notion-option-orange-bg: light-dark(
+    var(--primitive-color-option-orange-light-bg),
+    var(--primitive-color-option-orange-dark-bg)
+  );
+  --notion-option-orange-fg: light-dark(
+    var(--primitive-color-option-orange-light-fg),
+    var(--primitive-color-option-orange-dark-fg)
+  );
+  --notion-option-orange-dot: light-dark(
+    var(--primitive-color-option-orange-light-dot),
+    var(--primitive-color-option-orange-dark-dot)
+  );
+  --notion-option-yellow-bg: light-dark(
+    var(--primitive-color-option-yellow-light-bg),
+    var(--primitive-color-option-yellow-dark-bg)
+  );
+  --notion-option-yellow-fg: light-dark(
+    var(--primitive-color-option-yellow-light-fg),
+    var(--primitive-color-option-yellow-dark-fg)
+  );
+  --notion-option-yellow-dot: light-dark(
+    var(--primitive-color-option-yellow-light-dot),
+    var(--primitive-color-option-yellow-dark-dot)
+  );
+  --notion-option-green-bg: light-dark(
+    var(--primitive-color-option-green-light-bg),
+    var(--primitive-color-option-green-dark-bg)
+  );
+  --notion-option-green-fg: light-dark(
+    var(--primitive-color-option-green-light-fg),
+    var(--primitive-color-option-green-dark-fg)
+  );
+  --notion-option-green-dot: light-dark(
+    var(--primitive-color-option-green-light-dot),
+    var(--primitive-color-option-green-dark-dot)
+  );
+  --notion-option-blue-bg: light-dark(
+    var(--primitive-color-option-blue-light-bg),
+    var(--primitive-color-option-blue-dark-bg)
+  );
+  --notion-option-blue-fg: light-dark(
+    var(--primitive-color-option-blue-light-fg),
+    var(--primitive-color-option-blue-dark-fg)
+  );
+  --notion-option-blue-dot: light-dark(
+    var(--primitive-color-option-blue-light-dot),
+    var(--primitive-color-option-blue-dark-dot)
+  );
+  --notion-option-purple-bg: light-dark(
+    var(--primitive-color-option-purple-light-bg),
+    var(--primitive-color-option-purple-dark-bg)
+  );
+  --notion-option-purple-fg: light-dark(
+    var(--primitive-color-option-purple-light-fg),
+    var(--primitive-color-option-purple-dark-fg)
+  );
+  --notion-option-purple-dot: light-dark(
+    var(--primitive-color-option-purple-light-dot),
+    var(--primitive-color-option-purple-dark-dot)
+  );
+  --notion-option-pink-bg: light-dark(
+    var(--primitive-color-option-pink-light-bg),
+    var(--primitive-color-option-pink-dark-bg)
+  );
+  --notion-option-pink-fg: light-dark(
+    var(--primitive-color-option-pink-light-fg),
+    var(--primitive-color-option-pink-dark-fg)
+  );
+  --notion-option-pink-dot: light-dark(
+    var(--primitive-color-option-pink-light-dot),
+    var(--primitive-color-option-pink-dark-dot)
+  );
+  --notion-option-red-bg: light-dark(
+    var(--primitive-color-option-red-light-bg),
+    var(--primitive-color-option-red-dark-bg)
+  );
+  --notion-option-red-fg: light-dark(
+    var(--primitive-color-option-red-light-fg),
+    var(--primitive-color-option-red-dark-fg)
+  );
+  --notion-option-red-dot: light-dark(
+    var(--primitive-color-option-red-light-dot),
+    var(--primitive-color-option-red-dark-dot)
+  );
 }

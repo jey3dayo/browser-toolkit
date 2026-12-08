@@ -326,6 +326,10 @@
 }
 
 .mbu-choice-select-input {
+  --choice-pill-inset: var(--spacing-xs);
+  --choice-pill-padding: 10px;
+  --choice-pill-dot: 8px;
+  --choice-pill-gap: 6px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -343,12 +347,13 @@
   z-index: 1;
   grid-row: 1;
   grid-column: 1;
-  gap: 6px;
+  gap: var(--choice-pill-gap);
   align-self: center;
   justify-self: start;
   min-width: 0;
-  max-width: calc(100% - var(--spacing-xs) * 2);
-  margin-inline-start: var(--spacing-xs);
+  max-width: calc(100% - var(--choice-pill-inset) * 2);
+  padding-inline: var(--choice-pill-padding);
+  margin-inline-start: var(--choice-pill-inset);
   pointer-events: none;
 }
 
@@ -359,6 +364,16 @@
   white-space: nowrap;
 }
 
+.mbu-choice-select-input[data-value-pill] input {
+  padding-inline-start: calc(
+    var(--choice-pill-inset) +
+    var(--choice-pill-padding) +
+    var(--choice-pill-dot) +
+    var(--choice-pill-gap) -
+    1px
+  );
+}
+
 .mbu-choice-select-input[data-value-pill] input:not(:focus) {
   color: transparent;
 }
@@ -366,6 +381,16 @@
 .mbu-choice-select-input[data-value-pill]:has(input:focus)
   .mbu-choice-select-pill {
   visibility: hidden;
+}
+
+@media (forced-colors: active) {
+  .mbu-choice-select-input[data-value-pill] input:not(:focus) {
+    color: var(--input-text);
+  }
+
+  .mbu-choice-select-pill {
+    display: none;
+  }
 }
 
 .mbu-choice-select-remove {
