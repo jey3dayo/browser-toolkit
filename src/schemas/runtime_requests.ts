@@ -18,6 +18,7 @@ import type {
 } from "@/background/runtime_types";
 import type { BackgroundRequest } from "@/background/types";
 import type { SummaryTarget } from "@/content-script-messages";
+import type { DownloadImagePayload } from "@/image-zoom/download-url";
 
 export const SummaryTargetSchema: GenericSchema<SummaryTarget> = strictObject({
   source: picklist(["selection", "page"]),
@@ -55,6 +56,11 @@ export const OpenPopupPaneRequestSchema = strictObject({
   action: literal("openPopupPane"),
   paneId: string(),
 }) satisfies GenericSchema<OpenPopupPaneRequest>;
+
+export const DownloadImageRequestSchema = strictObject({
+  action: literal("downloadImage"),
+  url: string(),
+}) satisfies GenericSchema<DownloadImagePayload>;
 
 export const TestAiTokenRequestSchema = strictObject({
   action: picklist(["testAiToken", "testOpenAiToken"]),

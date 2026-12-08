@@ -1,9 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { describe, expect, it } from "vitest";
-import {
-  parseDownloadImageRequest,
-  validateTwimgMediaUrl,
-} from "@/image-zoom/download-url";
+import { validateTwimgMediaUrl } from "@/image-zoom/download-url";
 
 describe("image-zoom download-url: validateTwimgMediaUrl (accepted)", () => {
   it("accepts a media URL and forces name=orig, keeping filename from id + format", () => {
@@ -82,33 +79,5 @@ describe("image-zoom download-url: validateTwimgMediaUrl (rejected)", () => {
 
   it("rejects a malformed URL", () => {
     expectRejected("not a url");
-  });
-});
-
-describe("image-zoom download-url: parseDownloadImageRequest", () => {
-  it("accepts a well-formed downloadImage payload", () => {
-    const parsed = parseDownloadImageRequest({
-      action: "downloadImage",
-      url: "https://pbs.twimg.com/media/AbCdEfGh",
-    });
-    expect(parsed).toEqual({
-      action: "downloadImage",
-      url: "https://pbs.twimg.com/media/AbCdEfGh",
-    });
-  });
-
-  it("rejects a payload with a missing url", () => {
-    expect(parseDownloadImageRequest({ action: "downloadImage" })).toBeNull();
-  });
-
-  it("rejects a payload with the wrong action", () => {
-    expect(
-      parseDownloadImageRequest({ action: "somethingElse", url: "x" })
-    ).toBeNull();
-  });
-
-  it("rejects a non-object payload", () => {
-    expect(parseDownloadImageRequest("not an object")).toBeNull();
-    expect(parseDownloadImageRequest(null)).toBeNull();
   });
 });

@@ -53,8 +53,13 @@ describe("background: runtime unknown action handling", () => {
       .spyOn(runtimeHandlers, knownAction)
       .mockReturnValue(true);
 
+    Object.assign(chromeStub.runtime, { id: "a".repeat(32) });
     const sendResponse = vi.fn();
-    const returnValue = listener({ action: knownAction }, {}, sendResponse);
+    const returnValue = listener(
+      { action: knownAction, url: "https://pbs.twimg.com/media/AbCdEfGh" },
+      { id: "a".repeat(32), tab: { id: 1 }, url: "https://x.com/home" },
+      sendResponse
+    );
 
     expect(handlerSpy).toHaveBeenCalledTimes(1);
     expect(returnValue).toBe(true);

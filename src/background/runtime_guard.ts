@@ -13,6 +13,7 @@ import {
   ChatGptSignOutRequestSchema,
   ClearDebugLogsRequestSchema,
   DownloadDebugLogsRequestSchema,
+  DownloadImageRequestSchema,
   GetDebugLogStatsRequestSchema,
   GetDebugLogsRequestSchema,
   OpenPopupPaneRequestSchema,
@@ -37,13 +38,14 @@ const contentScriptOnly = (schema: GenericSchema): RuntimeGuard => ({
   schema,
 });
 
-const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
+export const RUNTIME_GUARDS = new Map<string, RuntimeGuard>([
   ["chatFollowUp", contentScriptOnly(ChatFollowUpRequestSchema)],
   ["chatgptAuthState", extensionPageOnly(ChatGptAuthStateRequestSchema)],
   ["chatgptSignIn", extensionPageOnly(ChatGptSignInRequestSchema)],
   ["chatgptSignOut", extensionPageOnly(ChatGptSignOutRequestSchema)],
   ["clearDebugLogs", extensionPageOnly(ClearDebugLogsRequestSchema)],
   ["downloadDebugLogs", extensionPageOnly(DownloadDebugLogsRequestSchema)],
+  ["downloadImage", contentScriptOnly(DownloadImageRequestSchema)],
   ["getDebugLogStats", extensionPageOnly(GetDebugLogStatsRequestSchema)],
   ["getDebugLogs", extensionPageOnly(GetDebugLogsRequestSchema)],
   ["openPopupPane", contentScriptOnly(OpenPopupPaneRequestSchema)],
