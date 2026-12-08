@@ -159,7 +159,7 @@ type RuntimeRequest =
   | { action: "summarizeEvent"; target: SummaryTarget }
   | { action: "openPopupPane"; paneId: string };
 
-// 送信側（Content Script）
+// 送信側（Popup）
 chrome.runtime.sendMessage(
   { action: "summarizeEvent", target: { text, source, title, url } },
   (response) => {
