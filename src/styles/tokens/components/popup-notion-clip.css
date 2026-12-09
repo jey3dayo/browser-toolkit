@@ -255,7 +255,6 @@ body:not(.is-options) .content-body .notion-editor-footer {
   grid-row: 1;
   min-width: 0;
   padding: var(--input-padding);
-  padding-block-end: 0;
   padding-inline: 0;
   font-size: var(--font-size-sm);
   font-weight: 500;
@@ -263,9 +262,13 @@ body:not(.is-options) .content-body .notion-editor-footer {
   color: var(--color-text-muted);
   border: var(--input-border);
   border-color: transparent;
-  border-block-end-width: 0;
   border-inline-width: 0;
   opacity: 1;
+}
+
+.notion-fields > .field:not(:has(> input[type="checkbox"])) > .field-name {
+  padding-block-end: 0;
+  border-block-end-width: 0;
 }
 
 .notion-fields > .field > :not(.field-name) {

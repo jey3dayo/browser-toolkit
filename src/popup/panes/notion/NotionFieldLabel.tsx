@@ -22,13 +22,15 @@ export function notionPropertyIcon(type: NotionProperty["type"]): IconName {
   return PROPERTY_TYPE_ICONS[type];
 }
 
-function splitLastWord(name: string): [string, string] {
-  const spaceAt = name.lastIndexOf(" ");
-  if (spaceAt >= 0 && spaceAt < name.length - 1) {
-    return [name.slice(0, spaceAt + 1), name.slice(spaceAt + 1)];
-  }
+const TAIL_CHARACTERS = 2;
+
+function splitTail(name: string): [string, string] {
   const characters = Array.from(name);
-  return [characters.slice(0, -1).join(""), characters.at(-1) ?? ""];
+  const headLength = Math.max(characters.length - TAIL_CHARACTERS, 0);
+  return [
+    characters.slice(0, headLength).join(""),
+    characters.slice(headLength).join(""),
+  ];
 }
 
 export function NotionFieldLabel({
@@ -48,7 +50,7 @@ export function NotionFieldLabel({
       </>
     );
   }
-  const [head, last] = splitLastWord(name);
+  const [head, tail] = splitTail(name);
   return (
     <span className="notion-field-label">
       <Icon aria-hidden="true" name={icon} />
@@ -58,7 +60,7 @@ export function NotionFieldLabel({
             <>
               {head}
               <span className="notion-field-label-end">
-                {last}
+                {tail}
                 <span className="notion-field-label-mark">{REQUIRED_MARK}</span>
               </span>
             </>

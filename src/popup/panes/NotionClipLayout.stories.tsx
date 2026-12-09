@@ -626,6 +626,7 @@ export const PopupTwoColumns: Story = {
     await expect(
       checkboxLabel?.querySelector("svg.lucide-square-check")
     ).not.toBeNull();
+    await expectCheckboxCentered(checkbox);
   },
 };
 
@@ -826,6 +827,10 @@ export const LabelFitsNineCharacters: Story = {
   },
 };
 
+function lastCharacters(name: string): string {
+  return Array.from(name).slice(-2).join("");
+}
+
 const WRAPPED_REQUIRED = "読んだ後の感想メモ";
 
 const wrappedSchema: NotionDatabaseSchema = {
@@ -871,9 +876,7 @@ export const RequiredMarkStaysWithLastCharacter: Story = {
       distinct([...text.getClientRects()].map((rect) => rect.top)).length
     ).toBeGreaterThan(1);
     await expect(end.getClientRects()).toHaveLength(1);
-    await expect(end.textContent).toBe(
-      `${Array.from(WRAPPED_REQUIRED).at(-1)} *`
-    );
+    await expect(end.textContent).toBe(`${lastCharacters(WRAPPED_REQUIRED)} *`);
     const endBox = end.getBoundingClientRect();
     await expect(endBox.top).toBeGreaterThan(
       required(text.getClientRects()[0], "first line").top
@@ -884,6 +887,110 @@ export const RequiredMarkStaysWithLastCharacter: Story = {
     await expect(mark.right).toBeLessThanOrEqual(
       labelOf(field).getBoundingClientRect().right
     );
+  },
+};
+
+const UNBROKEN_REQUIRED = `ID ${"W".repeat(80)}`;
+
+const unbrokenSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "unbroken", name: UNBROKEN_REQUIRED, type: "rich_text" },
+  ],
+};
+
+const unbrokenForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "unbroken", required: true }],
+  fieldSources: [{ propertyId: "unbroken", source: "none", type: "rich_text" }],
+};
+
+async function expectCheckboxCentered(checkbox: HTMLElement): Promise<void> {
+  const field = required(checkbox.closest<HTMLElement>(".field"), "field");
+  const text = document.createRange();
+  text.selectNodeContents(
+    required(
+      field.querySelector(".notion-field-label-text"),
+      "checkbox label text"
+    )
+  );
+  const middle = (rect: DOMRect) => rect.top + rect.height / 2;
+  const box = middle(checkbox.getBoundingClientRect());
+  await expect(
+    Math.abs(box - middle(text.getBoundingClientRect()))
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    Math.abs(
+      box -
+        middle(
+          required(
+            field.querySelector(".notion-field-label svg"),
+            "checkbox label icon"
+          ).getBoundingClientRect()
+        )
+    )
+  ).toBeLessThanOrEqual(1);
+}
+
+async function expectUnbrokenLabelContained(
+  root: HTMLElement,
+  stacked: boolean
+): Promise<void> {
+  const field = required(
+    within(root)
+      .getByRole("textbox", { name: `${UNBROKEN_REQUIRED} *` })
+      .closest<HTMLElement>(".field"),
+    "unbroken field"
+  );
+  const label = labelOf(field);
+  const column = label.getBoundingClientRect();
+  const text = required(
+    field.querySelector<HTMLElement>(".notion-field-label-text"),
+    "label text"
+  );
+  const rights = [
+    ...text.getClientRects(),
+    required(
+      field.querySelector<HTMLElement>(".notion-field-label-mark"),
+      "required mark"
+    ).getBoundingClientRect(),
+  ].map((rect) => rect.right);
+  await expect(
+    distinct([...text.getClientRects()].map((r) => r.top)).length
+  ).toBeGreaterThan(1);
+  await expect(Math.max(...rights)).toBeLessThanOrEqual(column.right + 0.5);
+  await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  await expect(column.right).toBeLessThanOrEqual(
+    cardOf(root).getBoundingClientRect().right
+  );
+  const control = controlOf(field).getBoundingClientRect();
+  if (stacked) {
+    await expect(column.bottom).toBeLessThanOrEqual(control.top);
+    return;
+  }
+  await expect(Math.max(...rights)).toBeLessThanOrEqual(control.left);
+}
+
+export const PopupUnbrokenRequiredLabel: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", unbrokenSchema, unbrokenForm)
+  ),
+  play: async ({ canvasElement }) => {
+    await loaded(within(canvasElement));
+    await expectUnbrokenLabelContained(canvasElement, false);
+  },
+};
+
+export const NarrowUnbrokenRequiredLabel: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", unbrokenSchema, unbrokenForm),
+    "options"
+  ),
+  globals: { viewport: { value: "optionsNarrow" } },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("textbox", { name: TITLE_COLUMN });
+    await expectUnbrokenLabelContained(canvasElement, true);
   },
 };
 
@@ -917,7 +1024,7 @@ async function expectWrappedLabel(field: HTMLElement): Promise<void> {
     "last character with the mark"
   );
   await expect(end.getClientRects()).toHaveLength(1);
-  await expect(end.textContent).toBe(`${Array.from(LONG_NAME).at(-1)} *`);
+  await expect(end.textContent).toBe(`${lastCharacters(LONG_NAME)} *`);
   await expect(
     Math.abs(end.getBoundingClientRect().top - lastLine.top)
   ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
