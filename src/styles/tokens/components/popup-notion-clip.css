@@ -107,7 +107,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-clip-action {
   --notion-card-inset: calc(var(--spacing-lg) + 1px);
   --notion-field-icon-size: var(--spacing-lg);
-  --notion-field-name-width: calc(var(--spacing-xl) * 5 + var(--spacing-sm));
+  --notion-field-name-width: calc(var(--spacing-xl) * 6);
   --notion-field-label-width: calc(
     var(--notion-field-icon-size) +
     var(--spacing-sm) +
@@ -116,6 +116,8 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-fields-card {
+  --input-border: 1px solid var(--color-border-ui);
+
   min-width: 0;
   padding: var(--spacing-lg);
   background: var(--color-surface);
@@ -131,7 +133,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-clip-action {
   min-width: 0;
   padding-inline: var(--notion-card-inset);
-  margin-top: calc(var(--spacing-lg) - var(--spacing-md));
+  margin-top: calc(var(--spacing-xl) - var(--spacing-md));
   margin-bottom: var(--spacing-xs);
   container-type: inline-size;
 }
@@ -381,6 +383,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-field-label-mark {
   flex: none;
+  color: var(--color-text);
   white-space: pre;
 }
 

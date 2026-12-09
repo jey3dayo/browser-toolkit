@@ -68,7 +68,8 @@ const EDIT_CONTENT = "本文の設定を編集";
 const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
-const LABEL_COLUMN_WIDTH = 120;
+const LABEL_COLUMN_WIDTH = 130;
+const CARD_TO_ROW_GAP = 18;
 const LABEL_FONT_SIZE = "12px";
 const LABEL_ICON_SIZE = 14;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
@@ -383,7 +384,6 @@ async function expectCardSurface(root: HTMLElement): Promise<void> {
   await expect(card.querySelector(".notion-fields")).not.toBeNull();
   await expect(card.querySelector(".notion-clip-action")).toBeNull();
   await expect(card.querySelector(".notion-editor-footer")).toBeNull();
-  await expect(card.closest(".notion-fields-card")).toBe(card);
   await expect(card.parentElement?.closest(".notion-fields-card")).toBeNull();
 }
 
@@ -399,6 +399,13 @@ async function expectMutedLabels(root: HTMLElement): Promise<void> {
   );
   await expect(Math.min(...labels.map(contrast))).toBeGreaterThanOrEqual(
     CONTRAST_AA
+  );
+  const marks = [
+    ...root.querySelectorAll<HTMLElement>(".notion-field-label-mark"),
+  ];
+  await expect(marks.length).toBeGreaterThan(0);
+  await expect(marks.map((mark) => getComputedStyle(mark).color)).toEqual(
+    marks.map(() => resolvedColor(root, "--color-text"))
   );
   const icons = labels.flatMap((label) => {
     const icon = label.querySelector("svg");
@@ -434,9 +441,16 @@ async function expectContentRowAligned(root: HTMLElement): Promise<void> {
         controlOf(first).getBoundingClientRect().left
     )
   ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
-  await expect(cardOf(root).getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    label.getBoundingClientRect().top
+  const fieldGap =
+    required(fieldsOf(root)[1], "second field").getBoundingClientRect().top -
+    first.getBoundingClientRect().bottom;
+  const rowGap =
+    label.getBoundingClientRect().top -
+    cardOf(root).getBoundingClientRect().bottom;
+  await expect(Math.abs(rowGap - CARD_TO_ROW_GAP)).toBeLessThanOrEqual(
+    ALIGNMENT_TOLERANCE
   );
+  await expect(rowGap).toBeGreaterThan(fieldGap);
 }
 
 async function noHorizontalScroll(): Promise<void> {
@@ -699,6 +713,59 @@ export const StacksByContainerWidth: Story = {
     fields.style.width = `${STACKED_MAX_WIDTH + 1}px`;
     await expectTwoColumns(canvasElement);
     await expectMutedLabels(canvasElement);
+  },
+};
+
+const NINE_CHARACTERS = "読んだ後の感想メモ";
+const EIGHT_CHARACTERS = "読んだ後の感想文";
+
+const fitSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "nine", name: NINE_CHARACTERS, type: "rich_text" },
+    { id: "eight", name: EIGHT_CHARACTERS, type: "rich_text" },
+  ],
+};
+
+const fitForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "eight", required: true }],
+  fieldSources: [
+    { propertyId: "nine", source: "none", type: "rich_text" },
+    { propertyId: "eight", source: "none", type: "rich_text" },
+  ],
+};
+
+export const LabelFitsNineCharacters: Story = {
+  args: paneArgs(createNotionStoryRuntime("success", fitSchema, fitForm)),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const texts = [NINE_CHARACTERS, `${EIGHT_CHARACTERS} *`].map((name) => {
+      const field = required(
+        canvas.getByRole("textbox", { name }).closest<HTMLElement>(".field"),
+        name
+      );
+      return required(
+        field.querySelector<HTMLElement>(".notion-field-label-text"),
+        "label text"
+      );
+    });
+    await expect(
+      texts.map((text) => text.scrollWidth <= text.clientWidth)
+    ).toEqual([true, true]);
+    await expect(texts.map((text) => text.hasAttribute("title"))).toEqual([
+      false,
+      false,
+    ]);
+    await expect(
+      distinct(
+        fieldsOf(canvasElement).map(
+          (field) => labelOf(field).getBoundingClientRect().width
+        )
+      )
+    ).toEqual([LABEL_COLUMN_WIDTH]);
   },
 };
 

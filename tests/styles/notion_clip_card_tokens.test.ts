@@ -4,49 +4,70 @@ import { describe, expect, it } from "vitest";
 
 const TOKENS = path.resolve(import.meta.dirname, "../../src/styles/tokens");
 const MIN_TEXT_CONTRAST = 4.5;
+const RULE = /([^{}]+)\{([^{}]*)\}/gu;
 const DECLARATION = /([\w-]+):\s*([^;]+);/gu;
 const VAR_REFERENCE = /^var\((--[\w-]+)\)$/u;
-const THEMES = {
-  dark: ':root:not([data-theme]),\n:root[data-theme="dark"],\n:host(:not([data-theme])),\n:host([data-theme="dark"])',
-  light: ':root[data-theme="light"],\n:host([data-theme="light"])',
-} as const;
+const HEX_COLOR = /^#[\da-f]{6}$/iu;
+const COMMENT = /\/\*[\s\S]*?\*\//gu;
+const THEMES = [
+  { name: "dark", selector: ':root[data-theme="dark"]' },
+  { name: "light", selector: ':root[data-theme="light"]' },
+] as const;
+
+type Declarations = Map<string, string>;
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(TOKENS, file), "utf8");
+  return fs.readFileSync(path.join(TOKENS, file), "utf8").replace(COMMENT, "");
 }
 
-function declarationsOf(css: string): Map<string, string> {
+function declarationsOf(body: string): Declarations {
   return new Map(
-    [...css.matchAll(DECLARATION)].map(([, name, value]) => [
+    [...body.matchAll(DECLARATION)].map(([, name, value]) => [
       name,
       value.trim(),
     ])
   );
 }
 
-function ruleBody(css: string, selector: string): string {
-  const start = css.indexOf(`\n${selector} {`);
-  if (start === -1) {
-    throw new Error(`Missing rule: ${selector}`);
+function rulesFor(css: string, selector: string): Declarations {
+  const merged: Declarations = new Map();
+  for (const [, list, body] of css.matchAll(RULE)) {
+    const selectors = list.split(",").map((part) => part.trim());
+    if (selectors.includes(selector)) {
+      for (const [name, value] of declarationsOf(body)) {
+        merged.set(name, value);
+      }
+    }
   }
-  return css.slice(css.indexOf("{", start), css.indexOf("}", start));
+  return merged;
+}
+
+function expectDeclaration(
+  rule: Declarations,
+  selector: string,
+  property: string,
+  value: string
+): void {
+  expect(
+    rule.get(property),
+    `${selector} { ${property} } in popup-notion-clip.css`
+  ).toBe(value);
 }
 
 const primitives = declarationsOf(read("primitives.css"));
 const semantic = read("semantic.css");
 const clip = read("components/popup-notion-clip.css");
 
-function themeToken(theme: keyof typeof THEMES, token: string): string {
-  const own = declarationsOf(ruleBody(semantic, THEMES[theme])).get(token);
-  if (own === undefined) {
-    throw new Error(`${token} is not set for ${theme}`);
-  }
-  const reference = VAR_REFERENCE.exec(own);
+function themeToken(theme: (typeof THEMES)[number], token: string): string {
+  const own = rulesFor(semantic, theme.selector).get(token);
+  expect(own, `${token} for ${theme.selector} in semantic.css`).toBeDefined();
+  const reference = VAR_REFERENCE.exec(own ?? "");
   const hex = reference ? primitives.get(reference[1]) : undefined;
-  if (hex === undefined) {
-    throw new Error(`${token} does not resolve to a primitive`);
-  }
-  return hex;
+  expect(
+    hex,
+    `${token} for ${theme.name} should resolve to a primitive color`
+  ).toMatch(HEX_COLOR);
+  return hex ?? "";
 }
 
 function luminance(hex: string): number {
@@ -68,38 +89,59 @@ function contrast(first: string, second: string): number {
 
 describe("Notion clip card surfaces", () => {
   it("puts the field card on --color-surface with the shared UI border", () => {
-    const card = declarationsOf(ruleBody(clip, ".notion-fields-card"));
-    expect(card.get("background")).toBe("var(--color-surface)");
-    expect(card.get("border")).toBe("1px solid var(--color-border-ui)");
-    expect(card.get("border-radius")).toBe("var(--radius-lg)");
-  });
-
-  it("sets the field labels in muted text", () => {
-    const label = declarationsOf(
-      ruleBody(clip, ".notion-fields > .field > .field-name")
+    const selector = ".notion-fields-card";
+    const card = rulesFor(clip, selector);
+    expectDeclaration(card, selector, "background", "var(--color-surface)");
+    expectDeclaration(
+      card,
+      selector,
+      "border",
+      "1px solid var(--color-border-ui)"
     );
-    expect(label.get("color")).toBe("var(--color-text-muted)");
-    expect(label.get("font-size")).toBe("var(--font-size-sm)");
+    expectDeclaration(card, selector, "border-radius", "var(--radius-lg)");
   });
 
-  describe.each(Object.keys(THEMES) as (keyof typeof THEMES)[])(
-    "%s",
-    (theme) => {
-      const ground = themeToken(theme, "--color-bg");
-      const card = themeToken(theme, "--color-surface");
-      const input = themeToken(theme, "--color-surface-2");
-      const muted = themeToken(theme, "--color-text-muted");
+  it("outlines the inputs inside the card with the shared UI border", () => {
+    const selector = ".notion-fields-card";
+    expectDeclaration(
+      rulesFor(clip, selector),
+      selector,
+      "--input-border",
+      "1px solid var(--color-border-ui)"
+    );
+  });
 
-      it("tells the ground, the card and the input fill apart", () => {
-        expect(new Set([ground, card, input]).size).toBe(3);
-      });
+  it("sets the field labels in muted text and the required mark in text color", () => {
+    const label = ".notion-fields > .field > .field-name";
+    const mark = ".notion-field-label-mark";
+    expectDeclaration(
+      rulesFor(clip, label),
+      label,
+      "color",
+      "var(--color-text-muted)"
+    );
+    expectDeclaration(
+      rulesFor(clip, label),
+      label,
+      "font-size",
+      "var(--font-size-sm)"
+    );
+    expectDeclaration(rulesFor(clip, mark), mark, "color", "var(--color-text)");
+  });
 
-      it("keeps muted labels readable on the card and on the ground", () => {
-        expect(contrast(muted, card)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
-        expect(contrast(muted, ground)).toBeGreaterThanOrEqual(
-          MIN_TEXT_CONTRAST
-        );
-      });
-    }
-  );
+  describe.each(THEMES)("$name", (theme) => {
+    const ground = themeToken(theme, "--color-bg");
+    const card = themeToken(theme, "--color-surface");
+    const input = themeToken(theme, "--color-surface-2");
+    const muted = themeToken(theme, "--color-text-muted");
+
+    it("tells the ground, the card and the input fill apart", () => {
+      expect(new Set([ground, card, input]).size).toBe(3);
+    });
+
+    it("keeps muted labels readable on the card and on the ground", () => {
+      expect(contrast(muted, card)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      expect(contrast(muted, ground)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    });
+  });
 });
