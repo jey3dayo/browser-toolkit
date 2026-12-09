@@ -22,6 +22,15 @@ export function notionPropertyIcon(type: NotionProperty["type"]): IconName {
   return PROPERTY_TYPE_ICONS[type];
 }
 
+function splitLastWord(name: string): [string, string] {
+  const spaceAt = name.lastIndexOf(" ");
+  if (spaceAt >= 0 && spaceAt < name.length - 1) {
+    return [name.slice(0, spaceAt + 1), name.slice(spaceAt + 1)];
+  }
+  const characters = Array.from(name);
+  return [characters.slice(0, -1).join(""), characters.at(-1) ?? ""];
+}
+
 export function NotionFieldLabel({
   icon,
   marked = false,
@@ -39,14 +48,24 @@ export function NotionFieldLabel({
       </>
     );
   }
+  const [head, last] = splitLastWord(name);
   return (
     <span className="notion-field-label">
       <Icon aria-hidden="true" name={icon} />
       <span className="notion-field-label-name">
-        <span className="notion-field-label-text">{name}</span>
-        {marked ? (
-          <span className="notion-field-label-mark">{REQUIRED_MARK}</span>
-        ) : null}
+        <span className="notion-field-label-text">
+          {marked ? (
+            <>
+              {head}
+              <span className="notion-field-label-end">
+                {last}
+                <span className="notion-field-label-mark">{REQUIRED_MARK}</span>
+              </span>
+            </>
+          ) : (
+            name
+          )}
+        </span>
       </span>
     </span>
   );
