@@ -42,7 +42,7 @@ export function NotionFieldLabel({
   }
   return (
     <span className="notion-field-label">
-      <Icon aria-hidden="true" name={icon} size={16} />
+      <Icon aria-hidden="true" name={icon} size={14} />
       <span className="notion-field-label-name">
         <TruncatedText className="notion-field-label-text" text={name} />
         {marked ? (

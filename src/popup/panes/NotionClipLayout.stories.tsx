@@ -68,6 +68,10 @@ const EDIT_CONTENT = "本文の設定を編集";
 const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
+const LABEL_COLUMN_WIDTH = 120;
+const LABEL_FONT_SIZE = "12px";
+const LABEL_ICON_SIZE = 14;
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
 
 const layoutSchema: NotionDatabaseSchema = {
@@ -323,6 +327,118 @@ function controlOf(field: HTMLElement): Element {
   return required(field.children.item(1), "control");
 }
 
+function cardOf(root: HTMLElement): HTMLElement {
+  return required(
+    root.querySelector<HTMLElement>(".notion-fields-card"),
+    "fields card"
+  );
+}
+
+function resolvedColor(root: HTMLElement, token: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = `var(${token})`;
+  root.append(probe);
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
+}
+
+function paintedBackground(element: HTMLElement): string {
+  for (
+    let node: HTMLElement | null = element;
+    node;
+    node = node.parentElement
+  ) {
+    const { backgroundColor } = getComputedStyle(node);
+    if (backgroundColor !== TRANSPARENT) {
+      return backgroundColor;
+    }
+  }
+  return TRANSPARENT;
+}
+
+async function expectCardSurface(root: HTMLElement): Promise<void> {
+  const card = cardOf(root);
+  const ground = required(card.parentElement, "form");
+  const input = required(
+    card.querySelector<HTMLElement>(".notion-fields input"),
+    "input"
+  );
+  await expect(getComputedStyle(card).backgroundColor).toBe(
+    resolvedColor(root, "--color-surface")
+  );
+  await expect(paintedBackground(ground)).toBe(
+    resolvedColor(root, "--color-bg")
+  );
+  await expect(
+    new Set([
+      paintedBackground(ground),
+      getComputedStyle(card).backgroundColor,
+      paintedBackground(input),
+    ]).size
+  ).toBe(3);
+  await expect(Number.parseFloat(getComputedStyle(card).borderTopWidth)).toBe(
+    1
+  );
+  await expect(card.querySelector(".notion-fields")).not.toBeNull();
+  await expect(card.querySelector(".notion-clip-action")).toBeNull();
+  await expect(card.querySelector(".notion-editor-footer")).toBeNull();
+  await expect(card.closest(".notion-fields-card")).toBe(card);
+  await expect(card.parentElement?.closest(".notion-fields-card")).toBeNull();
+}
+
+async function expectMutedLabels(root: HTMLElement): Promise<void> {
+  const muted = resolvedColor(root, "--color-text-muted");
+  const labels = fieldsOf(root).map(labelOf);
+  await expect(labels.length).toBeGreaterThan(1);
+  await expect(labels.map((label) => getComputedStyle(label).fontSize)).toEqual(
+    labels.map(() => LABEL_FONT_SIZE)
+  );
+  await expect(labels.map((label) => getComputedStyle(label).color)).toEqual(
+    labels.map(() => muted)
+  );
+  await expect(Math.min(...labels.map(contrast))).toBeGreaterThanOrEqual(
+    CONTRAST_AA
+  );
+  const icons = labels.flatMap((label) => {
+    const icon = label.querySelector("svg");
+    return icon ? [icon.getBoundingClientRect().width] : [];
+  });
+  await expect(icons.length).toBeGreaterThan(1);
+  await expect(distinct(icons)).toEqual([LABEL_ICON_SIZE]);
+}
+
+async function expectContentRowAligned(root: HTMLElement): Promise<void> {
+  const first = required(fieldsOf(root)[0], "first field");
+  const label = required(
+    root.querySelector<HTMLElement>(".notion-clip-action-label"),
+    "content label"
+  );
+  const controls = required(
+    root.querySelector<HTMLElement>(".notion-clip-action-controls"),
+    "content controls"
+  );
+  const style = getComputedStyle(label);
+  await expect(style.fontSize).toBe(LABEL_FONT_SIZE);
+  await expect(style.color).toBe(resolvedColor(root, "--color-text-muted"));
+  await expect(contrast(label)).toBeGreaterThanOrEqual(CONTRAST_AA);
+  await expect(
+    Math.abs(
+      label.getBoundingClientRect().left -
+        labelOf(first).getBoundingClientRect().left
+    )
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  await expect(
+    Math.abs(
+      controls.getBoundingClientRect().left -
+        controlOf(first).getBoundingClientRect().left
+    )
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  await expect(cardOf(root).getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    label.getBoundingClientRect().top
+  );
+}
+
 async function noHorizontalScroll(): Promise<void> {
   await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
     document.documentElement.clientWidth
@@ -336,7 +452,7 @@ async function expectTwoColumns(root: HTMLElement): Promise<void> {
   const controls = fields.map(controlOf);
   await expect(
     distinct(labels.map((label) => label.getBoundingClientRect().width))
-  ).toHaveLength(1);
+  ).toEqual([LABEL_COLUMN_WIDTH]);
   await expect(
     distinct(labels.map((label) => label.getBoundingClientRect().left))
   ).toHaveLength(1);
@@ -425,6 +541,9 @@ export const PopupTwoColumns: Story = {
       await canvas.findByRole("textbox", { name: "数量" })
     ).toBeVisible();
     await expectTwoColumns(canvasElement);
+    await expectCardSurface(canvasElement);
+    await expectMutedLabels(canvasElement);
+    await expectContentRowAligned(canvasElement);
     await expectFocusFollowsDomOrder(canvas);
     const singleLine = canvas
       .getByRole("textbox", { name: TITLE_COLUMN })
@@ -452,6 +571,18 @@ export const PopupTwoColumns: Story = {
     await expect(
       checkboxLabel?.querySelector("svg.lucide-square-check")
     ).not.toBeNull();
+  },
+};
+
+export const PopupTwoColumnsDark: Story = {
+  args: paneArgs(layoutRuntime()),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    await loaded(within(canvasElement));
+    await expectTwoColumns(canvasElement);
+    await expectCardSurface(canvasElement);
+    await expectMutedLabels(canvasElement);
+    await expectContentRowAligned(canvasElement);
   },
 };
 
@@ -487,6 +618,7 @@ export const RowLabelsWithUrlColumn: Story = {
     await expect(canvas.getByRole("textbox", { name: "出典" })).toHaveValue(
       STORY_TAB_URL
     );
+    await expectMutedLabels(canvasElement);
   },
 };
 
@@ -500,6 +632,7 @@ export const RowLabelsWithoutUrlColumn: Story = {
       TITLE_LINK,
     ]);
     await expect(canvas.queryByText(FIXED_URL_LABEL)).toBeNull();
+    await expectMutedLabels(canvasElement);
   },
 };
 
@@ -562,8 +695,10 @@ export const StacksByContainerWidth: Story = {
     );
     fields.style.width = `${STACKED_MAX_WIDTH}px`;
     await expectStacked(canvasElement);
+    await expectMutedLabels(canvasElement);
     fields.style.width = `${STACKED_MAX_WIDTH + 1}px`;
     await expectTwoColumns(canvasElement);
+    await expectMutedLabels(canvasElement);
   },
 };
 
@@ -684,6 +819,10 @@ export const PopupManyChips: Story = {
     ).toBeLessThanOrEqual(frameRect.right);
     await expect(frameRect.right).toBeLessThanOrEqual(
       field.getBoundingClientRect().right
+    );
+    await expect(cardOf(canvasElement).contains(frame)).toBe(true);
+    await expect(frameRect.right).toBeLessThanOrEqual(
+      cardOf(canvasElement).getBoundingClientRect().right
     );
     const firstRow = chips[0].getBoundingClientRect();
     const label = required(
@@ -926,6 +1065,13 @@ export const LastFieldAboveFooter: Story = {
     await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       checked.getBoundingClientRect().top
     );
+    const card = cardOf(canvasElement);
+    await expect(card.contains(last)).toBe(true);
+    await expect(card.contains(checked)).toBe(false);
+    await expect(card.contains(footer)).toBe(false);
+    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      checked.getBoundingClientRect().top
+    );
   },
 };
 
@@ -953,11 +1099,26 @@ async function expectFooterFadesWhileStuck(
     "footer"
   );
   const scroller = scrollerOf(footer);
+  const card = cardOf(canvasElement);
   const fade = () => getComputedStyle(footer, "::before").opacity;
+  await expect(card.contains(footer)).toBe(false);
+  await expect(getComputedStyle(footer).position).toBe("sticky");
+  await expect(getComputedStyle(footer).backgroundColor).toBe(
+    resolvedColor(canvasElement, "--color-bg")
+  );
   scroller.scrollTo(0, 0);
   await waitFor(() => expect(fade()).toBe("1"));
+  await expect(card.getBoundingClientRect().bottom).toBeGreaterThan(
+    footer.getBoundingClientRect().top
+  );
+  await expect(card.getBoundingClientRect().top).toBeLessThan(
+    footer.getBoundingClientRect().top
+  );
   scroller.scrollTo(0, scroller.scrollHeight);
   await waitFor(() => expect(fade()).toBe("0"));
+  await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    footer.getBoundingClientRect().top
+  );
 }
 
 export const FooterFadesWhileStuck: Story = {

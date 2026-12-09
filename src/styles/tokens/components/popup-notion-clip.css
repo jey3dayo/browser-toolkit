@@ -103,13 +103,24 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-height: 28px;
 }
 
-.notion-fields,
+.notion-fields-card,
 .notion-clip-action {
+  --notion-card-inset: calc(var(--spacing-lg) + 1px);
+  --notion-field-icon-size: var(--spacing-lg);
+  --notion-field-name-width: calc(var(--spacing-xl) * 5 + var(--spacing-sm));
   --notion-field-label-width: calc(
-    var(--notion-row-icon-size) +
+    var(--notion-field-icon-size) +
     var(--spacing-sm) +
-    var(--notion-row-name-width)
+    var(--notion-field-name-width)
   );
+}
+
+.notion-fields-card {
+  min-width: 0;
+  padding: var(--spacing-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--radius-lg);
 }
 
 .notion-fields {
@@ -119,11 +130,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-clip-action {
   min-width: 0;
-  padding-top: var(--spacing-lg);
+  padding-inline: var(--notion-card-inset);
   margin-top: calc(var(--spacing-lg) - var(--spacing-md));
   margin-bottom: var(--spacing-xs);
   container-type: inline-size;
-  border-top: 1px solid var(--color-border-ui);
 }
 
 .notion-clip-action-row {
@@ -135,10 +145,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-clip-action-label {
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   font-weight: 500;
   line-height: 1.5;
-  color: var(--color-text);
+  color: var(--color-text-muted);
 }
 
 .notion-clip-action-controls {
@@ -238,10 +248,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-width: 0;
   padding: var(--input-padding);
   padding-inline: 0;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   font-weight: 500;
   line-height: 1.5;
-  color: var(--text);
+  color: var(--color-text-muted);
   border: var(--input-border);
   border-color: transparent;
   border-inline-width: 0;
@@ -352,7 +362,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-field-label svg {
   flex: none;
-  margin-block: calc((1lh - var(--notion-row-icon-size)) / 2);
+  margin-block: calc((1lh - var(--notion-field-icon-size)) / 2);
   margin-inline-end: var(--spacing-sm);
   color: var(--text-sub);
 }

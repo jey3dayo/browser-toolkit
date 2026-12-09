@@ -156,29 +156,32 @@ export function NotionEditor({
         onFormSubmit={submit}
         variant="stack"
       >
-        <NotionPropertyFields
-          assignedIds={
-            new Set(
-              [...(draft.form.fieldSources ?? []), ...draft.form.defaults].map(
-                ({ propertyId }) => propertyId
+        <div className="notion-fields-card">
+          <NotionPropertyFields
+            assignedIds={
+              new Set(
+                [
+                  ...(draft.form.fieldSources ?? []),
+                  ...draft.form.defaults,
+                ].map(({ propertyId }) => propertyId)
               )
-            )
-          }
-          cover={draft.form.coverSource}
-          coverMissing={draft.coverMissing}
-          messages={notionPreviewMessages(draft)}
-          properties={draft.schema.properties}
-          reviewIds={new Set(draft.review.keys())}
-          urlPropertyId={draft.form.urlPropertyId}
-          disabled={Boolean(busy)}
-          errors={active.fields}
-          fieldSettings={draft.form.fieldSettings}
-          input={draft.input}
-          onChange={changeInput}
-          onCreateOption={createOption}
-          required
-          titleRef={titleRef}
-        />
+            }
+            cover={draft.form.coverSource}
+            coverMissing={draft.coverMissing}
+            messages={notionPreviewMessages(draft)}
+            properties={draft.schema.properties}
+            reviewIds={new Set(draft.review.keys())}
+            urlPropertyId={draft.form.urlPropertyId}
+            disabled={Boolean(busy)}
+            errors={active.fields}
+            fieldSettings={draft.form.fieldSettings}
+            input={draft.input}
+            onChange={changeInput}
+            onCreateOption={createOption}
+            required
+            titleRef={titleRef}
+          />
+        </div>
         <NotionUnavailableFields draft={draft} />
         {clipAction}
         <div className="notion-editor-footer">

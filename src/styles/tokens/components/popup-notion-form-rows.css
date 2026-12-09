@@ -93,14 +93,9 @@
   outline: none;
 }
 
-.notion-form-editor,
-.notion-fields,
-.notion-clip-action {
+.notion-form-editor {
   --notion-row-icon-size: calc(var(--spacing-sm) + var(--spacing-sm));
   --notion-row-name-width: calc(var(--spacing-xl) * 8);
-}
-
-.notion-form-editor {
   --notion-row-button-size: calc(var(--spacing-xl) + var(--spacing-md));
   --notion-row-height: var(--notion-row-button-size);
   --notion-row-handle-width: calc(var(--spacing-xl) + var(--spacing-xs));
