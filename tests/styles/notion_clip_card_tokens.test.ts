@@ -42,21 +42,8 @@ function rulesFor(css: string, selector: string): Declarations {
   return merged;
 }
 
-function expectDeclaration(
-  rule: Declarations,
-  selector: string,
-  property: string,
-  value: string
-): void {
-  expect(
-    rule.get(property),
-    `${selector} { ${property} } in popup-notion-clip.css`
-  ).toBe(value);
-}
-
 const primitives = declarationsOf(read("primitives.css"));
 const semantic = read("semantic.css");
-const clip = read("components/popup-notion-clip.css");
 
 function themeToken(theme: (typeof THEMES)[number], token: string): string {
   const own = rulesFor(semantic, theme.selector).get(token);
@@ -87,48 +74,7 @@ function contrast(first: string, second: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-describe("Notion clip card surfaces", () => {
-  it("puts the field card on --color-surface with the shared UI border", () => {
-    const selector = ".notion-fields-card";
-    const card = rulesFor(clip, selector);
-    expectDeclaration(card, selector, "background", "var(--color-surface)");
-    expectDeclaration(
-      card,
-      selector,
-      "border",
-      "1px solid var(--color-border-ui)"
-    );
-    expectDeclaration(card, selector, "border-radius", "var(--radius-lg)");
-  });
-
-  it("outlines the inputs inside the card with the shared UI border", () => {
-    const selector = ".notion-fields-card";
-    expectDeclaration(
-      rulesFor(clip, selector),
-      selector,
-      "--input-border",
-      "1px solid var(--color-border-ui)"
-    );
-  });
-
-  it("sets the field labels in muted text and the required mark in text color", () => {
-    const label = ".notion-fields > .field > .field-name";
-    const mark = ".notion-field-label-mark";
-    expectDeclaration(
-      rulesFor(clip, label),
-      label,
-      "color",
-      "var(--color-text-muted)"
-    );
-    expectDeclaration(
-      rulesFor(clip, label),
-      label,
-      "font-size",
-      "var(--font-size-sm)"
-    );
-    expectDeclaration(rulesFor(clip, mark), mark, "color", "var(--color-text)");
-  });
-
+describe("Notion clip card surface tokens", () => {
   describe.each(THEMES)("$name", (theme) => {
     const ground = themeToken(theme, "--color-bg");
     const card = themeToken(theme, "--color-surface");

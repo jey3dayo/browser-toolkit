@@ -1,5 +1,4 @@
 import { Icon, type IconName } from "@/components/icon";
-import { TruncatedText } from "@/popup/panes/notion/NotionFieldRow";
 import type { NotionProperty } from "@/schemas/notion";
 
 const REQUIRED_MARK = " *";
@@ -42,9 +41,9 @@ export function NotionFieldLabel({
   }
   return (
     <span className="notion-field-label">
-      <Icon aria-hidden="true" name={icon} size={14} />
+      <Icon aria-hidden="true" name={icon} />
       <span className="notion-field-label-name">
-        <TruncatedText className="notion-field-label-text" text={name} />
+        <span className="notion-field-label-text">{name}</span>
         {marked ? (
           <span className="notion-field-label-mark">{REQUIRED_MARK}</span>
         ) : null}

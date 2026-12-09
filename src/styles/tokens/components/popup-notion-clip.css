@@ -107,6 +107,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-clip-action {
   --notion-card-inset: calc(var(--spacing-lg) + 1px);
   --notion-field-icon-size: var(--spacing-lg);
+  --notion-field-column-gap: var(--spacing-lg);
   --notion-field-name-width: calc(var(--spacing-xl) * 6);
   --notion-field-label-width: calc(
     var(--notion-field-icon-size) +
@@ -141,7 +142,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-clip-action-row {
   display: grid;
   grid-template-columns: var(--notion-field-label-width) minmax(0, 1fr);
-  column-gap: var(--spacing-sm);
+  column-gap: var(--notion-field-column-gap);
   align-items: start;
   min-width: 0;
 }
@@ -240,7 +241,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-fields > .field {
   grid-template-columns: var(--notion-field-label-width) minmax(0, 1fr);
-  column-gap: var(--spacing-sm);
+  column-gap: var(--notion-field-column-gap);
   align-items: start;
 }
 
@@ -364,25 +365,20 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-field-label svg {
   flex: none;
+  width: var(--notion-field-icon-size);
+  height: var(--notion-field-icon-size);
   margin-block: calc((1lh - var(--notion-field-icon-size)) / 2);
   margin-inline-end: var(--spacing-sm);
   color: var(--text-sub);
 }
 
 .notion-field-label-name {
-  display: flex;
   min-width: 0;
-}
-
-.notion-field-label-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .notion-field-label-mark {
-  flex: none;
+  display: inline-block;
   color: var(--color-text);
   white-space: pre;
 }
@@ -399,22 +395,6 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
   .notion-fields > .field > :not(.field-name) {
     grid-column: 1;
-  }
-
-  .notion-fields .notion-field-label-name {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-
-  .notion-fields .notion-field-label-mark {
-    display: inline-block;
-  }
-
-  .notion-fields .notion-field-label-text {
-    display: inline;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
   }
 }
 
