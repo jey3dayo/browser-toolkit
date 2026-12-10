@@ -148,6 +148,14 @@ export function sameConnection(
   return expected.connectionRevision === revision && expected.token === token;
 }
 
+function refusedBeforeWriting(error: NotionError): boolean {
+  return (
+    isNotionRateLimit(error) ||
+    error.kind === "network" ||
+    error.kind === "invalid-response"
+  );
+}
+
 export type ClipFailure = { error: NotionError; rejection?: NotionError };
 
 export function preserveUnknownOutcome(
@@ -160,7 +168,7 @@ export function preserveUnknownOutcome(
   if (error.kind === "stale-connection" || error.kind === "stale-form") {
     return { error: previous };
   }
-  return isNotionRateLimit(error)
+  return refusedBeforeWriting(error)
     ? { error: previous, rejection: error }
     : { error };
 }

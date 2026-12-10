@@ -2639,6 +2639,14 @@ describe("Notion existing page detection", () => {
       error: { kind: "overloaded", status: 529 },
       notice: "Notion が混み合っています。",
     },
+    {
+      error: { kind: "network" },
+      notice: "Notion に接続できませんでした。",
+    },
+    {
+      error: { kind: "invalid-response" },
+      notice: "Notion の応答を読み取れませんでした。",
+    },
   ] satisfies { error: NotionError; notice: string }[])(
     "keeps the earlier unknown outcome and adds the notice when the overwrite resend is refused with $error.kind",
     async ({ error, notice }) => {
@@ -2957,6 +2965,14 @@ describe("Notion existing page detection", () => {
     {
       error: { kind: "overloaded", status: 529 },
       notice: "Notion が混み合っています。",
+    },
+    {
+      error: { kind: "network" },
+      notice: "Notion に接続できませんでした。",
+    },
+    {
+      error: { kind: "invalid-response" },
+      notice: "Notion の応答を読み取れませんでした。",
     },
   ] satisfies { error: NotionError; notice: string }[])(
     "keeps the unknown outcome and adds the notice when the resend is refused with $error.kind",
