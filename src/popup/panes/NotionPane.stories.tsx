@@ -1437,34 +1437,40 @@ export const ExistingPageOverwriteResendRefusedNarrow: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const { body } = canvasElement.ownerDocument;
+    const { body, documentElement } = canvasElement.ownerDocument;
     const surface =
       canvasElement.ownerDocument.querySelector<HTMLElement>(".mbu-surface");
-    for (const element of [body, surface]) {
-      if (element) {
-        element.style.boxSizing = "border-box";
-        element.style.minWidth = "0";
-        element.style.width = `${NARROW_WIDTH}px`;
-      }
+    const narrowed = [body, surface].filter(
+      (element): element is HTMLElement => element !== null
+    );
+    const original = narrowed.map((element) => element.style.cssText);
+    for (const element of narrowed) {
+      element.style.boxSizing = "border-box";
+      element.style.minWidth = "0";
+      element.style.width = `${NARROW_WIDTH}px`;
     }
-    await overwriteFails(canvas, OVERWRITE_UNKNOWN);
-    await userEvent.click(canvas.getByRole("button", { name: OVERWRITE }));
-    const reason = await canvas.findByText(WORKSPACE_LIMIT_NOTICE);
-    await expect(reason).toBeVisible();
-    const [alert] = canvas.getAllByRole("alert");
-    await expect(alert).toHaveTextContent(REFUSAL_LEAD);
-    await expect(canvas.getAllByRole("alert").length).toBe(1);
-    await expect(reason.getBoundingClientRect().height).toBeGreaterThan(
-      Number.parseFloat(getComputedStyle(reason).fontSize) * 2
-    );
-    await expect(alert?.scrollWidth).toBeLessThanOrEqual(
-      alert?.clientWidth ?? 0
-    );
-    await expect(
-      canvasElement.ownerDocument.documentElement.scrollWidth
-    ).toBeLessThanOrEqual(
-      canvasElement.ownerDocument.documentElement.clientWidth
-    );
+    try {
+      await overwriteFails(canvas, OVERWRITE_UNKNOWN);
+      await userEvent.click(canvas.getByRole("button", { name: OVERWRITE }));
+      const reason = await canvas.findByText(WORKSPACE_LIMIT_NOTICE);
+      await expect(reason).toBeVisible();
+      const [alert] = canvas.getAllByRole("alert");
+      await expect(alert).toHaveTextContent(REFUSAL_LEAD);
+      await expect(canvas.getAllByRole("alert").length).toBe(1);
+      await expect(reason.getBoundingClientRect().height).toBeGreaterThan(
+        Number.parseFloat(getComputedStyle(reason).fontSize) * 2
+      );
+      await expect(alert?.scrollWidth).toBeLessThanOrEqual(
+        alert?.clientWidth ?? 0
+      );
+      await expect(documentElement.scrollWidth).toBeLessThanOrEqual(
+        documentElement.clientWidth
+      );
+    } finally {
+      narrowed.forEach((element, index) => {
+        element.style.cssText = original[index] ?? "";
+      });
+    }
   },
 };
 
