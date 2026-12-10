@@ -360,8 +360,16 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-height: var(--notion-cover-thumb-height);
 }
 
-.notion-cover-edit .form-control {
-  flex: 1 1 calc(var(--spacing-xl) * 5);
+.notion-cover-input {
+  display: flex;
+  flex: 1 1 calc(var(--notion-cover-thumb-height) * 4 / 3);
+  align-items: center;
+  min-width: 0;
+  min-block-size: var(--notion-cover-thumb-height);
+}
+
+.notion-cover-input .form-control {
+  flex: 1;
   min-width: 0;
 }
 

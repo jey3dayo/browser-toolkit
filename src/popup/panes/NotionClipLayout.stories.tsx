@@ -1342,10 +1342,60 @@ export const NarrowerCoverButtonWraps: Story = {
     await expect(change.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       thumb.getBoundingClientRect().bottom
     );
+    const closedHeight = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover"),
+      "closed cover row"
+    ).getBoundingClientRect().height;
     await userEvent.click(change);
     const done = await canvas.findByRole("button", { name: "完了" });
     await expect(lineLengths(done)).toEqual([2]);
     await expectInside(done, fields);
+    const entry = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover-input"),
+      "cover input frame"
+    );
+    await expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      entry.getBoundingClientRect().bottom
+    );
+    await expect(
+      required(
+        canvasElement.querySelector<HTMLElement>(".notion-cover-edit"),
+        "editing cover row"
+      ).getBoundingClientRect().height
+    ).toBe(closedHeight);
+  },
+};
+
+const COVER_SWEEP_FROM = 220;
+const COVER_SWEEP_TO = 100;
+
+export const CoverRowKeepsHeightWhenEditing: Story = {
+  args: paneArgs(layoutRuntime(), "options"),
+  globals: { viewport: { value: "optionsNarrower" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields"
+    );
+    const widths = Array.from(
+      { length: COVER_SWEEP_FROM - COVER_SWEEP_TO + 1 },
+      (_, index) => COVER_SWEEP_FROM - index
+    );
+    const heightAt = (selector: string): number[] =>
+      widths.map((width) => {
+        fields.style.width = `${width}px`;
+        return required(
+          canvasElement.querySelector<HTMLElement>(selector),
+          selector
+        ).getBoundingClientRect().height;
+      });
+    const closed = heightAt(".notion-cover");
+    await expect(distinct(closed).length).toBeGreaterThan(1);
+    await userEvent.click(canvas.getByRole("button", { name: "表紙を変更" }));
+    await canvas.findByRole("button", { name: "完了" });
+    await expect(heightAt(".notion-cover-edit")).toEqual(closed);
   },
 };
 
