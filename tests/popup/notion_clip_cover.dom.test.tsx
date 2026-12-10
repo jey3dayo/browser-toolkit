@@ -64,6 +64,14 @@ async function failImage() {
   });
 }
 
+async function loadImage() {
+  const image = thumbImage();
+  await act(async () => {
+    image?.dispatchEvent(new dom.window.Event("load"));
+    await flush(dom.window);
+  });
+}
+
 function describedBy(element: HTMLElement): string {
   return (element.getAttribute("aria-describedby") ?? "")
     .split(" ")
@@ -216,11 +224,53 @@ describe("Notion clip cover field", () => {
     ],
   ])("announces the state once when %s", async (_state, images, expected) => {
     await openClip(images);
+    if (thumbImage()) {
+      await loadImage();
+    }
     expect(coverThumb().getAttribute("aria-hidden")).toBe("true");
     expect(coverThumb().getAttribute("tabindex")).toBe("-1");
     const buttons = exposedChangeButtons();
     expect(buttons).toEqual([changeButton()]);
     expect(describedBy(changeButton())).toBe(expected);
+  });
+
+  it("says nothing about the cover image while it is still loading", async () => {
+    await openClip({ "main-image": COVER });
+    expect(thumbImage()).not.toBeNull();
+    expect(changeButton().hasAttribute("aria-describedby")).toBe(false);
+    await loadImage();
+    expect(describedBy(changeButton())).toBe("表紙の画像を表示しています。");
+  });
+
+  it("does not take focus when the frame is pressed and still opens the field on click", async () => {
+    await openClip({ "main-image": COVER });
+    const press = new dom.window.MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      coverThumb().dispatchEvent(press);
+      await flush(dom.window);
+    });
+    expect(press.defaultPrevented).toBe(true);
+    expect(dom.window.document.activeElement).not.toBe(coverThumb());
+    await act(async () => {
+      coverThumb().click();
+      await flush(dom.window);
+    });
+    expect(getInput("表紙")).toBe(dom.window.document.activeElement);
+  });
+
+  it("keeps a single tab stop on the change button", async () => {
+    await openClip({ "main-image": COVER });
+    const stops = [
+      ...dom.window.document.querySelectorAll<HTMLElement>(".notion-cover *"),
+    ].filter(
+      (element) =>
+        element.matches("button, input, a[href]") &&
+        element.getAttribute("tabindex") !== "-1"
+    );
+    expect(stops).toEqual([changeButton()]);
   });
 
   it("announces a cover that cannot be shown through the change button only", async () => {

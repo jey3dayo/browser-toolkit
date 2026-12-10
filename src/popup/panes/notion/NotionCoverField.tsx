@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type MouseEvent,
   useCallback,
   useEffect,
   useRef,
@@ -113,24 +114,30 @@ function frameText(value: string, missing: NotionCoverMissing | undefined) {
   return t("notionPane.coverUnreadable");
 }
 
+function keepFocus(event: MouseEvent<HTMLElement>) {
+  event.preventDefault();
+}
+
 function CoverThumb({
   disabled,
+  loaded,
   missing,
   onFail,
+  onLoad,
   onOpen,
   reason,
   value,
 }: {
   disabled: boolean | undefined;
+  loaded: boolean;
   missing: NotionCoverMissing | undefined;
   onFail: () => void;
+  onLoad: () => void;
   onOpen: () => void;
   reason: string;
   value: string;
 }): React.JSX.Element {
   const source = thumbnailSource(value);
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
-  const onLoad = useCallback(() => setLoadedUrl(value), [value]);
   const watchImage = useImageEvents(onFail, onLoad);
   const showImage = Boolean(source) && !reason;
   return (
@@ -140,6 +147,7 @@ function CoverThumb({
       data-state={showImage ? "image" : "empty"}
       disabled={disabled}
       onClick={onOpen}
+      onMouseDown={keepFocus}
       tabIndex={-1}
       title={reason || undefined}
       type="button"
@@ -147,7 +155,7 @@ function CoverThumb({
       {showImage ? (
         <img
           alt=""
-          data-loaded={loadedUrl === value ? "" : undefined}
+          data-loaded={loaded ? "" : undefined}
           height={COVER_THUMB_HEIGHT}
           ref={watchImage}
           referrerPolicy="no-referrer"
@@ -171,6 +179,7 @@ export function NotionCoverField({
 }: NotionCoverFieldProps): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const { input, target, trigger } = useCoverFocus(editing);
   const open = useCallback(() => {
     target.current = "input";
@@ -183,13 +192,17 @@ export function NotionCoverField({
     setEditing(false);
   }, [target]);
   const markFailed = useCallback(() => setFailedUrl(value), [value]);
+  const markLoaded = useCallback(() => setLoadedUrl(value), [value]);
   const onEscape = closeOnEscape(close);
 
   const errorId = `${id}-error`;
   const reasonId = `${id}-reason`;
   const reason = coverReason(value, failedUrl === value, missing);
-  const status = reason || t("notionPane.coverImageStatus");
-  const described = [reasonId, error ? errorId : ""].filter(Boolean).join(" ");
+  const status =
+    reason || (loadedUrl === value ? t("notionPane.coverImageStatus") : "");
+  const described = [status ? reasonId : "", error ? errorId : ""]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <Field
@@ -225,14 +238,16 @@ export function NotionCoverField({
         <div className="notion-cover">
           <CoverThumb
             disabled={disabled}
+            loaded={loadedUrl === value}
             missing={missing}
             onFail={markFailed}
+            onLoad={markLoaded}
             onOpen={open}
             reason={reason}
             value={value}
           />
           <Button
-            aria-describedby={described}
+            aria-describedby={described || undefined}
             aria-label={t("notionPane.coverChange")}
             disabled={disabled}
             onClick={open}
@@ -243,9 +258,11 @@ export function NotionCoverField({
           >
             {t("notionPane.coverChangeLabel")}
           </Button>
-          <span className="mbu-visually-hidden" id={reasonId}>
-            {status}
-          </span>
+          {status ? (
+            <span className="mbu-visually-hidden" id={reasonId}>
+              {status}
+            </span>
+          ) : null}
         </div>
       )}
       {error ? (
