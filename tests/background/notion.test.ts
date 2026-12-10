@@ -27,7 +27,6 @@ const FORM = "00000000-0000-4000-8000-000000000006";
 const PAGE_URL = "https://www.notion.so/page-00000000000040008000000000000005";
 const SOURCE_URL = "https://example.test/article";
 const OPTION = { id: "on%2B", name: "Existing" };
-const SEND_INTERVAL_MS = 400;
 const FORM_DATA: NotionForm = {
   clipAction: "bookmark",
   databaseId: DATABASE,
@@ -2258,26 +2257,25 @@ describe("Notion API", () => {
   });
 
   it("aborts the create request at 25 seconds and returns an unknown outcome", async () => {
-    vi.setTimerTickMode("manual");
+    let sentAt: number | undefined;
+    let abortedAt: number | undefined;
     network
       .mockResolvedValueOnce(Response.json(source()))
-      .mockImplementationOnce(
-        (_request, init) =>
-          new Promise((_, reject) => {
-            init?.signal?.addEventListener("abort", () =>
-              reject(new Error("aborted"))
-            );
-          })
-      );
-    const result = createNotionPage(TOKEN, FORM_DATA, INPUT);
-    await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS);
-    await vi.advanceTimersByTimeAsync(24_999);
-    expect(network.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(await result).toEqual({
+      .mockImplementationOnce((_request, init) => {
+        sentAt = Date.now();
+        return new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            abortedAt = Date.now();
+            reject(new Error("aborted"));
+          });
+        });
+      });
+    expect(await createNotionPage(TOKEN, FORM_DATA, INPUT)).toEqual({
       error: { kind: "unknown-outcome" },
       type: "Failure",
     });
+    expect(sentAt).toBeDefined();
+    expect(abortedAt).toBe((sentAt ?? Number.NaN) + 25_000);
     expect(network).toHaveBeenCalledTimes(2);
   });
 });
