@@ -1265,6 +1265,9 @@ export const NarrowLongNames: Story = {
       ).getBoundingClientRect().width
     ).toBeLessThan(NARROWEST_PANE_MAX_WIDTH);
     await expectWrappedLabel(longField(canvasElement));
+    await expect(
+      Number.parseFloat(getComputedStyle(longField(canvasElement)).rowGap)
+    ).toBe(tokenWidth(canvasElement, "--spacing-xs"));
     const title = required(
       canvasElement.querySelector<HTMLElement>(
         ".notion-clip-heading .pane-title"

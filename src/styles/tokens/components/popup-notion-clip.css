@@ -287,7 +287,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-editor-inputs .field {
-  gap: 7px;
+  gap: var(--spacing-xs);
 }
 
 .notion-fields > .field {
