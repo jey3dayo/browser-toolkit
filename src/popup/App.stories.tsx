@@ -33,7 +33,7 @@ export const Default: Story = {
       await within(home).findByRole("button", { name: "再試行" })
     ).toBeVisible();
     expect(
-      canvas.getByRole("heading", { level: 1, name: "Notion 保存" })
+      within(home).getByRole("heading", { level: 1, name: "Notion 保存" })
     ).toBeVisible();
 
     const labels = Array.from(

@@ -79,6 +79,7 @@ type NotionListProps = {
   comparisons: ReadonlyMap<string, NotionFormComparison>;
   comparisonFailed: boolean;
   deciding: boolean;
+  headingLevel: 1 | 2;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   createForm: () => void;
   manageRef: React.RefObject<HTMLElement | null>;
@@ -93,6 +94,7 @@ export function NotionFormList({
   comparisons,
   comparisonFailed,
   deciding,
+  headingLevel,
   headingRef,
   createForm,
   manageRef,
@@ -102,12 +104,22 @@ export function NotionFormList({
   registerRow,
   retryLocal,
 }: NotionListProps): React.JSX.Element {
+  const fallbackHeading =
+    headingLevel === 1 ? (
+      <PaneTitle level={1}>{t("navigation.home")}</PaneTitle>
+    ) : null;
   if (local.status === "loading" || deciding) {
-    return <ProgressStatus label={t("notionPane.loading")} standalone />;
+    return (
+      <>
+        {fallbackHeading}
+        <ProgressStatus label={t("notionPane.loading")} standalone />
+      </>
+    );
   }
   if (local.status !== "ready") {
     return (
       <PaneCard>
+        {fallbackHeading}
         <NotionErrorNotice error={{ kind: "storage" }} />
         <ButtonRow>
           <Button onClick={retryLocal} type="button" variant="ghost">
@@ -120,6 +132,7 @@ export function NotionFormList({
   if (!local.token) {
     return (
       <PaneCard>
+        {fallbackHeading}
         <Hint>{t("notionPane.tokenMissing")}</Hint>
         {local.forms.length ? (
           <Hint>{t("notionPane.unresolvedForms")}</Hint>
@@ -150,9 +163,12 @@ export function NotionFormList({
   return (
     <PaneCard>
       {local.forms.length === 0 ? (
-        <Hint>{t("notionPane.empty")}</Hint>
+        <>
+          {fallbackHeading}
+          <Hint>{t("notionPane.empty")}</Hint>
+        </>
       ) : (
-        <PaneTitle ref={headingRef} tabIndex={-1}>
+        <PaneTitle level={headingLevel} ref={headingRef} tabIndex={-1}>
           {t("notionPane.chooseDestination")}
         </PaneTitle>
       )}

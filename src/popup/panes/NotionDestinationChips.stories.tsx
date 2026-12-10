@@ -9,10 +9,10 @@ import { safeParse } from "valibot";
 import {
   PopupContent,
   PopupContentBody,
-  PopupContentHeader,
   PopupShell,
 } from "@/popup/components/PopupLayout";
 import { HomePane } from "@/popup/panes/HomePane";
+import { CONTRAST_AA, contrast, tabTo } from "@/popup/panes/notionStoryMeasure";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
@@ -28,6 +28,7 @@ const SITE_HOST = "shop.example.test";
 const CHIP_GROUP = "保存先の切り替え";
 const OTHER = "その他";
 const WEB_CLIPS_CHIP = /^Web Clips/u;
+const WEB_CLIPS_ROW = /^「Web Clips/u;
 const INBOX_LABEL = /^Inbox/u;
 const HELD_BODY = ".notion-clip-body[data-held]";
 
@@ -155,9 +156,6 @@ function PopupHome(
   return (
     <PopupShell>
       <PopupContent>
-        <PopupContentHeader>
-          <h1 className="content-title">Notion 保存</h1>
-        </PopupContentHeader>
         <PopupContentBody>
           <HomePane {...props} />
         </PopupContentBody>
@@ -216,6 +214,7 @@ export const Default: Story = {
       lastFormIndex: 1,
     })
   ),
+  globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const group = await canvas.findByRole("group", { name: CHIP_GROUP });
@@ -235,8 +234,17 @@ export const Default: Story = {
     );
     await expect(heights.size).toBe(1);
 
-    const heading = await canvas.findByRole("heading", { name: "種類（酒）" });
+    const heading = await canvas.findByRole("heading", {
+      level: 1,
+      name: "種類（酒）",
+    });
+    await expect(canvas.getAllByRole("heading", { level: 1 })).toEqual([
+      heading,
+    ]);
     await expect(heading.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    await expect(
+      await canvas.findByRole("form", { name: "種類（酒）" })
+    ).toBeVisible();
     await expect(canvas.queryByText("保存先")).not.toBeInTheDocument();
     await expect(
       canvas.queryByRole("button", { name: "保存先を切り替え" })
@@ -249,7 +257,24 @@ export const Default: Story = {
     const unselected = getComputedStyle(chips[1]);
     await expect(selected.borderColor).not.toBe(unselected.borderColor);
     await expect(selected.borderColor).not.toBe(selected.backgroundColor);
+    await expect(selected.backgroundColor).not.toBe(unselected.backgroundColor);
+    await expect(Number(selected.fontWeight)).toBeGreaterThan(
+      Number(unselected.fontWeight)
+    );
+    await expect(Math.min(...chips.map(contrast))).toBeGreaterThanOrEqual(
+      CONTRAST_AA
+    );
+
+    await tabTo(chips[0]);
+    await expect(chips[0]).toHaveFocus();
+    await expect(chips[0].matches(":focus-visible")).toBe(true);
+    await expect(Number.parseFloat(selected.outlineWidth)).toBeGreaterThan(0);
   },
+};
+
+export const DefaultDark: Story = {
+  ...Default,
+  globals: { theme: "dark" },
 };
 
 export const Switching: Story = {
@@ -511,9 +536,11 @@ export const MoreFormsThanChips: Story = {
           .map((chip) => chip.textContent)
       ).toEqual(["レシピ", "メモ", "読書ログ"])
     );
-    await expect(
-      within(next).getByRole("button", { name: READING_LOG_CHIP })
-    ).toHaveAttribute("aria-pressed", "true");
+    const selected = within(next).getByRole("button", {
+      name: READING_LOG_CHIP,
+      pressed: true,
+    });
+    await waitFor(() => expect(selected).toHaveFocus());
   },
 };
 
@@ -526,9 +553,11 @@ export const SingleForm: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole("heading", { name: "Web Clips" })
-    ).toBeVisible();
+    const heading = await canvas.findByRole("heading", {
+      level: 1,
+      name: "Web Clips",
+    });
+    await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
     await expect(
       canvas.queryByRole("group", { name: CHIP_GROUP })
     ).not.toBeInTheDocument();
@@ -536,8 +565,18 @@ export const SingleForm: Story = {
       canvas.queryByRole("button", { name: OTHER })
     ).not.toBeInTheDocument();
     await expect(canvas.queryByText("保存先")).not.toBeInTheDocument();
-    await expect(
-      canvas.getByRole("button", { name: "保存先を切り替え" })
-    ).toBeVisible();
+    const switchDestination = canvas.getByRole("button", {
+      name: "保存先を切り替え",
+    });
+    await expect(switchDestination).toBeVisible();
+    await userEvent.click(switchDestination);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: WEB_CLIPS_ROW })
+    );
+    const reopened = await canvas.findByRole("heading", {
+      level: 1,
+      name: "Web Clips",
+    });
+    await waitFor(() => expect(reopened).toHaveFocus());
   },
 };

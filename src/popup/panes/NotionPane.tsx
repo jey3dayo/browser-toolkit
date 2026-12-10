@@ -53,6 +53,7 @@ type NotionPaneProps = PopupPaneBaseProps & {
   clipIntent?: HomeFocusRequest | null;
   clipTabId?: number | null;
   direct?: boolean;
+  headingLevel?: 1 | 2;
   initialForm?: NotionForm;
   isActive?: boolean;
   onBack?: () => void;
@@ -107,6 +108,7 @@ export function NotionPane({
   clipIntent = null,
   clipTabId = null,
   direct = false,
+  headingLevel = 2,
   initialForm,
   isActive = true,
   navigate,
@@ -372,6 +374,7 @@ export function NotionPane({
         createForm={createForm}
         deciding={deciding}
         destinations={destinations}
+        headingLevel={headingLevel}
         headingRef={headingRef}
         local={local}
         manageForms={manageForms}
@@ -389,6 +392,7 @@ export function NotionPane({
         back={onBack ?? clipAgain}
         backLabel={t(onBack ? "notionPane.back" : "notionPane.clipAgain")}
         destination={[destinationName, details].filter(Boolean).join(" · ")}
+        headingLevel={headingLevel}
         headingRef={headingRef}
         openPage={openPage}
         overwritten={view.overwritten}
@@ -409,6 +413,7 @@ export function NotionPane({
         editDisabled={view.screen === "loading"}
         forms={local.status === "ready" ? local.forms : null}
         headingId={headingId}
+        headingLevel={headingLevel}
         headingRef={headingRef}
         onEdit={editFromHeading}
         onOther={handleBack}

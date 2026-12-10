@@ -22,6 +22,7 @@ export function HomePane({
       clipIntent={clipIntent}
       clipTabId={clipTabId}
       direct
+      headingLevel={isActive ? 1 : 2}
       isActive={isActive}
       navigate={navigate}
       notify={notify}

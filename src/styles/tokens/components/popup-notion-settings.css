@@ -372,7 +372,13 @@
 }
 
 .notion-destination-chip[data-pressed] {
-  color: color-mix(in oklab, var(--color-primary) 65%, var(--color-text));
+  font-weight: 650;
+  color: color-mix(in oklab, var(--color-primary) 55%, var(--color-text));
+  background: color-mix(
+    in oklab,
+    var(--color-primary) var(--accent-mix-14),
+    var(--color-surface-2)
+  );
   border-color: var(--color-primary);
 }
 

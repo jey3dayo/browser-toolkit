@@ -28,6 +28,7 @@ export function NotionSavedPage({
   back,
   backLabel,
   destination,
+  headingLevel,
   headingRef,
   openPage,
   overwritten,
@@ -37,6 +38,7 @@ export function NotionSavedPage({
   back: () => void;
   backLabel: string;
   destination: string;
+  headingLevel: 1 | 2;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   openPage: (page: NotionCreatedPage) => void;
   overwritten?: { bodyKept: boolean };
@@ -47,7 +49,7 @@ export function NotionSavedPage({
   const { content } = page;
   return (
     <PaneCard>
-      <PaneTitle ref={headingRef} tabIndex={-1}>
+      <PaneTitle level={headingLevel} ref={headingRef} tabIndex={-1}>
         {t(savedTitle(page, overwritten))}
       </PaneTitle>
       <Hint>{t("notionPane.savedDestination", { name: destination })}</Hint>
