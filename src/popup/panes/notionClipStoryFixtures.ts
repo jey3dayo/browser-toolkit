@@ -5,6 +5,7 @@ import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
   type NotionDatabaseSchema,
+  type NotionError,
   type NotionExistingPages,
   type NotionForm,
   type NotionRequest,
@@ -76,15 +77,16 @@ export type StoryExtras = {
   forms?: NotionForm[];
   existingPages?: NotionExistingPages;
   onRequest?: (request: NotionRequest) => void;
+  overwriteError?: NotionError;
+  overwritePending?: boolean;
   readContent?: PopupRuntime["readNotionArticleContent"];
 };
 
 function createPageResult(
   scenario: Scenario,
-  { createdPage, existingPages }: StoryExtras,
-  allowDuplicate: boolean
+  { createdPage, existingPages }: StoryExtras
 ) {
-  if (existingPages && !allowDuplicate) {
+  if (existingPages) {
     return Result.succeed(existingPages);
   }
   switch (scenario) {
@@ -99,7 +101,13 @@ function createPageResult(
   }
 }
 
-function overwritePageResult(scenario: Scenario, { createdPage }: StoryExtras) {
+function overwritePageResult(
+  scenario: Scenario,
+  { createdPage, overwriteError }: StoryExtras
+) {
+  if (overwriteError) {
+    return Result.fail(overwriteError);
+  }
   switch (scenario) {
     case "forbidden":
       return Result.fail({ kind: "update-forbidden", status: 403 });
@@ -117,12 +125,23 @@ function pageWriteResult(
 ) {
   switch (output.action) {
     case "notionCreatePage":
-      return createPageResult(scenario, extras, output.allowDuplicate === true);
+      return createPageResult(scenario, extras);
     case "notionOverwritePage":
       return overwritePageResult(scenario, extras);
     default:
       return;
   }
+}
+
+function holdsResponse(
+  scenario: Scenario,
+  { overwritePending }: StoryExtras,
+  { action }: NotionRequest
+): boolean {
+  return (
+    scenario === "pending" ||
+    (overwritePending === true && action === "notionOverwritePage")
+  );
 }
 
 export function createNotionStoryRuntime(
@@ -224,7 +243,7 @@ export function createNotionStoryRuntime(
     if (!written) {
       return Promise.resolve(Result.fail("Unexpected Notion story request"));
     }
-    if (scenario === "pending") {
+    if (holdsResponse(scenario, extras, request.output)) {
       return new Promise(() => undefined);
     }
     return Promise.resolve(Result.succeed(written));

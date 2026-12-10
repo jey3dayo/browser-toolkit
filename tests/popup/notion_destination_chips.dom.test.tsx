@@ -344,6 +344,60 @@ describe("Notion destination chips", () => {
     });
   });
 
+  it("moves focus to the title input, not the selected chip, after reloading from the duplicate screen", async () => {
+    const detecting: NotionForm = {
+      ...FORM,
+      detectExistingPages: true,
+      urlPropertyId: "source",
+    };
+    const { runtime } = testRuntime({
+      forms: [detecting, SECOND_FORM, THIRD_FORM],
+      lastFormId: FORM_A,
+      resolveDestinations: resolveNames,
+      respond: (request) => {
+        switch (request.action) {
+          case "notionGetDatabaseSchema":
+            return Result.succeed({
+              databaseId: DATABASE,
+              dataSourceId: request.dataSourceId,
+              properties: [
+                { id: "title", name: "Title", type: "title" },
+                { id: "source", name: "出典", type: "url" },
+              ],
+            });
+          case "notionCreatePage":
+            return Result.succeed({
+              existing: [
+                {
+                  pageId: "5d2c8f0e-4f4b-4c0f-9a53-1c0f6f1f3a11",
+                  title: "保存済みの記事",
+                  url: "https://www.notion.so/existing",
+                },
+              ],
+              more: false,
+            });
+          default:
+            return Result.fail({ kind: "conflict", status: 409 });
+        }
+      },
+    });
+    await renderDirect(runtime);
+    await clickSave();
+    await click("上書きする");
+    const reload = getButton("フォームを再読み込み");
+    reload.focus();
+
+    await act(async () => {
+      reload.click();
+      await flush(dom.window);
+    });
+
+    expect(dom.window.document.body.textContent).not.toContain(
+      "重複しています。上書きしますか？"
+    );
+    expect(dom.window.document.activeElement).toBe(getInput("Title"));
+  });
+
   it("tells forms that share a destination apart in the chip text and keeps the full name for assistive technology", async () => {
     const sharing: NotionForm = {
       ...FORM,

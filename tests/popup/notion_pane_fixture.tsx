@@ -534,6 +534,14 @@ export function pageCreates(
   );
 }
 
+export function pageOverwrites(
+  requests: ReturnType<typeof testRuntime>["requests"]
+) {
+  return requests.mock.calls.flatMap(([request]) =>
+    request.action === "notionOverwritePage" ? [request] : []
+  );
+}
+
 export function reloadedTabs(firstTitle: string, laterTitle: string) {
   return vi
     .fn<PopupRuntime["getActiveTab"]>()

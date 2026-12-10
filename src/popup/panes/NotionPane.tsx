@@ -33,7 +33,10 @@ import {
   clipSaveTarget,
   settledFlags,
 } from "@/popup/panes/notion/notionClipDestination";
-import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
+import type {
+  ClipTarget,
+  ClipView,
+} from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import { shownSelection, useHeldCard } from "@/popup/panes/notion/useHeldCard";
 import { useNotionClip } from "@/popup/panes/notion/useNotionClip";
@@ -63,6 +66,42 @@ type NotionPaneProps = PopupPaneBaseProps & {
   resumeTarget?: ClipTarget;
   surface: PaneSurface;
 };
+
+function useRefocusAfterRefresh({
+  headingRef,
+  refresh,
+  requestHeadingFocus,
+  shown,
+  titleFocusPending,
+}: {
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  shown: ClipView;
+  refresh: () => Promise<boolean>;
+  requestHeadingFocus: () => void;
+  titleFocusPending: React.RefObject<boolean>;
+}) {
+  const leavesExisting = shown.screen === "editing" && Boolean(shown.existing);
+  return useCallback(async () => {
+    const headingHidden =
+      headingRef.current?.classList.contains("mbu-visually-hidden") ?? false;
+    const focusTitle = leavesExisting && headingHidden;
+    if (focusTitle) {
+      titleFocusPending.current = true;
+    }
+    const refreshed = await refresh();
+    if (!refreshed) {
+      titleFocusPending.current &&= !focusTitle;
+    } else if (leavesExisting && !focusTitle) {
+      requestHeadingFocus();
+    }
+  }, [
+    headingRef,
+    leavesExisting,
+    refresh,
+    requestHeadingFocus,
+    titleFocusPending,
+  ]);
+}
 
 export function NotionPane({
   clipIntent = null,
@@ -267,7 +306,23 @@ export function NotionPane({
     },
     [runtime]
   );
-  const { dismissExisting } = clip;
+  const {
+    dismissExisting,
+    overwrite: overwriteExisting,
+    refreshForm: refreshClipForm,
+  } = clip;
+  const refreshForm = useRefocusAfterRefresh({
+    headingRef,
+    refresh: refreshClipForm,
+    requestHeadingFocus,
+    shown,
+    titleFocusPending,
+  });
+  const overwrite = useCallback(async () => {
+    if (await overwriteExisting()) {
+      requestHeadingFocus();
+    }
+  }, [overwriteExisting, requestHeadingFocus]);
   const backToEditor = useCallback(() => {
     requestHeadingFocus();
     dismissExisting();
@@ -336,6 +391,7 @@ export function NotionPane({
         destination={[destinationName, details].filter(Boolean).join(" · ")}
         headingRef={headingRef}
         openPage={openPage}
+        overwritten={view.overwritten}
         page={view.page}
         truncated={view.truncated}
       />
@@ -384,7 +440,8 @@ export function NotionPane({
       ) : null}
       <NotionHeldBody held={Boolean(card.held)}>
         {shown.screen === "editing" &&
-        shown.error?.kind === "unknown-outcome" ? (
+        shown.error?.kind === "unknown-outcome" &&
+        !shown.existing ? (
           <NotionUnknownOutcome
             active={shown}
             resolvedUrl={destination?.url}
@@ -407,13 +464,14 @@ export function NotionPane({
           />
         ) : null}
         {shown.screen === "editing" &&
-        shown.error?.kind !== "unknown-outcome" ? (
+        (shown.error?.kind !== "unknown-outcome" || shown.existing) ? (
           <NotionClipEditor
             active={shown}
             changed={clip.stale}
             content={clip.content}
             destinationFailure={destinations.error}
             destinationState={destinationState}
+            destinationUrl={destination?.url}
             dirty={dirty}
             hasForm={Boolean(clip.latest)}
             headingId={headingId}
@@ -424,12 +482,13 @@ export function NotionPane({
             dismissExisting={backToEditor}
             editForm={editForm}
             manageForms={manageForms}
+            openDestination={runtime.openUrl}
             openExisting={openPage}
             openTokenSettings={openTokenSettings}
-            refreshForm={clip.refreshForm}
+            overwrite={overwrite}
+            refreshForm={refreshForm}
             retryDestination={destinations.refresh}
             save={clip.save}
-            saveAsNew={clip.saveAsNew}
             surface={surface}
             titleRef={titleRef}
           />

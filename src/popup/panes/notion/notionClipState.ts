@@ -11,6 +11,7 @@ import type {
   NotionCreatedPage,
   NotionCreatePageInput,
   NotionError,
+  NotionExistingPage,
   NotionExistingPages,
   NotionForm,
   NotionSiteForm,
@@ -58,6 +59,7 @@ export type ClipView =
   | {
       screen: "saved";
       form: NotionForm;
+      overwritten?: { bodyKept: boolean };
       page: NotionCreatedPage;
       truncated: boolean;
     };
@@ -67,6 +69,12 @@ export function picksTargetAgain(view: ClipView): boolean {
     view.screen === "target-lost" ||
     (view.screen === "load-error" && view.error.kind === "tab-changed")
   );
+}
+
+export function overwriteTarget(
+  view: ClipView
+): NotionExistingPage | undefined {
+  return view.screen === "editing" ? view.existing?.existing[0] : undefined;
 }
 
 export function awaitsRememberedTarget(view: ClipView): boolean {
@@ -142,7 +150,9 @@ export function preserveUnknownOutcome(
   error: NotionError,
   previous?: NotionError
 ): NotionError {
-  return error.kind === "stale-connection" && previous ? previous : error;
+  const rejectedBeforeWriting =
+    error.kind === "stale-connection" || error.kind === "stale-form";
+  return rejectedBeforeWriting && previous ? previous : error;
 }
 
 export function editingClipAfterFailure(

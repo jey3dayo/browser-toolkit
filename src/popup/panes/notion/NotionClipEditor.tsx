@@ -5,8 +5,12 @@ import {
   useId,
   useRef,
 } from "react";
+import { t } from "@/i18n";
 import type { NotionEditSection, PaneSurface } from "@/popup/panes";
-import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
+import {
+  contentBlockReason,
+  NotionClipActionControl,
+} from "@/popup/panes/notion/NotionClipContent";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import type { DestinationState } from "@/popup/panes/notion/NotionRecovery";
@@ -38,11 +42,13 @@ type NotionClipEditorProps = {
   dismissExisting: () => void;
   editForm: (section?: NotionEditSection) => void;
   manageForms: () => void;
+  destinationUrl?: string;
+  openDestination: (url: string) => void;
   openExisting: (page: NotionExistingPage) => void;
+  overwrite: () => void;
   openTokenSettings: () => void;
   refreshForm: () => void;
   save: () => void;
-  saveAsNew: () => void;
 };
 
 function editorIssue(
@@ -52,6 +58,9 @@ function editorIssue(
   destinationState: DestinationState,
   destinationFailure: NotionError | undefined
 ): NotionError | undefined {
+  if (active.existing && active.error?.kind === "unknown-outcome") {
+    return active.error;
+  }
   if (changed) {
     return { kind: "stale-form" };
   }
@@ -119,6 +128,7 @@ export function NotionClipEditor({
   content,
   destinationFailure,
   destinationState,
+  destinationUrl,
   dirty,
   hasForm,
   headingId,
@@ -129,12 +139,13 @@ export function NotionClipEditor({
   dismissExisting,
   editForm,
   manageForms,
+  openDestination,
   openExisting,
   openTokenSettings,
+  overwrite,
   refreshForm,
   retryDestination,
   save,
-  saveAsNew,
   surface,
   titleRef,
 }: NotionClipEditorProps): React.JSX.Element {
@@ -163,6 +174,8 @@ export function NotionClipEditor({
     issueKind === "stale-connection" ||
     localUnavailable;
 
+  const reloadsForm =
+    changed || issueKind === "conflict" || issueKind === "stale-form";
   const retryEditor = shouldRetryDestination(destinationState, error)
     ? retryDestination
     : refreshForm;
@@ -178,12 +191,22 @@ export function NotionClipEditor({
     return (
       <NotionExistingPagesNotice
         blocked={blocked}
+        busy={busy}
+        contentReason={contentBlockReason(content)}
+        destinationUrl={destinationUrl ?? draft.schema.databaseUrl}
+        error={error}
         found={active.existing}
         isActive={isActive}
         onBack={dismissExisting}
         onOpen={openExisting}
-        onSaveNew={saveAsNew}
-        url={draft.input.url}
+        onOpenDestination={openDestination}
+        onOverwrite={overwrite}
+        recovery={{
+          manageForms,
+          openTokenSettings,
+          retry: showRefresh || reloadsForm ? retryEditor : undefined,
+          retryLabel: reloadsForm ? t("notionPane.reloadForm") : undefined,
+        }}
       />
     );
   }

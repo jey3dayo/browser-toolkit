@@ -1040,7 +1040,7 @@ describe("Notion runtime listener", () => {
     });
   });
 
-  it("returns an existing page without creating, appending or recording the form, and creates only on an explicit duplicate save", async () => {
+  it("returns an existing page without creating, appending or recording the form", async () => {
     const existingId = "00000000-0000-4000-8000-000000000009";
     const existingUrl = "https://www.notion.so/existing-page";
     const urlColumnSource = () =>
@@ -1106,26 +1106,6 @@ describe("Notion runtime listener", () => {
     ]);
     expect(persisted.notionLastFormId).toBeUndefined();
     expect(persisted.notionSiteForms).toBeUndefined();
-
-    network.mockClear();
-    network
-      .mockResolvedValueOnce(urlColumnSource())
-      .mockResolvedValueOnce(
-        Response.json({ id: PAGE, object: "page", url: PAGE_URL })
-      )
-      .mockResolvedValueOnce(Response.json({ object: "list", results: [] }));
-    expect(await send({ ...request, allowDuplicate: true })).toMatchObject(
-      Result.succeed({ pageId: PAGE, url: PAGE_URL })
-    );
-    expect(requestLines()).toEqual([
-      `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
-      "POST https://api.notion.com/v1/pages",
-      `PATCH https://api.notion.com/v1/blocks/${PAGE}/children`,
-    ]);
-    expect(persisted.notionLastFormId).toBe(FORM);
-    expect(persisted.notionSiteForms).toEqual([
-      expect.objectContaining({ formId: FORM, host: "example.test" }),
-    ]);
   });
 
   it.each([

@@ -96,7 +96,6 @@ const NotionCreatePageRequestSchema = strictObject({
   ...VersionedRequestFields,
   ...NotionCreatePageInputSchema.entries,
   action: literal("notionCreatePage"),
-  allowDuplicate: optional(literal(true)),
   blocks: optional(NotionBlocksSchema),
   connectionId: NotionConnectionIdSchema,
   formId: UuidSchema,
