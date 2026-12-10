@@ -1112,6 +1112,7 @@ const LONG_EXISTING_TITLE =
   "とても長いタイトルの保存済み記事が折り返されても操作ボタンと重ならないことを確かめる";
 const OVERWRITE_PROMPT = "重複しています。上書きしますか？";
 const OVERWRITE = "上書きする";
+const OPEN_EXISTING_PAGE = "既存ページを開く";
 const BACK_TO_INPUT = "入力に戻る";
 const singleMatch: NotionExistingPages = {
   existing: [existingPage],
@@ -1573,7 +1574,7 @@ async function overwriteFails(
   await expect(alert).toHaveTextContent(message);
   await expect(canvas.getByText(OVERWRITE_PROMPT)).toBeVisible();
   await expect(canvas.getByText(existingPage.title)).toBeVisible();
-  await expect(canvas.getByRole("button", { name: OVERWRITE })).toHaveFocus();
+  return alert;
 }
 
 export const ExistingPageUpdateForbidden: Story = {
@@ -1583,6 +1584,7 @@ export const ExistingPageUpdateForbidden: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await overwriteFails(canvas, overwriteFailures[0].message);
+    await expect(canvas.getByRole("button", { name: OVERWRITE })).toHaveFocus();
     await userEvent.click(canvas.getByRole("button", { name: "設定を開く" }));
     await expect(args.navigate).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-token",
@@ -1591,21 +1593,46 @@ export const ExistingPageUpdateForbidden: Story = {
   },
 };
 
+const unknownOverwriteRequests: RequestLog = fn();
+
 export const ExistingPageOverwriteUnknownOutcome: Story = {
   args: detectionArgs(singleMatch, "success", {
+    onRequest: unknownOverwriteRequests,
     overwriteError: overwriteFailures[1].error,
   }),
+  beforeEach: () => {
+    unknownOverwriteRequests.mockClear();
+  },
   globals: { theme: "dark" },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await overwriteFails(canvas, overwriteFailures[1].message);
+    const alert = await overwriteFails(canvas, overwriteFailures[1].message);
+    const open = canvas.getByRole("button", { name: OPEN_EXISTING_PAGE });
+    const overwrite = canvas.getByRole("button", { name: OVERWRITE });
+    await expect(alert.compareDocumentPosition(open)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    await expect(open.compareDocumentPosition(overwrite)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    await expect(open).toBeEnabled();
+    await expect(open).toHaveClass("btn-primary");
+    await expect(overwrite).toHaveClass("btn-outline");
+    await expect(overwrite).not.toHaveClass("btn-primary");
+    await expect(open).toHaveFocus();
     await expect(canvasElement.textContent).not.toContain(
       "保存結果は不明です。"
     );
-    await expect(
-      canvas.getByRole("button", { name: "既存ページを開く" })
-    ).toBeEnabled();
     await expect(args.runtime.openUrl).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.runtime.openUrl).toHaveBeenCalledWith(existingPage.url);
+    await expect(overwrites(unknownOverwriteRequests)).toHaveLength(1);
+    await userEvent.tab();
+    await expect(overwrite).toHaveFocus();
+    await expect(overwrite.matches(":focus-visible")).toBe(true);
+    await userEvent.tab({ shift: true });
+    await expect(open).toHaveFocus();
+    await expect(open.matches(":focus-visible")).toBe(true);
   },
 };
 
@@ -1679,9 +1706,17 @@ export const ExistingPageOverwriteResendRefused: Story = {
     await expect(alerts[0]).toHaveTextContent(OVERWRITE_UNKNOWN);
     await expect(alerts[0]).toHaveTextContent(RATE_LIMITED_NOTICE);
     await expect(canvas.queryByRole("button", { name: "再試行" })).toBeNull();
-    await expect(
-      canvas.getByRole("button", { name: OVERWRITE })
-    ).toHaveAttribute("aria-disabled", "false");
+    const overwrite = canvas.getByRole("button", { name: OVERWRITE });
+    const open = canvas.getByRole("button", { name: OPEN_EXISTING_PAGE });
+    await expect(overwrite).toHaveAttribute("aria-disabled", "false");
+    await expect(overwrite).toHaveClass("btn-primary");
+    await expect(overwrite).toHaveFocus();
+    await expect(overwrite.compareDocumentPosition(open)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    await expect(open.compareDocumentPosition(alerts[0])).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
   },
 };
 
@@ -1735,6 +1770,7 @@ export const ExistingPageOverwriteConflict: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await overwriteFails(canvas, overwriteFailures[2].message);
+    await expect(canvas.getByRole("button", { name: OVERWRITE })).toHaveFocus();
     await expect(
       canvas.getByRole("button", { name: "フォームを再読み込み" })
     ).toBeVisible();
