@@ -1295,7 +1295,7 @@ export const NarrowLongNames: Story = {
       cardRight
     );
     await userEvent.click(change);
-    const done = await canvas.findByRole("button", { name: "完了" });
+    const done = await canvas.findByRole("button", { name: "完了（表紙）" });
     await expect(lineLengths(done)).toEqual([2]);
     await expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
       cardRight
@@ -1336,7 +1336,7 @@ export const NarrowerCoverButtonWraps: Story = {
     );
     const change = canvas.getByRole("button", { name: "表紙を変更" });
     const thumb = required(
-      canvasElement.querySelector<HTMLElement>(".notion-cover-thumb"),
+      canvasElement.querySelector<HTMLElement>(".notion-image-url-thumb"),
       "cover thumbnail"
     );
     await expect(lineLengths(change)).toEqual([2]);
@@ -1345,15 +1345,15 @@ export const NarrowerCoverButtonWraps: Story = {
       thumb.getBoundingClientRect().bottom
     );
     const closedHeight = required(
-      canvasElement.querySelector<HTMLElement>(".notion-cover"),
+      canvasElement.querySelector<HTMLElement>(".notion-image-url"),
       "closed cover row"
     ).getBoundingClientRect().height;
     await userEvent.click(change);
-    const done = await canvas.findByRole("button", { name: "完了" });
+    const done = await canvas.findByRole("button", { name: "完了（表紙）" });
     await expect(lineLengths(done)).toEqual([2]);
     await expectInside(done, fields);
     const entry = required(
-      canvasElement.querySelector<HTMLElement>(".notion-cover-input"),
+      canvasElement.querySelector<HTMLElement>(".notion-image-url-input"),
       "cover input frame"
     );
     await expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(
@@ -1361,10 +1361,79 @@ export const NarrowerCoverButtonWraps: Story = {
     );
     await expect(
       required(
-        canvasElement.querySelector<HTMLElement>(".notion-cover-edit"),
+        canvasElement.querySelector<HTMLElement>(".notion-image-url-edit"),
         "editing cover row"
       ).getBoundingClientRect().height
     ).toBe(closedHeight);
+  },
+};
+
+export const NarrowerImageUrlFieldWraps: Story = {
+  args: paneArgs(
+    {
+      ...createNotionStoryRuntime(
+        "success",
+        {
+          ...layoutSchema,
+          properties: [
+            { id: "title", name: TITLE_COLUMN, type: "title" },
+            { id: "icon", name: "アイコン", type: "files" },
+          ],
+        },
+        {
+          ...form,
+          coverSource: "main-image",
+          fieldSources: [
+            { propertyId: "icon", source: "site-icon", type: "files" },
+          ],
+        }
+      ),
+      readNotionArticle: async () => Result.succeed({ images: storyImages }),
+    },
+    "options"
+  ),
+  globals: { viewport: { value: "optionsNarrower" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const change = await canvas.findByRole("button", {
+      name: "アイコンを変更",
+    });
+    const row = required(change.closest<HTMLElement>(".field"), "icon row");
+    const thumb = required(
+      row.querySelector<HTMLElement>(".notion-image-url-thumb"),
+      "icon thumbnail"
+    );
+    const cover = required(
+      canvas
+        .getByRole("button", { name: "表紙を変更" })
+        .parentElement?.querySelector(".notion-image-url-thumb"),
+      "cover thumbnail"
+    );
+    const { height, width, bottom } = thumb.getBoundingClientRect();
+    await expect(height).toBe(cover.getBoundingClientRect().height);
+    await expect(width / height).toBeCloseTo(4 / 3);
+    await expect(lineLengths(change)).toEqual([2]);
+    await expectInside(change, row);
+    await expect(change.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      bottom
+    );
+    const closedHeight = row.getBoundingClientRect().height;
+    await tabTo(change);
+    await expect(change).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const done = await within(row).findByRole("button", {
+      name: "完了（アイコン）",
+    });
+    const inputFrame = required(
+      row.querySelector(".notion-image-url-input"),
+      "input frame"
+    );
+    await expect(lineLengths(done)).toEqual([2]);
+    await expectInside(done, row);
+    await expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      inputFrame.getBoundingClientRect().bottom
+    );
+    await expect(row.getBoundingClientRect().height).toBe(closedHeight);
   },
 };
 
@@ -1393,11 +1462,11 @@ export const CoverRowKeepsHeightWhenEditing: Story = {
           selector
         ).getBoundingClientRect().height;
       });
-    const closed = heightAt(".notion-cover");
+    const closed = heightAt(".notion-image-url");
     await expect(distinct(closed).length).toBeGreaterThan(1);
     await userEvent.click(canvas.getByRole("button", { name: "表紙を変更" }));
-    await canvas.findByRole("button", { name: "完了" });
-    await expect(heightAt(".notion-cover-edit")).toEqual(closed);
+    await canvas.findByRole("button", { name: "完了（表紙）" });
+    await expect(heightAt(".notion-image-url-edit")).toEqual(closed);
   },
 };
 

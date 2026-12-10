@@ -53,7 +53,7 @@ function thumbImage(): HTMLImageElement | null {
 }
 
 function coverEditor() {
-  return dom.window.document.querySelector(".notion-cover-edit");
+  return dom.window.document.querySelector(".notion-image-url-edit");
 }
 
 async function failImage() {
@@ -146,13 +146,13 @@ describe("Notion clip cover field", () => {
   ])("does not request an image from %s", async (url) => {
     await openClip({ "main-image": COVER });
     await editCover(url);
-    await click("完了");
+    await click("完了（表紙）");
     expect(dom.window.document.querySelector("img")).toBeNull();
     expect(coverThumb().textContent).toBe("表示不可");
     expect(coverThumb().title).toContain("公開された https");
     await click("表紙を変更");
     await editCover("https://cdn.example.com/public.jpg");
-    await click("完了");
+    await click("完了（表紙）");
     expect(thumbImage()?.getAttribute("src")).toBe(
       "https://cdn.example.com/public.jpg"
     );
@@ -163,7 +163,7 @@ describe("Notion clip cover field", () => {
     await failImage();
     expect(thumbImage()).toBeNull();
     await click("表紙を変更");
-    await click("完了");
+    await click("完了（表紙）");
     expect(thumbImage()?.getAttribute("src")).toBe(COVER);
   });
 
@@ -271,7 +271,7 @@ describe("Notion clip cover field", () => {
     await openClip({ "main-image": COVER });
     await loadImage();
     await click("表紙を変更");
-    await click("完了");
+    await click("完了（表紙）");
     expectNotLoadedYet();
     await expectLoadedAfterLoad();
   });
@@ -281,11 +281,11 @@ describe("Notion clip cover field", () => {
     await loadImage();
     await click("表紙を変更");
     await editCover("https://cdn.example.com/other.jpg");
-    await click("完了");
+    await click("完了（表紙）");
     expectNotLoadedYet();
     await click("表紙を変更");
     await editCover(COVER);
-    await click("完了");
+    await click("完了（表紙）");
     expectNotLoadedYet();
     await expectLoadedAfterLoad();
   });
@@ -294,7 +294,7 @@ describe("Notion clip cover field", () => {
     await openClip({ "main-image": COVER });
     await failImage();
     await click("表紙を変更");
-    await click("完了");
+    await click("完了（表紙）");
     expectNotLoadedYet();
     await expectLoadedAfterLoad();
   });
@@ -321,7 +321,9 @@ describe("Notion clip cover field", () => {
   it("keeps a single tab stop on the change button", async () => {
     await openClip({ "main-image": COVER });
     const stops = [
-      ...dom.window.document.querySelectorAll<HTMLElement>(".notion-cover *"),
+      ...dom.window.document.querySelectorAll<HTMLElement>(
+        ".notion-image-url *"
+      ),
     ].filter(
       (element) =>
         element.matches("button, input, a[href]") &&
@@ -333,13 +335,13 @@ describe("Notion clip cover field", () => {
   it("announces a cover that cannot be shown through the change button only", async () => {
     await openClip({ "main-image": COVER });
     await editCover("http://cdn.example.com/cover.jpg");
-    await click("完了");
+    await click("完了（表紙）");
     expect(exposedChangeButtons()).toEqual([changeButton()]);
     expect(describedBy(changeButton())).toContain("公開された https");
     await failImage();
     await click("表紙を変更");
     await editCover(COVER);
-    await click("完了");
+    await click("完了（表紙）");
     await failImage();
     expect(exposedChangeButtons()).toEqual([changeButton()]);
     expect(describedBy(changeButton())).toContain("読み込めませんでした");
@@ -360,7 +362,7 @@ describe("Notion clip cover field", () => {
     expect(coverEditor()).not.toBeNull();
     expect(getInput("表紙")).toBe(dom.window.document.activeElement);
     await editCover("https://cdn.example.com/next.jpg");
-    await click("完了");
+    await click("完了（表紙）");
     expect(coverEditor()).toBeNull();
     expect(thumbImage()?.getAttribute("src")).toBe(
       "https://cdn.example.com/next.jpg"
@@ -393,7 +395,7 @@ describe("Notion clip cover field", () => {
     await openClip({ "main-image": COVER });
     await failImage();
     await editCover("https://cdn.example.com/other.jpg");
-    await click("完了");
+    await click("完了（表紙）");
     expect(thumbImage()?.getAttribute("src")).toBe(
       "https://cdn.example.com/other.jpg"
     );
@@ -402,7 +404,7 @@ describe("Notion clip cover field", () => {
   it("keeps the format error under the field after leaving the URL field", async () => {
     const clip = await openClip({});
     await editCover("https://192.0.2.1/cover.jpg");
-    await click("完了");
+    await click("完了（表紙）");
     await clickSave();
     expect(pageCreates(clip.requests)).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(

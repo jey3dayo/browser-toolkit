@@ -18,10 +18,16 @@ function notionPreviewMessages(
   const values = new Map(
     draft.input.values.map(({ propertyId, value }) => [propertyId, value])
   );
+  const fileIds = new Set(
+    draft.schema.properties
+      .filter(({ type }) => type === "files")
+      .map(({ id }) => id)
+  );
   for (const [id, missing] of draft.missing) {
     const value = values.get(id);
     if (
       missing !== "unset" &&
+      !fileIds.has(id) &&
       (value === undefined ||
         value === "" ||
         (Array.isArray(value) && value.length === 0))
@@ -169,12 +175,14 @@ export function NotionEditor({
             cover={draft.form.coverSource}
             coverMissing={draft.coverMissing}
             messages={notionPreviewMessages(draft)}
+            missing={draft.missing}
             properties={draft.schema.properties}
             reviewIds={new Set(draft.review.keys())}
             urlPropertyId={draft.form.urlPropertyId}
             disabled={Boolean(busy)}
             errors={active.fields}
             fieldSettings={draft.form.fieldSettings}
+            formId={draft.form.id}
             input={draft.input}
             onChange={changeInput}
             onCreateOption={createOption}

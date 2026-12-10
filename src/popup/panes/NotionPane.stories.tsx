@@ -36,6 +36,7 @@ import {
 import {
   clipLeft,
   focusRingLeft,
+  outlineContrast,
   required,
   tabTo,
   textLeft,
@@ -50,6 +51,7 @@ const SAVE_ARTICLES = "保存";
 const EDIT_THIS_FORM = "このフォームを編集";
 const COVER_ABSENT_REASON =
   "表紙なしで保存します。このページには表紙にできる画像がありません。";
+const IMAGE_LOAD_FAILED = /この URL の画像を読み込めませんでした/u;
 
 const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
@@ -432,13 +434,65 @@ export const ImageSourceFields: Story = {
       required(coverImage(canvasElement), "cover image")
     );
     await expect(thumb).toHaveAttribute("referrerpolicy", "no-referrer");
-    await userEvent.click(coverChangeButton(canvas));
-    await expect(canvas.getByRole("textbox", { name: "表紙" })).toHaveValue(
-      storyImages["main-image"]
+    await expect(getComputedStyle(thumb).objectFit).toBe("cover");
+    const change = canvas.getByRole("button", { name: "アイコンを変更" });
+    const avatar = canvas.getByRole("button", { name: "著者画像を変更" });
+    const row = required(change.closest(".field"), "icon row");
+    const frame = required(
+      row.querySelector(".notion-image-url-thumb"),
+      "icon frame"
     );
+    await expect(frame).toHaveAttribute("aria-hidden", "true");
+    await expect(frame).toHaveAttribute("tabindex", "-1");
+    const iconImage = required(frame.querySelector("img"), "icon thumbnail");
+    await expect(iconImage).toHaveAttribute("referrerpolicy", "no-referrer");
+    await waitFor(async () => {
+      await expect(change).toHaveAccessibleDescription(
+        "画像を表示しています。"
+      );
+      await expect(avatar).toHaveAccessibleDescription(
+        "画像を表示しています。"
+      );
+    });
+    const avatarImage = required(
+      avatar.closest(".field")?.querySelector("img"),
+      "avatar thumbnail"
+    );
+    await expect(
+      [iconImage, avatarImage].map((image) => getComputedStyle(image).objectFit)
+    ).toEqual(["contain", "contain"]);
+    await expect(
+      canvas.queryByRole("textbox", { name: "アイコン" })
+    ).toBeNull();
+    await tabTo(coverChangeButton(canvas));
+    await expect(coverChangeButton(canvas)).toHaveFocus();
+    await userEvent.tab();
+    await expect(change).toHaveFocus();
+    await expect(change.matches(":focus-visible")).toBe(true);
+    await userEvent.keyboard("{Enter}");
     const icon = canvas.getByRole("textbox", { name: "アイコン" });
+    await expect(icon).toHaveFocus();
     await expect(icon).toHaveValue(storyImages["site-icon"]);
     await expect(icon).toHaveAttribute("type", "url");
+    await userEvent.clear(icon);
+    await userEvent.type(icon, storyImages["author-avatar"]);
+    await userEvent.keyboard("{Escape}");
+    await expect(
+      canvas.getByRole("button", { name: "アイコンを変更" })
+    ).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("textbox", { name: "アイコン" })).toHaveValue(
+      storyImages["author-avatar"]
+    );
+    await userEvent.tab();
+    await expect(
+      canvas.getByRole("button", { name: "完了（アイコン）" })
+    ).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.getByRole("button", { name: "アイコンを変更" })
+    ).toHaveFocus();
+    await userEvent.click(avatar);
     await expect(canvas.getByRole("textbox", { name: "著者画像" })).toHaveValue(
       storyImages["author-avatar"]
     );
@@ -448,6 +502,90 @@ export const ImageSourceFields: Story = {
         .closest(".notion-field-label")
         ?.querySelector("svg.lucide-paperclip")
     ).toBeInTheDocument();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "アイコンを変更" })
+    );
+    const iconDone = canvas.getByRole("button", { name: "完了（アイコン）" });
+    const avatarDone = canvas.getByRole("button", { name: "完了（著者画像）" });
+    await expect(iconDone).toHaveTextContent("完了");
+    await expect(avatarDone).toHaveTextContent("完了");
+    await userEvent.click(avatarDone);
+    await expect(iconDone).toBeVisible();
+    await userEvent.click(iconDone);
+  },
+};
+
+async function expectImageUrlFocusRing(control: HTMLElement) {
+  await expect(control).toHaveFocus();
+  await expect(control.matches(":focus-visible")).toBe(true);
+  const { outlineStyle, outlineWidth, outlineOffset } =
+    getComputedStyle(control);
+  await expect(outlineStyle).toBe("solid");
+  await expect(outlineWidth).toBe("2px");
+  await expect(outlineOffset).toBe("2px");
+  await expect(outlineContrast(control)).toBeGreaterThanOrEqual(3);
+}
+
+export const ImageUrlFieldFocus: Story = {
+  args: ImageSourceFields.args,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const change = await canvas.findByRole("button", {
+      name: "アイコンを変更",
+    });
+    await tabTo(change);
+    await expectImageUrlFocusRing(change);
+    await userEvent.keyboard("{Enter}");
+    const url = canvas.getByRole("textbox", { name: "アイコン" });
+    await userEvent.tab();
+    await expectImageUrlFocusRing(
+      canvas.getByRole("button", { name: "完了（アイコン）" })
+    );
+    await userEvent.tab({ shift: true });
+    await expectImageUrlFocusRing(url);
+  },
+};
+
+export const ImageUrlFieldFocusDark: Story = {
+  ...ImageUrlFieldFocus,
+  globals: { theme: "dark" },
+};
+
+export const ImageSourceFieldLoadFailed: Story = {
+  args: {
+    ...ImageSourceFields.args,
+    runtime: {
+      ...createNotionStoryRuntime("success", imageSchema, imageForm),
+      readNotionArticle: async () =>
+        Result.succeed({
+          images: { ...storyImages, "site-icon": STORY_BROKEN_IMAGE },
+        }),
+    },
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const change = canvas.getByRole("button", { name: "アイコンを変更" });
+    const row = required(change.closest<HTMLElement>(".field"), "icon row");
+    const failed = await within(row).findByText("表示不可");
+    await expect(failed).toBeVisible();
+    await expect(change).toHaveAccessibleDescription(IMAGE_LOAD_FAILED);
+    await userEvent.click(change);
+    const input = canvas.getByRole("textbox", { name: "アイコン" });
+    await expect(input).toHaveValue(STORY_BROKEN_IMAGE);
+    await userEvent.clear(input);
+    await userEvent.type(input, storyImages["site-icon"]);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "完了（アイコン）" })
+    );
+    await waitFor(async () => {
+      await expect(
+        canvas.getByRole("button", { name: "アイコンを変更" })
+      ).toHaveAccessibleDescription("画像を表示しています。");
+    });
   },
 };
 
@@ -1921,7 +2059,7 @@ export const ClipCoverMissing: Story = {
     const cover = await findCoverChangeButton(canvas);
     await expect(canvas.queryByRole("textbox", { name: "表紙" })).toBeNull();
     const frame = required(
-      canvasElement.querySelector<HTMLElement>(".notion-cover-thumb"),
+      canvasElement.querySelector<HTMLElement>(".notion-image-url-thumb"),
       "cover frame"
     );
     await expect(frame).toHaveTextContent("表紙なし");
@@ -1967,7 +2105,7 @@ async function findCoverChangeButton(
 }
 
 function coverImage(canvasElement: HTMLElement): HTMLElement | null {
-  return canvasElement.querySelector(".notion-cover-thumb img");
+  return canvasElement.querySelector(".notion-image-url-thumb img");
 }
 
 function clipCoverArgs(cover: string): Story["args"] {
@@ -2001,7 +2139,7 @@ export const ClipCoverUnavailable: Story = {
     const canvas = within(canvasElement);
     await findCoverChangeButton(canvas);
     const frame = required(
-      canvasElement.querySelector<HTMLElement>(".notion-cover-thumb"),
+      canvasElement.querySelector<HTMLElement>(".notion-image-url-thumb"),
       "cover frame"
     );
     await expect(frame).toHaveTextContent("取得不可");
@@ -2045,7 +2183,7 @@ export const ClipCoverLoadFailed: Story = {
     const frame = required(
       await waitFor(() => {
         const found = canvasElement.querySelector<HTMLElement>(
-          ".notion-cover-thumb[data-state='empty']"
+          ".notion-image-url-thumb[data-state='empty']"
         );
         if (!found) {
           throw new Error("cover frame is still loading");
@@ -2083,19 +2221,22 @@ export const ClipCoverEditing: Story = {
       canvasElement.querySelector(".notion-editor-footer"),
       "footer"
     );
-    const row = required(canvasElement.querySelector(".notion-cover"), "row");
+    const row = required(
+      canvasElement.querySelector(".notion-image-url"),
+      "row"
+    );
     const closedHeight = row.getBoundingClientRect().height;
     const closedFooterTop = footer.getBoundingClientRect().top;
     await userEvent.click(change);
     const edit = required(
-      canvasElement.querySelector(".notion-cover-edit"),
+      canvasElement.querySelector(".notion-image-url-edit"),
       "editor row"
     );
     await expect(edit.getBoundingClientRect().height).toBe(closedHeight);
     await expect(footer.getBoundingClientRect().top).toBe(closedFooterTop);
     const input = canvas.getByRole("textbox", { name: "表紙" });
     await expect(input).toHaveFocus();
-    const done = canvas.getByRole("button", { name: "完了" });
+    const done = canvas.getByRole("button", { name: "完了（表紙）" });
     await expect(done).toBeVisible();
     await expect(input.getBoundingClientRect().right).toBeLessThanOrEqual(
       done.getBoundingClientRect().left
@@ -2108,7 +2249,7 @@ export const ClipCoverEditing: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(await findCoverChangeButton(canvas)).toHaveFocus();
     await expect(
-      canvasElement.querySelector(".notion-cover")?.getBoundingClientRect()
+      canvasElement.querySelector(".notion-image-url")?.getBoundingClientRect()
         .height
     ).toBe(closedHeight);
     await expect(footer.getBoundingClientRect().top).toBe(closedFooterTop);
