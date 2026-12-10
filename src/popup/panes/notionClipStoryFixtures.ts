@@ -99,6 +99,32 @@ function createPageResult(
   }
 }
 
+function overwritePageResult(scenario: Scenario, { createdPage }: StoryExtras) {
+  switch (scenario) {
+    case "forbidden":
+      return Result.fail({ kind: "update-forbidden", status: 403 });
+    case "unknown":
+      return Result.fail({ kind: "unknown-outcome" });
+    default:
+      return Result.succeed(createdPage ?? savedPage);
+  }
+}
+
+function pageWriteResult(
+  output: NotionRequest,
+  scenario: Scenario,
+  extras: StoryExtras
+) {
+  switch (output.action) {
+    case "notionCreatePage":
+      return createPageResult(scenario, extras, output.allowDuplicate === true);
+    case "notionOverwritePage":
+      return overwritePageResult(scenario, extras);
+    default:
+      return;
+  }
+}
+
 export function createNotionStoryRuntime(
   scenario: Scenario,
   schemaOverride: NotionDatabaseSchema = schema,
@@ -194,21 +220,14 @@ export function createNotionStoryRuntime(
         )
       );
     }
-    if (request.output.action !== "notionCreatePage") {
+    const written = pageWriteResult(request.output, scenario, extras);
+    if (!written) {
       return Promise.resolve(Result.fail("Unexpected Notion story request"));
     }
     if (scenario === "pending") {
       return new Promise(() => undefined);
     }
-    return Promise.resolve(
-      Result.succeed(
-        createPageResult(
-          scenario,
-          extras,
-          request.output.allowDuplicate === true
-        )
-      )
-    );
+    return Promise.resolve(Result.succeed(written));
   }
   return {
     ...base,
