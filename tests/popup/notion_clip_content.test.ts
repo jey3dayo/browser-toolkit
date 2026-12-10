@@ -387,16 +387,23 @@ describe("clipContentExcerpt", () => {
     { name: "an emoji", unit: "😀" },
     { name: "a joined family emoji", unit: "👨‍👩‍👧‍👦" },
     { name: "a flag", unit: "🇯🇵" },
+    { name: "a combining mark", unit: "e\u0301" },
     { name: "a Japanese character", unit: "字" },
-  ])("cuts a very long paragraph without splitting $name", ({ unit }) => {
-    expect(clipContentExcerpt(ready([paragraph(unit.repeat(500))]))).toBe(
-      `${unit.repeat(300)}…`
-    );
-  });
+  ])(
+    "cuts a very long paragraph at 600 graphemes without splitting $name and adds no marker",
+    ({ unit }) => {
+      expect(clipContentExcerpt(ready([paragraph(unit.repeat(700))]))).toBe(
+        unit.repeat(600)
+      );
+    }
+  );
 
   it("keeps a paragraph of exactly the limit whole", () => {
-    expect(clipContentExcerpt(ready([paragraph("字".repeat(300))]))).toBe(
-      "字".repeat(300)
+    expect(clipContentExcerpt(ready([paragraph("字".repeat(600))]))).toBe(
+      "字".repeat(600)
+    );
+    expect(clipContentExcerpt(ready([paragraph("👨‍👩‍👧‍👦".repeat(600))]))).toBe(
+      "👨‍👩‍👧‍👦".repeat(600)
     );
   });
 

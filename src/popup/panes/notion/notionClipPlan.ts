@@ -154,19 +154,15 @@ export function planNotionClipContent({
   };
 }
 
-const EXCERPT_MAX_LENGTH = 300;
+const EXCERPT_MAX_LENGTH = 600;
 const WHITESPACE_RUN = /\s+/gu;
 
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 function cutAtGrapheme(text: string): string {
-  const graphemes = Array.from(
-    GRAPHEMES.segment(text),
-    ({ segment }) => segment
-  );
-  return graphemes.length > EXCERPT_MAX_LENGTH
-    ? `${graphemes.slice(0, EXCERPT_MAX_LENGTH).join("")}…`
-    : text;
+  return Array.from(GRAPHEMES.segment(text), ({ segment }) => segment)
+    .slice(0, EXCERPT_MAX_LENGTH)
+    .join("");
 }
 
 export function clipContentExcerpt(

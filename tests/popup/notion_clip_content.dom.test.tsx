@@ -204,6 +204,47 @@ describe("Notion Save Webpage clip", () => {
       expect(excerptText()?.textContent).toBe("一段落目");
     });
 
+    it("drops the old excerpt while the body is read again and shows only the new one", async () => {
+      const second = deferred<Result.Result<NotionArticleContent, "empty">>();
+      const read = vi
+        .fn<PopupRuntime["readNotionArticleContent"]>()
+        .mockResolvedValueOnce(Result.succeed(BODY))
+        .mockReturnValueOnce(second.promise);
+      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptText()?.textContent).toBe("一段落目");
+      await click("保存先を切り替え");
+      await click(CHOOSE_ARTICLES);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(excerptFrame()).toBeNull();
+      expect(bodyText()).toContain("本文を読み込んでいます");
+      await act(async () => {
+        second.complete(
+          Result.succeed({
+            blocks: [paragraph("新しい本文")],
+            truncated: false,
+          })
+        );
+        await flush(dom.window);
+      });
+      expect(excerptText()?.textContent).toBe("新しい本文");
+      expect(bodyText()).not.toContain("一段落目");
+    });
+
+    it("shows the excerpt only after a retry reads the body", async () => {
+      const read = vi
+        .fn<PopupRuntime["readNotionArticleContent"]>()
+        .mockResolvedValueOnce(Result.fail("unavailable"))
+        .mockResolvedValue(Result.succeed(BODY));
+      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptFrame()).toBeNull();
+      await click("再試行");
+      expect(excerptText()?.textContent).toBe("一段落目");
+    });
+
     it("shows no excerpt, and no frame, when the body is empty or unreadable", async () => {
       const { runtime } = clipRuntime(WEBPAGE_FORM, async () =>
         Result.fail("empty")
