@@ -1,0 +1,184 @@
+import { Result } from "@praha/byethrow";
+import { act } from "react";
+import { describe, expect, it } from "vitest";
+import type { NotionArticleMetadata } from "@/popup/notion_article";
+import type { NotionForm } from "@/schemas/notion";
+import { flush } from "../helpers/async";
+import {
+  CHOOSE_ARTICLES,
+  click,
+  clickSave,
+  coverThumb,
+  dom,
+  editCover,
+  FORM,
+  getButton,
+  getInput,
+  PAGE,
+  pageCreates,
+  registerNotionPaneFixture,
+  render,
+  SOURCE_A,
+  schema,
+  testRuntime,
+} from "./notion_pane_fixture";
+
+registerNotionPaneFixture();
+
+const COVER = "https://cdn.example.com/cover.jpg";
+const CLIP_FORM: NotionForm = { ...FORM, coverSource: "main-image" };
+
+async function openClip(
+  images: NotionArticleMetadata["images"] | "unavailable"
+) {
+  const clip = testRuntime({
+    forms: [CLIP_FORM],
+    readArticle: async () =>
+      images === "unavailable"
+        ? Result.fail({ kind: "unavailable" })
+        : Result.succeed({ images }),
+    respond: (request) =>
+      request.action === "notionGetDatabaseSchema"
+        ? Result.succeed(schema(SOURCE_A, []))
+        : Result.succeed(PAGE),
+  });
+  await render(clip.runtime);
+  await click(CHOOSE_ARTICLES);
+  return clip;
+}
+
+function thumbImage(): HTMLImageElement | null {
+  return coverThumb().querySelector("img");
+}
+
+function coverEditor() {
+  return dom.window.document.querySelector(".notion-cover-edit");
+}
+
+async function failImage() {
+  const image = thumbImage();
+  await act(async () => {
+    image?.dispatchEvent(new dom.window.Event("error"));
+    await flush(dom.window);
+  });
+}
+
+describe("Notion clip cover field", () => {
+  it("shows the page image as a thumbnail that sends no referrer", async () => {
+    await openClip({ "main-image": COVER });
+    const image = thumbImage();
+    expect(image?.getAttribute("src")).toBe(COVER);
+    expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(image?.getAttribute("alt")).toBe("表紙の画像");
+    expect(coverThumb().dataset.state).toBe("image");
+    expect(coverEditor()).toBeNull();
+    expect(getButton("表紙を変更").textContent).toBe("変更");
+  });
+
+  it("explains an empty cover in the title of a frame that says 表紙なし", async () => {
+    await openClip({});
+    expect(thumbImage()).toBeNull();
+    expect(coverThumb().textContent).toBe("表紙なし");
+    expect(coverThumb().title).toBe(
+      "表紙なしで保存します。このページには表紙にできる画像がありません。"
+    );
+    expect(
+      dom.window.document.querySelector(".hint")?.textContent ?? ""
+    ).not.toContain("表紙なしで保存します");
+    expect(getButton("表紙を変更").getAttribute("aria-describedby")).toBe(
+      dom.window.document.querySelector(".mbu-visually-hidden[id$='-reason']")
+        ?.id
+    );
+  });
+
+  it("explains a page that could not be read in the title", async () => {
+    await openClip("unavailable");
+    expect(coverThumb().textContent).toBe("表紙なし");
+    expect(coverThumb().title).toBe(
+      "表紙なしで保存します。元ページの情報を取得できませんでした。"
+    );
+  });
+
+  it("shows 読み込めません instead of a broken image and keeps the URL", async () => {
+    const clip = await openClip({ "main-image": COVER });
+    await failImage();
+    expect(thumbImage()).toBeNull();
+    expect(coverThumb().textContent).toBe("読み込めません");
+    expect(coverThumb().title).toContain("読み込めませんでした");
+    await clickSave();
+    expect(pageCreates(clip.requests)).toMatchObject([{ coverUrl: COVER }]);
+  });
+
+  it("does not load a URL that is not http or https", async () => {
+    await openClip({ "main-image": COVER });
+    await editCover("javascript:alert(1)");
+    await click("完了");
+    expect(thumbImage()).toBeNull();
+    expect(coverThumb().textContent).toBe("読み込めません");
+    expect(coverThumb().title).toContain("http または https");
+    await click("表紙を変更");
+    await editCover("data:image/png;base64,AAAA");
+    await click("完了");
+    expect(thumbImage()).toBeNull();
+    expect(dom.window.document.querySelector("img[src^='data:']")).toBeNull();
+  });
+
+  it("opens the URL field with focus and returns to the thumbnail on 完了", async () => {
+    await openClip({ "main-image": COVER });
+    await click("表紙を変更");
+    expect(coverEditor()).not.toBeNull();
+    expect(getInput("表紙")).toBe(dom.window.document.activeElement);
+    await editCover("https://cdn.example.com/next.jpg");
+    await click("完了");
+    expect(coverEditor()).toBeNull();
+    expect(thumbImage()?.getAttribute("src")).toBe(
+      "https://cdn.example.com/next.jpg"
+    );
+    expect(getButton("表紙を変更")).toBe(dom.window.document.activeElement);
+  });
+
+  it("closes the URL field on Escape and keeps what was typed", async () => {
+    await openClip({ "main-image": COVER });
+    await click("表紙を変更");
+    await editCover("https://cdn.example.com/typed.jpg");
+    await act(async () => {
+      getInput("表紙").dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+      await flush(dom.window);
+    });
+    expect(coverEditor()).toBeNull();
+    expect(getButton("表紙を変更")).toBe(dom.window.document.activeElement);
+    expect(thumbImage()?.getAttribute("src")).toBe(
+      "https://cdn.example.com/typed.jpg"
+    );
+  });
+
+  it("shows the thumbnail again for a new URL after a failed one", async () => {
+    await openClip({ "main-image": COVER });
+    await failImage();
+    await editCover("https://cdn.example.com/other.jpg");
+    await click("完了");
+    expect(thumbImage()?.getAttribute("src")).toBe(
+      "https://cdn.example.com/other.jpg"
+    );
+  });
+
+  it("keeps the format error under the field after leaving the URL field", async () => {
+    const clip = await openClip({});
+    await editCover("https://192.0.2.1/cover.jpg");
+    await click("完了");
+    await clickSave();
+    expect(pageCreates(clip.requests)).toHaveLength(0);
+    expect(dom.window.document.body.textContent).toContain(
+      "公開 HTTPS の画像 URL を入力してください。"
+    );
+    expect(getButton("表紙を変更").getAttribute("aria-describedby")).toContain(
+      "-error"
+    );
+  });
+});

@@ -55,6 +55,9 @@ export const storyImages = {
   "site-icon": "https://images.example.com/favicon.ico",
 };
 
+export const storyCoverImage = (name: string) =>
+  new URL(`/images/${name}`, window.location.origin).href;
+
 export type Scenario =
   | "success"
   | "unconfigured"

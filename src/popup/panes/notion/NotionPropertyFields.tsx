@@ -4,12 +4,15 @@ import { Button } from "@/components/shared/Button";
 import { Stack } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import {
+  NotionCoverField,
+  type NotionCoverMissing,
+} from "@/popup/panes/notion/NotionCoverField";
 import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
 import {
   type AdditionalFieldProps,
   AdditionalNotionField,
   NotionTextField,
-  type TextFieldProps,
 } from "@/popup/panes/notion/NotionPropertyInputs";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import type {
@@ -28,7 +31,7 @@ import {
 type NotionPropertyFieldsProps = {
   assignedIds: ReadonlySet<string>;
   cover?: NotionForm["coverSource"];
-  coverMissing?: "absent" | "unavailable";
+  coverMissing?: NotionCoverMissing;
   fieldSettings?: NotionForm["fieldSettings"];
   messages: ReadonlyMap<string, string>;
   properties: NotionProperty[];
@@ -298,29 +301,6 @@ function NotionAdditionalFields({
         </>
       ) : null}
     </>
-  );
-}
-
-function NotionCoverField({
-  missing,
-  ...field
-}: Pick<TextFieldProps, "disabled" | "error" | "id" | "onChange" | "value"> & {
-  missing: NotionPropertyFieldsProps["coverMissing"];
-}): React.JSX.Element {
-  const hints = {
-    absent: "notionPane.coverFallback",
-    unavailable: "notionPane.coverUnavailable",
-  } as const;
-  const hint = t(missing ? hints[missing] : "notionPane.coverOmitted");
-  return (
-    <NotionTextField
-      {...field}
-      hint={field.value ? undefined : hint}
-      icon="image"
-      label={t("notionPane.cover")}
-      placeholder={t("notionPane.coverPlaceholder")}
-      type="url"
-    />
   );
 }
 
