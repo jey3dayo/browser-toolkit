@@ -9,7 +9,10 @@ import { Tooltip } from "@/components/shared/Tooltip";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionContentReason } from "@/popup/panes/notion/NotionClipContent";
-import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import {
+  NotionErrorNotice,
+  NotionRefusal,
+} from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionRecovery } from "@/popup/panes/notion/NotionRecovery";
 import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
 import {
@@ -50,15 +53,20 @@ type ExistingRecovery = {
 function NotionExistingError({
   error,
   recovery,
+  rejection,
 }: {
   error: NonNullable<EditingClip["error"]>;
   recovery: ExistingRecovery;
+  rejection: EditingClip["rejection"];
 }): React.JSX.Element {
   if (error.kind === "unknown-outcome") {
     return (
-      <p className="notion-error-message" role="alert">
-        {t("notionPane.existing.unknownOutcome")}
-      </p>
+      <Stack role="alert" spacing="small">
+        <p className="notion-error-message">
+          {t("notionPane.existing.unknownOutcome")}
+        </p>
+        <NotionRefusal error={rejection} />
+      </Stack>
     );
   }
   if (error.kind === "update-forbidden") {
@@ -145,6 +153,7 @@ export function NotionExistingPagesNotice({
   onOpenDestination,
   onOverwrite,
   recovery,
+  rejection,
 }: {
   blocked: boolean;
   busy: EditingClip["busy"];
@@ -158,6 +167,7 @@ export function NotionExistingPagesNotice({
   onOpenDestination: (url: string) => void;
   onOverwrite: () => void;
   recovery: ExistingRecovery;
+  rejection?: EditingClip["rejection"];
 }): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -257,7 +267,11 @@ export function NotionExistingPagesNotice({
         />
       ) : null}
       {error && !busy ? (
-        <NotionExistingError error={error} recovery={recovery} />
+        <NotionExistingError
+          error={error}
+          recovery={recovery}
+          rejection={rejection}
+        />
       ) : null}
       {contentReason && !busy ? (
         <NotionExistingContentReason reason={contentReason} />

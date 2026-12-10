@@ -108,6 +108,15 @@ type StoryDestination = Pick<
   "databaseId" | "dataSourceId"
 > & { label: string };
 
+export type ErrorSequence = { errors: NotionError[]; sent: number };
+
+function failureFromSequence(sequence: ErrorSequence): NotionError | undefined {
+  const { errors } = sequence;
+  const next = errors[Math.min(sequence.sent, errors.length - 1)];
+  sequence.sent += 1;
+  return next;
+}
+
 export type StoryExtras = {
   createdPage?: unknown;
   destinationLabel?: string;
@@ -116,14 +125,20 @@ export type StoryExtras = {
   existingPages?: NotionExistingPages;
   onRequest?: (request: NotionRequest) => void;
   overwriteError?: NotionError;
+  createSequence?: ErrorSequence;
+  overwriteSequence?: ErrorSequence;
   overwritePending?: boolean;
   readContent?: PopupRuntime["readNotionArticleContent"];
 };
 
 function createPageResult(
   scenario: Scenario,
-  { createdPage, existingPages }: StoryExtras
+  { createdPage, createSequence, existingPages }: StoryExtras
 ) {
+  if (createSequence) {
+    const next = failureFromSequence(createSequence);
+    return next ? Result.fail(next) : Result.succeed(createdPage ?? savedPage);
+  }
   if (existingPages) {
     return Result.succeed(existingPages);
   }
@@ -141,8 +156,12 @@ function createPageResult(
 
 function overwritePageResult(
   scenario: Scenario,
-  { createdPage, overwriteError }: StoryExtras
+  { createdPage, overwriteError, overwriteSequence }: StoryExtras
 ) {
+  if (overwriteSequence) {
+    const next = failureFromSequence(overwriteSequence);
+    return next ? Result.fail(next) : Result.succeed(createdPage ?? savedPage);
+  }
   if (overwriteError) {
     return Result.fail(overwriteError);
   }

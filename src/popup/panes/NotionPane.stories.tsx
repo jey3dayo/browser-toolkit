@@ -822,6 +822,49 @@ export const UnknownOutcome: Story = {
   },
 };
 
+const refusedSaveSequence = {
+  errors: [
+    { kind: "unknown-outcome" },
+    { kind: "overloaded", status: 529 },
+  ] satisfies NotionError[],
+  sent: 0,
+};
+
+export const UnknownOutcomeResendRefused: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", schema, form, {
+      createSequence: refusedSaveSequence,
+    }),
+    surface: "options",
+  },
+  beforeEach: () => {
+    refusedSaveSequence.sent = 0;
+  },
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "未作成を確認して再送" })
+    );
+    await expect(
+      await canvas.findByText("Notion が混み合っています。")
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(
+        "保存が完了した可能性があります。再度保存する前に Notion を確認してください。"
+      )
+    ).toBeVisible();
+    await expect(canvas.getByText(REFUSAL_LEAD)).toBeVisible();
+    await expect(canvas.getAllByRole("alert")).toHaveLength(1);
+    await expect(
+      canvas.getByRole("button", { name: "未作成を確認して再送" })
+    ).toBeEnabled();
+  },
+};
+
 const detectingSchema: NotionDatabaseSchema = {
   ...schema,
   databaseUrl: "https://www.notion.so/story-database",
@@ -1329,6 +1372,111 @@ export const ExistingPageOverwriteUnknownOutcome: Story = {
     ).toBeEnabled();
     await expect(args.runtime.openUrl).not.toHaveBeenCalled();
   },
+};
+
+const refusedResendSequence = {
+  errors: [
+    { kind: "unknown-outcome" },
+    { kind: "rate-limited", status: 429 },
+  ] satisfies NotionError[],
+  sent: 0,
+};
+
+const OVERWRITE_UNKNOWN =
+  "上書きできたか確認できません。Notion で確認してください。";
+const RATE_LIMITED_NOTICE = "Notion の利用上限に達しました。";
+const REFUSAL_LEAD = /今回の再送は実行されませんでした。/u;
+const NARROW_WIDTH = 320;
+const WORKSPACE_LIMIT_NOTICE =
+  "Notion ワークスペース全体の利用上限に達しました。ほかの連携の利用分も合算されます。";
+
+const narrowRefusalSequence = {
+  errors: [
+    { kind: "unknown-outcome" },
+    {
+      kind: "rate-limited",
+      rateLimitReason: "public_api_space_request_rate_limit",
+      retryAt: new Date(Date.now() + 3_600_000).toISOString(),
+      status: 429,
+    },
+  ] satisfies NotionError[],
+  sent: 0,
+};
+
+export const ExistingPageOverwriteResendRefused: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    overwriteSequence: refusedResendSequence,
+  }),
+  beforeEach: () => {
+    refusedResendSequence.sent = 0;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await overwriteFails(canvas, OVERWRITE_UNKNOWN);
+    await userEvent.click(canvas.getByRole("button", { name: OVERWRITE }));
+    await expect(await canvas.findByText(RATE_LIMITED_NOTICE)).toBeVisible();
+    await expect(canvas.getByText(OVERWRITE_UNKNOWN)).toBeVisible();
+    await expect(canvas.getByText(REFUSAL_LEAD)).toBeVisible();
+    const alerts = canvas.getAllByRole("alert");
+    await expect(alerts).toHaveLength(1);
+    await expect(alerts[0]).toHaveTextContent(OVERWRITE_UNKNOWN);
+    await expect(alerts[0]).toHaveTextContent(RATE_LIMITED_NOTICE);
+    await expect(canvas.queryByRole("button", { name: "再試行" })).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: OVERWRITE })
+    ).toHaveAttribute("aria-disabled", "false");
+  },
+};
+
+export const ExistingPageOverwriteResendRefusedNarrow: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    overwriteSequence: narrowRefusalSequence,
+  }),
+  beforeEach: () => {
+    narrowRefusalSequence.sent = 0;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const { body, documentElement } = canvasElement.ownerDocument;
+    const surface =
+      canvasElement.ownerDocument.querySelector<HTMLElement>(".mbu-surface");
+    const narrowed = [body, surface].filter(
+      (element): element is HTMLElement => element !== null
+    );
+    const original = narrowed.map((element) => element.style.cssText);
+    for (const element of narrowed) {
+      element.style.boxSizing = "border-box";
+      element.style.minWidth = "0";
+      element.style.width = `${NARROW_WIDTH}px`;
+    }
+    try {
+      await overwriteFails(canvas, OVERWRITE_UNKNOWN);
+      await userEvent.click(canvas.getByRole("button", { name: OVERWRITE }));
+      const reason = await canvas.findByText(WORKSPACE_LIMIT_NOTICE);
+      await expect(reason).toBeVisible();
+      const [alert] = canvas.getAllByRole("alert");
+      await expect(alert).toHaveTextContent(REFUSAL_LEAD);
+      await expect(canvas.getAllByRole("alert").length).toBe(1);
+      await expect(reason.getBoundingClientRect().height).toBeGreaterThan(
+        Number.parseFloat(getComputedStyle(reason).fontSize) * 2
+      );
+      await expect(alert?.scrollWidth).toBeLessThanOrEqual(
+        alert?.clientWidth ?? 0
+      );
+      await expect(documentElement.scrollWidth).toBeLessThanOrEqual(
+        documentElement.clientWidth
+      );
+    } finally {
+      narrowed.forEach((element, index) => {
+        element.style.cssText = original[index] ?? "";
+      });
+    }
+  },
+};
+
+export const ExistingPageOverwriteResendRefusedDark: Story = {
+  ...ExistingPageOverwriteResendRefused,
+  globals: { theme: "dark" },
 };
 
 export const ExistingPageOverwriteConflict: Story = {

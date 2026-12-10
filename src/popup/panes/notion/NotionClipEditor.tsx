@@ -207,6 +207,7 @@ export function NotionClipEditor({
           retry: showRefresh || reloadsForm ? retryEditor : undefined,
           retryLabel: reloadsForm ? t("notionPane.reloadForm") : undefined,
         }}
+        rejection={active.rejection}
       />
     );
   }

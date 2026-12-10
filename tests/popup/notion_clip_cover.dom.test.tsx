@@ -167,7 +167,7 @@ describe("Notion clip cover field", () => {
     expect(thumbImage()?.getAttribute("src")).toBe(COVER);
   });
 
-  it("treats an image that already finished loading without data as failed", async () => {
+  function stubFinishedImage(naturalWidth: number) {
     const { prototype } = dom.window.HTMLImageElement;
     Object.defineProperty(prototype, "complete", {
       configurable: true,
@@ -175,12 +175,25 @@ describe("Notion clip cover field", () => {
     });
     Object.defineProperty(prototype, "naturalWidth", {
       configurable: true,
-      get: () => 0,
+      get: () => naturalWidth,
     });
+  }
+
+  it("treats an image that already finished loading without data as failed", async () => {
+    stubFinishedImage(0);
     await openClip({ "main-image": COVER });
     expect(thumbImage()).toBeNull();
     expect(coverThumb().textContent).toBe("表示不可");
     expect(coverThumb().title).toContain("読み込めませんでした");
+    expect(describedBy(changeButton())).toContain("読み込めませんでした");
+  });
+
+  it("treats an image that already finished loading with data as loaded without waiting for a load event", async () => {
+    stubFinishedImage(640);
+    await openClip({ "main-image": COVER });
+    expect(thumbImage()?.hasAttribute("data-loaded")).toBe(true);
+    expect(coverThumb().dataset.state).toBe("image");
+    expect(describedBy(changeButton())).toBe("表紙の画像を表示しています。");
   });
 
   it("keeps the frame and the change button disabled while saving", async () => {

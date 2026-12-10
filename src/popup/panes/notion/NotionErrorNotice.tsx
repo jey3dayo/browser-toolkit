@@ -63,10 +63,42 @@ function describeWait(retryAt: string | undefined): string {
       });
 }
 
-export function NotionErrorNotice({
+function NotionRefusalNotice({
   error,
 }: {
   error: NotionError;
+}): React.JSX.Element {
+  const waits = recoversByWaiting(error);
+  const { retryAt } = error;
+  const wait = useMemo(
+    () => (waits ? describeWait(retryAt) : undefined),
+    [retryAt, waits]
+  );
+  const codes = [error.code, error.rateLimitReason].filter(Boolean);
+  return (
+    <div className="notion-refusal">
+      <p className="notion-refusal-lead">{t("notionPane.refusal.lead")}</p>
+      <p className="notion-refusal-reason">{t(errorMessage(error))}</p>
+      {wait ? <Hint>{wait}</Hint> : null}
+      {codes.length > 0 ? <Hint>{codes.join(" · ")}</Hint> : null}
+    </div>
+  );
+}
+
+export function NotionRefusal({
+  error,
+}: {
+  error: NotionError | undefined;
+}): React.JSX.Element | null {
+  return error ? <NotionRefusalNotice error={error} /> : null;
+}
+
+export function NotionErrorNotice({
+  error,
+  refusal,
+}: {
+  error: NotionError;
+  refusal?: NotionError;
 }): React.JSX.Element {
   const waits = recoversByWaiting(error);
   const { retryAt } = error;
@@ -83,6 +115,7 @@ export function NotionErrorNotice({
         <Hint>{t("notionPane.errors.existingCheckFailed")}</Hint>
       ) : null}
       {codes.length > 0 ? <Hint>{codes.join(" · ")}</Hint> : null}
+      <NotionRefusal error={refusal} />
     </Stack>
   );
 }

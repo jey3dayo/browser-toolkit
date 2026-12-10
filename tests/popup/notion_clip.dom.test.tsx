@@ -2260,6 +2260,20 @@ describe("Notion clip hierarchy", () => {
 });
 
 const RETRY_BUTTON = /^(再試行|フォームを再読み込み)$/u;
+const UNKNOWN_SAVE =
+  "保存が完了した可能性があります。再度保存する前に Notion を確認してください。";
+const REFUSAL_LEAD = "今回の再送は実行されませんでした。";
+const EXISTING_CHECK_FAILED =
+  "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。";
+
+function liveRegionsWith(text: string): HTMLElement[] {
+  return Array.from(
+    dom.window.document.querySelectorAll<HTMLElement>(
+      '[role="alert"], [role="status"]'
+    )
+  ).filter((region) => region.textContent?.includes(text));
+}
+
 const UNKNOWN_OVERWRITE =
   "上書きできたか確認できません。Notion で確認してください。";
 
@@ -2630,6 +2644,80 @@ describe("Notion existing page detection", () => {
     }
   );
 
+  it.each([
+    {
+      error: { kind: "rate-limited", status: 429 },
+      notice: "Notion の利用上限に達しました。",
+    },
+    {
+      error: { kind: "overloaded", status: 529 },
+      notice: "Notion が混み合っています。",
+    },
+    {
+      error: { kind: "network" },
+      notice: "Notion に接続できませんでした。",
+    },
+    {
+      error: { kind: "invalid-response" },
+      notice: "Notion の応答を読み取れませんでした。",
+    },
+  ] satisfies { error: NotionError; notice: string }[])(
+    "keeps the earlier unknown outcome and adds the notice when the overwrite resend is refused with $error.kind",
+    async ({ error, notice }) => {
+      let attempts = 0;
+      const { requests } = await openDetectingClip(
+        () => Result.succeed(FOUND),
+        () => {
+          attempts += 1;
+          return Result.fail(
+            attempts === 1 ? { kind: "unknown-outcome" } : error
+          );
+        }
+      );
+      await clickSave();
+      await click("上書きする");
+      expect(pageText()).not.toContain(notice);
+
+      await click("上書きする");
+
+      expect(pageOverwrites(requests)).toHaveLength(2);
+      expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+      expect(pageText()).toContain(notice);
+      expect(pageText()).toContain(REFUSAL_LEAD);
+      expect(pageText()).not.toContain(EXISTING_CHECK_FAILED);
+      const regions = liveRegionsWith(notice);
+      expect(regions).toHaveLength(1);
+      expect(regions[0]?.textContent).toContain(UNKNOWN_OVERWRITE);
+      expect(() => getButton("フォームを再読み込み")).toThrow();
+      expect(() => getButton("再試行")).toThrow();
+    }
+  );
+
+  it("drops the refusal notice once a later overwrite fails with something else", async () => {
+    const outcomes: NotionError[] = [
+      { kind: "unknown-outcome" },
+      { kind: "rate-limited", status: 429 },
+      { kind: "unknown-outcome" },
+    ];
+    let attempts = 0;
+    await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => {
+        attempts += 1;
+        return Result.fail(outcomes[attempts - 1]);
+      }
+    );
+    await clickSave();
+    await click("上書きする");
+    await click("上書きする");
+    expect(pageText()).toContain("Notion の利用上限に達しました。");
+
+    await click("上書きする");
+
+    expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+    expect(pageText()).not.toContain("Notion の利用上限に達しました。");
+  });
+
   it("shows the overwrite's unknown outcome over a form change that happened while waiting, without a reload button", async () => {
     let release: (value: unknown) => void = () => undefined;
     const pending = new Promise((resolve) => {
@@ -2886,6 +2974,90 @@ describe("Notion existing page detection", () => {
     expect(pageText()).toContain(EXISTING_PAGE.title);
     expect(pageText()).not.toContain("保存が完了した可能性があります。");
     expect(pageCreates(context.requests)).toHaveLength(2);
+  });
+
+  it.each([
+    {
+      error: { kind: "rate-limited", status: 429 },
+      notice: "Notion の利用上限に達しました。",
+    },
+    {
+      error: { kind: "overloaded", status: 529 },
+      notice: "Notion が混み合っています。",
+    },
+    {
+      error: { kind: "network" },
+      notice: "Notion に接続できませんでした。",
+    },
+    {
+      error: { kind: "invalid-response" },
+      notice: "Notion の応答を読み取れませんでした。",
+    },
+  ] satisfies { error: NotionError; notice: string }[])(
+    "keeps the unknown outcome and adds the notice when the resend is refused with $error.kind",
+    async ({ error, notice }) => {
+      let attempts = 0;
+      const context = testRuntime({
+        forms: [DETECTING_FORM],
+        respond: (request) => {
+          if (request.action === "notionGetDatabaseSchema") {
+            return Result.succeed(schema(SOURCE_A, URL_COLUMN));
+          }
+          attempts += 1;
+          return Result.fail(
+            attempts === 1 ? { kind: "unknown-outcome" } : error
+          );
+        },
+      });
+      await render(context.runtime, "options");
+      await click(CHOOSE_ARTICLES);
+      await clickSave();
+      expect(pageText()).not.toContain(notice);
+      const [warning] = liveRegionsWith(UNKNOWN_SAVE);
+      expect(warning).toBeDefined();
+
+      await click("未作成を確認して再送");
+
+      expect(pageCreates(context.requests)).toHaveLength(2);
+      expect(pageText()).toContain(UNKNOWN_SAVE);
+      expect(pageText()).toContain(notice);
+      expect(pageText()).toContain(REFUSAL_LEAD);
+      expect(pageText()).not.toContain(EXISTING_CHECK_FAILED);
+      const regions = liveRegionsWith(notice);
+      expect(regions).toHaveLength(1);
+      expect(regions[0]?.textContent).toContain(UNKNOWN_SAVE);
+      expect(regions[0]).toBe(warning);
+      expect(warning?.isConnected).toBe(true);
+      expect(getButton("未作成を確認して再送")).toBeTruthy();
+    }
+  );
+
+  it("does not explain a failed lookup on a resend as if the earlier save had not happened", async () => {
+    let attempts = 0;
+    const context = testRuntime({
+      forms: [DETECTING_FORM],
+      respond: (request) => {
+        if (request.action === "notionGetDatabaseSchema") {
+          return Result.succeed(schema(SOURCE_A, URL_COLUMN));
+        }
+        attempts += 1;
+        return Result.fail(
+          attempts === 1
+            ? { kind: "unknown-outcome" }
+            : { kind: "network", step: "existing-pages" }
+        );
+      },
+    });
+    await render(context.runtime, "options");
+    await click(CHOOSE_ARTICLES);
+    await clickSave();
+
+    await click("未作成を確認して再送");
+
+    expect(pageText()).toContain(UNKNOWN_SAVE);
+    expect(pageText()).toContain(REFUSAL_LEAD);
+    expect(pageText()).not.toContain(EXISTING_CHECK_FAILED);
+    expect(pageText()).not.toContain(LOOKUP_FAILED);
   });
 
   it("does not add the lookup explanation to a failure of the save itself", async () => {

@@ -69,7 +69,7 @@ const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
 const THREE_LINES = 54;
-const SPACING_SM = 8;
+const EDIT_LINK_TO_EXCERPT = 14;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
 
@@ -1901,7 +1901,7 @@ async function expectExcerptContained(
   const link = within(status).getByRole("button", { name: EDIT_CONTENT });
   await expect(
     text.getBoundingClientRect().top - link.getBoundingClientRect().bottom
-  ).toBeGreaterThanOrEqual(SPACING_SM);
+  ).toBeCloseTo(EDIT_LINK_TO_EXCERPT, 0);
   const frame = required(
     status.querySelector<HTMLElement>(".notion-clip-body-frame"),
     "frame"

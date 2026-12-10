@@ -281,7 +281,11 @@ export function useNotionClip(
     ) {
       return;
     }
-    const editing: EditingClip = { ...view, existing: undefined };
+    const editing: EditingClip = {
+      ...view,
+      existing: undefined,
+      rejection: undefined,
+    };
     const { draft } = editing;
     const { blocks } = contentPlan;
     const fields = clipFieldErrors(draft);
@@ -371,7 +375,11 @@ export function useNotionClip(
     ) {
       return false;
     }
-    const editing: EditingClip = { ...view, error: undefined };
+    const editing: EditingClip = {
+      ...view,
+      error: undefined,
+      rejection: undefined,
+    };
     const { draft } = editing;
     busy.current = true;
     const request = serial.current;
