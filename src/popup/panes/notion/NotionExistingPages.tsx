@@ -15,13 +15,20 @@ import {
   type NotionExistingPages,
 } from "@/schemas/notion";
 
+const POPUP_SELECTOR =
+  '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
+
 function useEscapeToBack(isActive: boolean, onBack: () => void) {
   useEffect(() => {
     if (!isActive) {
       return;
     }
     const listener = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
+      const { target } = event;
+      const inPopup =
+        target instanceof window.Element &&
+        target.closest(POPUP_SELECTOR) !== null;
+      if (event.key === "Escape" && !event.defaultPrevented && !inPopup) {
         onBack();
       }
     };
@@ -107,9 +114,8 @@ export function NotionExistingPagesNotice({
       context.current?.focus();
     }
   }, [isActive]);
-  useEscapeToBack(isActive, onBack);
-
   const working = Boolean(busy);
+  useEscapeToBack(isActive && !working, onBack);
   const submit = useCallback(() => {
     if (!(working || blocked)) {
       onOverwrite();
@@ -168,7 +174,12 @@ export function NotionExistingPagesNotice({
               : "notionPane.existing.overwrite"
           )}
         </Button>
-        <Button disabled={working} onClick={open} type="button" variant="ghost">
+        <Button
+          disabled={working}
+          onClick={open}
+          type="button"
+          variant="outline"
+        >
           {t("notionPane.existing.open")}
         </Button>
       </ButtonRow>

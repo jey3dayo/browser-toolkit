@@ -905,7 +905,7 @@ export const ExistingPageFound: Story = {
     const overwrite = canvas.getByRole("button", { name: OVERWRITE });
     const open = canvas.getByRole("button", { name: "既存ページを開く" });
     await expect(overwrite).toHaveClass("btn-primary");
-    await expect(open).toHaveClass("btn-ghost");
+    await expect(open).toHaveClass("btn-outline");
     await expect(
       canvas
         .getAllByRole("button")
@@ -1102,6 +1102,7 @@ export const ExistingPageOverwriting: Story = {
     const before = overwrites(overwriteRequests).length;
     await userEvent.click(busy);
     await userEvent.keyboard("{Escape}");
+    await expect(busy).toHaveFocus();
     await expect(overwrites(overwriteRequests)).toHaveLength(before);
     await expect(canvas.getByText(OVERWRITE_PROMPT)).toBeVisible();
   },

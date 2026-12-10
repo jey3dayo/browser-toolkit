@@ -2348,7 +2348,7 @@ describe("Notion existing page detection", () => {
         ?.textContent
     ).toBe(EXISTING_PAGE.title);
     expect(getButton("上書きする").className).toContain("btn-primary");
-    expect(getButton("既存ページを開く").className).toContain("btn-ghost");
+    expect(getButton("既存ページを開く").className).toContain("btn-outline");
     expect(getButton("入力に戻る").className).toContain("btn-ghost");
     expect(
       [...dom.window.document.querySelectorAll("button")].map(
@@ -2436,8 +2436,10 @@ describe("Notion existing page detection", () => {
 
     expect(getButton("上書き中").getAttribute("aria-disabled")).toBe("true");
     expect(getButton("入力に戻る").disabled).toBe(true);
+    getButton("上書き中").focus();
     await pressEscape();
     expect(pageText()).toContain("重複しています。上書きしますか？");
+    expect(dom.window.document.activeElement).toBe(getButton("上書き中"));
     expect(pageOverwrites(requests)).toHaveLength(1);
 
     await act(async () => {
@@ -2562,6 +2564,28 @@ describe("Notion existing page detection", () => {
     expect(dom.window.document.activeElement?.tagName).toBe("H2");
     expect(getInput("Title").value).toBe("残す入力");
     expect(pageText()).not.toContain("重複しています。上書きしますか？");
+  });
+
+  it("leaves Escape inside a menu or dialog to that popup", async () => {
+    await openDetectingClip(() => Result.succeed(FOUND));
+    await clickSave();
+    const menu = dom.window.document.createElement("div");
+    menu.setAttribute("role", "menu");
+    dom.window.document.body.append(menu);
+
+    await act(async () => {
+      menu.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+      await flush(dom.window);
+    });
+    menu.remove();
+
+    expect(pageText()).toContain("重複しています。上書きしますか？");
   });
 
   it("shows only the first match, notes the others and opens the destination", async () => {
