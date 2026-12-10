@@ -1452,6 +1452,18 @@ export const SaveWebpageReady: Story = {
     await expect(
       canvas.getByText("本文が長いため、途中までを保存します。")
     ).toBeVisible();
+    const excerpt = required(
+      canvasElement.querySelector<HTMLElement>(".notion-clip-excerpt-text"),
+      "excerpt"
+    );
+    await waitFor(() => expect(excerpt).toBeVisible());
+    await expect(excerpt).toHaveTextContent("一段落目");
+    await expect(excerpt.closest(".notion-clip-excerpt")).toHaveTextContent(
+      "保存する本文の抜粋：一段落目"
+    );
+    await expect(
+      getComputedStyle(excerpt).getPropertyValue("-webkit-line-clamp")
+    ).toBe("3");
     await expect(canvasElement.textContent).not.toContain("件のブロックを保存");
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(
@@ -1563,6 +1575,12 @@ export const SaveWebpageEmpty: Story = {
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "このページから本文を取り出せませんでした。"
     );
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    await expect(
+      canvasElement.querySelector(".notion-clip-body-frame")
+    ).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
     await expect(createdPages(requests)).toHaveLength(0);
     await userEvent.click(

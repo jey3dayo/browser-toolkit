@@ -45,6 +45,7 @@ export const notionPane = {
     editForm: "フォームを編集",
     editSettings: "本文の設定を編集",
     empty: "このページから本文を取り出せませんでした。",
+    excerpt: "保存する本文の抜粋：",
     imageOmitted:
       "画像を入れずに保存します。本文の先頭に置く画像が見つかりませんでした。",
     loaded: "本文を読み込みました。",

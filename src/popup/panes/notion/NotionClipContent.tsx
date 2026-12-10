@@ -6,10 +6,11 @@ import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Hint } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
 import type { NotionEditSection } from "@/popup/panes";
-import type {
-  NotionClipContentView,
-  NotionContentFailure,
-  NotionContentState,
+import {
+  clipContentExcerpt,
+  type NotionClipContentView,
+  type NotionContentFailure,
+  type NotionContentState,
 } from "@/popup/panes/notion/notionClipPlan";
 import {
   clipActionLabel,
@@ -136,6 +137,35 @@ function bodyStatus(state: NotionContentState): string {
   return state.status === "failed" ? "" : t("notionPane.content.loading");
 }
 
+function NotionClipBodyFrame({
+  excerpt,
+  loading,
+}: {
+  excerpt: string | undefined;
+  loading: boolean;
+}): React.JSX.Element | null {
+  if (!(loading || excerpt)) {
+    return null;
+  }
+  return (
+    <div className="notion-clip-body-frame">
+      {loading ? (
+        <div aria-hidden="true">
+          <ProgressStatus label={t("notionPane.content.loading")} standalone />
+        </div>
+      ) : null}
+      {excerpt ? (
+        <div className="notion-clip-excerpt">
+          <span className="mbu-visually-hidden">
+            {t("notionPane.content.excerpt")}
+          </span>
+          <p className="notion-clip-excerpt-text">{excerpt}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function NotionClipContentNotice({
   content,
   disabled,
@@ -167,6 +197,7 @@ function NotionClipContentNotice({
   const loading =
     plan.needsBody && (state.status === "idle" || state.status === "loading");
   const failed = state.status === "failed" && plan.needsBody;
+  const excerpt = plan.needsBody ? clipContentExcerpt(state) : undefined;
   const editLink = (
     <Button
       className="notion-clip-edit-link"
@@ -192,11 +223,7 @@ function NotionClipContentNotice({
       >
         {announcement}
       </span>
-      {loading ? (
-        <div aria-hidden="true">
-          <ProgressStatus label={t("notionPane.content.loading")} standalone />
-        </div>
-      ) : null}
+      <NotionClipBodyFrame excerpt={excerpt} loading={loading} />
       {failed ? (
         <Stack spacing="small">
           <p className="notion-error-message" id={reasonId} role="alert">

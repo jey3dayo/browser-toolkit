@@ -68,6 +68,8 @@ const EDIT_CONTENT = "本文の設定を編集";
 const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
+const THREE_LINES = 54;
+const SPACING_SM = 8;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
 
@@ -1610,6 +1612,15 @@ export const EditLinkWhileLoading: Story = {
       status.querySelector(".mbu-overlay-status-elapsed")
     ).not.toBeNull();
     await expectEditLink(status, EDIT_CONTENT);
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    await expect(
+      required(
+        status.querySelector<HTMLElement>(".notion-clip-body-frame"),
+        "loader frame"
+      ).getBoundingClientRect().height
+    ).toBeGreaterThanOrEqual(THREE_LINES);
     await noHorizontalScroll();
   },
 };
@@ -1690,5 +1701,267 @@ export const EditLinkWhileSaving: Story = {
     ).toBeDisabled();
     await userEvent.click(link, { pointerEventsCheck: 0 });
     await expect(args.navigate).not.toHaveBeenCalled();
+  },
+};
+
+const LONG_PROSE =
+  "朝のニュースを読みながら気になった点を書き留めておく。".repeat(12);
+const LONG_URL = `https://example.com/articles/${"abcdefghij".repeat(24)}?utm_source=newsletter&utm_medium=email`;
+const LINE_BREAKS = "一行目\n\n\n二行目\n三行目\n四行目\n五行目\n六行目";
+const NON_LATIN =
+  "ภาษาไทยไม่มีช่องว่างระหว่างคำ مرحبا بالعالم هذا نص عربي طويل للاختبار हिन्दी में लंबा पाठ 한국어 긴 문장 ".repeat(
+    4
+  );
+const EMOJI = "😀🎉👨‍👩‍👧‍👦🇯🇵🏳️‍🌈✨".repeat(40);
+
+function excerptRuntime(text: string): PopupRuntime {
+  return webpageRuntime(webpageForm, {
+    readContent: async () =>
+      Result.succeed({
+        blocks: [
+          {
+            paragraph: {
+              rich_text: [{ text: { content: text }, type: "text" }],
+            },
+            type: "paragraph",
+          },
+        ],
+        truncated: false,
+      }),
+  });
+}
+
+async function expectExcerptContained(
+  canvas: Canvas,
+  canvasElement: HTMLElement
+): Promise<void> {
+  await loaded(canvas);
+  await bodyRead(canvas);
+  const text = required(
+    canvasElement.querySelector<HTMLElement>(".notion-clip-excerpt-text"),
+    "excerpt"
+  );
+  const group = canvas.getByRole("radiogroup", { name: "内容" });
+  const status = statusOf(group);
+  const style = getComputedStyle(text);
+  await expect(style.getPropertyValue("-webkit-line-clamp")).toBe("3");
+  await expect(text.getBoundingClientRect().height).toBeLessThanOrEqual(
+    THREE_LINES + 1
+  );
+  await expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+  await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+    status.getBoundingClientRect().right
+  );
+  const link = within(status).getByRole("button", { name: EDIT_CONTENT });
+  await expect(
+    text.getBoundingClientRect().top - link.getBoundingClientRect().bottom
+  ).toBeGreaterThanOrEqual(SPACING_SM);
+  const frame = required(
+    status.querySelector<HTMLElement>(".notion-clip-body-frame"),
+    "frame"
+  );
+  await expect(frame.getBoundingClientRect().height).toBeCloseTo(
+    THREE_LINES,
+    0
+  );
+  await waitFor(() => expect(text).toBeVisible());
+  await waitFor(() =>
+    expect(
+      getComputedStyle(required(text.parentElement, "excerpt box")).opacity
+    ).toBe("1")
+  );
+  await expect(contrast(text)).toBeGreaterThanOrEqual(CONTRAST_AA);
+  await expect(
+    canvas.getByRole("button", { name: SAVE_ARTICLES }).getBoundingClientRect()
+      .right
+  ).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  await noHorizontalScroll();
+}
+
+function excerptStory(text: string, globals: Story["globals"] = {}): Story {
+  return {
+    args: paneArgs(
+      excerptRuntime(text),
+      globals?.viewport ? "options" : "popup"
+    ),
+    globals,
+    play: async ({ canvasElement }) => {
+      await expectExcerptContained(within(canvasElement), canvasElement);
+    },
+  };
+}
+
+export const ExcerptLongProse: Story = excerptStory(LONG_PROSE, {
+  theme: "light",
+});
+export const ExcerptLongProseNarrowDark: Story = excerptStory(LONG_PROSE, {
+  theme: "dark",
+  viewport: { value: "optionsNarrow" },
+});
+export const ExcerptLongUrlDark: Story = excerptStory(LONG_URL, {
+  theme: "dark",
+});
+export const ExcerptLongUrlNarrow: Story = excerptStory(LONG_URL, {
+  theme: "light",
+  viewport: { value: "optionsNarrow" },
+});
+export const ExcerptLineBreaks: Story = excerptStory(LINE_BREAKS, {
+  theme: "light",
+});
+export const ExcerptNonLatinNarrowDark: Story = excerptStory(NON_LATIN, {
+  theme: "dark",
+  viewport: { value: "optionsNarrow" },
+});
+export const ExcerptEmojiNarrow: Story = excerptStory(EMOJI, {
+  theme: "light",
+  viewport: { value: "optionsNarrow" },
+});
+
+let releaseBody: (value: Result.Result<typeof storyBody, "empty">) => void =
+  () => undefined;
+
+export const ExcerptKeepsHeightWhileLoading: Story = {
+  args: paneArgs(
+    webpageRuntime(webpageForm, {
+      readContent: () =>
+        new Promise((resolve) => {
+          releaseBody = resolve;
+        }),
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const group = canvas.getByRole("radiogroup", { name: "内容" });
+    const status = statusOf(group);
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    const before = status.getBoundingClientRect().height;
+    const frameBefore = required(
+      status.querySelector<HTMLElement>(".notion-clip-body-frame"),
+      "loader frame"
+    ).getBoundingClientRect().height;
+    releaseBody(Result.succeed(storyBody));
+    await bodyRead(canvas);
+    await canvas.findByText("一段落目");
+    await expect(status.getBoundingClientRect().height).toBe(before);
+    await expect(
+      required(
+        status.querySelector<HTMLElement>(".notion-clip-body-frame"),
+        "excerpt frame"
+      ).getBoundingClientRect().height
+    ).toBe(frameBefore);
+  },
+};
+
+let releaseHeadingBody: (
+  value: Result.Result<typeof storyBody, "empty">
+) => void = () => undefined;
+
+export const ExcerptFrameDroppedWithoutParagraph: Story = {
+  args: paneArgs(
+    webpageRuntime(webpageForm, {
+      readContent: () =>
+        new Promise((resolve) => {
+          releaseHeadingBody = resolve;
+        }),
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const group = canvas.getByRole("radiogroup", { name: "内容" });
+    const status = statusOf(group);
+    const link = within(status).getByRole("button", { name: EDIT_CONTENT });
+    const loading = status.getBoundingClientRect().height;
+    await expect(loading).toBeGreaterThan(
+      link.getBoundingClientRect().height + THREE_LINES
+    );
+    releaseHeadingBody(
+      Result.succeed({
+        blocks: [
+          {
+            heading_2: {
+              rich_text: [{ text: { content: "見出しだけ" }, type: "text" }],
+            },
+            type: "heading_2",
+          },
+        ],
+        truncated: false,
+      })
+    );
+    await bodyRead(canvas);
+    await expect(
+      canvasElement.querySelector(".notion-clip-body-frame")
+    ).toBeNull();
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    await expect(status.getBoundingClientRect().height).toBeCloseTo(
+      link.getBoundingClientRect().height,
+      0
+    );
+  },
+};
+
+function noExcerptStory(
+  reason: "empty" | "unavailable",
+  alertText: string
+): Story {
+  return {
+    args: paneArgs(
+      webpageRuntime(webpageForm, {
+        readContent: async () => Result.fail(reason),
+      })
+    ),
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      await loaded(canvas);
+      await expect(await canvas.findByRole("alert")).toHaveTextContent(
+        alertText
+      );
+      await expect(
+        canvasElement.querySelector(".notion-clip-body-frame")
+      ).toBeNull();
+      await expect(
+        canvasElement.querySelector(".notion-clip-excerpt")
+      ).toBeNull();
+      await noHorizontalScroll();
+    },
+  };
+}
+
+export const ExcerptAbsentWhenBodyEmpty: Story = noExcerptStory(
+  "empty",
+  "このページから本文を取り出せませんでした。"
+);
+export const ExcerptAbsentWhenReadFailed: Story = noExcerptStory(
+  "unavailable",
+  "本文を読み取れませんでした。"
+);
+
+export const ExcerptOnlyForWebpage: Story = {
+  args: paneArgs(
+    webpageRuntime(form, {
+      readContent: async () => Result.succeed(storyBody),
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    await expect(canvasElement.querySelector(".notion-clip-status")).toBeNull();
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
+    await waitFor(async () =>
+      expect(await canvas.findByText("一段落目")).toBeVisible()
+    );
+    await userEvent.click(canvas.getByRole("radio", { name: "リンクのみ" }));
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    await expect(canvasElement.querySelector(".notion-clip-status")).toBeNull();
   },
 };

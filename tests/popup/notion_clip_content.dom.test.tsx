@@ -106,7 +106,7 @@ describe("Notion Save Webpage clip", () => {
       const group = clipActionGroup();
       const status = clipActionStatus();
       expect(status?.textContent).toBe(
-        "本文を読み込みました。本文の設定を編集"
+        "本文を読み込みました。保存する本文の抜粋：一段落目本文の設定を編集"
       );
       expect(status?.textContent).not.toContain("件のブロックを保存します");
       expect(status?.previousElementSibling?.contains(group)).toBe(true);
@@ -124,6 +124,189 @@ describe("Notion Save Webpage clip", () => {
       await chooseClipAction("リンクのみ");
       expect(clipActionStatus()).toBeNull();
     });
+  });
+
+  describe("body excerpt", () => {
+    const excerptText = () =>
+      dom.window.document.querySelector(".notion-clip-excerpt-text");
+    const excerptFrame = () =>
+      dom.window.document.querySelector(".notion-clip-excerpt");
+    const readableNotes = () =>
+      clipActionStatus()?.querySelector("[role='status']")?.textContent;
+
+    it("shows the first paragraph of the body for Save Webpage with a plain-text label", async () => {
+      const { runtime } = clipRuntime(WEBPAGE_FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptText()?.tagName).toBe("P");
+      expect(excerptText()?.textContent).toBe("一段落目");
+      expect(excerptFrame()?.textContent).toBe("保存する本文の抜粋：一段落目");
+      expect(
+        excerptFrame()?.querySelector(".mbu-visually-hidden")
+      ).not.toBeNull();
+      expect(readableNotes()).toBe("本文を読み込みました。");
+      expect(clipActionGroup().getAttribute("aria-describedby")).toBeNull();
+    });
+
+    it("renders markup in the body as text and never as elements", async () => {
+      const { runtime } = clipRuntime(WEBPAGE_FORM, async () =>
+        Result.succeed({
+          blocks: [paragraph("<img src=x onerror=alert(1)><b>強調</b>")],
+          truncated: false,
+        })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptText()?.textContent).toBe(
+        "<img src=x onerror=alert(1)><b>強調</b>"
+      );
+      expect(excerptText()?.children).toHaveLength(0);
+    });
+
+    it("is absent from a Bookmark form and the body is never read", async () => {
+      const { runtime } = clipRuntime(FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptFrame()).toBeNull();
+      expect(bodyText()).not.toContain("保存する本文の抜粋");
+      expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
+    });
+
+    it("disappears when Bookmark is chosen and returns with Save Webpage without reading again", async () => {
+      const { runtime } = clipRuntime(WEBPAGE_FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptFrame()).not.toBeNull();
+      await chooseClipAction("リンクのみ");
+      expect(excerptFrame()).toBeNull();
+      await chooseClipAction("Web ページ");
+      expect(excerptText()?.textContent).toBe("一段落目");
+      expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the loader in the same frame and shows no excerpt while loading", async () => {
+      const read = deferred<Result.Result<NotionArticleContent, "empty">>();
+      const { runtime } = clipRuntime(WEBPAGE_FORM, () => read.promise);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      const frame = dom.window.document.querySelector(
+        ".notion-clip-body-frame"
+      );
+      expect(frame).not.toBeNull();
+      expect(excerptFrame()).toBeNull();
+      await act(async () => {
+        read.complete(Result.succeed(BODY));
+        await flush(dom.window);
+      });
+      expect(dom.window.document.querySelector(".notion-clip-body-frame")).toBe(
+        frame
+      );
+      expect(excerptText()?.textContent).toBe("一段落目");
+    });
+
+    it("drops the old excerpt while the body is read again and shows only the new one", async () => {
+      const second = deferred<Result.Result<NotionArticleContent, "empty">>();
+      const read = vi
+        .fn<PopupRuntime["readNotionArticleContent"]>()
+        .mockResolvedValueOnce(Result.succeed(BODY))
+        .mockReturnValueOnce(second.promise);
+      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptText()?.textContent).toBe("一段落目");
+      await click("保存先を切り替え");
+      await click(CHOOSE_ARTICLES);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(excerptFrame()).toBeNull();
+      expect(bodyText()).toContain("本文を読み込んでいます");
+      await act(async () => {
+        second.complete(
+          Result.succeed({
+            blocks: [paragraph("新しい本文")],
+            truncated: false,
+          })
+        );
+        await flush(dom.window);
+      });
+      expect(excerptText()?.textContent).toBe("新しい本文");
+      expect(bodyText()).not.toContain("一段落目");
+    });
+
+    it("shows the excerpt only after a retry reads the body", async () => {
+      const read = vi
+        .fn<PopupRuntime["readNotionArticleContent"]>()
+        .mockResolvedValueOnce(Result.fail("unavailable"))
+        .mockResolvedValue(Result.succeed(BODY));
+      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptFrame()).toBeNull();
+      await click("再試行");
+      expect(excerptText()?.textContent).toBe("一段落目");
+    });
+
+    it("shows no excerpt, and no frame, when the body is empty or unreadable", async () => {
+      const { runtime } = clipRuntime(WEBPAGE_FORM, async () =>
+        Result.fail("empty")
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptFrame()).toBeNull();
+      expect(
+        dom.window.document.querySelector(".notion-clip-body-frame")
+      ).toBeNull();
+    });
+
+    it("shows no excerpt when the body has no paragraph", async () => {
+      const { runtime } = clipRuntime(WEBPAGE_FORM, async () =>
+        Result.succeed({
+          blocks: [
+            {
+              heading_2: {
+                rich_text: [{ text: { content: "見出し" }, type: "text" }],
+              },
+              type: "heading_2",
+            },
+          ],
+          truncated: false,
+        })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(excerptFrame()).toBeNull();
+    });
+
+    it.each([
+      { blocks: BODY.blocks, name: "an excerpt is shown", shown: true },
+      {
+        blocks: [
+          {
+            heading_2: {
+              rich_text: [{ text: { content: "見出し" }, type: "text" }],
+            },
+            type: "heading_2",
+          },
+        ],
+        name: "no excerpt is shown",
+        shown: false,
+      },
+    ] satisfies {
+      blocks: NotionArticleContent["blocks"];
+      name: string;
+      shown: boolean;
+    }[])(
+      "saves the image and the body blocks unchanged when $name",
+      async ({ blocks, shown }) => {
+        const { requests, runtime } = clipRuntime(WEBPAGE_FORM, async () =>
+          Result.succeed({ blocks, truncated: false })
+        );
+        await render(runtime);
+        await click(CHOOSE_ARTICLES);
+        expect(excerptFrame() !== null).toBe(shown);
+        await clickSave();
+        expect(savedBlocks(requests)).toEqual([[imageBlock, ...blocks]]);
+      }
+    );
   });
 
   describe("persistent live status", () => {

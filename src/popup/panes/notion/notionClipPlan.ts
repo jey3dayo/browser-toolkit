@@ -154,6 +154,39 @@ export function planNotionClipContent({
   };
 }
 
+const EXCERPT_MAX_LENGTH = 600;
+const WHITESPACE_RUN = /\s+/gu;
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function cutAtGrapheme(text: string): string {
+  return Array.from(GRAPHEMES.segment(text), ({ segment }) => segment)
+    .slice(0, EXCERPT_MAX_LENGTH)
+    .join("");
+}
+
+export function clipContentExcerpt(
+  state: NotionContentState
+): string | undefined {
+  if (state.status !== "ready") {
+    return undefined;
+  }
+  for (const block of state.blocks) {
+    if (block.type !== "paragraph") {
+      continue;
+    }
+    const text = block.paragraph.rich_text
+      .map(({ text: { content } }) => content)
+      .join("")
+      .replace(WHITESPACE_RUN, " ")
+      .trim();
+    if (text) {
+      return text.length > EXCERPT_MAX_LENGTH ? cutAtGrapheme(text) : text;
+    }
+  }
+  return undefined;
+}
+
 export async function readNotionClipContent(
   runtime: Pick<PopupRuntime, "readNotionArticleContent">,
   { id, url }: NotionTabInput

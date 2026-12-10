@@ -2,6 +2,7 @@ import { Result } from "@praha/byethrow";
 import { is } from "valibot";
 import { describe, expect, it, vi } from "vitest";
 import {
+  clipContentExcerpt,
   type NotionContentState,
   planNotionClipContent,
   readNotionClipContent,
@@ -299,6 +300,121 @@ describe("planNotionClipContent", () => {
     { reason: "tab-changed", status: "failed" },
   ])("blocks saving while the needed body is $status", (state) => {
     expect(plan({ state }).blocked).toBe(true);
+  });
+});
+
+function ready(blocks: NotionBlock[], truncated = false): NotionContentState {
+  return { blocks, status: "ready", truncated };
+}
+
+function heading(text: string): NotionBlock {
+  return {
+    heading_2: { rich_text: [{ text: { content: text }, type: "text" }] },
+    type: "heading_2",
+  };
+}
+
+describe("clipContentExcerpt", () => {
+  it("uses the first paragraph of the body", () => {
+    expect(clipContentExcerpt(READY)).toBe("一段落目");
+  });
+
+  it("skips headings and other blocks that are not paragraphs", () => {
+    expect(
+      clipContentExcerpt(
+        ready([
+          heading("見出し"),
+          { divider: {}, type: "divider" },
+          paragraph("本文"),
+        ])
+      )
+    ).toBe("本文");
+  });
+
+  it("skips a paragraph that is only whitespace", () => {
+    expect(
+      clipContentExcerpt(
+        ready([paragraph(" \n\u3000 "), paragraph("次の段落")])
+      )
+    ).toBe("次の段落");
+  });
+
+  it("joins the segments of a paragraph and folds line breaks into spaces", () => {
+    expect(
+      clipContentExcerpt(
+        ready([
+          {
+            paragraph: {
+              rich_text: [
+                { text: { content: "一行目\n\n  二行目 " }, type: "text" },
+                {
+                  annotations: { bold: true },
+                  text: { content: "太字" },
+                  type: "text",
+                },
+              ],
+            },
+            type: "paragraph",
+          },
+        ])
+      )
+    ).toBe("一行目 二行目 太字");
+  });
+
+  it("is undefined when the body has no paragraph", () => {
+    expect(clipContentExcerpt(ready([heading("見出しだけ")]))).toBeUndefined();
+    expect(clipContentExcerpt(ready([]))).toBeUndefined();
+  });
+
+  it.each([
+    { status: "idle" },
+    { status: "loading" },
+    { reason: "empty", status: "failed" },
+  ] satisfies NotionContentState[])(
+    "is undefined while the body is $status",
+    (state) => {
+      expect(clipContentExcerpt(state)).toBeUndefined();
+    }
+  );
+
+  it("keeps markup characters as plain text", () => {
+    expect(
+      clipContentExcerpt(ready([paragraph("<b>強調</b> & <script>")]))
+    ).toBe("<b>強調</b> & <script>");
+  });
+
+  it.each([
+    { name: "an emoji", unit: "😀" },
+    { name: "a joined family emoji", unit: "👨‍👩‍👧‍👦" },
+    { name: "a flag", unit: "🇯🇵" },
+    { name: "a combining mark", unit: "e\u0301" },
+    { name: "a Japanese character", unit: "字" },
+  ])(
+    "cuts a very long paragraph at 600 graphemes without splitting $name and adds no marker",
+    ({ unit }) => {
+      expect(clipContentExcerpt(ready([paragraph(unit.repeat(700))]))).toBe(
+        unit.repeat(600)
+      );
+    }
+  );
+
+  it("keeps a paragraph of exactly the limit whole", () => {
+    expect(clipContentExcerpt(ready([paragraph("字".repeat(600))]))).toBe(
+      "字".repeat(600)
+    );
+    expect(clipContentExcerpt(ready([paragraph("👨‍👩‍👧‍👦".repeat(600))]))).toBe(
+      "👨‍👩‍👧‍👦".repeat(600)
+    );
+  });
+
+  it("does not use the truncation note as an excerpt", () => {
+    const state = ready([heading("見出しだけ")], true);
+    expect(clipContentExcerpt(state)).toBeUndefined();
+    expect(plan({ state }).blocks.at(-1)?.type).toBe("paragraph");
+  });
+
+  it("does not change what is saved", () => {
+    expect(plan().blocks).toEqual(BODY);
   });
 });
 
