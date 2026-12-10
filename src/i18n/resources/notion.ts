@@ -187,6 +187,9 @@ export const notionPane = {
   otherDestinations: "その他",
   overwritten: "上書きしました",
   overwrittenBodyKept: "上書きしました（本文はそのまま）",
+  refusal: {
+    lead: "今回の再送は実行されませんでした。前回の結果は、引き続き Notion で確認してください。",
+  },
   reloadForm: "フォームを再読み込み",
   requiredChoice: "必須のフィールドです。選択してください。",
   requiredField: "必須のフィールドです。値を入力してください。",

@@ -9,7 +9,10 @@ import { Tooltip } from "@/components/shared/Tooltip";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { NotionContentReason } from "@/popup/panes/notion/NotionClipContent";
-import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import {
+  NotionErrorNotice,
+  NotionRefusal,
+} from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionRecovery } from "@/popup/panes/notion/NotionRecovery";
 import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
 import {
@@ -58,11 +61,11 @@ function NotionExistingError({
 }): React.JSX.Element {
   if (error.kind === "unknown-outcome") {
     return (
-      <Stack spacing="small">
-        <p className="notion-error-message" role="alert">
+      <Stack role="alert" spacing="small">
+        <p className="notion-error-message">
           {t("notionPane.existing.unknownOutcome")}
         </p>
-        {rejection ? <NotionErrorNotice error={rejection} /> : null}
+        <NotionRefusal error={rejection} />
       </Stack>
     );
   }

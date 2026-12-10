@@ -51,8 +51,12 @@ export function NotionUnknownOutcome({
 
   return (
     <Stack spacing="small">
-      {error ? <NotionErrorNotice error={error} /> : null}
-      {rejection && !busy ? <NotionErrorNotice error={rejection} /> : null}
+      {error ? (
+        <NotionErrorNotice
+          error={error}
+          refusal={busy ? undefined : rejection}
+        />
+      ) : null}
       <p className="notion-outcome-context" ref={context} tabIndex={-1}>
         {t("notionPane.unknownOutcome.destination", {
           name: destinationName,

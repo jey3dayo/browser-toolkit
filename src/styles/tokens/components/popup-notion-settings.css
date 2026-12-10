@@ -244,6 +244,27 @@
   color: var(--color-danger);
 }
 
+.notion-refusal {
+  display: grid;
+  gap: var(--spacing-xs);
+  padding-inline-start: var(--spacing-md);
+  margin-block-start: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  border-inline-start: 2px solid var(--color-border-ui);
+}
+
+.notion-refusal > p {
+  margin: 0;
+}
+
+.notion-refusal-lead {
+  color: var(--color-text-muted);
+}
+
+.notion-refusal-reason {
+  color: var(--color-text);
+}
+
 .notion-form-row {
   position: relative;
 }
