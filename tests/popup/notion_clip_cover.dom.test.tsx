@@ -64,6 +64,25 @@ async function failImage() {
   });
 }
 
+function describedBy(element: HTMLElement): string {
+  return (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => dom.window.document.getElementById(id)?.textContent ?? "")
+    .join(" ")
+    .trim();
+}
+
+function exposedChangeButtons(): HTMLElement[] {
+  return [
+    ...dom.window.document.querySelectorAll<HTMLElement>("button"),
+  ].filter(
+    (button) =>
+      button.closest('[aria-hidden="true"]') === null &&
+      (button.getAttribute("aria-label") ?? button.textContent?.trim()) ===
+        "表紙を変更"
+  );
+}
+
 describe("Notion clip cover field", () => {
   it("shows the page image as a thumbnail that sends no referrer", async () => {
     await openClip({ "main-image": COVER });
@@ -74,7 +93,6 @@ describe("Notion clip cover field", () => {
     expect(coverThumb().dataset.state).toBe("image");
     expect(coverEditor()).toBeNull();
     expect(changeButton().textContent).toBe("変更");
-    expect(coverThumb().getAttribute("aria-label")).toBe("表紙を変更");
   });
 
   it("explains an empty cover in the title of a frame that says 表紙なし", async () => {
@@ -178,6 +196,46 @@ describe("Notion clip cover field", () => {
       await flush(dom.window);
     });
     expect(coverEditor()).toBeNull();
+  });
+
+  it.each([
+    [
+      "an image is shown",
+      { "main-image": COVER },
+      "表紙の画像を表示しています。",
+    ],
+    [
+      "the page has no cover image",
+      {},
+      "表紙なしで保存します。このページには表紙にできる画像がありません。",
+    ],
+    [
+      "the page could not be read",
+      "unavailable" as const,
+      "表紙なしで保存します。元ページの情報を取得できませんでした。",
+    ],
+  ])("announces the state once when %s", async (_state, images, expected) => {
+    await openClip(images);
+    expect(coverThumb().getAttribute("aria-hidden")).toBe("true");
+    expect(coverThumb().getAttribute("tabindex")).toBe("-1");
+    const buttons = exposedChangeButtons();
+    expect(buttons).toEqual([changeButton()]);
+    expect(describedBy(changeButton())).toBe(expected);
+  });
+
+  it("announces a cover that cannot be shown through the change button only", async () => {
+    await openClip({ "main-image": COVER });
+    await editCover("http://cdn.example.com/cover.jpg");
+    await click("完了");
+    expect(exposedChangeButtons()).toEqual([changeButton()]);
+    expect(describedBy(changeButton())).toContain("公開された https");
+    await failImage();
+    await click("表紙を変更");
+    await editCover(COVER);
+    await click("完了");
+    await failImage();
+    expect(exposedChangeButtons()).toEqual([changeButton()]);
+    expect(describedBy(changeButton())).toContain("読み込めませんでした");
   });
 
   it("opens the URL field from the thumbnail frame", async () => {

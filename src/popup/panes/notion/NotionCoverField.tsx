@@ -135,7 +135,7 @@ function CoverThumb({
   const showImage = Boolean(source) && !reason;
   return (
     <Button
-      aria-label={t("notionPane.coverChange")}
+      aria-hidden="true"
       className="notion-cover-thumb"
       data-state={showImage ? "image" : "empty"}
       disabled={disabled}
@@ -188,9 +188,8 @@ export function NotionCoverField({
   const errorId = `${id}-error`;
   const reasonId = `${id}-reason`;
   const reason = coverReason(value, failedUrl === value, missing);
-  const described = [reason ? reasonId : "", error ? errorId : ""]
-    .filter(Boolean)
-    .join(" ");
+  const status = reason || t("notionPane.coverImageStatus");
+  const described = [reasonId, error ? errorId : ""].filter(Boolean).join(" ");
 
   return (
     <Field
@@ -233,7 +232,7 @@ export function NotionCoverField({
             value={value}
           />
           <Button
-            aria-describedby={described || undefined}
+            aria-describedby={described}
             aria-label={t("notionPane.coverChange")}
             disabled={disabled}
             onClick={open}
@@ -244,11 +243,9 @@ export function NotionCoverField({
           >
             {t("notionPane.coverChangeLabel")}
           </Button>
-          {reason ? (
-            <span className="mbu-visually-hidden" id={reasonId}>
-              {reason}
-            </span>
-          ) : null}
+          <span className="mbu-visually-hidden" id={reasonId}>
+            {status}
+          </span>
         </div>
       )}
       {error ? (
