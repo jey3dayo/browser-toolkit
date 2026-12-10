@@ -93,34 +93,59 @@ describe("Notion clip cover field", () => {
 
   it("explains a page that could not be read in the title", async () => {
     await openClip("unavailable");
-    expect(coverThumb().textContent).toBe("表紙なし");
+    expect(coverThumb().textContent).toBe("取得不可");
     expect(coverThumb().title).toBe(
       "表紙なしで保存します。元ページの情報を取得できませんでした。"
     );
   });
 
-  it("shows 読み込めません instead of a broken image and keeps the URL", async () => {
+  it("shows 表示不可 instead of a broken image and keeps the URL", async () => {
     const clip = await openClip({ "main-image": COVER });
     await failImage();
     expect(thumbImage()).toBeNull();
-    expect(coverThumb().textContent).toBe("読み込めません");
+    expect(coverThumb().textContent).toBe("表示不可");
     expect(coverThumb().title).toContain("読み込めませんでした");
     await clickSave();
     expect(pageCreates(clip.requests)).toMatchObject([{ coverUrl: COVER }]);
   });
 
-  it("does not load a URL that is not http or https", async () => {
+  it.each([
+    "http://cdn.example.com/cover.jpg",
+    "https://192.0.2.1/cover.jpg",
+    "https://localhost/cover.jpg",
+    "javascript:alert(1)",
+    "data:image/png;base64,AAAA",
+  ])("does not request an image from %s", async (url) => {
     await openClip({ "main-image": COVER });
-    await editCover("javascript:alert(1)");
+    await editCover(url);
     await click("完了");
-    expect(thumbImage()).toBeNull();
-    expect(coverThumb().textContent).toBe("読み込めません");
-    expect(coverThumb().title).toContain("http または https");
+    expect(dom.window.document.querySelector("img")).toBeNull();
+    expect(coverThumb().textContent).toBe("表示不可");
+    expect(coverThumb().title).toContain("公開された https");
     await click("表紙を変更");
-    await editCover("data:image/png;base64,AAAA");
+    await editCover("https://cdn.example.com/public.jpg");
     await click("完了");
+    expect(thumbImage()?.getAttribute("src")).toBe(
+      "https://cdn.example.com/public.jpg"
+    );
+  });
+
+  it("tries the same URL again after reopening the field", async () => {
+    await openClip({ "main-image": COVER });
+    await failImage();
     expect(thumbImage()).toBeNull();
-    expect(dom.window.document.querySelector("img[src^='data:']")).toBeNull();
+    await click("表紙を変更");
+    await click("完了");
+    expect(thumbImage()?.getAttribute("src")).toBe(COVER);
+  });
+
+  it("opens the URL field from the thumbnail frame", async () => {
+    await openClip({ "main-image": COVER });
+    await act(async () => {
+      coverThumb().click();
+      await flush(dom.window);
+    });
+    expect(getInput("表紙")).toBe(dom.window.document.activeElement);
   });
 
   it("opens the URL field with focus and returns to the thumbnail on 完了", async () => {

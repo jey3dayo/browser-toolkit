@@ -5,13 +5,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { is } from "valibot";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Input } from "@/components/shared/Input";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { NotionFieldLabel } from "@/popup/panes/notion/NotionFieldLabel";
-import { NOTION_TEXT_LIMIT } from "@/schemas/notion";
+import {
+  NOTION_TEXT_LIMIT,
+  NotionExternalFileUrlSchema,
+} from "@/schemas/notion";
 
 export type NotionCoverMissing = "absent" | "unavailable";
 
@@ -33,12 +37,7 @@ const MISSING_REASONS = {
 } as const;
 
 function thumbnailSource(value: string): string | undefined {
-  try {
-    const { href, protocol } = new URL(value.trim());
-    return protocol === "https:" || protocol === "http:" ? href : undefined;
-  } catch {
-    return undefined;
-  }
+  return is(NotionExternalFileUrlSchema, value) ? value : undefined;
 }
 
 function useCoverFocus(editing: boolean) {
@@ -79,33 +78,68 @@ function coverReason(
   return failed ? t("notionPane.coverLoadFailed") : "";
 }
 
+function useImageEvents(onFail: () => void, onLoad: () => void) {
+  return useCallback(
+    (node: HTMLImageElement | null) => {
+      if (!node) {
+        return;
+      }
+      if (node.complete && node.naturalWidth > 0) {
+        onLoad();
+      }
+      node.addEventListener("error", onFail, { once: true });
+      node.addEventListener("load", onLoad, { once: true });
+      return () => {
+        node.removeEventListener("error", onFail);
+        node.removeEventListener("load", onLoad);
+      };
+    },
+    [onFail, onLoad]
+  );
+}
+
+function frameText(value: string, missing: NotionCoverMissing | undefined) {
+  if (value.trim() === "") {
+    return t(
+      missing === "unavailable"
+        ? "notionPane.coverUnavailableLabel"
+        : "notionPane.coverNone"
+    );
+  }
+  return t("notionPane.coverUnreadable");
+}
+
 function CoverThumb({
+  missing,
   onFail,
+  onOpen,
   reason,
   value,
 }: {
+  missing: NotionCoverMissing | undefined;
   onFail: () => void;
+  onOpen: () => void;
   reason: string;
   value: string;
 }): React.JSX.Element {
   const source = thumbnailSource(value);
-  const watchImage = useCallback(
-    (node: HTMLImageElement | null) => {
-      node?.addEventListener("error", onFail, { once: true });
-      return () => node?.removeEventListener("error", onFail);
-    },
-    [onFail]
-  );
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const onLoad = useCallback(() => setLoadedUrl(value), [value]);
+  const watchImage = useImageEvents(onFail, onLoad);
   const showImage = Boolean(source) && !reason;
   return (
-    <span
+    <Button
       className="notion-cover-thumb"
       data-state={showImage ? "image" : "empty"}
+      onClick={onOpen}
+      tabIndex={-1}
       title={reason || undefined}
+      type="button"
     >
       {showImage ? (
         <img
           alt={t("notionPane.coverImageAlt")}
+          data-loaded={loadedUrl === value ? "" : undefined}
           height={COVER_THUMB_HEIGHT}
           ref={watchImage}
           referrerPolicy="no-referrer"
@@ -113,13 +147,9 @@ function CoverThumb({
           width={COVER_THUMB_WIDTH}
         />
       ) : (
-        t(
-          value.trim() === ""
-            ? "notionPane.coverNone"
-            : "notionPane.coverUnreadable"
-        )
+        frameText(value, missing)
       )}
-    </span>
+    </Button>
   );
 }
 
@@ -136,10 +166,12 @@ export function NotionCoverField({
   const { input, target, trigger } = useCoverFocus(editing);
   const open = useCallback(() => {
     target.current = "input";
+    setFailedUrl(null);
     setEditing(true);
   }, [target]);
   const close = useCallback(() => {
     target.current = "trigger";
+    setFailedUrl(null);
     setEditing(false);
   }, [target]);
   const markFailed = useCallback(() => setFailedUrl(value), [value]);
@@ -184,7 +216,13 @@ export function NotionCoverField({
         </div>
       ) : (
         <div className="notion-cover">
-          <CoverThumb onFail={markFailed} reason={reason} value={value} />
+          <CoverThumb
+            missing={missing}
+            onFail={markFailed}
+            onOpen={open}
+            reason={reason}
+            value={value}
+          />
           <Button
             aria-describedby={described || undefined}
             aria-label={t("notionPane.coverChange")}

@@ -79,9 +79,10 @@ export const notionPane = {
   coverPlaceholder: "画像 URL を貼ると表紙になります",
   coverUnavailable:
     "表紙なしで保存します。元ページの情報を取得できませんでした。",
-  coverUnreadable: "読み込めません",
+  coverUnavailableLabel: "取得不可",
+  coverUnreadable: "表示不可",
   coverUnsupported:
-    "http または https の URL ではないため、画像を読み込みません。保存する URL は変わりません。",
+    "公開された https の画像 URL ではないため、読み込みません。保存する URL は変わりません。",
   createForm: "フォームを作成",
   destinationChips: "保存先の切り替え",
   detectionEnabled: "既存ページを検出する設定",

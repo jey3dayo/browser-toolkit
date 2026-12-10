@@ -19,13 +19,13 @@ import {
   createNotionStoryRuntime,
   form,
   type Scenario,
+  STORY_BROKEN_IMAGE,
   STORY_TAB_TITLE,
   STORY_TAB_URL,
   type StoryExtras,
   savedPage,
   schema,
   storyBody,
-  storyCoverImage,
   storyImageBlock,
   storyImages,
   TITLE_COLUMN,
@@ -413,13 +413,7 @@ export const ImageSourceFields: Story = {
     notify: { error: fn(), info: fn(), success: fn() },
     runtime: {
       ...createNotionStoryRuntime("success", imageSchema, imageForm),
-      readNotionArticle: async () =>
-        Result.succeed({
-          images: {
-            ...storyImages,
-            "main-image": storyCoverImage("icon128.png"),
-          },
-        }),
+      readNotionArticle: async () => Result.succeed({ images: storyImages }),
     },
     surface: "popup" as const,
   },
@@ -427,13 +421,11 @@ export const ImageSourceFields: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await selectForm(canvas);
-    const coverImage = storyCoverImage("icon128.png");
     const thumb = await canvas.findByRole("img", { name: "表紙の画像" });
-    await expect(thumb).toHaveAttribute("src", coverImage);
     await expect(thumb).toHaveAttribute("referrerpolicy", "no-referrer");
     await userEvent.click(canvas.getByRole("button", { name: "表紙を変更" }));
     await expect(canvas.getByRole("textbox", { name: "表紙" })).toHaveValue(
-      coverImage
+      storyImages["main-image"]
     );
     const icon = canvas.getByRole("textbox", { name: "アイコン" });
     await expect(icon).toHaveValue(storyImages["site-icon"]);
@@ -1761,8 +1753,35 @@ function clipCoverArgs(cover: string): Story["args"] {
   };
 }
 
+export const ClipCoverUnavailable: Story = {
+  args: {
+    ...storyArgs("success"),
+    direct: true,
+    runtime: {
+      ...createNotionStoryRuntime("success", schema, {
+        ...form,
+        coverSource: "main-image",
+      }),
+      readNotionArticle: async () => Result.fail("unavailable"),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("button", { name: "表紙を変更" });
+    const frame = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover-thumb"),
+      "cover frame"
+    );
+    await expect(frame).toHaveTextContent("取得不可");
+    await expect(frame).toHaveAttribute(
+      "title",
+      "表紙なしで保存します。元ページの情報を取得できませんでした。"
+    );
+  },
+};
+
 export const ClipCoverThumbnail: Story = {
-  args: clipCoverArgs(storyCoverImage("icon128.png")),
+  args: clipCoverArgs(storyImages["main-image"]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const thumb = await canvas.findByRole("img", { name: "表紙の画像" });
@@ -1787,7 +1806,7 @@ export const ClipCoverThumbnailDark: Story = {
 };
 
 export const ClipCoverLoadFailed: Story = {
-  args: clipCoverArgs(storyCoverImage("missing-cover.png")),
+  args: clipCoverArgs(STORY_BROKEN_IMAGE),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const frame = required(
@@ -1802,7 +1821,9 @@ export const ClipCoverLoadFailed: Story = {
       }),
       "cover frame"
     );
-    await expect(frame).toHaveTextContent("読み込めません");
+    await expect(frame).toHaveTextContent("表示不可");
+    await expect(frame.scrollHeight).toBeLessThanOrEqual(frame.clientHeight);
+    await expect(frame.getClientRects()).toHaveLength(1);
     await expect(frame).toHaveAttribute(
       "title",
       "この URL の画像を読み込めませんでした。保存する URL は変わりません。"
@@ -1810,7 +1831,7 @@ export const ClipCoverLoadFailed: Story = {
     await expect(canvas.queryByRole("img", { name: "表紙の画像" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "表紙を変更" }));
     await expect(canvas.getByRole("textbox", { name: "表紙" })).toHaveValue(
-      storyCoverImage("missing-cover.png")
+      STORY_BROKEN_IMAGE
     );
   },
 };
@@ -1821,11 +1842,24 @@ export const ClipCoverLoadFailedDark: Story = {
 };
 
 export const ClipCoverEditing: Story = {
-  args: clipCoverArgs(storyCoverImage("icon128.png")),
+  args: clipCoverArgs(storyImages["main-image"]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const change = await canvas.findByRole("button", { name: "表紙を変更" });
+    const footer = required(
+      canvasElement.querySelector(".notion-editor-footer"),
+      "footer"
+    );
+    const row = required(canvasElement.querySelector(".notion-cover"), "row");
+    const closedHeight = row.getBoundingClientRect().height;
+    const closedFooterTop = footer.getBoundingClientRect().top;
     await userEvent.click(change);
+    const edit = required(
+      canvasElement.querySelector(".notion-cover-edit"),
+      "editor row"
+    );
+    await expect(edit.getBoundingClientRect().height).toBe(closedHeight);
+    await expect(footer.getBoundingClientRect().top).toBe(closedFooterTop);
     const input = canvas.getByRole("textbox", { name: "表紙" });
     await expect(input).toHaveFocus();
     const done = canvas.getByRole("button", { name: "完了" });
@@ -1842,6 +1876,11 @@ export const ClipCoverEditing: Story = {
     await expect(
       await canvas.findByRole("button", { name: "表紙を変更" })
     ).toHaveFocus();
+    await expect(
+      canvasElement.querySelector(".notion-cover")?.getBoundingClientRect()
+        .height
+    ).toBe(closedHeight);
+    await expect(footer.getBoundingClientRect().top).toBe(closedFooterTop);
   },
 };
 

@@ -293,6 +293,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
   gap: var(--spacing-sm);
   align-items: center;
   min-width: 0;
+  min-height: var(--notion-cover-thumb-height);
 }
 
 .notion-cover-edit .form-control {
@@ -310,19 +311,23 @@ body:not(.is-options) .content-body .notion-editor-footer {
   height: var(--notion-cover-thumb-height);
   padding: var(--spacing-xs);
   overflow: hidden;
+  font: inherit;
   font-size: var(--font-size-sm);
   line-height: 1.3;
   color: var(--color-text-muted);
   text-align: center;
-  overflow-wrap: anywhere;
+  word-break: auto-phrase;
+  text-wrap: balance;
+  cursor: pointer;
   background: var(--color-surface);
-  border: 1px dashed var(--color-border-ui);
+  border: 1px dashed
+    color-mix(in oklab, var(--color-text-muted) 55%, transparent);
   border-radius: var(--radius-md);
 }
 
 .notion-cover-thumb[data-state="image"] {
   padding: 0;
-  border-style: solid;
+  border: 1px solid var(--color-border-ui);
 }
 
 .notion-cover-thumb img {
@@ -330,6 +335,12 @@ body:not(.is-options) .content-body .notion-editor-footer {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) ease-out;
+}
+
+.notion-cover-thumb img[data-loaded] {
+  opacity: 1;
 }
 
 .notion-editor-inputs textarea {
