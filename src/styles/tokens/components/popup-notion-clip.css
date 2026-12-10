@@ -283,6 +283,13 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-fields > .field {
+  --notion-label-line-height: 1.5;
+  --notion-label-line: calc(
+    var(--font-size-sm) *
+    var(--notion-label-line-height)
+  );
+  --notion-label-start: calc(var(--spacing-md) + var(--notion-border-width));
+
   grid-template-columns: var(--notion-field-label-width) minmax(0, 1fr);
   column-gap: var(--notion-field-column-gap);
   align-items: start;
@@ -292,21 +299,28 @@ body:not(.is-options) .content-body .notion-editor-footer {
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
-  padding: var(--input-padding);
+  padding-block: var(--spacing-md) 0;
   padding-inline: 0;
   font-size: var(--font-size-sm);
   font-weight: 500;
-  line-height: 1.5;
+  line-height: var(--notion-label-line-height);
   color: var(--color-text-muted);
-  border: var(--input-border);
-  border-color: transparent;
+  border: var(--notion-border-width) solid transparent;
+  border-block-end-width: 0;
   border-inline-width: 0;
   opacity: 1;
 }
 
-.notion-fields > .field:not(:has(> input[type="checkbox"])) > .field-name {
-  padding-block-end: 0;
-  border-block-end-width: 0;
+.notion-fields > .field:has(> input[type="checkbox"]) {
+  min-block-size: calc(
+    var(--notion-label-start) *
+    2 +
+    var(--notion-label-line)
+  );
+}
+
+.notion-fields > .field > textarea {
+  align-self: stretch;
 }
 
 .notion-fields > .field > :not(.field-name) {

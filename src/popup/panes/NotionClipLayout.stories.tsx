@@ -1128,6 +1128,12 @@ export const PopupLongNames: Story = {
           )
       )
     ).toEqual([tokenWidth(canvasElement, "--spacing-lg")]);
+    await expect(
+      Math.abs(
+        field.getBoundingClientRect().bottom -
+          controlOf(field).getBoundingClientRect().bottom
+      )
+    ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
     const short = required(
       canvas
         .getByRole("textbox", { name: TITLE_COLUMN })
