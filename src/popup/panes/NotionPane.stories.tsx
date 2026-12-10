@@ -1456,7 +1456,7 @@ export const SaveWebpageReady: Story = {
       canvasElement.querySelector<HTMLElement>(".notion-clip-excerpt-text"),
       "excerpt"
     );
-    await expect(excerpt).toBeVisible();
+    await waitFor(() => expect(excerpt).toBeVisible());
     await expect(excerpt).toHaveTextContent("一段落目");
     await expect(excerpt.closest(".notion-clip-excerpt")).toHaveTextContent(
       "保存する本文の抜粋：一段落目"

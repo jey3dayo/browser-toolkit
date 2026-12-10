@@ -69,6 +69,7 @@ const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
 const THREE_LINES = 54;
+const SPACING_SM = 8;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
 
@@ -1751,6 +1752,10 @@ async function expectExcerptContained(
   await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
     status.getBoundingClientRect().right
   );
+  const link = within(status).getByRole("button", { name: EDIT_CONTENT });
+  await expect(
+    text.getBoundingClientRect().top - link.getBoundingClientRect().bottom
+  ).toBeGreaterThanOrEqual(SPACING_SM);
   const frame = required(
     status.querySelector<HTMLElement>(".notion-clip-body-frame"),
     "frame"
@@ -1758,6 +1763,12 @@ async function expectExcerptContained(
   await expect(frame.getBoundingClientRect().height).toBeCloseTo(
     THREE_LINES,
     0
+  );
+  await waitFor(() => expect(text).toBeVisible());
+  await waitFor(() =>
+    expect(
+      getComputedStyle(required(text.parentElement, "excerpt box")).opacity
+    ).toBe("1")
   );
   await expect(contrast(text)).toBeGreaterThanOrEqual(CONTRAST_AA);
   await expect(
@@ -1844,6 +1855,92 @@ export const ExcerptKeepsHeightWhileLoading: Story = {
   },
 };
 
+let releaseHeadingBody: (
+  value: Result.Result<typeof storyBody, "empty">
+) => void = () => undefined;
+
+export const ExcerptFrameDroppedWithoutParagraph: Story = {
+  args: paneArgs(
+    webpageRuntime(webpageForm, {
+      readContent: () =>
+        new Promise((resolve) => {
+          releaseHeadingBody = resolve;
+        }),
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const group = canvas.getByRole("radiogroup", { name: "内容" });
+    const status = statusOf(group);
+    const link = within(status).getByRole("button", { name: EDIT_CONTENT });
+    const loading = status.getBoundingClientRect().height;
+    await expect(loading).toBeGreaterThan(
+      link.getBoundingClientRect().height + THREE_LINES
+    );
+    releaseHeadingBody(
+      Result.succeed({
+        blocks: [
+          {
+            heading_2: {
+              rich_text: [{ text: { content: "見出しだけ" }, type: "text" }],
+            },
+            type: "heading_2",
+          },
+        ],
+        truncated: false,
+      })
+    );
+    await bodyRead(canvas);
+    await expect(
+      canvasElement.querySelector(".notion-clip-body-frame")
+    ).toBeNull();
+    await expect(
+      canvasElement.querySelector(".notion-clip-excerpt")
+    ).toBeNull();
+    await expect(status.getBoundingClientRect().height).toBeCloseTo(
+      link.getBoundingClientRect().height,
+      0
+    );
+  },
+};
+
+function noExcerptStory(
+  reason: "empty" | "unavailable",
+  alertText: string
+): Story {
+  return {
+    args: paneArgs(
+      webpageRuntime(webpageForm, {
+        readContent: async () => Result.fail(reason),
+      })
+    ),
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      await loaded(canvas);
+      await expect(await canvas.findByRole("alert")).toHaveTextContent(
+        alertText
+      );
+      await expect(
+        canvasElement.querySelector(".notion-clip-body-frame")
+      ).toBeNull();
+      await expect(
+        canvasElement.querySelector(".notion-clip-excerpt")
+      ).toBeNull();
+      await noHorizontalScroll();
+    },
+  };
+}
+
+export const ExcerptAbsentWhenBodyEmpty: Story = noExcerptStory(
+  "empty",
+  "このページから本文を取り出せませんでした。"
+);
+export const ExcerptAbsentWhenReadFailed: Story = noExcerptStory(
+  "unavailable",
+  "本文を読み取れませんでした。"
+);
+
 export const ExcerptOnlyForWebpage: Story = {
   args: paneArgs(
     webpageRuntime(form, {
@@ -1858,7 +1955,9 @@ export const ExcerptOnlyForWebpage: Story = {
       canvasElement.querySelector(".notion-clip-excerpt")
     ).toBeNull();
     await userEvent.click(canvas.getByRole("radio", { name: "Web ページ" }));
-    await expect(await canvas.findByText("一段落目")).toBeVisible();
+    await waitFor(async () =>
+      expect(await canvas.findByText("一段落目")).toBeVisible()
+    );
     await userEvent.click(canvas.getByRole("radio", { name: "リンクのみ" }));
     await expect(
       canvasElement.querySelector(".notion-clip-excerpt")
