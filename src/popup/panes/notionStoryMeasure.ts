@@ -63,3 +63,31 @@ export function contrast(element: HTMLElement): number {
   );
   return (Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05);
 }
+
+export function lineLengths(element: HTMLElement): number[] {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const lines: { top: number; count: number }[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(node instanceof Text)) {
+      continue;
+    }
+    let offset = 0;
+    for (const character of node.data) {
+      const end = offset + character.length;
+      if (character.trim() !== "") {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, end);
+        const top = Math.round(range.getBoundingClientRect().top);
+        const line = lines.find((entry) => Math.abs(entry.top - top) < 3);
+        if (line) {
+          line.count += 1;
+        } else {
+          lines.push({ count: 1, top });
+        }
+      }
+      offset = end;
+    }
+  }
+  return lines.sort((a, b) => a.top - b.top).map(({ count }) => count);
+}

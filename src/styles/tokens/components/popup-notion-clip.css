@@ -26,6 +26,8 @@
 
 .notion-clip-heading .pane-title {
   min-width: 0;
+  word-break: auto-phrase;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
@@ -34,6 +36,12 @@
   flex: none;
   gap: var(--spacing-xs);
   align-items: stretch;
+}
+
+@container notion-clip-destination (max-width: 240px) {
+  .notion-clip-heading {
+    flex-wrap: wrap;
+  }
 }
 
 .notion-clip-edit {
@@ -358,6 +366,12 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-width: 0;
 }
 
+.notion-cover > .btn,
+.notion-cover-edit > .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .notion-cover-thumb {
   box-sizing: border-box;
   display: grid;
@@ -528,6 +542,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-field-label-name {
   min-width: 0;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 

@@ -310,6 +310,7 @@
   display: grid;
   gap: var(--spacing-xs);
   min-width: 0;
+  container: notion-clip-destination / inline-size;
 }
 
 .notion-destination-chips {

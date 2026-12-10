@@ -42,6 +42,7 @@ import {
   CONTRAST_AA,
   contrast,
   distinct,
+  lineLengths,
   required,
 } from "./notionStoryMeasure";
 
@@ -216,6 +217,10 @@ const meta = {
         optionsNarrow: {
           name: "Options 480×800",
           styles: { height: "800px", width: "480px" },
+        },
+        optionsNarrowest: {
+          name: "Options 380×800",
+          styles: { height: "800px", width: "380px" },
         },
         popupSize: {
           name: "Popup 800×600",
@@ -1238,13 +1243,87 @@ export const PopupLongNames: Story = {
   },
 };
 
+const NARROWEST_PANE_MAX_WIDTH = 160;
+
+async function expectNoOrphan(element: HTMLElement): Promise<void> {
+  const lines = lineLengths(element);
+  if (lines.length > 1) {
+    await expect(Math.min(...lines)).toBeGreaterThan(1);
+  }
+}
+
 export const NarrowLongNames: Story = {
   args: paneArgs(layoutRuntime(), "options"),
-  globals: { viewport: { value: "optionsNarrow" } },
+  globals: { viewport: { value: "optionsNarrowest" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    await expect(
+      required(
+        canvasElement.querySelector(".notion-fields"),
+        "fields"
+      ).getBoundingClientRect().width
+    ).toBeLessThan(NARROWEST_PANE_MAX_WIDTH);
     await expectWrappedLabel(longField(canvasElement));
+    const title = required(
+      canvasElement.querySelector<HTMLElement>(
+        ".notion-clip-heading .pane-title"
+      ),
+      "destination heading"
+    );
+    await expect(title.textContent).toBe("記事データベース");
+    await expect(lineLengths(title)).toEqual([8]);
+    await Promise.all(
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>(
+          ".notion-field-label-text"
+        ),
+      ].map(expectNoOrphan)
+    );
+    const change = canvas.getByRole("button", { name: "表紙を変更" });
+    const cardRight = cardOf(canvasElement).getBoundingClientRect().right;
+    await expect(lineLengths(change)).toEqual([2]);
+    await expect(change.getBoundingClientRect().right).toBeLessThanOrEqual(
+      cardRight
+    );
+    await userEvent.click(change);
+    const done = await canvas.findByRole("button", { name: "完了" });
+    await expect(lineLengths(done)).toEqual([2]);
+    await expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
+      cardRight
+    );
+  },
+};
+
+const ORPHAN_NAME = "記事を最後まで読んで内容を確認し終えた";
+
+const orphanSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "memo", name: ORPHAN_NAME, type: "rich_text" },
+  ],
+};
+
+const orphanForm: NotionForm = {
+  ...form,
+  fieldSources: [{ propertyId: "memo", source: "none", type: "rich_text" }],
+};
+
+export const UnmarkedLongLabelKeepsTwoLastCharacters: Story = {
+  args: paneArgs(createNotionStoryRuntime("success", orphanSchema, orphanForm)),
+  play: async ({ canvasElement }) => {
+    await loaded(within(canvasElement));
+    const text = required(
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>(
+          ".notion-field-label-text"
+        ),
+      ].find((element) => element.textContent === ORPHAN_NAME),
+      "unmarked long label"
+    );
+    await expect(lineLengths(text).length).toBeGreaterThan(2);
+    await expectNoOrphan(text);
   },
 };
 
