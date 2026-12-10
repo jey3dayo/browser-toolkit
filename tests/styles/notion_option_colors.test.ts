@@ -14,6 +14,12 @@ const LIGHT_DARK_PAIR =
   /^light-dark\( ?(var\(--[\w-]+\)), (var\(--[\w-]+\)) ?\)$/u;
 const DOT_SIZE_RULE =
   /inline-size: var\(--notion-option-dot-size\);\s*block-size: var\(--notion-option-dot-size\)/u;
+const FORCED_COLORS_BLOCK =
+  /@media \(forced-colors: active\) \{([\s\S]*?\n\})\n/u;
+const OPTION_OUTLINE =
+  /\.chip-option \{[^}]*outline: 1px solid CanvasText;[^}]*box-shadow: none;/u;
+const OPTION_DOT =
+  /\.option-dot \{[^}]*forced-color-adjust: none;[^}]*background: CanvasText;/u;
 const PIXELS = /^\d+px$/u;
 const RAW_HEX = /#[\da-f]{3,8}/iu;
 const COLORS = NOTION_OPTION_COLORS.filter((color) => color !== "default");
@@ -130,6 +136,17 @@ describe("Notion option color tokens", () => {
     expect(read("popup-controls.css")).toContain(
       "--choice-pill-dot: var(--notion-option-dot-size);"
     );
+  });
+
+  it("keeps the option border and dot visible under forced colors", () => {
+    const css = fs.readFileSync(
+      path.join(TOKENS, "components", "popup.css"),
+      "utf8"
+    );
+    const block = FORCED_COLORS_BLOCK.exec(css)?.[1];
+    expect(block).toBeDefined();
+    expect(block).toMatch(OPTION_OUTLINE);
+    expect(block).toMatch(OPTION_DOT);
   });
 
   describe.each(COLORS)("%s", (color) => {

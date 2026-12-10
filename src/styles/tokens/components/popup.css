@@ -93,6 +93,20 @@
   --option-dot: var(--notion-option-red-dot);
 }
 
+@media (forced-colors: active) {
+  .chip-option {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+    box-shadow: none;
+  }
+
+  .chip-option::before,
+  .option-dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
 .chip-neutral {
   color: var(--color-text);
   background: var(--color-surface-2);
