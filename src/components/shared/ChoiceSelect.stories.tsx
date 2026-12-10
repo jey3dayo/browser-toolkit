@@ -26,6 +26,7 @@ function createLabel(name: string): string {
 
 type ChoiceSelectStoryProps = {
   colors?: boolean;
+  disabled?: boolean;
   initialSelected?: string;
   mode: "multiple" | "single";
   onRequest?: (name: string) => void;
@@ -35,6 +36,7 @@ type ChoiceSelectStoryProps = {
 
 function ChoiceSelectStory({
   colors,
+  disabled,
   initialSelected,
   mode,
   onRequest,
@@ -73,6 +75,7 @@ function ChoiceSelectStory({
     <ChoiceSelect
       clearLabel="クリア"
       create={create}
+      disabled={disabled}
       emptyMessage="候補がありません"
       id="choice-select-story"
       onSelect={selectSingle}
@@ -95,6 +98,7 @@ function getItems(): HTMLElement[] {
 const meta = {
   argTypes: {
     colors: { control: "boolean" },
+    disabled: { control: "boolean" },
     initialSelected: { control: false },
     mode: { control: false },
     onRequest: { control: false },
@@ -221,6 +225,42 @@ export const StatusPill: Story = {
       expect(getComputedStyle(pill).visibility).toBe("hidden");
     });
   },
+};
+
+function expectPillDimmedLikeInput(canvasElement: HTMLElement) {
+  const input = within(canvasElement).getByRole("combobox");
+  const pill = canvasElement.querySelector(".mbu-choice-select-pill");
+  if (!pill) {
+    throw new Error("status pill is missing");
+  }
+  expect(input).toBeDisabled();
+  const dimmed = Number.parseFloat(getComputedStyle(input).opacity);
+  expect(dimmed).toBeLessThan(1);
+  expect(Number.parseFloat(getComputedStyle(pill).opacity)).toBe(dimmed);
+}
+
+export const StatusPillDisabled: Story = {
+  args: {
+    colors: true,
+    disabled: true,
+    initialSelected: "blue",
+    mode: "single",
+    valuePill: true,
+  },
+  globals: { theme: "light" },
+  play: ({ canvasElement }) => expectPillDimmedLikeInput(canvasElement),
+};
+
+export const StatusPillDisabledDark: Story = {
+  args: {
+    colors: true,
+    disabled: true,
+    initialSelected: "blue",
+    mode: "single",
+    valuePill: true,
+  },
+  globals: { theme: "dark" },
+  play: ({ canvasElement }) => expectPillDimmedLikeInput(canvasElement),
 };
 
 export const RequiredSingle: Story = {

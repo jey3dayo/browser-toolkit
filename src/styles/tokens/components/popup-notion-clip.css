@@ -411,6 +411,9 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-editor-inputs textarea:disabled,
 .notion-editor-inputs .notion-select-trigger:disabled,
 .notion-editor-inputs
+  .mbu-choice-select-input:has(input:disabled)
+  .mbu-choice-select-pill,
+.notion-editor-inputs
   .mbu-choice-select-chips:has(.mbu-choice-select-chips-input:disabled) {
   opacity: 0.55;
 }

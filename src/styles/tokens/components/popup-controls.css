@@ -32,7 +32,8 @@
 }
 
 .form-control:disabled,
-.form-control[aria-disabled="true"] {
+.form-control[aria-disabled="true"],
+.mbu-choice-select-input:has(input:disabled) .mbu-choice-select-pill {
   cursor: not-allowed;
   opacity: 0.6;
 }
