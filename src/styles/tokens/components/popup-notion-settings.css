@@ -206,7 +206,9 @@
 
 .notion-existing-header > .notion-outcome-context {
   min-width: 0;
+  font-size: var(--font-size-lg);
   font-weight: 650;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 

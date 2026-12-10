@@ -1124,6 +1124,28 @@ export const ExistingPagesManyDark: Story = {
     await expect(
       Math.abs(textLeft(destinationLink) - textLeft(question))
     ).toBeLessThan(0.5);
+    const destinationName = required(
+      canvasElement.querySelector<HTMLElement>(
+        ".notion-clip-heading .pane-title"
+      ),
+      "destination name"
+    );
+    const questionStyle = getComputedStyle(question);
+    const nameStyle = getComputedStyle(destinationName);
+    await expect(
+      Number.parseFloat(questionStyle.fontSize)
+    ).toBeGreaterThanOrEqual(Number.parseFloat(nameStyle.fontSize));
+    await expect(questionStyle.fontWeight).toBe(nameStyle.fontWeight);
+    await expect(Number.parseFloat(questionStyle.fontSize)).toBeGreaterThan(
+      Number.parseFloat(
+        getComputedStyle(
+          required(
+            canvasElement.querySelector<HTMLElement>(".notion-existing-title"),
+            "existing title"
+          )
+        ).fontSize
+      )
+    );
     destinationLink.focus();
     await expect(focusRingLeft(destinationLink)).toBeGreaterThanOrEqual(
       clipLeft(destinationLink)
