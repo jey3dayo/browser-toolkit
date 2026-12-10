@@ -110,8 +110,14 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-fields-card,
+.notion-clip-action,
+.notion-fields {
+  --notion-border-width: 1px;
+}
+
+.notion-fields-card,
 .notion-clip-action {
-  --notion-card-inset: calc(var(--spacing-lg) + 1px);
+  --notion-card-inset: calc(var(--spacing-lg) + var(--notion-border-width));
   --notion-field-column-gap: var(--spacing-lg);
   --notion-field-name-width: calc(var(--spacing-xl) * 6);
   --notion-field-label-width: calc(
@@ -127,7 +133,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-width: 0;
   padding: var(--spacing-lg);
   background: var(--color-surface);
-  border: 1px solid var(--color-border-ui);
+  border: var(--notion-border-width) solid var(--color-border-ui);
   border-radius: var(--radius-lg);
 }
 
