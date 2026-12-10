@@ -29,8 +29,8 @@
 .chip-option::before,
 .option-dot {
   flex: none;
-  inline-size: 8px;
-  block-size: 8px;
+  inline-size: var(--notion-option-dot-size);
+  block-size: var(--notion-option-dot-size);
   background: var(--option-dot, var(--color-text-muted));
   border-radius: var(--radius-pill);
 }
@@ -91,6 +91,20 @@
   --option-bg: var(--notion-option-red-bg);
   --option-fg: var(--notion-option-red-fg);
   --option-dot: var(--notion-option-red-dot);
+}
+
+@media (forced-colors: active) {
+  .chip-option {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+    box-shadow: none;
+  }
+
+  .chip-option::before,
+  .option-dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 .chip-neutral {

@@ -895,6 +895,61 @@ export const RequiredMarkStaysWithLastCharacter: Story = {
   },
 };
 
+const KATAKANA_REQUIRED = "閲覧数のランキング";
+
+const katakanaSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "ranking", name: KATAKANA_REQUIRED, type: "rich_text" },
+  ],
+};
+
+const katakanaForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "ranking", required: true }],
+  fieldSources: [{ propertyId: "ranking", source: "none", type: "rich_text" }],
+};
+
+export const RequiredMarkStaysWithLastWord: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", katakanaSchema, katakanaForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const field = required(
+      canvas
+        .getByRole("textbox", { name: `${KATAKANA_REQUIRED} *` })
+        .closest<HTMLElement>(".field"),
+      "nine-character required field"
+    );
+    const text = required(
+      field.querySelector<HTMLElement>(".notion-field-label-text"),
+      "label text"
+    );
+    const end = required(
+      field.querySelector<HTMLElement>(".notion-field-label-end"),
+      "last word with the mark"
+    );
+    const mark = required(
+      field.querySelector<HTMLElement>(".notion-field-label-mark"),
+      "required mark"
+    ).getBoundingClientRect();
+    await expect(end.textContent).toBe("ランキング *");
+    await expect(end.getClientRects()).toHaveLength(1);
+    await expect(
+      distinct([...text.getClientRects()].map((rect) => rect.top)).length
+    ).toBe(2);
+    await expect(
+      Math.abs(mark.top - end.getBoundingClientRect().top)
+    ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+    await expect(mark.right).toBeLessThanOrEqual(
+      labelOf(field).getBoundingClientRect().right
+    );
+  },
+};
+
 const UNBROKEN_REQUIRED = `ID ${"W".repeat(80)}`;
 
 const unbrokenSchema: NotionDatabaseSchema = {
@@ -923,7 +978,10 @@ async function expectCheckboxCentered(checkbox: HTMLElement): Promise<void> {
   const middle = (rect: DOMRect) => rect.top + rect.height / 2;
   const box = middle(checkbox.getBoundingClientRect());
   await expect(
-    Math.abs(box - middle(text.getBoundingClientRect()))
+    Math.abs(
+      box -
+        middle(required(text.getClientRects()[0], "first line of the label"))
+    )
   ).toBeLessThanOrEqual(1);
   await expect(
     Math.abs(
@@ -1054,6 +1112,88 @@ function longField(root: HTMLElement): HTMLElement {
   );
 }
 
+const CHECKBOX_LONG_NAME = "記事を最後まで読んで内容を確認し終えたかどうか";
+
+const checkboxSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "done", name: CHECKBOX_LONG_NAME, type: "checkbox" },
+    { id: "after", name: "出典", type: "rich_text" },
+  ],
+};
+
+const checkboxForm: NotionForm = {
+  ...form,
+  fieldSources: [
+    { propertyId: "done", source: "none", type: "checkbox" },
+    { propertyId: "after", source: "none", type: "rich_text" },
+  ],
+};
+
+export const CheckboxWithWrappedLabel: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", checkboxSchema, checkboxForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const checkbox = canvas.getByRole("checkbox", { name: CHECKBOX_LONG_NAME });
+    const field = required(checkbox.closest<HTMLElement>(".field"), "field");
+    const text = required(
+      field.querySelector<HTMLElement>(".notion-field-label-text"),
+      "label text"
+    );
+    await expect(
+      distinct([...text.getClientRects()].map((rect) => rect.top)).length
+    ).toBeGreaterThan(2);
+    await expectCheckboxCentered(checkbox);
+    const fields = fieldsOf(canvasElement);
+    await expect(
+      distinct(
+        fields
+          .slice(1)
+          .map(
+            (next, index) =>
+              next.getBoundingClientRect().top -
+              fields[index].getBoundingClientRect().bottom
+          )
+      )
+    ).toEqual([tokenWidth(canvasElement, "--spacing-lg")]);
+    await expect(
+      Math.abs(
+        field.getBoundingClientRect().bottom -
+          required([...text.getClientRects()].at(-1), "last line").bottom
+      )
+    ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE + 3);
+  },
+};
+
+export const CheckboxStacksWithoutOffset: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", checkboxSchema, checkboxForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const checkbox = canvas.getByRole("checkbox", { name: CHECKBOX_LONG_NAME });
+    const field = required(checkbox.closest<HTMLElement>(".field"), "field");
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields container"
+    );
+    fields.style.width = `${STACKED_MAX_WIDTH}px`;
+    const rowGap = Number.parseFloat(getComputedStyle(field).rowGap);
+    await expect(
+      checkbox.getBoundingClientRect().top -
+        labelOf(field).getBoundingClientRect().bottom
+    ).toBeCloseTo(rowGap, 0);
+    await expect(getComputedStyle(checkbox).marginBlockStart).toBe("0px");
+    fields.style.width = `${STACKED_MAX_WIDTH + 1}px`;
+    await expectCheckboxCentered(checkbox);
+  },
+};
+
 export const PopupLongNames: Story = {
   args: paneArgs(layoutRuntime()),
   play: async ({ canvasElement }) => {
@@ -1073,6 +1213,12 @@ export const PopupLongNames: Story = {
           )
       )
     ).toEqual([tokenWidth(canvasElement, "--spacing-lg")]);
+    await expect(
+      Math.abs(
+        field.getBoundingClientRect().bottom -
+          controlOf(field).getBoundingClientRect().bottom
+      )
+    ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
     const short = required(
       canvas
         .getByRole("textbox", { name: TITLE_COLUMN })
