@@ -38,7 +38,7 @@
   align-items: stretch;
 }
 
-@container notion-clip-destination (max-width: 240px) {
+@container notion-clip-destination (max-width: 300px) {
   .notion-clip-heading {
     flex-wrap: wrap;
   }
@@ -353,6 +353,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-cover,
 .notion-cover-edit {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-sm);
   align-items: center;
   min-width: 0;
@@ -360,7 +361,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-cover-edit .form-control {
-  flex: 1;
+  flex: 1 1 calc(var(--spacing-xl) * 5);
   min-width: 0;
 }
 

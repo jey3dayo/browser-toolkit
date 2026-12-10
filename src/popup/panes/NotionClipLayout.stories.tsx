@@ -218,6 +218,10 @@ const meta = {
           name: "Options 480×800",
           styles: { height: "800px", width: "480px" },
         },
+        optionsNarrower: {
+          name: "Options 350×800",
+          styles: { height: "800px", width: "350px" },
+        },
         optionsNarrowest: {
           name: "Options 380×800",
           styles: { height: "800px", width: "380px" },
@@ -1295,6 +1299,53 @@ export const NarrowLongNames: Story = {
     await expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
       cardRight
     );
+  },
+};
+
+async function expectInside(
+  element: HTMLElement,
+  fields: HTMLElement
+): Promise<void> {
+  element.focus();
+  await expect(element.matches(":focus-visible")).toBe(true);
+  const style = getComputedStyle(element);
+  const ring =
+    Number.parseFloat(style.outlineOffset) +
+    Number.parseFloat(style.outlineWidth);
+  const { right } = element.getBoundingClientRect();
+  await expect(right).toBeLessThanOrEqual(fields.getBoundingClientRect().right);
+  await expect(right + ring).toBeLessThanOrEqual(
+    required(
+      fields.closest<HTMLElement>(".notion-fields-card"),
+      "fields card"
+    ).getBoundingClientRect().right
+  );
+}
+
+export const NarrowerCoverButtonWraps: Story = {
+  args: paneArgs(layoutRuntime(), "options"),
+  globals: { viewport: { value: "optionsNarrower" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields"
+    );
+    const change = canvas.getByRole("button", { name: "表紙を変更" });
+    const thumb = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover-thumb"),
+      "cover thumbnail"
+    );
+    await expect(lineLengths(change)).toEqual([2]);
+    await expectInside(change, fields);
+    await expect(change.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      thumb.getBoundingClientRect().bottom
+    );
+    await userEvent.click(change);
+    const done = await canvas.findByRole("button", { name: "完了" });
+    await expect(lineLengths(done)).toEqual([2]);
+    await expectInside(done, fields);
   },
 };
 

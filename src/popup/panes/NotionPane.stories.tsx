@@ -1080,6 +1080,16 @@ export const ExistingPageCloseTooltipInViewport: Story = {
   },
 };
 
+const MAX_TABS = 12;
+
+async function tabTo(target: HTMLElement, remaining = MAX_TABS): Promise<void> {
+  if (target.ownerDocument.activeElement === target || remaining === 0) {
+    return;
+  }
+  await userEvent.tab();
+  await tabTo(target, remaining - 1);
+}
+
 export const ExistingPagesManyDark: Story = {
   args: detectionArgs({
     existing: [
@@ -1147,7 +1157,11 @@ export const ExistingPagesManyDark: Story = {
         ).fontSize
       )
     );
-    destinationLink.focus();
+    await tabTo(destinationLink);
+    await expect(destinationLink.matches(":focus-visible")).toBe(true);
+    await expect(
+      Number.parseFloat(getComputedStyle(destinationLink).outlineWidth)
+    ).toBeGreaterThan(0);
     await expect(focusRingLeft(destinationLink)).toBeGreaterThanOrEqual(
       clipLeft(destinationLink)
     );
@@ -2244,6 +2258,44 @@ export const ClipLongDestination: Story = {
     ).toBeLessThanOrEqual(
       canvasElement.ownerDocument.documentElement.clientWidth
     );
+  },
+};
+
+const SWEEP_FROM = 440;
+const SWEEP_TO = 200;
+const HEADING_LINE_HEIGHT = 1.5;
+
+export const ClipLongDestinationHeightIsContinuous: Story = {
+  ...ClipLongDestination,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole("heading", {
+      name: LONG_DESTINATION,
+    });
+    const frame = required(
+      [...canvasElement.children].find(
+        (child): child is HTMLElement => child instanceof HTMLElement
+      ),
+      "decorator frame"
+    );
+    const destination = required(
+      heading.closest<HTMLElement>(".notion-clip-destination"),
+      "destination block"
+    );
+    const line =
+      Number.parseFloat(getComputedStyle(heading).fontSize) *
+      HEADING_LINE_HEIGHT;
+    const heights = Array.from(
+      { length: SWEEP_FROM - SWEEP_TO + 1 },
+      (_, index) => {
+        frame.style.maxWidth = `${SWEEP_FROM - index}px`;
+        return destination.getBoundingClientRect().height;
+      }
+    );
+    const steps = heights
+      .slice(1)
+      .map((height, index) => Math.abs(height - heights[index]));
+    await expect(Math.max(...steps)).toBeLessThanOrEqual(line + 1);
   },
 };
 
