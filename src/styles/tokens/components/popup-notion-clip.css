@@ -554,6 +554,14 @@ body:not(.is-options) .content-body .notion-editor-footer {
   .notion-fields > .field > :not(.field-name) {
     grid-column: 1;
   }
+
+  .notion-fields > .field:has(> input[type="checkbox"]) {
+    min-block-size: 0;
+  }
+
+  .notion-fields > .field > input[type="checkbox"] {
+    margin-block-start: 0;
+  }
 }
 
 .notion-more-fields {

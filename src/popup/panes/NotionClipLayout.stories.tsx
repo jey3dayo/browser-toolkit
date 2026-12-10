@@ -1169,6 +1169,31 @@ export const CheckboxWithWrappedLabel: Story = {
   },
 };
 
+export const CheckboxStacksWithoutOffset: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", checkboxSchema, checkboxForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const checkbox = canvas.getByRole("checkbox", { name: CHECKBOX_LONG_NAME });
+    const field = required(checkbox.closest<HTMLElement>(".field"), "field");
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields container"
+    );
+    fields.style.width = `${STACKED_MAX_WIDTH}px`;
+    const rowGap = Number.parseFloat(getComputedStyle(field).rowGap);
+    await expect(
+      checkbox.getBoundingClientRect().top -
+        labelOf(field).getBoundingClientRect().bottom
+    ).toBeCloseTo(rowGap, 0);
+    await expect(getComputedStyle(checkbox).marginBlockStart).toBe("0px");
+    fields.style.width = `${STACKED_MAX_WIDTH + 1}px`;
+    await expectCheckboxCentered(checkbox);
+  },
+};
+
 export const PopupLongNames: Story = {
   args: paneArgs(layoutRuntime()),
   play: async ({ canvasElement }) => {
