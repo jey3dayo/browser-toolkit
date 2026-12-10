@@ -384,12 +384,6 @@
   border-color: var(--color-primary);
 }
 
-.notion-destination-chip:focus-visible {
-  outline: var(--focus-ring);
-  outline-color: var(--color-primary);
-  outline-offset: var(--focus-ring-offset);
-}
-
 .notion-destination-chip:disabled {
   cursor: not-allowed;
   opacity: 0.6;

@@ -69,7 +69,7 @@ function DestinationToggle({
   return (
     <Toggle
       aria-label={name}
-      className="notion-destination-chip"
+      className="notion-destination-chip notion-clip-focus-ring"
       onFocus={focus}
       tabIndex={tabStop ? 0 : -1}
       title={title ?? (truncated ? name : undefined)}
@@ -141,7 +141,7 @@ export function NotionDestinationChips({
           ))}
         </ToggleGroup>
         <Button
-          className="notion-destination-chip"
+          className="notion-destination-chip notion-clip-focus-ring"
           disabled={disabled}
           onClick={onOther}
           type="button"

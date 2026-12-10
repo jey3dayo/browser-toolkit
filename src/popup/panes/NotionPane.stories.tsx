@@ -36,6 +36,7 @@ import {
 import {
   clipLeft,
   focusRingLeft,
+  outlineContrast,
   required,
   tabTo,
   textLeft,
@@ -433,6 +434,7 @@ export const ImageSourceFields: Story = {
       required(coverImage(canvasElement), "cover image")
     );
     await expect(thumb).toHaveAttribute("referrerpolicy", "no-referrer");
+    await expect(getComputedStyle(thumb).objectFit).toBe("cover");
     const change = canvas.getByRole("button", { name: "アイコンを変更" });
     const avatar = canvas.getByRole("button", { name: "著者画像を変更" });
     const row = required(change.closest(".field"), "icon row");
@@ -442,10 +444,8 @@ export const ImageSourceFields: Story = {
     );
     await expect(frame).toHaveAttribute("aria-hidden", "true");
     await expect(frame).toHaveAttribute("tabindex", "-1");
-    await expect(frame.querySelector("img")).toHaveAttribute(
-      "referrerpolicy",
-      "no-referrer"
-    );
+    const iconImage = required(frame.querySelector("img"), "icon thumbnail");
+    await expect(iconImage).toHaveAttribute("referrerpolicy", "no-referrer");
     await waitFor(async () => {
       await expect(change).toHaveAccessibleDescription(
         "画像を表示しています。"
@@ -454,6 +454,13 @@ export const ImageSourceFields: Story = {
         "画像を表示しています。"
       );
     });
+    const avatarImage = required(
+      avatar.closest(".field")?.querySelector("img"),
+      "avatar thumbnail"
+    );
+    await expect(
+      [iconImage, avatarImage].map((image) => getComputedStyle(image).objectFit)
+    ).toEqual(["contain", "contain"]);
     await expect(
       canvas.queryByRole("textbox", { name: "アイコン" })
     ).toBeNull();
@@ -506,6 +513,44 @@ export const ImageSourceFields: Story = {
     await expect(iconDone).toBeVisible();
     await userEvent.click(iconDone);
   },
+};
+
+async function expectImageUrlFocusRing(control: HTMLElement) {
+  await expect(control).toHaveFocus();
+  await expect(control.matches(":focus-visible")).toBe(true);
+  const { outlineStyle, outlineWidth, outlineOffset } =
+    getComputedStyle(control);
+  await expect(outlineStyle).toBe("solid");
+  await expect(outlineWidth).toBe("2px");
+  await expect(outlineOffset).toBe("2px");
+  await expect(outlineContrast(control)).toBeGreaterThanOrEqual(3);
+}
+
+export const ImageUrlFieldFocus: Story = {
+  args: ImageSourceFields.args,
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const change = await canvas.findByRole("button", {
+      name: "アイコンを変更",
+    });
+    await tabTo(change);
+    await expectImageUrlFocusRing(change);
+    await userEvent.keyboard("{Enter}");
+    const url = canvas.getByRole("textbox", { name: "アイコン" });
+    await userEvent.tab();
+    await expectImageUrlFocusRing(
+      canvas.getByRole("button", { name: "完了（アイコン）" })
+    );
+    await userEvent.tab({ shift: true });
+    await expectImageUrlFocusRing(url);
+  },
+};
+
+export const ImageUrlFieldFocusDark: Story = {
+  ...ImageUrlFieldFocus,
+  globals: { theme: "dark" },
 };
 
 export const ImageSourceFieldLoadFailed: Story = {

@@ -440,6 +440,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
   opacity: 1;
 }
 
+.notion-image-url-thumb[data-kind="files"] img {
+  object-fit: contain;
+}
+
 .notion-editor-inputs textarea {
   min-height: calc(var(--notion-row-button-size) * 2);
   resize: vertical;
@@ -465,6 +469,10 @@ body:not(.is-options) .content-body .notion-editor-footer {
 .notion-editor-inputs .notion-select-trigger:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
+}
+
+.notion-clip-focus-ring:focus-visible:not(:disabled) {
+  outline-color: var(--color-primary);
 }
 
 .notion-editor-inputs .form-control[aria-invalid="true"],

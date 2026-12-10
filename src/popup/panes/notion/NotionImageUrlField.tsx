@@ -146,6 +146,7 @@ function keepFocus(event: MouseEvent<HTMLElement>) {
 function ImageThumb({
   disabled,
   fallback,
+  kind,
   loaded,
   onFail,
   onLoad,
@@ -154,6 +155,7 @@ function ImageThumb({
 }: {
   disabled: boolean | undefined;
   fallback: ReturnType<typeof previewFallback>;
+  kind: ImageFieldKind;
   loaded: boolean;
   onFail: () => void;
   onLoad: () => void;
@@ -164,7 +166,8 @@ function ImageThumb({
   return (
     <Button
       aria-hidden="true"
-      className="notion-image-url-thumb"
+      className="notion-image-url-thumb notion-clip-focus-ring"
+      data-kind={kind}
       data-state={fallback ? "empty" : "image"}
       disabled={disabled}
       onClick={onOpen}
@@ -263,6 +266,7 @@ export function NotionImageUrlField({
             <Input
               aria-describedby={error ? errorId : undefined}
               aria-invalid={error ? true : undefined}
+              className="notion-clip-focus-ring"
               disabled={disabled}
               id={`${id}-input`}
               maxLength={NOTION_TEXT_LIMIT}
@@ -281,6 +285,7 @@ export function NotionImageUrlField({
           </div>
           <Button
             aria-label={t("notionPane.imageUrl.doneFor", { name: label })}
+            className="notion-clip-focus-ring"
             onClick={close}
             onKeyDown={onEscape}
             size="small"
@@ -295,6 +300,7 @@ export function NotionImageUrlField({
           <ImageThumb
             disabled={disabled}
             fallback={fallback}
+            kind={kind}
             loaded={loaded}
             onFail={markFailed}
             onLoad={markLoaded}
@@ -304,6 +310,7 @@ export function NotionImageUrlField({
           <Button
             aria-describedby={described || undefined}
             aria-label={t("notionPane.imageUrl.change", { name: label })}
+            className="notion-clip-focus-ring"
             disabled={disabled}
             onClick={open}
             ref={trigger}
