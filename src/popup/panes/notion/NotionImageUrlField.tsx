@@ -7,43 +7,58 @@ import {
   useState,
 } from "react";
 import { is } from "valibot";
+import type { IconName } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Field } from "@/components/shared/Field";
 import { Input } from "@/components/shared/Input";
 import { Hint } from "@/components/shared/Typography";
-import { t } from "@/i18n";
+import { type TranslationKey, t } from "@/i18n";
 import { NotionFieldLabel } from "@/popup/panes/notion/NotionFieldLabel";
 import {
   NOTION_TEXT_LIMIT,
   NotionExternalFileUrlSchema,
 } from "@/schemas/notion";
 
-export type NotionCoverMissing = "absent" | "unavailable";
+type ImageFieldKind = "cover" | "files";
+export type NotionImageMissing = "absent" | "unavailable" | "unset";
 
-type NotionCoverFieldProps = {
+type NotionImageUrlFieldProps = {
   disabled?: boolean;
   error?: string;
+  icon?: IconName;
   id: string;
-  missing?: NotionCoverMissing;
+  kind: ImageFieldKind;
+  label: string;
+  missing?: NotionImageMissing;
   onChange: (value: string) => void;
+  required?: boolean;
+  supplement?: React.ReactNode;
   value: string;
 };
 
 type ImageOutcome = { kind: "failed" | "loaded"; url: string };
 
-const COVER_THUMB_WIDTH = 64;
-const COVER_THUMB_HEIGHT = 48;
+const THUMB_WIDTH = 64;
+const THUMB_HEIGHT = 48;
 
 const MISSING_REASONS = {
-  absent: "notionPane.coverFallback",
-  unavailable: "notionPane.coverUnavailable",
-} as const;
+  cover: {
+    absent: "notionPane.coverFallback",
+    unavailable: "notionPane.coverUnavailable",
+    unset: "notionPane.coverOmitted",
+  },
+  files: {
+    absent: "notionPane.imageUrl.absent",
+    unavailable: "notionPane.imageUrl.unavailable",
+    unset: "notionPane.imageUrl.omitted",
+  },
+} satisfies Record<ImageFieldKind, Record<NotionImageMissing, TranslationKey>>;
 
 function thumbnailSource(value: string): string | undefined {
   return is(NotionExternalFileUrlSchema, value) ? value : undefined;
 }
 
-function useCoverFocus(editing: boolean) {
+function useImageFieldFocus(editing: boolean) {
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLElement>(null);
   const target = useRef<"input" | "trigger" | null>(null);
@@ -67,18 +82,37 @@ function closeOnEscape(close: () => void) {
   };
 }
 
-function coverReason(
+function previewFallback(
+  kind: ImageFieldKind,
   value: string,
+  source: string | undefined,
   failed: boolean,
-  missing: NotionCoverMissing | undefined
-): string {
+  missing: NotionImageMissing
+): { reason: string; text: string } | undefined {
   if (value.trim() === "") {
-    return t(missing ? MISSING_REASONS[missing] : "notionPane.coverOmitted");
+    return {
+      reason: t(MISSING_REASONS[kind][missing]),
+      text:
+        missing === "unavailable"
+          ? t("notionPane.imageUrl.unavailableLabel")
+          : t(
+              kind === "cover"
+                ? "notionPane.coverNone"
+                : "notionPane.imageUrl.none"
+            ),
+    };
   }
-  if (!thumbnailSource(value)) {
-    return t("notionPane.coverUnsupported");
+  if (source && !failed) {
+    return undefined;
   }
-  return failed ? t("notionPane.coverLoadFailed") : "";
+  return {
+    reason: t(
+      source
+        ? "notionPane.imageUrl.loadFailed"
+        : "notionPane.imageUrl.unsupported"
+    ),
+    text: t("notionPane.imageUrl.unreadable"),
+  };
 }
 
 function useImageEvents(onFail: () => void, onLoad: () => void) {
@@ -105,83 +139,73 @@ function useImageEvents(onFail: () => void, onLoad: () => void) {
   );
 }
 
-function frameText(value: string, missing: NotionCoverMissing | undefined) {
-  if (value.trim() === "") {
-    return t(
-      missing === "unavailable"
-        ? "notionPane.coverUnavailableLabel"
-        : "notionPane.coverNone"
-    );
-  }
-  return t("notionPane.coverUnreadable");
-}
-
 function keepFocus(event: MouseEvent<HTMLElement>) {
   event.preventDefault();
 }
 
-function CoverThumb({
+function ImageThumb({
   disabled,
+  fallback,
   loaded,
-  missing,
   onFail,
   onLoad,
   onOpen,
-  reason,
-  value,
+  source,
 }: {
   disabled: boolean | undefined;
+  fallback: ReturnType<typeof previewFallback>;
   loaded: boolean;
-  missing: NotionCoverMissing | undefined;
   onFail: () => void;
   onLoad: () => void;
   onOpen: () => void;
-  reason: string;
-  value: string;
+  source: string | undefined;
 }): React.JSX.Element {
-  const source = thumbnailSource(value);
   const watchImage = useImageEvents(onFail, onLoad);
-  const showImage = Boolean(source) && !reason;
   return (
     <Button
       aria-hidden="true"
-      className="notion-cover-thumb"
-      data-state={showImage ? "image" : "empty"}
+      className="notion-image-url-thumb"
+      data-state={fallback ? "empty" : "image"}
       disabled={disabled}
       onClick={onOpen}
       onMouseDown={keepFocus}
       tabIndex={-1}
-      title={reason || undefined}
+      title={fallback?.reason}
       type="button"
     >
-      {showImage ? (
+      {fallback ? (
+        fallback.text
+      ) : (
         <img
           alt=""
           data-loaded={loaded ? "" : undefined}
-          height={COVER_THUMB_HEIGHT}
+          height={THUMB_HEIGHT}
           ref={watchImage}
           referrerPolicy="no-referrer"
           src={source}
-          width={COVER_THUMB_WIDTH}
+          width={THUMB_WIDTH}
         />
-      ) : (
-        frameText(value, missing)
       )}
     </Button>
   );
 }
 
-export function NotionCoverField({
+export function NotionImageUrlField({
   disabled,
   error,
+  icon,
   id,
-  missing,
+  kind,
+  label,
+  missing = "unset",
   onChange,
+  required,
+  supplement,
   value,
-}: NotionCoverFieldProps): React.JSX.Element {
+}: NotionImageUrlFieldProps): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [outcome, setOutcome] = useState<ImageOutcome | null>(null);
-  const { input, target, trigger } = useCoverFocus(editing);
+  const { input, target, trigger } = useImageFieldFocus(editing);
   const open = useCallback(() => {
     target.current = "input";
     setOutcome(null);
@@ -213,8 +237,17 @@ export function NotionCoverField({
 
   const errorId = `${id}-error`;
   const reasonId = `${id}-reason`;
-  const reason = coverReason(value, failed, missing);
-  const status = reason || (loaded ? t("notionPane.coverImageStatus") : "");
+  const source = thumbnailSource(value);
+  const fallback = previewFallback(kind, value, source, failed, missing);
+  const status =
+    fallback?.reason ??
+    (loaded
+      ? t(
+          kind === "cover"
+            ? "notionPane.coverImageStatus"
+            : "notionPane.imageUrl.loaded"
+        )
+      : "");
   const described = [status ? reasonId : "", error ? errorId : ""]
     .filter(Boolean)
     .join(" ");
@@ -222,11 +255,11 @@ export function NotionCoverField({
   return (
     <Field
       htmlFor={editing ? `${id}-input` : undefined}
-      label={<NotionFieldLabel icon="image" name={t("notionPane.cover")} />}
+      label={<NotionFieldLabel icon={icon} marked={required} name={label} />}
     >
       {editing ? (
-        <div className="notion-cover-edit">
-          <div className="notion-cover-input">
+        <div className="notion-image-url-edit">
+          <div className="notion-image-url-input">
             <Input
               aria-describedby={error ? errorId : undefined}
               aria-invalid={error ? true : undefined}
@@ -235,8 +268,13 @@ export function NotionCoverField({
               maxLength={NOTION_TEXT_LIMIT}
               onKeyDown={onEscape}
               onValueChange={change}
-              placeholder={t("notionPane.coverPlaceholder")}
+              placeholder={t(
+                kind === "cover"
+                  ? "notionPane.coverPlaceholder"
+                  : "notionPane.imageUrl.placeholder"
+              )}
               ref={input}
+              required={required}
               type="url"
               value={value}
             />
@@ -248,24 +286,23 @@ export function NotionCoverField({
             type="button"
             variant="outline"
           >
-            {t("notionPane.coverDone")}
+            {t("notionPane.imageUrl.done")}
           </Button>
         </div>
       ) : (
-        <div className="notion-cover">
-          <CoverThumb
+        <div className="notion-image-url">
+          <ImageThumb
             disabled={disabled}
+            fallback={fallback}
             loaded={loaded}
-            missing={missing}
             onFail={markFailed}
             onLoad={markLoaded}
             onOpen={open}
-            reason={reason}
-            value={value}
+            source={source}
           />
           <Button
             aria-describedby={described || undefined}
-            aria-label={t("notionPane.coverChange")}
+            aria-label={t("notionPane.imageUrl.change", { name: label })}
             disabled={disabled}
             onClick={open}
             ref={trigger}
@@ -273,7 +310,7 @@ export function NotionCoverField({
             type="button"
             variant="outline"
           >
-            {t("notionPane.coverChangeLabel")}
+            {t("notionPane.imageUrl.changeLabel")}
           </Button>
           {status ? (
             <span className="mbu-visually-hidden" id={reasonId}>
@@ -282,6 +319,7 @@ export function NotionCoverField({
           ) : null}
         </div>
       )}
+      {supplement}
       {error ? (
         <Hint className="hint--danger" id={errorId} role="alert">
           {error}

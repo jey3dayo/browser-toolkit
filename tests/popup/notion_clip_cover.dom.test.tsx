@@ -53,7 +53,7 @@ function thumbImage(): HTMLImageElement | null {
 }
 
 function coverEditor() {
-  return dom.window.document.querySelector(".notion-cover-edit");
+  return dom.window.document.querySelector(".notion-image-url-edit");
 }
 
 async function failImage() {
@@ -321,7 +321,9 @@ describe("Notion clip cover field", () => {
   it("keeps a single tab stop on the change button", async () => {
     await openClip({ "main-image": COVER });
     const stops = [
-      ...dom.window.document.querySelectorAll<HTMLElement>(".notion-cover *"),
+      ...dom.window.document.querySelectorAll<HTMLElement>(
+        ".notion-image-url *"
+      ),
     ].filter(
       (element) =>
         element.matches("button, input, a[href]") &&

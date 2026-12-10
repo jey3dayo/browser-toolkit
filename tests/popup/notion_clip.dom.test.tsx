@@ -1508,6 +1508,16 @@ describe("Notion clip pane", () => {
             : Result.succeed(PAGE),
       });
 
+    function fileThumbnail(name: string) {
+      const thumbnail = getButton(`${name}を変更`).parentElement?.querySelector(
+        "button[aria-hidden='true']"
+      );
+      if (!(thumbnail instanceof dom.window.HTMLButtonElement)) {
+        throw new Error(`Thumbnail not found: ${name}`);
+      }
+      return thumbnail;
+    }
+
     it("requests only the used sources, fills the fields and saves the cover with the files", async () => {
       const { requests, runtime } = imageRuntime(async () =>
         Result.succeed({
@@ -1521,9 +1531,13 @@ describe("Notion clip pane", () => {
         imageSources: ["author-avatar", "site-icon"],
         url: INITIAL_TAB.url,
       });
-      expect(await coverValue()).toBe(ICON);
-      expect(getInput("アイコン").value).toBe(ICON);
-      expect(getInput("著者画像").value).toBe(AVATAR);
+      expect(coverThumb().querySelector("img")?.getAttribute("src")).toBe(ICON);
+      expect(
+        fileThumbnail("アイコン").querySelector("img")?.getAttribute("src")
+      ).toBe(ICON);
+      expect(
+        fileThumbnail("著者画像").querySelector("img")?.getAttribute("src")
+      ).toBe(AVATAR);
       await clickSave();
       expect(pageCreates(requests)).toMatchObject([
         {
@@ -1542,13 +1556,24 @@ describe("Notion clip pane", () => {
       );
       await render(runtime);
       await click(CHOOSE_ARTICLES);
+      await click("アイコンを変更");
+      expect(getInput("アイコン").value).toBe(ICON);
       await edit("アイコン", "http://cdn.example.com/insecure.ico");
+      await click("完了");
+      expect(fileThumbnail("アイコン").querySelector("img")).toBeNull();
       await clickSave();
       expect(pageCreates(requests)).toHaveLength(0);
-      expect(dom.window.document.body.textContent).toContain(
-        "公開 HTTPS の URL を2,000文字以内で入力してください。"
-      );
+      const change = getButton("アイコンを変更");
+      const descriptions =
+        change.getAttribute("aria-describedby")?.split(" ") ?? [];
+      expect(
+        descriptions.map(
+          (id) => dom.window.document.getElementById(id)?.textContent
+        )
+      ).toContain("公開 HTTPS の URL を2,000文字以内で入力してください。");
+      await click("アイコンを変更");
       await edit("アイコン", "https://cdn.example.com/other.ico");
+      await click("完了");
       await clickSave();
       expect(pageCreates(requests)[0]?.values).toContainEqual({
         propertyId: "icon",
@@ -1566,14 +1591,45 @@ describe("Notion clip pane", () => {
       );
       await render(runtime);
       await click(CHOOSE_ARTICLES);
-      expect(getInput("アイコン").value).toBe("");
-      expect(dom.window.document.body.textContent).toContain(
-        "ページに値が見つかりませんでした"
-      );
+      const thumbnail = fileThumbnail("アイコン");
+      expect(thumbnail.textContent).toBe("画像なし");
+      expect(thumbnail.title).toContain("ページに画像が見つかりませんでした");
       await clickSave();
       const [saved] = pageCreates(requests);
       expect(saved).toMatchObject({ values: [] });
       expect(saved).not.toHaveProperty("coverUrl");
+    });
+
+    it("shows when the source could not be read and leaves the file URL editable", async () => {
+      const { runtime } = imageRuntime(async () => Result.fail("unavailable"));
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      expect(fileThumbnail("アイコン").textContent).toBe("取得不可");
+      await click("アイコンを変更");
+      expect(getInput("アイコン").value).toBe("");
+    });
+
+    it("retries a failed thumbnail when the editor closes with the same URL", async () => {
+      const { requests, runtime } = imageRuntime(async () =>
+        Result.succeed({ images: { "site-icon": ICON } })
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      const image = fileThumbnail("アイコン").querySelector("img");
+      await act(() => image?.dispatchEvent(new dom.window.Event("error")));
+      expect(fileThumbnail("アイコン").textContent).toBe("表示不可");
+      await click("アイコンを変更");
+      expect(getInput("アイコン").value).toBe(ICON);
+      await click("完了");
+      expect(
+        fileThumbnail("アイコン").querySelector("img")?.getAttribute("src")
+      ).toBe(ICON);
+      await clickSave();
+      expect(pageCreates(requests)[0]?.values).toContainEqual({
+        propertyId: "icon",
+        type: "files",
+        value: ICON,
+      });
     });
 
     it("fills a files column from an image source without setting a cover", async () => {

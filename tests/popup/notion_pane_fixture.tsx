@@ -523,7 +523,7 @@ export async function edit(label: string, value: string) {
 }
 
 export async function openCover() {
-  if (!dom.window.document.querySelector(".notion-cover-edit")) {
+  if (!dom.window.document.querySelector(".notion-image-url-edit")) {
     await click("表紙を変更");
   }
 }
@@ -540,7 +540,7 @@ export async function editCover(value: string) {
 
 export function changeButton(): HTMLElement {
   const button = dom.window.document.querySelector<HTMLElement>(
-    ".notion-cover button:not(.notion-cover-thumb)"
+    ".notion-image-url button:not(.notion-image-url-thumb)"
   );
   if (!button) {
     throw new Error("Cover change button not found");
@@ -550,7 +550,7 @@ export function changeButton(): HTMLElement {
 
 export function coverThumb(): HTMLElement {
   const thumb = dom.window.document.querySelector<HTMLElement>(
-    ".notion-cover-thumb"
+    ".notion-image-url-thumb"
   );
   if (!thumb) {
     throw new Error("Cover thumbnail not found");

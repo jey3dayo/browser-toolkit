@@ -4,16 +4,17 @@ import { Button } from "@/components/shared/Button";
 import { Stack } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import {
-  NotionCoverField,
-  type NotionCoverMissing,
-} from "@/popup/panes/notion/NotionCoverField";
 import { notionPropertyIcon } from "@/popup/panes/notion/NotionFieldLabel";
+import {
+  type NotionImageMissing,
+  NotionImageUrlField,
+} from "@/popup/panes/notion/NotionImageUrlField";
 import {
   type AdditionalFieldProps,
   AdditionalNotionField,
   NotionTextField,
 } from "@/popup/panes/notion/NotionPropertyInputs";
+import type { NotionClipDraft } from "@/popup/panes/notion/notionClipInput";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import type {
   NotionCreatePageInput,
@@ -31,9 +32,10 @@ import {
 type NotionPropertyFieldsProps = {
   assignedIds: ReadonlySet<string>;
   cover?: NotionForm["coverSource"];
-  coverMissing?: NotionCoverMissing;
+  coverMissing?: NotionClipDraft["coverMissing"];
   fieldSettings?: NotionForm["fieldSettings"];
   messages: ReadonlyMap<string, string>;
+  missing: ReadonlyMap<string, NotionImageMissing>;
   properties: NotionProperty[];
   reviewIds: ReadonlySet<string>;
   urlPropertyId?: string;
@@ -71,6 +73,7 @@ export function NotionPropertyFields({
   coverMissing,
   fieldSettings,
   messages,
+  missing,
   properties,
   reviewIds,
   urlPropertyId,
@@ -130,10 +133,13 @@ export function NotionPropertyFields({
         value={input.url}
       />
       {cover ? (
-        <NotionCoverField
+        <NotionImageUrlField
           disabled={disabled}
           error={errors?.cover}
+          icon="image"
           id={`${id}-cover`}
+          kind="cover"
+          label={t("notionPane.cover")}
           missing={coverMissing}
           onChange={changeCover}
           value={input.coverUrl ?? ""}
@@ -146,6 +152,7 @@ export function NotionPropertyFields({
         fieldSettings={fieldSettings}
         input={input}
         messages={messages}
+        missing={missing}
         onChange={onChange}
         onCreateOption={onCreateOption}
         properties={properties}
@@ -163,6 +170,7 @@ function NotionAdditionalFields({
   fieldSettings,
   input,
   messages,
+  missing,
   onChange,
   onCreateOption,
   properties,
@@ -259,6 +267,7 @@ function NotionAdditionalFields({
           error={errors?.properties.get(property.id)}
           key={property.id}
           message={messages.get(property.id)}
+          missing={missing.get(property.id)}
           onChange={changeAdditional}
           onCreateOption={onCreateOption}
           property={property}
@@ -306,15 +315,38 @@ function NotionAdditionalFields({
 
 function NotionPreviewField({
   message,
+  missing,
   ...field
 }: AdditionalFieldProps & {
   message?: string;
+  missing?: NotionImageMissing;
 }): React.JSX.Element {
+  const id = useId();
+  const { property, entry, onChange } = field;
+  const { id: propertyId } = property;
+  const changeFile = useCallback(
+    (value: string) => onChange({ propertyId, type: "files", value }),
+    [onChange, propertyId]
+  );
+  const supplement = message ? <Hint role="status">{message}</Hint> : null;
+  if (property.type === "files") {
+    return (
+      <NotionImageUrlField
+        disabled={field.disabled}
+        error={field.error}
+        icon={notionPropertyIcon("files")}
+        id={id}
+        kind="files"
+        label={property.name}
+        missing={missing}
+        onChange={changeFile}
+        required={field.required}
+        supplement={supplement}
+        value={entry?.type === "files" ? entry.value : ""}
+      />
+    );
+  }
   return (
-    <AdditionalNotionField
-      {...field}
-      showTypeIcon
-      supplement={message ? <Hint role="status">{message}</Hint> : null}
-    />
+    <AdditionalNotionField {...field} showTypeIcon supplement={supplement} />
   );
 }
