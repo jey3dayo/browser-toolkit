@@ -408,6 +408,15 @@ describe("clipContentExcerpt", () => {
     ).toBe(text);
   });
 
+  it.each([
+    { name: "a ZWNJ inside a Persian word", text: "می\u200Cروم" },
+    { name: "a ZWJ inside a Devanagari conjunct", text: "क्\u200Dष" },
+  ])("keeps $name that is attached to a letter", ({ text }) => {
+    expect(clipContentExcerpt(ready([paragraph(`\u200B${text}\u200B`)]))).toBe(
+      text
+    );
+  });
+
   it("keeps markup characters as plain text", () => {
     expect(
       clipContentExcerpt(ready([paragraph("<b>強調</b> & <script>")]))
