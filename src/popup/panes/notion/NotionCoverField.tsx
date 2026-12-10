@@ -84,8 +84,12 @@ function useImageEvents(onFail: () => void, onLoad: () => void) {
       if (!node) {
         return;
       }
-      if (node.complete && node.naturalWidth > 0) {
-        onLoad();
+      if (node.complete) {
+        if (node.naturalWidth > 0) {
+          onLoad();
+        } else {
+          onFail();
+        }
       }
       node.addEventListener("error", onFail, { once: true });
       node.addEventListener("load", onLoad, { once: true });
@@ -110,12 +114,14 @@ function frameText(value: string, missing: NotionCoverMissing | undefined) {
 }
 
 function CoverThumb({
+  disabled,
   missing,
   onFail,
   onOpen,
   reason,
   value,
 }: {
+  disabled: boolean | undefined;
   missing: NotionCoverMissing | undefined;
   onFail: () => void;
   onOpen: () => void;
@@ -129,8 +135,10 @@ function CoverThumb({
   const showImage = Boolean(source) && !reason;
   return (
     <Button
+      aria-label={t("notionPane.coverChange")}
       className="notion-cover-thumb"
       data-state={showImage ? "image" : "empty"}
+      disabled={disabled}
       onClick={onOpen}
       tabIndex={-1}
       title={reason || undefined}
@@ -138,7 +146,7 @@ function CoverThumb({
     >
       {showImage ? (
         <img
-          alt={t("notionPane.coverImageAlt")}
+          alt=""
           data-loaded={loadedUrl === value ? "" : undefined}
           height={COVER_THUMB_HEIGHT}
           ref={watchImage}
@@ -217,6 +225,7 @@ export function NotionCoverField({
       ) : (
         <div className="notion-cover">
           <CoverThumb
+            disabled={disabled}
             missing={missing}
             onFail={markFailed}
             onOpen={open}

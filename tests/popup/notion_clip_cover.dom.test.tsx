@@ -6,13 +6,14 @@ import type { NotionForm } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import {
   CHOOSE_ARTICLES,
+  changeButton,
   click,
   clickSave,
   coverThumb,
+  deferred,
   dom,
   editCover,
   FORM,
-  getButton,
   getInput,
   PAGE,
   pageCreates,
@@ -69,10 +70,11 @@ describe("Notion clip cover field", () => {
     const image = thumbImage();
     expect(image?.getAttribute("src")).toBe(COVER);
     expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(image?.getAttribute("alt")).toBe("表紙の画像");
+    expect(image?.getAttribute("alt")).toBe("");
     expect(coverThumb().dataset.state).toBe("image");
     expect(coverEditor()).toBeNull();
-    expect(getButton("表紙を変更").textContent).toBe("変更");
+    expect(changeButton().textContent).toBe("変更");
+    expect(coverThumb().getAttribute("aria-label")).toBe("表紙を変更");
   });
 
   it("explains an empty cover in the title of a frame that says 表紙なし", async () => {
@@ -85,7 +87,7 @@ describe("Notion clip cover field", () => {
     expect(
       dom.window.document.querySelector(".hint")?.textContent ?? ""
     ).not.toContain("表紙なしで保存します");
-    expect(getButton("表紙を変更").getAttribute("aria-describedby")).toBe(
+    expect(changeButton().getAttribute("aria-describedby")).toBe(
       dom.window.document.querySelector(".mbu-visually-hidden[id$='-reason']")
         ?.id
     );
@@ -139,6 +141,45 @@ describe("Notion clip cover field", () => {
     expect(thumbImage()?.getAttribute("src")).toBe(COVER);
   });
 
+  it("treats an image that already finished loading without data as failed", async () => {
+    const { prototype } = dom.window.HTMLImageElement;
+    Object.defineProperty(prototype, "complete", {
+      configurable: true,
+      get: () => true,
+    });
+    Object.defineProperty(prototype, "naturalWidth", {
+      configurable: true,
+      get: () => 0,
+    });
+    await openClip({ "main-image": COVER });
+    expect(thumbImage()).toBeNull();
+    expect(coverThumb().textContent).toBe("表示不可");
+    expect(coverThumb().title).toContain("読み込めませんでした");
+  });
+
+  it("keeps the frame and the change button disabled while saving", async () => {
+    const saving = deferred<unknown>();
+    const clip = testRuntime({
+      forms: [CLIP_FORM],
+      readArticle: async () =>
+        Result.succeed({ images: { "main-image": COVER } }),
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(SOURCE_A, []))
+          : saving.promise,
+    });
+    await render(clip.runtime);
+    await click(CHOOSE_ARTICLES);
+    await clickSave();
+    expect(changeButton().hasAttribute("disabled")).toBe(true);
+    expect(coverThumb().hasAttribute("disabled")).toBe(true);
+    await act(async () => {
+      coverThumb().click();
+      await flush(dom.window);
+    });
+    expect(coverEditor()).toBeNull();
+  });
+
   it("opens the URL field from the thumbnail frame", async () => {
     await openClip({ "main-image": COVER });
     await act(async () => {
@@ -159,7 +200,7 @@ describe("Notion clip cover field", () => {
     expect(thumbImage()?.getAttribute("src")).toBe(
       "https://cdn.example.com/next.jpg"
     );
-    expect(getButton("表紙を変更")).toBe(dom.window.document.activeElement);
+    expect(changeButton()).toBe(dom.window.document.activeElement);
   });
 
   it("closes the URL field on Escape and keeps what was typed", async () => {
@@ -177,7 +218,7 @@ describe("Notion clip cover field", () => {
       await flush(dom.window);
     });
     expect(coverEditor()).toBeNull();
-    expect(getButton("表紙を変更")).toBe(dom.window.document.activeElement);
+    expect(changeButton()).toBe(dom.window.document.activeElement);
     expect(thumbImage()?.getAttribute("src")).toBe(
       "https://cdn.example.com/typed.jpg"
     );
@@ -202,8 +243,6 @@ describe("Notion clip cover field", () => {
     expect(dom.window.document.body.textContent).toContain(
       "公開 HTTPS の画像 URL を入力してください。"
     );
-    expect(getButton("表紙を変更").getAttribute("aria-describedby")).toContain(
-      "-error"
-    );
+    expect(changeButton().getAttribute("aria-describedby")).toContain("-error");
   });
 });

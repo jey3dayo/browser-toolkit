@@ -538,6 +538,16 @@ export async function editCover(value: string) {
   await edit("表紙", value);
 }
 
+export function changeButton(): HTMLElement {
+  const button = dom.window.document.querySelector<HTMLElement>(
+    ".notion-cover button:not(.notion-cover-thumb)"
+  );
+  if (!button) {
+    throw new Error("Cover change button not found");
+  }
+  return button;
+}
+
 export function coverThumb(): HTMLElement {
   const thumb = dom.window.document.querySelector<HTMLElement>(
     ".notion-cover-thumb"

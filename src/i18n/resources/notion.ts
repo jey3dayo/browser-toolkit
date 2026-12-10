@@ -71,7 +71,6 @@ export const notionPane = {
   coverDone: "完了",
   coverFallback:
     "表紙なしで保存します。このページには表紙にできる画像がありません。",
-  coverImageAlt: "表紙の画像",
   coverLoadFailed:
     "この URL の画像を読み込めませんでした。保存する URL は変わりません。",
   coverNone: "表紙なし",
