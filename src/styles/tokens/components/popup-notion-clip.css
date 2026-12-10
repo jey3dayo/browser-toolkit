@@ -333,8 +333,13 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-fields > .field > input[type="checkbox"] {
-  align-self: center;
+  align-self: start;
   justify-self: start;
+  margin-block-start: calc(
+    var(--notion-label-start) +
+    (var(--notion-label-line) - var(--notion-checkbox-size)) /
+    2
+  );
 }
 
 .notion-cover,
@@ -455,9 +460,13 @@ body:not(.is-options) .content-body .notion-editor-footer {
   cursor: pointer;
 }
 
+.notion-editor-inputs {
+  --notion-checkbox-size: 16px;
+}
+
 .notion-editor-inputs input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: var(--notion-checkbox-size);
+  height: var(--notion-checkbox-size);
   margin: 0;
   accent-color: var(--color-primary);
 }
