@@ -27,7 +27,10 @@ import {
   missingRequiredPropertyIds,
 } from "@/utils/notion_field_settings";
 import { getNotionDatabaseSchema } from "./notion_destinations";
-import { findNotionPagesByUrl } from "./notion_existing_pages";
+import {
+  findNotionPageByUrl,
+  findNotionPagesByUrl,
+} from "./notion_existing_pages";
 import {
   type ApiResponse,
   classifyHttpError,
@@ -309,26 +312,34 @@ function buildOverwriteBody(
   schema: NotionDatabaseSchema,
   form: NotionForm,
   input: NotionCreatePageInput
-): NotionResult<string> {
+): NotionResult<string | undefined> {
   const collected = collectPageWrites(schema, form, input);
   if (Result.isFailure(collected)) {
     return collected;
   }
   const { titleId, writes } = collected.value;
-  const sent = new Set([titleId]);
-  if (form.urlPropertyId) {
-    sent.add(form.urlPropertyId);
+  const sent = new Set<string>();
+  if (
+    !isFormDefault(form, {
+      propertyId: titleId,
+      type: "title",
+      value: input.title,
+    })
+  ) {
+    sent.add(titleId);
   }
   for (const value of input.values) {
     if (!isFormDefault(form, value)) {
       sent.add(value.propertyId);
     }
   }
+  const properties = [...writes].filter(([propertyId]) => sent.has(propertyId));
+  if (properties.length === 0 && !input.coverUrl) {
+    return Result.succeed(undefined);
+  }
   return serializePageBody({
     ...coverField(input),
-    properties: Object.fromEntries(
-      [...writes].filter(([propertyId]) => sent.has(propertyId))
-    ),
+    properties: Object.fromEntries(properties),
   });
 }
 
@@ -504,17 +515,21 @@ export async function overwriteNotionPage(
   if (Result.isFailure(body)) {
     return body;
   }
-  const found = await findNotionPagesByUrl(
+  const found = await findNotionPageByUrl(
     token,
     dataSourceId,
     urlPropertyId,
-    checked.output.url
+    checked.output.url,
+    pageId
   );
   if (Result.isFailure(found)) {
     return Result.fail({ ...found.error, step: "existing-pages" });
   }
-  if (!found.value?.existing.some((page) => page.pageId === pageId)) {
+  if (!found.value) {
     return Result.fail({ kind: "page-not-found" });
+  }
+  if (body.value === undefined) {
+    return Result.succeed({ pageId, url: found.value.url });
   }
   const result = await requestNotion(
     token,

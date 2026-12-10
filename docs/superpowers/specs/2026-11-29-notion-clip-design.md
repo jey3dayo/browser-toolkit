@@ -103,32 +103,34 @@ Notion API 呼び出しは background の `src/background/notion.ts` に集約�
 
 ## 既存ページの上書き（background 処理）
 
-重複検出で見つかった既存ページを、クリップ画面の入力で更新する処理です。background と通信の入口だけを実装し、画面（重複検出の画面の「上書きする」）からはまだ呼びません。
+重複検出で見つかった既存ページを、クリップ画面の入力で更新する処理です。background の処理と要求の受け付けだけを実装し、画面（重複検出の画面の「上書きする」）からはまだ呼びません。
 
 ### 更新の範囲
 
-第 1 段は、プロパティと表紙だけを更新します。`PATCH /v1/pages/{page_id}` に `properties` と、表紙があれば `cover` だけを送ります。`parent`、`erase_content`、`template`、`children` は送らず、ページ本文（ブロック）には触れません。「Web ページ」で上書きしても本文はそのまま残ります。上書きの要求は `blocks` も `allowDuplicate` も持ちません。
+第 1 段はプロパティと表紙だけを更新します。`PATCH /v1/pages/{page_id}` に `properties` と、表紙があれば `cover` だけを送ります。`parent`、`erase_content`、`template`、`children` は送らず、ページ本文（ブロック）には触れません。「Web ページ」で上書きしても本文はそのまま残ります。上書きの要求は `blocks` も `allowDuplicate` も持ちません。
 
 `PATCH` は送ったプロパティだけを更新し、送らなかったプロパティの値は変えません。配列（multi_select・files）は配列全体を置き換えます。タグ（multi_select）は和集合にせず、クリップ画面で選んだ値に置き換えます。
 
 ### 送る列と送らない列
 
-検証は、作成と同じ規則で入力の全体に対して行います（型、選択肢、必須列、500KB の上限）。そのうえで、実際に送る列を次に絞ります。
+検証は作成と同じ規則で入力の全体に対して行います（型、選択肢、必須列、500KB の上限）。そのうえで、実際に送る列を次に絞ります。
 
 | 列 | 扱い |
 | --- | --- |
-| タイトル、元ページの URL を入れる列、表紙 | 常に送る |
+| 表紙 | 送る |
+| タイトル | 送る。ただしフォームの固定タイトル（`defaults` のタイトル）と同じ値なら、ほかの固定値と同じく送らない |
+| 元ページの URL を入れる列 | 送らない。再検出の照合に使った列で、すでに一致している値だからです。検出の直後に Notion 側で URL が変えられても、古い URL を書き戻しません |
 | フォームの固定値（`defaults`）と同じ値の列 | 送らない。Notion で手直しした値（ステータスなど）を戻さないため |
 | 固定値と違う値の列（ページから取った値、クリップ画面で人が変えた値、保存時に選ぶ列） | 送る |
 | 空の値、チェックを外したチェックボックス | 送らない（作成と同じ規則） |
 
-固定値かどうかは、保存済みのフォームの `defaults` と、要求の `values` を background で突き合わせて決めます。popup が「触った列」を申告する項目は設けません。multi_select は並び順を無視して比べます。
+送る列がなく表紙もないときは `PATCH` を送らず、再検出で見つけたページの ID と URL を成功として返します。固定値かどうかは保存済みのフォームの `defaults` と、要求の `values` を background で突き合わせて決めます。popup が「触った列」を申告する項目は設けません。multi_select は並び順を無視して比べます。
 
 ### 手順
 
 1. 保存済みのフォームの `revision` と、保存先の `connectionId` を確認します。違えば `stale-form`、`stale-connection` を返します。
 2. 保存先の列定義を取得し、入力を検証して本体を組み立てます。元ページの URL を入れる列（`urlPropertyId`）がないフォームは `invalid-request` です。
-3. `findNotionPagesByUrl` を再実行します。要求の `pageId` が結果に含まれなければ、`PATCH` を送らずに `page-not-found` を返します。再検出に失敗したときは、`step: "existing-pages"` を付けて返し、`PATCH` は送りません。
+3. 同じ照会を再実行し、要求の `pageId` を探します。表示用の先頭 5 件の制限は使わず、1 回に 100 件を取り、見つからなければ `next_cursor` をたどって最大 5 回の照会で探します。最後の結果まで見て対象がなければ、`PATCH` を送らずに `page-not-found` を返します。5 回で終わらないとき、または続きがあるのにカーソルがないときは、判断できないので `invalid-response` に `step: "existing-pages"` を付けて返します。照会に失敗したときも同じ印を付け、`PATCH` は送りません。
 4. `PATCH /v1/pages/{pageId}` を 1 回だけ送ります。自動では再送しません。
 5. 応答の `id` と `parent.data_source_id` を、作成と同じ検証（`parseCreatedPage`）で照合します。一致しなければ書き込みは済んでいるので `unknown-outcome` にします。
 
@@ -146,16 +148,16 @@ Notion API 呼び出しは background の `src/background/notion.ts` に集約�
 | `PATCH` が 401 | `unauthorized` | されていない |
 | 通信断、5xx（529 を除く）、応答の形式や照合の不一致 | `unknown-outcome` | 不明 |
 
-`forbidden` と `not-found` は、保存先を失った印として保存先のキャッシュを消す種別です。ページ単位の 403 と 404 でキャッシュを消さないように、上書きでは別の種別にしています。再検出の照会が返す 403 と 404 は、保存先の問題なので従来の `forbidden` と `not-found` のままです。作成の 503 にある `committed_resource_id` の確認は、上書きでは行いません。
+`forbidden` と `not-found` は保存先を失った印として保存先のキャッシュを消す種別です。ページ単位の 403 と 404 でキャッシュを消さないように、上書きでは別の種別にしています。再検出の照会が返す 403 と 404 は、保存先の問題なので従来の `forbidden` と `not-found` のままです。作成の 503 にある `committed_resource_id` の確認は上書きでは行いません。
 
-### 通信の入口
+### 要求の受け付け
 
-`notionOverwritePage` は拡張ページ（`popup.html` / `options.html`）専用です。`NotionRequestSchema` の `strictObject` で検証し、`version` も必須です。余計なキーは `invalid-request` で拒否します。Notion 系のアクションは `RUNTIME_GUARDS` を通らず、`src/background/runtime.ts` の入口で送信元とスキーマを検証してから handler に渡します。
+`notionOverwritePage` は拡張ページ（`popup.html` / `options.html`）専用です。`NotionRequestSchema` の `strictObject` で検証し、`version` も必須です。余計なキーは `invalid-request` で拒否します。Notion 系のアクションは `RUNTIME_GUARDS` を通らず、`src/background/runtime.ts` で送信元とスキーマを検証してから handler に渡します。
 
 ### 残る制約
 
 - 人が固定値と同じ値を選び直しても、固定値と区別できないので送りません。
-- フォームのタイトルの取得元が「固定値」のときも、タイトルは常に送ります。
+- 検出から `PATCH` までの間に、Notion 側でほかの列が手で編集されると、その列に送った値で上書きされます。Notion API には条件付きの `PATCH`（更新時刻や版の照合）がないため、防げません。送る列を、固定値でない列に絞ることで影響を小さくしています。
+- 検出の直後に URL 列が書き換えられても、URL 列は送らないので、書き戻しません。ただし、そのとき対象は URL が一致しないページになっていて、ほかの列は更新されます。
 - 値を空にした列とチェックを外したチェックボックスは送らないので、上書きで Notion 側の値を消すことはできません。
-- 本文は更新しません。更新する場合は、`erase_content`（API では元に戻せない）か追記かを別に決めます。
-- 検出から `PATCH` までの間に、別の経路でページが書き換えられた場合の競合は、`409` が返ったときだけ検知できます。
+- 本文は更新しません。更新する場合は `erase_content`（API では元に戻せない）か追記かを別に決めます。

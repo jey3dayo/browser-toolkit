@@ -1985,7 +1985,6 @@ describe("Notion page overwrite runtime", () => {
     expect(JSON.parse(String(body))).toEqual({
       properties: {
         title: { title: [{ text: { content: "An article" }, type: "text" }] },
-        url: { url: CREATE_PAGE.url },
       },
     });
     expect(persisted.notionLastFormId).toBe(FORM);

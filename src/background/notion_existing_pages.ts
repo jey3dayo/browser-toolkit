@@ -13,13 +13,21 @@ import {
 } from "./notion_http";
 
 const QUERY_PAGE_SIZE = 100;
+const PAGE_LOOKUP_QUERY_LIMIT = 5;
 
-export async function findNotionPagesByUrl(
+type UrlMatches = {
+  hasMore: boolean;
+  matches: NotionExistingPage[];
+  nextCursor: string | undefined;
+};
+
+async function queryUrlMatches(
   token: string,
   dataSourceId: string,
   urlPropertyId: string,
-  url: string
-): Promise<NotionResult<NotionExistingPages | undefined>> {
+  url: string,
+  cursor?: string
+): Promise<NotionResult<UrlMatches>> {
   const result = await requestNotion(
     token,
     `/v1/data_sources/${dataSourceId}/query`,
@@ -28,6 +36,7 @@ export async function findNotionPagesByUrl(
       page_size: QUERY_PAGE_SIZE,
       result_type: "page",
       sorts: [{ direction: "descending", timestamp: "last_edited_time" }],
+      ...(cursor && { start_cursor: cursor }),
     })
   );
   if (Result.isFailure(result)) {
@@ -40,7 +49,7 @@ export async function findNotionPagesByUrl(
   if (!parsed.success) {
     return Result.fail({ kind: "invalid-response" });
   }
-  const { has_more: hasMore, results } = parsed.output;
+  const { has_more: hasMore, next_cursor: nextCursor, results } = parsed.output;
   const matches: NotionExistingPage[] = [];
   for (const page of results) {
     const properties = Object.values(page.properties);
@@ -57,6 +66,24 @@ export async function findNotionPagesByUrl(
       });
     }
   }
+  return Result.succeed({
+    hasMore,
+    matches,
+    nextCursor: nextCursor ?? undefined,
+  });
+}
+
+export async function findNotionPagesByUrl(
+  token: string,
+  dataSourceId: string,
+  urlPropertyId: string,
+  url: string
+): Promise<NotionResult<NotionExistingPages | undefined>> {
+  const found = await queryUrlMatches(token, dataSourceId, urlPropertyId, url);
+  if (Result.isFailure(found)) {
+    return found;
+  }
+  const { hasMore, matches } = found.value;
   if (matches.length === 0) {
     return hasMore
       ? Result.fail({ kind: "invalid-response" })
@@ -66,4 +93,63 @@ export async function findNotionPagesByUrl(
     existing: matches.slice(0, NOTION_EXISTING_PAGE_LIMIT),
     more: hasMore || matches.length > NOTION_EXISTING_PAGE_LIMIT,
   });
+}
+
+async function searchNotionPageByUrl(
+  token: string,
+  dataSourceId: string,
+  urlPropertyId: string,
+  url: string,
+  pageId: string,
+  cursor: string | undefined,
+  queriesLeft: number
+): Promise<NotionResult<NotionExistingPage | undefined>> {
+  if (queriesLeft === 0) {
+    return Result.fail({ kind: "invalid-response" });
+  }
+  const found = await queryUrlMatches(
+    token,
+    dataSourceId,
+    urlPropertyId,
+    url,
+    cursor
+  );
+  if (Result.isFailure(found)) {
+    return found;
+  }
+  const { hasMore, matches, nextCursor } = found.value;
+  const page = matches.find((match) => match.pageId === pageId);
+  if (page || !hasMore) {
+    return Result.succeed(page);
+  }
+  if (!nextCursor) {
+    return Result.fail({ kind: "invalid-response" });
+  }
+  return searchNotionPageByUrl(
+    token,
+    dataSourceId,
+    urlPropertyId,
+    url,
+    pageId,
+    nextCursor,
+    queriesLeft - 1
+  );
+}
+
+export function findNotionPageByUrl(
+  token: string,
+  dataSourceId: string,
+  urlPropertyId: string,
+  url: string,
+  pageId: string
+): Promise<NotionResult<NotionExistingPage | undefined>> {
+  return searchNotionPageByUrl(
+    token,
+    dataSourceId,
+    urlPropertyId,
+    url,
+    pageId,
+    undefined,
+    PAGE_LOOKUP_QUERY_LIMIT
+  );
 }
