@@ -157,12 +157,27 @@ export function planNotionClipContent({
 const EXCERPT_MAX_LENGTH = 600;
 const WHITESPACE_RUN = /\s+/gu;
 
+const BLANK_GRAPHEME = /^[\s\u200B-\u200D\u2060\uFEFF]+$/u;
+const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF]/gu;
+
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-function cutAtGrapheme(text: string): string {
-  return Array.from(GRAPHEMES.segment(text), ({ segment }) => segment)
-    .slice(0, EXCERPT_MAX_LENGTH)
+function graphemesOf(text: string): string[] {
+  return Array.from(GRAPHEMES.segment(text), ({ segment }) => segment);
+}
+
+function withoutIsolatedZeroWidth(text: string): string {
+  return graphemesOf(text)
+    .map((grapheme) =>
+      BLANK_GRAPHEME.test(grapheme)
+        ? grapheme.replace(ZERO_WIDTH, "")
+        : grapheme
+    )
     .join("");
+}
+
+function cutAtGrapheme(text: string): string {
+  return graphemesOf(text).slice(0, EXCERPT_MAX_LENGTH).join("");
 }
 
 export function clipContentExcerpt(
@@ -175,9 +190,9 @@ export function clipContentExcerpt(
     if (block.type !== "paragraph") {
       continue;
     }
-    const text = block.paragraph.rich_text
-      .map(({ text: { content } }) => content)
-      .join("")
+    const text = withoutIsolatedZeroWidth(
+      block.paragraph.rich_text.map(({ text: { content } }) => content).join("")
+    )
       .replace(WHITESPACE_RUN, " ")
       .trim();
     if (text) {

@@ -377,6 +377,37 @@ describe("clipContentExcerpt", () => {
     }
   );
 
+  it("drops zero-width spaces so that they cannot hide a long paragraph from the cut", () => {
+    const spaces = "\u200B".repeat(598);
+    expect(clipContentExcerpt(ready([paragraph(`前${spaces}後`)]))).toBe(
+      "前後"
+    );
+    expect(clipContentExcerpt(ready([paragraph("字\u200B".repeat(700))]))).toBe(
+      "字".repeat(600)
+    );
+  });
+
+  it("drops zero-width characters that stand alone, including next to a space", () => {
+    expect(
+      clipContentExcerpt(ready([paragraph("a\u2060\uFEFF\u200Cb c")]))
+    ).toBe("ab c");
+    expect(clipContentExcerpt(ready([paragraph("a \u200D b")]))).toBe("a b");
+    expect(
+      clipContentExcerpt(ready([paragraph("\u200B\u200D"), paragraph("次")]))
+    ).toBe("次");
+  });
+
+  it.each([
+    { name: "a joined family emoji", text: "👨‍👩‍👧‍👦" },
+    { name: "a joined emoji with a skin tone", text: "👩🏽‍💻" },
+    { name: "a flag", text: "🇯🇵" },
+    { name: "a combining mark", text: "e\u0301" },
+  ])("keeps $name when zero-width spaces are dropped around it", ({ text }) => {
+    expect(
+      clipContentExcerpt(ready([paragraph(`\u200B${text}\u200B\u2060`)]))
+    ).toBe(text);
+  });
+
   it("keeps markup characters as plain text", () => {
     expect(
       clipContentExcerpt(ready([paragraph("<b>強調</b> & <script>")]))
