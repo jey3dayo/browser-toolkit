@@ -96,7 +96,6 @@
 .notion-form-editor {
   --notion-row-icon-size: calc(var(--spacing-sm) + var(--spacing-sm));
   --notion-row-name-width: calc(var(--spacing-xl) * 8);
-  --notion-row-button-size: calc(var(--spacing-xl) + var(--spacing-md));
   --notion-row-height: var(--notion-row-button-size);
   --notion-row-handle-width: calc(var(--spacing-xl) + var(--spacing-xs));
   --notion-row-name-start: calc(

@@ -42,7 +42,9 @@ import {
   CONTRAST_AA,
   contrast,
   distinct,
+  lineLengths,
   required,
+  tabTo,
 } from "./notionStoryMeasure";
 
 const LONG_NAME = "記事を読んだあとに書き残しておく感想とメモ";
@@ -216,6 +218,14 @@ const meta = {
         optionsNarrow: {
           name: "Options 480×800",
           styles: { height: "800px", width: "480px" },
+        },
+        optionsNarrower: {
+          name: "Options 350×800",
+          styles: { height: "800px", width: "350px" },
+        },
+        optionsNarrowest: {
+          name: "Options 380×800",
+          styles: { height: "800px", width: "380px" },
         },
         popupSize: {
           name: "Popup 800×600",
@@ -1238,13 +1248,188 @@ export const PopupLongNames: Story = {
   },
 };
 
+const NARROWEST_PANE_MAX_WIDTH = 160;
+
+async function expectNoOrphan(element: HTMLElement): Promise<void> {
+  const lines = lineLengths(element);
+  if (lines.length > 1) {
+    await expect(Math.min(...lines)).toBeGreaterThan(1);
+  }
+}
+
 export const NarrowLongNames: Story = {
   args: paneArgs(layoutRuntime(), "options"),
-  globals: { viewport: { value: "optionsNarrow" } },
+  globals: { viewport: { value: "optionsNarrowest" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    await expect(
+      required(
+        canvasElement.querySelector(".notion-fields"),
+        "fields"
+      ).getBoundingClientRect().width
+    ).toBeLessThan(NARROWEST_PANE_MAX_WIDTH);
     await expectWrappedLabel(longField(canvasElement));
+    await expect(
+      Number.parseFloat(getComputedStyle(longField(canvasElement)).rowGap)
+    ).toBe(tokenWidth(canvasElement, "--spacing-xs"));
+    const title = required(
+      canvasElement.querySelector<HTMLElement>(
+        ".notion-clip-heading .pane-title"
+      ),
+      "destination heading"
+    );
+    await expect(title.textContent).toBe("記事データベース");
+    await expect(lineLengths(title)).toEqual([8]);
+    await Promise.all(
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>(
+          ".notion-field-label-text"
+        ),
+      ].map(expectNoOrphan)
+    );
+    const change = canvas.getByRole("button", { name: "表紙を変更" });
+    const cardRight = cardOf(canvasElement).getBoundingClientRect().right;
+    await expect(lineLengths(change)).toEqual([2]);
+    await expect(change.getBoundingClientRect().right).toBeLessThanOrEqual(
+      cardRight
+    );
+    await userEvent.click(change);
+    const done = await canvas.findByRole("button", { name: "完了" });
+    await expect(lineLengths(done)).toEqual([2]);
+    await expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
+      cardRight
+    );
+  },
+};
+
+async function expectInside(
+  element: HTMLElement,
+  fields: HTMLElement
+): Promise<void> {
+  await tabTo(element);
+  await expect(element).toHaveFocus();
+  await expect(element.matches(":focus-visible")).toBe(true);
+  const style = getComputedStyle(element);
+  const ring =
+    Number.parseFloat(style.outlineOffset) +
+    Number.parseFloat(style.outlineWidth);
+  const { right } = element.getBoundingClientRect();
+  await expect(right).toBeLessThanOrEqual(fields.getBoundingClientRect().right);
+  await expect(right + ring).toBeLessThanOrEqual(
+    required(
+      fields.closest<HTMLElement>(".notion-fields-card"),
+      "fields card"
+    ).getBoundingClientRect().right
+  );
+}
+
+export const NarrowerCoverButtonWraps: Story = {
+  args: paneArgs(layoutRuntime(), "options"),
+  globals: { viewport: { value: "optionsNarrower" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields"
+    );
+    const change = canvas.getByRole("button", { name: "表紙を変更" });
+    const thumb = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover-thumb"),
+      "cover thumbnail"
+    );
+    await expect(lineLengths(change)).toEqual([2]);
+    await expectInside(change, fields);
+    await expect(change.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      thumb.getBoundingClientRect().bottom
+    );
+    const closedHeight = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover"),
+      "closed cover row"
+    ).getBoundingClientRect().height;
+    await userEvent.click(change);
+    const done = await canvas.findByRole("button", { name: "完了" });
+    await expect(lineLengths(done)).toEqual([2]);
+    await expectInside(done, fields);
+    const entry = required(
+      canvasElement.querySelector<HTMLElement>(".notion-cover-input"),
+      "cover input frame"
+    );
+    await expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      entry.getBoundingClientRect().bottom
+    );
+    await expect(
+      required(
+        canvasElement.querySelector<HTMLElement>(".notion-cover-edit"),
+        "editing cover row"
+      ).getBoundingClientRect().height
+    ).toBe(closedHeight);
+  },
+};
+
+const COVER_SWEEP_FROM = 220;
+const COVER_SWEEP_TO = 100;
+
+export const CoverRowKeepsHeightWhenEditing: Story = {
+  args: paneArgs(layoutRuntime(), "options"),
+  globals: { viewport: { value: "optionsNarrower" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: TITLE_COLUMN });
+    const fields = required(
+      canvasElement.querySelector<HTMLElement>(".notion-fields"),
+      "fields"
+    );
+    const widths = Array.from(
+      { length: COVER_SWEEP_FROM - COVER_SWEEP_TO + 1 },
+      (_, index) => COVER_SWEEP_FROM - index
+    );
+    const heightAt = (selector: string): number[] =>
+      widths.map((width) => {
+        fields.style.width = `${width}px`;
+        return required(
+          canvasElement.querySelector<HTMLElement>(selector),
+          selector
+        ).getBoundingClientRect().height;
+      });
+    const closed = heightAt(".notion-cover");
+    await expect(distinct(closed).length).toBeGreaterThan(1);
+    await userEvent.click(canvas.getByRole("button", { name: "表紙を変更" }));
+    await canvas.findByRole("button", { name: "完了" });
+    await expect(heightAt(".notion-cover-edit")).toEqual(closed);
+  },
+};
+
+const ORPHAN_NAME = "記事を最後まで読んで内容を確認し終えた";
+
+const orphanSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "memo", name: ORPHAN_NAME, type: "rich_text" },
+  ],
+};
+
+const orphanForm: NotionForm = {
+  ...form,
+  fieldSources: [{ propertyId: "memo", source: "none", type: "rich_text" }],
+};
+
+export const UnmarkedLongLabelKeepsTwoLastCharacters: Story = {
+  args: paneArgs(createNotionStoryRuntime("success", orphanSchema, orphanForm)),
+  play: async ({ canvasElement }) => {
+    await loaded(within(canvasElement));
+    const text = required(
+      [
+        ...canvasElement.querySelectorAll<HTMLElement>(
+          ".notion-field-label-text"
+        ),
+      ].find((element) => element.textContent === ORPHAN_NAME),
+      "unmarked long label"
+    );
+    await expect(lineLengths(text).length).toBeGreaterThan(2);
+    await expectNoOrphan(text);
   },
 };
 
@@ -1326,6 +1511,9 @@ async function expectFailureRegion(
   );
   await expect(group.getAttribute("aria-describedby")).toBe(message.id);
   await expect(message).toHaveAttribute("role", "alert");
+  await expect(getComputedStyle(message).getPropertyValue("text-wrap")).toBe(
+    "pretty"
+  );
   const footer = required(
     canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
     "footer"

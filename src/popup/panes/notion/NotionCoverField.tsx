@@ -226,19 +226,21 @@ export function NotionCoverField({
     >
       {editing ? (
         <div className="notion-cover-edit">
-          <Input
-            aria-describedby={error ? errorId : undefined}
-            aria-invalid={error ? true : undefined}
-            disabled={disabled}
-            id={`${id}-input`}
-            maxLength={NOTION_TEXT_LIMIT}
-            onKeyDown={onEscape}
-            onValueChange={change}
-            placeholder={t("notionPane.coverPlaceholder")}
-            ref={input}
-            type="url"
-            value={value}
-          />
+          <div className="notion-cover-input">
+            <Input
+              aria-describedby={error ? errorId : undefined}
+              aria-invalid={error ? true : undefined}
+              disabled={disabled}
+              id={`${id}-input`}
+              maxLength={NOTION_TEXT_LIMIT}
+              onKeyDown={onEscape}
+              onValueChange={change}
+              placeholder={t("notionPane.coverPlaceholder")}
+              ref={input}
+              type="url"
+              value={value}
+            />
+          </div>
           <Button
             onClick={close}
             onKeyDown={onEscape}

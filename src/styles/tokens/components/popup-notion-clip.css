@@ -26,6 +26,8 @@
 
 .notion-clip-heading .pane-title {
   min-width: 0;
+  word-break: auto-phrase;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
@@ -34,6 +36,12 @@
   flex: none;
   gap: var(--spacing-xs);
   align-items: stretch;
+}
+
+@container notion-clip-destination (max-width: 300px) {
+  .notion-clip-heading {
+    flex-wrap: wrap;
+  }
 }
 
 .notion-clip-edit {
@@ -100,7 +108,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
   gap: var(--spacing-xs) var(--spacing-sm);
   align-items: center;
   min-width: 0;
-  min-height: 28px;
+  min-height: var(--notion-row-button-size);
 }
 
 .notion-fields-card,
@@ -279,7 +287,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-editor-inputs .field {
-  gap: 7px;
+  gap: var(--spacing-xs);
 }
 
 .notion-fields > .field {
@@ -344,18 +352,31 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-cover,
 .notion-cover-edit {
-  --notion-cover-thumb-height: 48px;
-
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-sm);
   align-items: center;
   min-width: 0;
   min-height: var(--notion-cover-thumb-height);
 }
 
-.notion-cover-edit .form-control {
+.notion-cover-input {
+  display: flex;
+  flex: 1 1 calc(var(--notion-cover-thumb-height) * 4 / 3);
+  align-items: center;
+  min-width: 0;
+  min-block-size: var(--notion-cover-thumb-height);
+}
+
+.notion-cover-input .form-control {
   flex: 1;
   min-width: 0;
+}
+
+.notion-cover > .btn,
+.notion-cover-edit > .btn {
+  flex: none;
+  white-space: nowrap;
 }
 
 .notion-cover-thumb {
@@ -380,18 +401,15 @@ body:not(.is-options) .content-body .notion-editor-footer {
   border: 1px dashed
     color-mix(in oklab, var(--color-text-muted) 55%, transparent);
   border-radius: var(--radius-md);
+  transition:
+    transform var(--motion-duration-fast) ease,
+    background var(--motion-duration) ease,
+    border-color var(--motion-duration-fast) ease;
 }
 
 .notion-cover-thumb[data-state="image"] {
   padding: 0;
   border: 1px solid var(--color-border-ui);
-}
-
-.notion-cover-thumb {
-  transition:
-    transform var(--motion-duration-fast) ease,
-    background var(--motion-duration) ease,
-    border-color var(--motion-duration-fast) ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -423,7 +441,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 }
 
 .notion-editor-inputs textarea {
-  min-height: 56px;
+  min-height: calc(var(--notion-row-button-size) * 2);
   resize: vertical;
 }
 
@@ -484,6 +502,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-editor-inputs {
   --notion-checkbox-size: 16px;
+  --notion-cover-thumb-height: 48px;
 }
 
 .notion-editor-inputs input[type="checkbox"] {
@@ -528,6 +547,7 @@ body:not(.is-options) .content-body .notion-editor-footer {
 
 .notion-field-label-name {
   min-width: 0;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 

@@ -33,7 +33,13 @@ import {
   webpageForm,
   webpageRuntime,
 } from "./notionClipStoryFixtures";
-import { required } from "./notionStoryMeasure";
+import {
+  clipLeft,
+  focusRingLeft,
+  required,
+  tabTo,
+  textLeft,
+} from "./notionStoryMeasure";
 
 const CHOOSE_ANY = /を選択$/u;
 const BLOCK_COUNT_NOTICE = /ブロック/u;
@@ -1107,9 +1113,50 @@ export const ExistingPagesManyDark: Story = {
     await expect(canvas.queryByText("三件目の記事")).toBeNull();
     await expect(canvas.queryByText("無題")).toBeNull();
     await expect(canvas.getByText(OTHER_MATCHES)).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Notion の保存先を開く" })
+    const destinationLink = canvas.getByRole("button", {
+      name: "Notion の保存先を開く",
+    });
+    const question = required(
+      canvasElement.querySelector<HTMLElement>(
+        ".notion-existing-header > .notion-outcome-context"
+      ),
+      "duplicate question"
     );
+    await expect(
+      Math.abs(textLeft(destinationLink) - textLeft(question))
+    ).toBeLessThan(0.5);
+    const destinationName = required(
+      canvasElement.querySelector<HTMLElement>(
+        ".notion-clip-heading .pane-title"
+      ),
+      "destination name"
+    );
+    const questionStyle = getComputedStyle(question);
+    const nameStyle = getComputedStyle(destinationName);
+    await expect(
+      Number.parseFloat(questionStyle.fontSize)
+    ).toBeGreaterThanOrEqual(Number.parseFloat(nameStyle.fontSize));
+    await expect(questionStyle.fontWeight).toBe(nameStyle.fontWeight);
+    await expect(questionStyle.getPropertyValue("text-wrap")).toBe("balance");
+    await expect(Number.parseFloat(questionStyle.fontSize)).toBeGreaterThan(
+      Number.parseFloat(
+        getComputedStyle(
+          required(
+            canvasElement.querySelector<HTMLElement>(".notion-existing-title"),
+            "existing title"
+          )
+        ).fontSize
+      )
+    );
+    await tabTo(destinationLink);
+    await expect(destinationLink.matches(":focus-visible")).toBe(true);
+    await expect(
+      Number.parseFloat(getComputedStyle(destinationLink).outlineWidth)
+    ).toBeGreaterThan(0);
+    await expect(focusRingLeft(destinationLink)).toBeGreaterThanOrEqual(
+      clipLeft(destinationLink)
+    );
+    await userEvent.click(destinationLink);
     await expect(args.runtime.openUrl).toHaveBeenCalledWith(
       detectingSchema.databaseUrl
     );
@@ -2202,6 +2249,44 @@ export const ClipLongDestination: Story = {
     ).toBeLessThanOrEqual(
       canvasElement.ownerDocument.documentElement.clientWidth
     );
+  },
+};
+
+const SWEEP_FROM = 440;
+const SWEEP_TO = 200;
+const HEADING_LINE_HEIGHT = 1.5;
+
+export const ClipLongDestinationHeightIsContinuous: Story = {
+  ...ClipLongDestination,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole("heading", {
+      name: LONG_DESTINATION,
+    });
+    const frame = required(
+      [...canvasElement.children].find(
+        (child): child is HTMLElement => child instanceof HTMLElement
+      ),
+      "decorator frame"
+    );
+    const destination = required(
+      heading.closest<HTMLElement>(".notion-clip-destination"),
+      "destination block"
+    );
+    const line =
+      Number.parseFloat(getComputedStyle(heading).fontSize) *
+      HEADING_LINE_HEIGHT;
+    const heights = Array.from(
+      { length: SWEEP_FROM - SWEEP_TO + 1 },
+      (_, index) => {
+        frame.style.maxWidth = `${SWEEP_FROM - index}px`;
+        return destination.getBoundingClientRect().height;
+      }
+    );
+    const steps = heights
+      .slice(1)
+      .map((height, index) => Math.abs(height - heights[index]));
+    await expect(Math.max(...steps)).toBeLessThanOrEqual(line + 1);
   },
 };
 
