@@ -1738,7 +1738,7 @@ describe("Notion clip pane", () => {
     expect(body.textContent).toContain("保存先 記事一覧");
     expect(body.textContent).toContain("記事タイトル 消えない入力");
     expect(body.textContent).toContain(
-      "別タブで確認すると閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。"
+      "別タブで確認するとポップアップが閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。"
     );
     expect(body.querySelector('[role="alert"]')?.textContent).toBe(
       UNKNOWN_SAVE
@@ -1792,7 +1792,7 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toHaveLength(1);
   });
 
-  it.each(["保存済み", "未作成を確認して再送"])(
+  it.each(["保存済みを確認", "未作成を確認して再送"])(
     "keeps the Options clip unsent until the user chooses %s",
     async (decision) => {
       const saveResult = vi
@@ -1815,11 +1815,14 @@ describe("Notion clip pane", () => {
       await clickSave();
 
       const { body } = dom.window.document;
-      expect(body.textContent).toContain(
-        "Notion で保存先名を検索してください。"
+      expect(body.querySelector('[role="alert"]')?.textContent).toBe(
+        UNKNOWN_SAVE
       );
       expect(body.textContent).toContain(
-        "二重保存を避けるため、Notion に記事がない場合だけ再送してください。"
+        "Notion で保存先を検索し、この記事があるか確認してください。"
+      );
+      expect(body.textContent).toContain(
+        "Notion で記事が見つかったら「保存済みを確認」を選んでください。二重保存を避けるため、記事がない場合だけ再送してください。"
       );
       expect(body.textContent).not.toContain("Notion で保存先を確認");
       saveResult.mockReturnValue(Result.succeed(PAGE));
@@ -1841,7 +1844,7 @@ describe("Notion clip pane", () => {
         expect(body.querySelector("form")).toBeNull();
       }
       await click(decision);
-      if (decision === "保存済み") {
+      if (decision === "保存済みを確認") {
         expect(pageCreates(requests)).toHaveLength(1);
         expect(getButton(CHOOSE_ARTICLES)).toBeDefined();
       } else {
@@ -2372,8 +2375,9 @@ describe("Notion clip hierarchy", () => {
 });
 
 const RETRY_BUTTON = /^(再試行|フォームを再読み込み)$/u;
-const UNKNOWN_SAVE = "保存結果は不明です。";
-const REFUSAL_LEAD = "再送なし。";
+const UNKNOWN_SAVE =
+  "保存結果は不明です。再度保存する前に Notion で確認してください。";
+const REFUSAL_LEAD = "今回は再送できませんでした。";
 const EXISTING_CHECK_FAILED =
   "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。";
 
@@ -2385,7 +2389,8 @@ function liveRegionsWith(text: string): HTMLElement[] {
   ).filter((region) => region.textContent?.includes(text));
 }
 
-const UNKNOWN_OVERWRITE = "上書き結果は不明です。";
+const UNKNOWN_OVERWRITE =
+  "上書き結果は不明です。既存ページを開いて確認してください。";
 
 describe("Notion existing page detection", () => {
   const DETECTING_FORM: NotionForm = {
@@ -2603,7 +2608,7 @@ describe("Notion existing page detection", () => {
     },
     {
       error: { kind: "unknown-outcome" },
-      message: "上書き結果は不明です。",
+      message: UNKNOWN_OVERWRITE,
     },
     {
       error: { kind: "conflict", status: 409 },
@@ -2759,6 +2764,15 @@ describe("Notion existing page detection", () => {
     {
       error: { kind: "rate-limited", status: 429 },
       notice: "Notion の利用上限に達しました。",
+    },
+    {
+      error: {
+        kind: "rate-limited",
+        rateLimitReason: "public_api_space_request_rate_limit",
+        status: 429,
+      },
+      notice:
+        "ワークスペース全体で利用上限に達しました。各連携の利用分は合算されます。",
     },
     {
       error: { kind: "overloaded", status: 529 },

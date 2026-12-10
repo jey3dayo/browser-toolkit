@@ -274,7 +274,8 @@ describe("Notion clip form refresh", () => {
 describe("Notion clip save during a connection change", () => {
   const STALE_CONNECTION =
     "Notion の接続が変わりました。保存先を再取得してください。";
-  const UNKNOWN_OUTCOME = "保存結果は不明です。";
+  const UNKNOWN_OUTCOME =
+    "保存結果は不明です。再度保存する前に Notion で確認してください。";
 
   it("discards a save whose token was replaced while it was being checked, tells the user, and saves after the connection settled", async () => {
     const { requests, runtime } = testRuntime();
@@ -323,6 +324,25 @@ describe("Notion clip save during a connection change", () => {
 
 describe("Notion clip restart with the latest form", () => {
   const LATEST: NotionForm = { ...FORM, revision: 2 };
+
+  it("explains that a changed form blocks resend from the unknown-outcome screen", async () => {
+    const { requests, runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(request.dataSourceId))
+          : Result.fail({ kind: "unknown-outcome" }),
+    });
+    await render(runtime, "options");
+    await click(CHOOSE_ARTICLES);
+    await clickSave();
+    await publishRevision(runtime, LATEST);
+
+    expect(getButton("未作成を確認して再送").disabled).toBe(true);
+    expect(bodyText()).toContain(
+      "設定を読めないか、フォームが変わったため、この画面からは再送できません。"
+    );
+    expect(pageCreates(requests)).toHaveLength(1);
+  });
 
   it("saves against the latest revision when the user clips again", async () => {
     const { requests, runtime } = testRuntime();

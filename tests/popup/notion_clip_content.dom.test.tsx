@@ -783,7 +783,7 @@ describe("Notion Save Webpage clip", () => {
       expect(
         dom.window.document.querySelector('[role="alert"]')?.textContent
       ).toBe(
-        "250 件中 100 件は保存済みです。残りの結果は不明です。自動では再送しません。Notion で確認してください。"
+        "本文 250 件のうち、保存を確認できたのは 100 件です。続きは Notion で確認してください。自動では再送しません。"
       );
       const open = getButton("Notion で開く");
       const back = getButton("クリップ画面に戻る");
