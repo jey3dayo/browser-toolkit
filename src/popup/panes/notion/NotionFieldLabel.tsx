@@ -1,5 +1,4 @@
 import { Icon, type IconName } from "@/components/icon";
-import { TruncatedText } from "@/popup/panes/notion/NotionFieldRow";
 import type { NotionProperty } from "@/schemas/notion";
 
 const REQUIRED_MARK = " *";
@@ -23,6 +22,17 @@ export function notionPropertyIcon(type: NotionProperty["type"]): IconName {
   return PROPERTY_TYPE_ICONS[type];
 }
 
+const TAIL_CHARACTERS = 2;
+
+function splitTail(name: string): [string, string] {
+  const characters = Array.from(name);
+  const headLength = Math.max(characters.length - TAIL_CHARACTERS, 0);
+  return [
+    characters.slice(0, headLength).join(""),
+    characters.slice(headLength).join(""),
+  ];
+}
+
 export function NotionFieldLabel({
   icon,
   marked = false,
@@ -40,14 +50,24 @@ export function NotionFieldLabel({
       </>
     );
   }
+  const [head, tail] = splitTail(name);
   return (
     <span className="notion-field-label">
-      <Icon aria-hidden="true" name={icon} size={16} />
+      <Icon aria-hidden="true" name={icon} />
       <span className="notion-field-label-name">
-        <TruncatedText className="notion-field-label-text" text={name} />
-        {marked ? (
-          <span className="notion-field-label-mark">{REQUIRED_MARK}</span>
-        ) : null}
+        <span className="notion-field-label-text">
+          {marked ? (
+            <>
+              {head}
+              <span className="notion-field-label-end">
+                {tail}
+                <span className="notion-field-label-mark">{REQUIRED_MARK}</span>
+              </span>
+            </>
+          ) : (
+            name
+          )}
+        </span>
       </span>
     </span>
   );

@@ -68,6 +68,7 @@ const EDIT_CONTENT = "本文の設定を編集";
 const EDIT_FORM = "フォームを編集";
 const EDIT_THIS_FORM = "このフォームを編集";
 const MIN_TARGET_SIZE = 24;
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TAG_NAMES = Array.from({ length: 12 }, (_, index) => `タグ ${index + 1}`);
 
 const layoutSchema: NotionDatabaseSchema = {
@@ -323,6 +324,175 @@ function controlOf(field: HTMLElement): Element {
   return required(field.children.item(1), "control");
 }
 
+function cardOf(root: HTMLElement): HTMLElement {
+  return required(
+    root.querySelector<HTMLElement>(".notion-fields-card"),
+    "fields card"
+  );
+}
+
+function tokenWidth(root: HTMLElement, token: string): number {
+  const probe = document.createElement("span");
+  probe.style.position = "absolute";
+  probe.style.width = `var(${token})`;
+  cardOf(root).append(probe);
+  const { width } = probe.getBoundingClientRect();
+  probe.remove();
+  return Math.round(width);
+}
+
+function tokenFontSize(root: HTMLElement, token: string): string {
+  const probe = document.createElement("span");
+  probe.style.fontSize = `var(${token})`;
+  cardOf(root).append(probe);
+  const { fontSize } = getComputedStyle(probe);
+  probe.remove();
+  return fontSize;
+}
+
+function resolvedColor(root: HTMLElement, token: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = `var(${token})`;
+  root.append(probe);
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
+}
+
+function paintedBackground(element: HTMLElement): string {
+  for (
+    let node: HTMLElement | null = element;
+    node;
+    node = node.parentElement
+  ) {
+    const { backgroundColor } = getComputedStyle(node);
+    if (backgroundColor !== TRANSPARENT) {
+      return backgroundColor;
+    }
+  }
+  return TRANSPARENT;
+}
+
+async function expectCardSurface(root: HTMLElement): Promise<void> {
+  const card = cardOf(root);
+  const ground = required(card.parentElement, "form");
+  const input = required(
+    card.querySelector<HTMLElement>(".notion-fields input:not(:focus)"),
+    "input"
+  );
+  await expect(getComputedStyle(card).backgroundColor).toBe(
+    resolvedColor(root, "--color-surface")
+  );
+  await expect(paintedBackground(ground)).toBe(
+    resolvedColor(root, "--color-bg")
+  );
+  await expect(
+    new Set([
+      paintedBackground(ground),
+      getComputedStyle(card).backgroundColor,
+      paintedBackground(input),
+    ]).size
+  ).toBe(3);
+  await expect(Number.parseFloat(getComputedStyle(card).borderTopWidth)).toBe(
+    1
+  );
+  await expect(getComputedStyle(input).borderTopColor).toBe(
+    resolvedColor(root, "--color-border-ui")
+  );
+  await expect(getComputedStyle(card).borderTopColor).toBe(
+    resolvedColor(root, "--color-border-ui")
+  );
+  await expect(card.querySelector(".notion-fields")).not.toBeNull();
+  await expect(card.querySelector(".notion-clip-action")).toBeNull();
+  await expect(card.querySelector(".notion-editor-footer")).toBeNull();
+  await expect(card.parentElement?.closest(".notion-fields-card")).toBeNull();
+}
+
+async function expectMutedLabels(root: HTMLElement): Promise<void> {
+  const muted = resolvedColor(root, "--color-text-muted");
+  const labels = fieldsOf(root).map(labelOf);
+  await expect(labels.length).toBeGreaterThan(1);
+  await expect(labels.map((label) => getComputedStyle(label).fontSize)).toEqual(
+    labels.map(() => tokenFontSize(root, "--font-size-sm"))
+  );
+  await expect(labels.map((label) => getComputedStyle(label).color)).toEqual(
+    labels.map(() => muted)
+  );
+  await expect(Math.min(...labels.map(contrast))).toBeGreaterThanOrEqual(
+    CONTRAST_AA
+  );
+  const marks = [
+    ...root.querySelectorAll<HTMLElement>(".notion-field-label-mark"),
+  ];
+  await expect(marks.length).toBeGreaterThan(0);
+  await expect(marks.map((mark) => getComputedStyle(mark).color)).toEqual(
+    marks.map(() => resolvedColor(root, "--color-text"))
+  );
+  const icons = labels.flatMap((label) => {
+    const icon = label.querySelector("svg");
+    return icon ? [icon.getBoundingClientRect().width] : [];
+  });
+  await expect(icons.length).toBeGreaterThan(1);
+  await expect(distinct(icons)).toEqual([
+    tokenWidth(root, "--notion-field-icon-size"),
+  ]);
+}
+
+async function expectIconSizeOutsideCard(root: HTMLElement): Promise<void> {
+  const label = document.createElement("span");
+  label.className = "notion-field-label";
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("width", "24");
+  icon.setAttribute("height", "24");
+  label.append(icon);
+  required(cardOf(root).parentElement, "form").append(label);
+  const { width, height } = icon.getBoundingClientRect();
+  label.remove();
+  const expected = tokenWidth(root, "--notion-field-icon-size");
+  await expect([Math.round(width), Math.round(height)]).toEqual([
+    expected,
+    expected,
+  ]);
+}
+
+async function expectContentRowAligned(root: HTMLElement): Promise<void> {
+  const first = required(fieldsOf(root)[0], "first field");
+  const label = required(
+    root.querySelector<HTMLElement>(".notion-clip-action-label"),
+    "content label"
+  );
+  const controls = required(
+    root.querySelector<HTMLElement>(".notion-clip-action-controls"),
+    "content controls"
+  );
+  const style = getComputedStyle(label);
+  await expect(style.fontSize).toBe(tokenFontSize(root, "--font-size-sm"));
+  await expect(style.color).toBe(resolvedColor(root, "--color-text-muted"));
+  await expect(contrast(label)).toBeGreaterThanOrEqual(CONTRAST_AA);
+  await expect(
+    Math.abs(
+      label.getBoundingClientRect().left -
+        labelOf(first).getBoundingClientRect().left
+    )
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  await expect(
+    Math.abs(
+      controls.getBoundingClientRect().left -
+        controlOf(first).getBoundingClientRect().left
+    )
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  const fieldGap =
+    required(fieldsOf(root)[1], "second field").getBoundingClientRect().top -
+    first.getBoundingClientRect().bottom;
+  const rowGap =
+    label.getBoundingClientRect().top -
+    cardOf(root).getBoundingClientRect().bottom;
+  await expect(
+    Math.abs(rowGap - tokenWidth(root, "--spacing-xl"))
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  await expect(rowGap).toBeGreaterThan(fieldGap);
+}
+
 async function noHorizontalScroll(): Promise<void> {
   await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
     document.documentElement.clientWidth
@@ -336,7 +506,7 @@ async function expectTwoColumns(root: HTMLElement): Promise<void> {
   const controls = fields.map(controlOf);
   await expect(
     distinct(labels.map((label) => label.getBoundingClientRect().width))
-  ).toHaveLength(1);
+  ).toEqual([tokenWidth(root, "--notion-field-label-width")]);
   await expect(
     distinct(labels.map((label) => label.getBoundingClientRect().left))
   ).toHaveLength(1);
@@ -425,6 +595,10 @@ export const PopupTwoColumns: Story = {
       await canvas.findByRole("textbox", { name: "数量" })
     ).toBeVisible();
     await expectTwoColumns(canvasElement);
+    await expectCardSurface(canvasElement);
+    await expectMutedLabels(canvasElement);
+    await expectIconSizeOutsideCard(canvasElement);
+    await expectContentRowAligned(canvasElement);
     await expectFocusFollowsDomOrder(canvas);
     const singleLine = canvas
       .getByRole("textbox", { name: TITLE_COLUMN })
@@ -434,8 +608,8 @@ export const PopupTwoColumns: Story = {
       .filter((field) => field.querySelector("input[type='checkbox']") === null)
       .map((field) => {
         const label = required(
-          field.querySelector(".notion-field-label"),
-          "label"
+          field.querySelector(".notion-field-label svg"),
+          "label icon"
         ).getBoundingClientRect();
         const control = controlOf(field).getBoundingClientRect();
         return Math.abs(
@@ -452,6 +626,19 @@ export const PopupTwoColumns: Story = {
     await expect(
       checkboxLabel?.querySelector("svg.lucide-square-check")
     ).not.toBeNull();
+    await expectCheckboxCentered(checkbox);
+  },
+};
+
+export const PopupTwoColumnsDark: Story = {
+  args: paneArgs(layoutRuntime()),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    await loaded(within(canvasElement));
+    await expectTwoColumns(canvasElement);
+    await expectCardSurface(canvasElement);
+    await expectMutedLabels(canvasElement);
+    await expectContentRowAligned(canvasElement);
   },
 };
 
@@ -487,6 +674,7 @@ export const RowLabelsWithUrlColumn: Story = {
     await expect(canvas.getByRole("textbox", { name: "出典" })).toHaveValue(
       STORY_TAB_URL
     );
+    await expectMutedLabels(canvasElement);
   },
 };
 
@@ -500,6 +688,7 @@ export const RowLabelsWithoutUrlColumn: Story = {
       TITLE_LINK,
     ]);
     await expect(canvas.queryByText(FIXED_URL_LABEL)).toBeNull();
+    await expectMutedLabels(canvasElement);
   },
 };
 
@@ -562,38 +751,323 @@ export const StacksByContainerWidth: Story = {
     );
     fields.style.width = `${STACKED_MAX_WIDTH}px`;
     await expectStacked(canvasElement);
+    await expectMutedLabels(canvasElement);
     fields.style.width = `${STACKED_MAX_WIDTH + 1}px`;
     await expectTwoColumns(canvasElement);
+    await expectMutedLabels(canvasElement);
   },
 };
+
+const NINE_CHARACTERS = "読んだ後の感想メモ";
+const EIGHT_CHARACTERS = "読んだ後の感想文";
+
+const fitSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "nine", name: NINE_CHARACTERS, type: "rich_text" },
+    { id: "eight", name: EIGHT_CHARACTERS, type: "rich_text" },
+  ],
+};
+
+const fitForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "eight", required: true }],
+  fieldSources: [
+    { propertyId: "nine", source: "none", type: "rich_text" },
+    { propertyId: "eight", source: "none", type: "rich_text" },
+  ],
+};
+
+export const LabelFitsNineCharacters: Story = {
+  args: paneArgs(createNotionStoryRuntime("success", fitSchema, fitForm)),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const fields = [NINE_CHARACTERS, `${EIGHT_CHARACTERS} *`].map((name) =>
+      required(
+        canvas.getByRole("textbox", { name }).closest<HTMLElement>(".field"),
+        name
+      )
+    );
+    const lines = fields.map((field) =>
+      distinct(
+        [
+          ...required(
+            field.querySelector<HTMLElement>(".notion-field-label-text"),
+            "label text"
+          ).getClientRects(),
+        ].map((rect) => rect.top)
+      )
+    );
+    await expect(lines.map((tops) => tops.length)).toEqual([1, 1]);
+    const ends = fields.map((field) => {
+      const mark = field.querySelector(".notion-field-label-mark");
+      const text = required(
+        field.querySelector(".notion-field-label-text"),
+        "label text"
+      );
+      return (mark ?? text).getBoundingClientRect().right;
+    });
+    const gaps = fields.map(
+      (field, index) =>
+        controlOf(field).getBoundingClientRect().left - ends[index]
+    );
+    await expect(Math.min(...gaps)).toBeGreaterThanOrEqual(
+      tokenWidth(canvasElement, "--notion-field-column-gap") -
+        ALIGNMENT_TOLERANCE
+    );
+    await expect(
+      distinct(
+        fieldsOf(canvasElement).map(
+          (field) => labelOf(field).getBoundingClientRect().width
+        )
+      )
+    ).toEqual([tokenWidth(canvasElement, "--notion-field-label-width")]);
+  },
+};
+
+function lastCharacters(name: string): string {
+  return Array.from(name).slice(-2).join("");
+}
+
+const WRAPPED_REQUIRED = "読んだ後の感想メモ";
+
+const wrappedSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "wrapped", name: WRAPPED_REQUIRED, type: "rich_text" },
+  ],
+};
+
+const wrappedForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "wrapped", required: true }],
+  fieldSources: [{ propertyId: "wrapped", source: "none", type: "rich_text" }],
+};
+
+export const RequiredMarkStaysWithLastCharacter: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", wrappedSchema, wrappedForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const field = required(
+      canvas
+        .getByRole("textbox", { name: `${WRAPPED_REQUIRED} *` })
+        .closest<HTMLElement>(".field"),
+      "wrapped field"
+    );
+    const text = required(
+      field.querySelector<HTMLElement>(".notion-field-label-text"),
+      "label text"
+    );
+    const end = required(
+      field.querySelector<HTMLElement>(".notion-field-label-end"),
+      "last character with the mark"
+    );
+    const mark = required(
+      field.querySelector<HTMLElement>(".notion-field-label-mark"),
+      "required mark"
+    ).getBoundingClientRect();
+    await expect(
+      distinct([...text.getClientRects()].map((rect) => rect.top)).length
+    ).toBeGreaterThan(1);
+    await expect(end.getClientRects()).toHaveLength(1);
+    await expect(end.textContent).toBe(`${lastCharacters(WRAPPED_REQUIRED)} *`);
+    const endBox = end.getBoundingClientRect();
+    await expect(endBox.top).toBeGreaterThan(
+      required(text.getClientRects()[0], "first line").top
+    );
+    await expect(Math.abs(mark.top - endBox.top)).toBeLessThanOrEqual(
+      ALIGNMENT_TOLERANCE
+    );
+    await expect(mark.right).toBeLessThanOrEqual(
+      labelOf(field).getBoundingClientRect().right
+    );
+  },
+};
+
+const UNBROKEN_REQUIRED = `ID ${"W".repeat(80)}`;
+
+const unbrokenSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "unbroken", name: UNBROKEN_REQUIRED, type: "rich_text" },
+  ],
+};
+
+const unbrokenForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "unbroken", required: true }],
+  fieldSources: [{ propertyId: "unbroken", source: "none", type: "rich_text" }],
+};
+
+async function expectCheckboxCentered(checkbox: HTMLElement): Promise<void> {
+  const field = required(checkbox.closest<HTMLElement>(".field"), "field");
+  const text = document.createRange();
+  text.selectNodeContents(
+    required(
+      field.querySelector(".notion-field-label-text"),
+      "checkbox label text"
+    )
+  );
+  const middle = (rect: DOMRect) => rect.top + rect.height / 2;
+  const box = middle(checkbox.getBoundingClientRect());
+  await expect(
+    Math.abs(box - middle(text.getBoundingClientRect()))
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    Math.abs(
+      box -
+        middle(
+          required(
+            field.querySelector(".notion-field-label svg"),
+            "checkbox label icon"
+          ).getBoundingClientRect()
+        )
+    )
+  ).toBeLessThanOrEqual(1);
+}
+
+async function expectUnbrokenLabelContained(
+  root: HTMLElement,
+  stacked: boolean
+): Promise<void> {
+  const field = required(
+    within(root)
+      .getByRole("textbox", { name: `${UNBROKEN_REQUIRED} *` })
+      .closest<HTMLElement>(".field"),
+    "unbroken field"
+  );
+  const label = labelOf(field);
+  const column = label.getBoundingClientRect();
+  const text = required(
+    field.querySelector<HTMLElement>(".notion-field-label-text"),
+    "label text"
+  );
+  const rights = [
+    ...text.getClientRects(),
+    required(
+      field.querySelector<HTMLElement>(".notion-field-label-mark"),
+      "required mark"
+    ).getBoundingClientRect(),
+  ].map((rect) => rect.right);
+  await expect(
+    distinct([...text.getClientRects()].map((r) => r.top)).length
+  ).toBeGreaterThan(1);
+  await expect(Math.max(...rights)).toBeLessThanOrEqual(column.right + 0.5);
+  await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  await expect(column.right).toBeLessThanOrEqual(
+    cardOf(root).getBoundingClientRect().right
+  );
+  const control = controlOf(field).getBoundingClientRect();
+  if (stacked) {
+    await expect(column.bottom).toBeLessThanOrEqual(control.top);
+    return;
+  }
+  await expect(Math.max(...rights)).toBeLessThanOrEqual(control.left);
+}
+
+export const PopupUnbrokenRequiredLabel: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", unbrokenSchema, unbrokenForm)
+  ),
+  play: async ({ canvasElement }) => {
+    await loaded(within(canvasElement));
+    await expectUnbrokenLabelContained(canvasElement, false);
+  },
+};
+
+export const NarrowUnbrokenRequiredLabel: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", unbrokenSchema, unbrokenForm),
+    "options"
+  ),
+  globals: { viewport: { value: "optionsNarrow" } },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("textbox", { name: TITLE_COLUMN });
+    await expectUnbrokenLabelContained(canvasElement, true);
+  },
+};
+
+async function expectWrappedLabel(field: HTMLElement): Promise<void> {
+  const text = required(
+    field.querySelector<HTMLElement>(".notion-field-label-text"),
+    "label text"
+  );
+  await expect(text).toHaveStyle({ whiteSpace: "normal" });
+  await expect(text).toBeVisible();
+  await expect(text).toHaveTextContent(LONG_NAME);
+  await expect(text).not.toHaveAttribute("title");
+  const lines = [...text.getClientRects()];
+  await expect(lines.length).toBeGreaterThan(1);
+  const lastLine = required(lines.at(-1), "last line of the name");
+  const mark = required(
+    field.querySelector<HTMLElement>(".notion-field-label-mark"),
+    "required mark"
+  ).getBoundingClientRect();
+  await expect(Math.abs(mark.top - lastLine.top)).toBeLessThanOrEqual(
+    ALIGNMENT_TOLERANCE
+  );
+  await expect(mark.left - lastLine.right).toBeLessThanOrEqual(
+    ALIGNMENT_TOLERANCE
+  );
+  await expect(mark.right).toBeLessThanOrEqual(
+    labelOf(field).getBoundingClientRect().right
+  );
+  const end = required(
+    field.querySelector<HTMLElement>(".notion-field-label-end"),
+    "last character with the mark"
+  );
+  await expect(end.getClientRects()).toHaveLength(1);
+  await expect(end.textContent).toBe(`${lastCharacters(LONG_NAME)} *`);
+  await expect(
+    Math.abs(end.getBoundingClientRect().top - lastLine.top)
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+  const icon = required(
+    field.querySelector(".notion-field-label svg"),
+    "type icon"
+  ).getBoundingClientRect();
+  const firstLine = required(lines.at(0), "first line of the name");
+  await expect(
+    Math.abs(
+      icon.top + icon.height / 2 - (firstLine.top + firstLine.height / 2)
+    )
+  ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+}
+
+function longField(root: HTMLElement): HTMLElement {
+  return required(
+    within(root)
+      .getByRole("textbox", { name: `${LONG_NAME} *` })
+      .closest<HTMLElement>(".field"),
+    "long field"
+  );
+}
 
 export const PopupLongNames: Story = {
   args: paneArgs(layoutRuntime()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await loaded(canvas);
-    const field = required(
-      canvas
-        .getByRole("textbox", { name: `${LONG_NAME} *` })
-        .closest<HTMLElement>(".field"),
-      "long field"
-    );
-    const text = required(
-      field.querySelector<HTMLElement>(".notion-field-label-text"),
-      "label text"
-    );
-    await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
-    await expect(text).toHaveStyle({ textOverflow: "ellipsis" });
-    await userEvent.hover(text);
-    await expect(text).toHaveAttribute("title", LONG_NAME);
-    const mark = required(
-      field.querySelector<HTMLElement>(".notion-field-label-mark"),
-      "required mark"
-    );
-    await expect(mark).toBeVisible();
-    await expect(mark.getBoundingClientRect().right).toBeLessThanOrEqual(
-      labelOf(field).getBoundingClientRect().right
-    );
+    const field = longField(canvasElement);
+    await expectWrappedLabel(field);
+    const fields = fieldsOf(canvasElement);
+    await expect(
+      distinct(
+        fields
+          .slice(1)
+          .map(
+            (next, index) =>
+              next.getBoundingClientRect().top -
+              fields[index].getBoundingClientRect().bottom
+          )
+      )
+    ).toEqual([tokenWidth(canvasElement, "--spacing-lg")]);
     const short = required(
       canvas
         .getByRole("textbox", { name: TITLE_COLUMN })
@@ -619,42 +1093,7 @@ export const NarrowLongNames: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("textbox", { name: TITLE_COLUMN });
-    const field = required(
-      canvas
-        .getByRole("textbox", { name: `${LONG_NAME} *` })
-        .closest<HTMLElement>(".field"),
-      "long field"
-    );
-    const text = required(
-      field.querySelector<HTMLElement>(".notion-field-label-text"),
-      "label text"
-    );
-    await expect(text).toHaveStyle({ whiteSpace: "normal" });
-    await expect(text).toBeVisible();
-    await expect(text).toHaveTextContent(LONG_NAME);
-    const lines = [...text.getClientRects()];
-    await expect(lines.length).toBeGreaterThan(1);
-    const lastLine = required(lines.at(-1), "last line of the name");
-    const mark = required(
-      field.querySelector<HTMLElement>(".notion-field-label-mark"),
-      "required mark"
-    ).getBoundingClientRect();
-    await expect(Math.abs(mark.top - lastLine.top)).toBeLessThanOrEqual(
-      ALIGNMENT_TOLERANCE
-    );
-    await expect(mark.left - lastLine.right).toBeLessThanOrEqual(
-      ALIGNMENT_TOLERANCE
-    );
-    const icon = required(
-      field.querySelector(".notion-field-label svg"),
-      "type icon"
-    ).getBoundingClientRect();
-    const firstLine = required(lines.at(0), "first line of the name");
-    await expect(
-      Math.abs(
-        icon.top + icon.height / 2 - (firstLine.top + firstLine.height / 2)
-      )
-    ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+    await expectWrappedLabel(longField(canvasElement));
   },
 };
 
@@ -685,10 +1124,14 @@ export const PopupManyChips: Story = {
     await expect(frameRect.right).toBeLessThanOrEqual(
       field.getBoundingClientRect().right
     );
+    await expect(cardOf(canvasElement).contains(frame)).toBe(true);
+    await expect(frameRect.right).toBeLessThanOrEqual(
+      cardOf(canvasElement).getBoundingClientRect().right
+    );
     const firstRow = chips[0].getBoundingClientRect();
     const label = required(
-      field.querySelector(".notion-field-label"),
-      "label"
+      field.querySelector(".notion-field-label svg"),
+      "label icon"
     ).getBoundingClientRect();
     await expect(
       Math.abs(
@@ -926,6 +1369,13 @@ export const LastFieldAboveFooter: Story = {
     await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       checked.getBoundingClientRect().top
     );
+    const card = cardOf(canvasElement);
+    await expect(card.contains(last)).toBe(true);
+    await expect(card.contains(checked)).toBe(false);
+    await expect(card.contains(footer)).toBe(false);
+    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      checked.getBoundingClientRect().top
+    );
   },
 };
 
@@ -953,11 +1403,26 @@ async function expectFooterFadesWhileStuck(
     "footer"
   );
   const scroller = scrollerOf(footer);
+  const card = cardOf(canvasElement);
   const fade = () => getComputedStyle(footer, "::before").opacity;
+  await expect(card.contains(footer)).toBe(false);
+  await expect(getComputedStyle(footer).position).toBe("sticky");
+  await expect(getComputedStyle(footer).backgroundColor).toBe(
+    resolvedColor(canvasElement, "--color-bg")
+  );
   scroller.scrollTo(0, 0);
   await waitFor(() => expect(fade()).toBe("1"));
+  await expect(card.getBoundingClientRect().bottom).toBeGreaterThan(
+    footer.getBoundingClientRect().top
+  );
+  await expect(card.getBoundingClientRect().top).toBeLessThan(
+    footer.getBoundingClientRect().top
+  );
   scroller.scrollTo(0, scroller.scrollHeight);
   await waitFor(() => expect(fade()).toBe("0"));
+  await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    footer.getBoundingClientRect().top
+  );
 }
 
 export const FooterFadesWhileStuck: Story = {
