@@ -8,6 +8,7 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Tooltip } from "@/components/shared/Tooltip";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import type { NotionContentReason } from "@/popup/panes/notion/NotionClipContent";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionRecovery } from "@/popup/panes/notion/NotionRecovery";
 import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
@@ -116,9 +117,25 @@ function NotionExistingDestinationLink({
   );
 }
 
+function NotionExistingContentReason({
+  reason,
+}: {
+  reason: NotionContentReason;
+}): React.JSX.Element {
+  if (reason.failed) {
+    return (
+      <p className="notion-error-message" role="alert">
+        {t(reason.key)}
+      </p>
+    );
+  }
+  return <Hint role="status">{t(reason.key)}</Hint>;
+}
+
 export function NotionExistingPagesNotice({
   blocked,
   busy,
+  contentReason,
   destinationUrl,
   error,
   found,
@@ -131,6 +148,7 @@ export function NotionExistingPagesNotice({
 }: {
   blocked: boolean;
   busy: EditingClip["busy"];
+  contentReason: NotionContentReason | undefined;
   destinationUrl: string | undefined;
   error: EditingClip["error"];
   found: NotionExistingPages;
@@ -241,7 +259,10 @@ export function NotionExistingPagesNotice({
       {error && !busy ? (
         <NotionExistingError error={error} recovery={recovery} />
       ) : null}
-      {blocked && !error && !busy ? (
+      {contentReason && !busy ? (
+        <NotionExistingContentReason reason={contentReason} />
+      ) : null}
+      {blocked && !error && !contentReason && !busy ? (
         <Hint role="status">{t("notionPane.loading")}</Hint>
       ) : null}
     </Stack>

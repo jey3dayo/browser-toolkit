@@ -267,7 +267,16 @@ export function NotionPane({
     },
     [runtime]
   );
-  const { dismissExisting, overwrite: overwriteExisting } = clip;
+  const {
+    dismissExisting,
+    overwrite: overwriteExisting,
+    refreshForm: refreshClipForm,
+  } = clip;
+  const refreshForm = useCallback(async () => {
+    if (await refreshClipForm()) {
+      requestHeadingFocus();
+    }
+  }, [refreshClipForm, requestHeadingFocus]);
   const overwrite = useCallback(async () => {
     if (await overwriteExisting()) {
       requestHeadingFocus();
@@ -436,7 +445,7 @@ export function NotionPane({
             openExisting={openPage}
             openTokenSettings={openTokenSettings}
             overwrite={overwrite}
-            refreshForm={clip.refreshForm}
+            refreshForm={refreshForm}
             retryDestination={destinations.refresh}
             save={clip.save}
             surface={surface}

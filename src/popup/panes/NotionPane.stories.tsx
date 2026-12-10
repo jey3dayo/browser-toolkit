@@ -977,6 +977,54 @@ export const ExistingPageCloseByKeyboard: Story = {
   },
 };
 
+const TOOLTIP_VIEWPORT_MARGIN = 8;
+
+export const ExistingPageCloseTooltipInViewport: Story = {
+  args: detectionArgs(singleMatch),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const { body, documentElement } = canvasElement.ownerDocument;
+    const surface =
+      canvasElement.ownerDocument.querySelector<HTMLElement>(".mbu-surface");
+    const narrowed = [body, surface].filter(
+      (element): element is HTMLElement => element !== null
+    );
+    const original = narrowed.map((element) => element.style.cssText);
+    const viewportWidth = documentElement.clientWidth;
+    for (const element of narrowed) {
+      element.style.boxSizing = "border-box";
+      element.style.minWidth = "0";
+      element.style.width = `${viewportWidth}px`;
+    }
+    if (surface) {
+      surface.style.padding = "0";
+    }
+    try {
+      await typeKeptTitle(canvas);
+      await expect(await canvas.findByText(OVERWRITE_PROMPT)).toHaveFocus();
+      await userEvent.tab();
+      const tooltip = await within(body).findByText(BACK_TO_INPUT, {
+        selector: ".mbu-tooltip",
+      });
+
+      await waitFor(() => {
+        const { left, right } = tooltip.getBoundingClientRect();
+        expect(left).toBeGreaterThanOrEqual(TOOLTIP_VIEWPORT_MARGIN);
+        expect(right).toBeLessThanOrEqual(
+          documentElement.clientWidth - TOOLTIP_VIEWPORT_MARGIN
+        );
+      });
+      await expect(documentElement.scrollWidth).toBeLessThanOrEqual(
+        documentElement.clientWidth
+      );
+    } finally {
+      narrowed.forEach((element, index) => {
+        element.style.cssText = original[index] ?? "";
+      });
+    }
+  },
+};
+
 export const ExistingPagesManyDark: Story = {
   args: detectionArgs({
     existing: [
@@ -1283,7 +1331,13 @@ export const ExistingPageOverwriteConflict: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await overwriteFails(canvas, overwriteFailures[2].message);
-    await expect(canvas.getByRole("button", { name: "再試行" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "フォームを再読み込み" })
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "再試行" })).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: OVERWRITE })
+    ).toHaveAttribute("aria-disabled", "false");
   },
 };
 

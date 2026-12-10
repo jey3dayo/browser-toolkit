@@ -7,7 +7,10 @@ import {
 } from "react";
 import { t } from "@/i18n";
 import type { NotionEditSection, PaneSurface } from "@/popup/panes";
-import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
+import {
+  contentBlockReason,
+  NotionClipActionControl,
+} from "@/popup/panes/notion/NotionClipContent";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
 import { NotionExistingPagesNotice } from "@/popup/panes/notion/NotionExistingPages";
 import type { DestinationState } from "@/popup/panes/notion/NotionRecovery";
@@ -55,6 +58,9 @@ function editorIssue(
   destinationState: DestinationState,
   destinationFailure: NotionError | undefined
 ): NotionError | undefined {
+  if (active.existing && active.error?.kind === "unknown-outcome") {
+    return active.error;
+  }
   if (changed) {
     return { kind: "stale-form" };
   }
@@ -168,6 +174,8 @@ export function NotionClipEditor({
     issueKind === "stale-connection" ||
     localUnavailable;
 
+  const reloadsForm =
+    changed || issueKind === "conflict" || issueKind === "stale-form";
   const retryEditor = shouldRetryDestination(destinationState, error)
     ? retryDestination
     : refreshForm;
@@ -184,6 +192,7 @@ export function NotionClipEditor({
       <NotionExistingPagesNotice
         blocked={blocked}
         busy={busy}
+        contentReason={contentBlockReason(content)}
         destinationUrl={destinationUrl ?? draft.schema.databaseUrl}
         error={error}
         found={active.existing}
@@ -195,13 +204,8 @@ export function NotionClipEditor({
         recovery={{
           manageForms,
           openTokenSettings,
-          retry:
-            showRefresh ||
-            issueKind === "conflict" ||
-            issueKind === "stale-form"
-              ? retryEditor
-              : undefined,
-          retryLabel: changed ? t("notionPane.reloadForm") : undefined,
+          retry: showRefresh || reloadsForm ? retryEditor : undefined,
+          retryLabel: reloadsForm ? t("notionPane.reloadForm") : undefined,
         }}
       />
     );

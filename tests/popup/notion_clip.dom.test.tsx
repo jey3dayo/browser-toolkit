@@ -2254,6 +2254,8 @@ describe("Notion clip hierarchy", () => {
 });
 
 const RETRY_BUTTON = /^(再試行|フォームを再読み込み)$/u;
+const UNKNOWN_OVERWRITE =
+  "上書きできたか確認できません。Notion で確認してください。";
 
 describe("Notion existing page detection", () => {
   const DETECTING_FORM: NotionForm = {
@@ -2552,11 +2554,77 @@ describe("Notion existing page detection", () => {
       ).length;
     const before = schemaReads();
 
-    await click("再試行");
+    await click("フォームを再読み込み");
 
     expect(schemaReads()).toBeGreaterThan(before);
     expect(pageText()).not.toContain("重複しています。上書きしますか？");
     expect(getInput("Title").value).toBe("残す入力");
+  });
+
+  it("moves focus to the editor heading after a keyboard reload from the duplicate screen", async () => {
+    await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => Result.fail({ kind: "conflict", status: 409 })
+    );
+    await clickSave();
+    await click("上書きする");
+    const reload = getButton("フォームを再読み込み");
+    reload.focus();
+
+    await act(async () => {
+      reload.click();
+      await flush(dom.window);
+    });
+
+    expect(pageText()).not.toContain("重複しています。上書きしますか？");
+    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+  });
+
+  it("keeps 上書きする enabled after a conflict and sends the same target again", async () => {
+    const { requests } = await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => Result.fail({ kind: "conflict", status: 409 })
+    );
+    await clickSave();
+    await click("上書きする");
+
+    expect(getButton("上書きする").getAttribute("aria-disabled")).toBe("false");
+    await click("上書きする");
+
+    const sent = pageOverwrites(requests);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.pageId).toBe(EXISTING_PAGE.pageId);
+  });
+
+  it("shows the overwrite's unknown outcome over a form change that happened while waiting, without a reload button", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const { runtime } = await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => pending
+    );
+    await clickSave();
+    await click("上書きする");
+    const latest = { ...DETECTING_FORM, revision: 2 };
+    await act(async () => {
+      await runtime.storageLocalSet({ notionForms: [latest] });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: [latest] } }, "local");
+      }
+      await flush(dom.window);
+    });
+
+    await act(async () => {
+      release(Result.fail({ kind: "unknown-outcome" }));
+      await flush(dom.window);
+    });
+
+    expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+    expect(pageText()).not.toContain("フォームが変更されました");
+    expect(() => getButton("フォームを再読み込み")).toThrow();
+    expect(() => getButton("再試行")).toThrow();
   });
 
   it("shows why the overwrite is unavailable when the form changed, and offers a reload", async () => {

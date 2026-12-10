@@ -29,6 +29,25 @@ const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
   unavailable: "notionPane.content.unavailable",
 };
 
+export type NotionContentReason = { failed: boolean; key: TranslationKey };
+
+export function contentBlockReason({
+  action,
+  plan,
+  state,
+}: NotionClipContentView): NotionContentReason | undefined {
+  if (action === "bookmark" || !plan.needsBody) {
+    return undefined;
+  }
+  if (state.status === "failed") {
+    return { failed: true, key: FAILURE_MESSAGE[state.reason] };
+  }
+  if (state.status === "idle" || state.status === "loading") {
+    return { failed: false, key: "notionPane.content.loading" };
+  }
+  return undefined;
+}
+
 export function NotionClipActionControl({
   content,
   disabled,

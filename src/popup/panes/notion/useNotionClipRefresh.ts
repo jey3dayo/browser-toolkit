@@ -30,13 +30,13 @@ export function useNotionClipRefresh({
   serial: { current: number };
   busy: { current: boolean };
 }) {
-  return useCallback(async () => {
+  return useCallback(async (): Promise<boolean> => {
     if (
       busy.current ||
       view.screen !== "editing" ||
       view.error?.kind === "unknown-outcome"
     ) {
-      return;
+      return false;
     }
     const { draft } = view;
     const request = serial.current;
@@ -48,7 +48,7 @@ export function useNotionClipRefresh({
     try {
       const stored = await reload();
       if (request !== serial.current) {
-        return;
+        return false;
       }
       const selected = currentForm({ formId: draft.form.id, local: stored });
       if (!selected) {
@@ -56,18 +56,18 @@ export function useNotionClipRefresh({
           kind: stored.status === "error" ? "storage" : "stale-form",
         };
         setView({ ...view, draft, error });
-        return;
+        return false;
       }
       const schema = await readNotionClipSchema(runtime, selected, true);
       if (request !== serial.current) {
-        return;
+        return false;
       }
       if (Result.isFailure(schema)) {
         setView({ ...view, draft, error: schema.error });
         if (schema.error.kind === "token-missing") {
           guardToken();
         }
-        return;
+        return false;
       }
       setView({
         draft: updateNotionClipSchema(
@@ -84,6 +84,7 @@ export function useNotionClipRefresh({
         ).input,
         screen: "editing",
       });
+      return true;
     } finally {
       busy.current = false;
     }
