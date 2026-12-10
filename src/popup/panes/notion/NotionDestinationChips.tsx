@@ -35,20 +35,22 @@ export function useDestinationChipItems({
 
 function useIsTruncated(ref: React.RefObject<HTMLElement | null>): boolean {
   const [truncated, setTruncated] = useState(false);
+  const measure = useCallback(() => {
+    const node = ref.current;
+    if (node) {
+      setTruncated(node.scrollWidth > node.clientWidth);
+    }
+  }, [ref]);
+  useLayoutEffect(measure);
   useLayoutEffect(() => {
     const node = ref.current;
-    if (!node) {
-      return;
-    }
-    const measure = () => setTruncated(node.scrollWidth > node.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") {
+    if (!node || typeof ResizeObserver === "undefined") {
       return;
     }
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [measure, ref]);
   return truncated;
 }
 
@@ -73,11 +75,13 @@ function DestinationToggle({
       title={title ?? (truncated ? name : undefined)}
       value={form.id}
     >
-      <span className="notion-destination-chip-label" ref={mainRef}>
-        {main}
+      <span className="notion-destination-chip-label" data-chip-label={main}>
+        <span ref={mainRef}>{main}</span>
       </span>
       {keep ? (
-        <span className="notion-destination-chip-keep">{keep}</span>
+        <span className="notion-destination-chip-keep" data-chip-label={keep}>
+          <span>{keep}</span>
+        </span>
       ) : null}
     </Toggle>
   );

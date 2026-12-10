@@ -129,7 +129,7 @@ describe("popup bootstrap with a Notion clip launch", () => {
   it("opens the clip of the launched tab with focus on its title field", async () => {
     await bootstrapWithLaunch(Date.now());
 
-    expect(homeElement("h2")?.textContent).toBe("記事一覧");
+    expect(homeElement("h1")?.textContent).toBe("記事一覧");
     expect(dom.window.document.activeElement).toBe(
       homeElement(".notion-editor-inputs input")
     );
@@ -160,8 +160,8 @@ describe("popup bootstrap with a Notion clip launch", () => {
 
     await bootstrapWithLaunch(Date.now() - NOTION_CLIP_LAUNCH_MAX_AGE_MS - 1);
 
-    expect(homeElement("h2")?.textContent).toBe("記事一覧");
-    expect(dom.window.document.activeElement).not.toBe(homeElement("h2"));
+    expect(homeElement("h1")?.textContent).toBe("記事一覧");
+    expect(dom.window.document.activeElement).not.toBe(homeElement("h1"));
     expect(chromeStub.tabs.get).not.toHaveBeenCalledWith(LAUNCHED_TAB.id);
     const inputValues = [...dom.window.document.querySelectorAll("input")].map(
       (input) => input.value

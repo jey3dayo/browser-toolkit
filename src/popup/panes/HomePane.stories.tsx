@@ -9,7 +9,6 @@ import { safeParse } from "valibot";
 import {
   PopupContent,
   PopupContentBody,
-  PopupContentHeader,
   PopupShell,
 } from "@/popup/components/PopupLayout";
 import { HomePane } from "@/popup/panes/HomePane";
@@ -102,9 +101,6 @@ function PopupHome(
   return (
     <PopupShell>
       <PopupContent>
-        <PopupContentHeader>
-          <h1 className="content-title">Notion 保存</h1>
-        </PopupContentHeader>
         <PopupContentBody>
           <HomePane {...props} />
         </PopupContentBody>
@@ -150,9 +146,15 @@ export const ManyProperties: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole("heading", { name: "Web Clips" })
-    ).toBeVisible();
+    const heading = await canvas.findByRole("heading", {
+      level: 1,
+      name: "Web Clips",
+    });
+    await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+    await expect(canvas.getAllByRole("heading", { level: 1 })).toEqual([
+      heading,
+    ]);
+    await expect(canvas.getByRole("form", { name: "Web Clips" })).toBeVisible();
     await waitFor(() =>
       expect(
         canvas.getByRole("textbox", { name: "記事タイトル" })

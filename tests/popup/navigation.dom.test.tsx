@@ -369,7 +369,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     }
   );
 
-  it("names the home tab and its pane heading 'Notion 保存'", async () => {
+  it("names the home tab and keeps one heading when the clip cannot open", async () => {
     vi.unstubAllGlobals();
     mountDom("chrome-extension://test/popup.html#pane-home");
 
@@ -391,9 +391,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     expect(homeTab?.querySelector(".nav-label")?.textContent).toBe(
       "Notion 保存"
     );
-    expect(
-      dom.window.document.querySelector("h1.content-title")?.textContent
-    ).toBe("Notion 保存");
+    const headings = dom.window.document.querySelectorAll("h1");
+    expect(headings).toHaveLength(1);
+    expect(headings[0]?.textContent).toBe("Notion 保存");
 
     act(() => {
       root.unmount();
@@ -573,7 +573,12 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         const home = dom.window.document.querySelector(
           '[data-pane="pane-home"]'
         );
-        expect(home?.querySelector("h2")?.textContent).toBe("記事一覧");
+        const heading = home?.querySelector("h1");
+        expect(heading?.textContent).toBe("記事一覧");
+        expect(dom.window.document.querySelectorAll("h1")).toHaveLength(1);
+        expect(
+          home?.querySelector("form")?.getAttribute("aria-labelledby")
+        ).toBe(heading?.id);
         const titleField = home?.querySelector<HTMLInputElement>(
           ".notion-editor-inputs input"
         );
@@ -637,6 +642,9 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         expect(completeSaves).toHaveLength(1);
         const tableTab = railTab("table");
         await click(tableTab);
+        const tableHeadings = dom.window.document.querySelectorAll("h1");
+        expect(tableHeadings).toHaveLength(1);
+        expect(tableHeadings[0]?.textContent).toBe("サイト別機能");
         if (finishesWhileAway) {
           await finishSave();
           expect(dom.window.document.activeElement).toBe(tableTab);
@@ -650,7 +658,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
           await finishSave();
         }
         const saved = dom.window.document.querySelector(
-          '[data-pane="pane-home"] h2'
+          '[data-pane="pane-home"] h1'
         );
         expect(saved?.textContent).toBe("Notion に保存しました");
         expect(dom.window.document.activeElement).toBe(saved);

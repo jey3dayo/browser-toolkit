@@ -277,9 +277,11 @@ export function PopupApp({
           toastManager={notifications.toastManager}
         />
         <PopupContent>
-          <PopupContentHeader>
-            <h1 className="content-title">{currentPaneLabel}</h1>
-          </PopupContentHeader>
+          {isHomeActive ? null : (
+            <PopupContentHeader>
+              <h1 className="content-title">{currentPaneLabel}</h1>
+            </PopupContentHeader>
+          )}
 
           <PopupContentBody>
             <TabsPanel value="pane-actions">

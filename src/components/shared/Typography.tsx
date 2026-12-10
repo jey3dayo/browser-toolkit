@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 import type { ComponentPropsWithoutRef, ComponentPropsWithRef } from "react";
 
-type HeadingProps = ComponentPropsWithRef<"h2">;
+type HeadingProps = ComponentPropsWithRef<"h2"> & { level?: 1 | 2 };
 type SubheadingProps = ComponentPropsWithoutRef<"h3">;
 type DivProps = ComponentPropsWithoutRef<"div">;
 type ParagraphProps = ComponentPropsWithoutRef<"p">;
@@ -17,12 +17,14 @@ type HintProps =
 export function PaneTitle({
   children,
   className,
+  level = 2,
   ...props
 }: HeadingProps): React.JSX.Element {
+  const Heading = level === 1 ? "h1" : "h2";
   return (
-    <h2 className={cva("pane-title")({ className })} {...props}>
+    <Heading className={cva("pane-title")({ className })} {...props}>
       {children}
-    </h2>
+    </Heading>
   );
 }
 

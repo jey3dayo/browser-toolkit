@@ -84,6 +84,7 @@ function NotionClipHeading({
   destinationName,
   details,
   headingId,
+  headingLevel,
   headingRef,
   visuallyHidden = false,
 }: {
@@ -92,6 +93,7 @@ function NotionClipHeading({
   destinationName: string;
   details: string;
   headingId: string;
+  headingLevel: 1 | 2;
   headingRef: React.Ref<HTMLHeadingElement>;
   visuallyHidden?: boolean;
 }): React.JSX.Element {
@@ -105,6 +107,7 @@ function NotionClipHeading({
         <PaneTitle
           className={hidden}
           id={headingId}
+          level={headingLevel}
           ref={headingRef}
           tabIndex={-1}
         >
@@ -127,6 +130,7 @@ export function NotionClipDestinationBlock({
   editDisabled,
   forms,
   headingId,
+  headingLevel = 2,
   headingRef,
   onEdit,
   onOther,
@@ -144,6 +148,7 @@ export function NotionClipDestinationBlock({
   editDisabled: boolean;
   forms: readonly NotionForm[] | null;
   headingId: string;
+  headingLevel?: 1 | 2;
   headingRef: React.Ref<HTMLHeadingElement>;
   onEdit: () => void;
   onOther: () => void;
@@ -189,6 +194,7 @@ export function NotionClipDestinationBlock({
         destinationName={destinationName}
         details={details}
         headingId={headingId}
+        headingLevel={headingLevel}
         headingRef={headingRef}
         visuallyHidden={chipRow}
       >
