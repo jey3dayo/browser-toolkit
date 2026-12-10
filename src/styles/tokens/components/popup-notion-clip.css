@@ -194,6 +194,30 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-width: 0;
 }
 
+.notion-clip-body-frame {
+  min-width: 0;
+  min-block-size: 3lh;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.notion-clip-excerpt {
+  min-width: 0;
+  padding-inline-start: var(--spacing-md);
+  border-inline-start: 2px solid var(--color-border-ui);
+}
+
+.notion-clip-excerpt-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .notion-clip-status > .notion-clip-edit-link {
   order: -1;
 }
