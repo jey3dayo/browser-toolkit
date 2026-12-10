@@ -387,6 +387,28 @@ body:not(.is-options) .content-body .notion-editor-footer {
   border: 1px solid var(--color-border-ui);
 }
 
+.notion-cover-thumb {
+  transition:
+    transform var(--motion-duration-fast) ease,
+    background var(--motion-duration) ease,
+    border-color var(--motion-duration-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .notion-cover-thumb:hover:not(:disabled) {
+    background: var(--color-surface-hover);
+    border-color: var(--color-text-muted);
+  }
+}
+
+.notion-cover-thumb:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.notion-cover-thumb:disabled {
+  cursor: not-allowed;
+}
+
 .notion-cover-thumb img {
   display: block;
   width: 100%;
