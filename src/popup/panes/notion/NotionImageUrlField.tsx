@@ -280,6 +280,7 @@ export function NotionImageUrlField({
             />
           </div>
           <Button
+            aria-label={t("notionPane.imageUrl.doneFor", { name: label })}
             onClick={close}
             onKeyDown={onEscape}
             size="small"

@@ -34,6 +34,7 @@ type NotionPropertyFieldsProps = {
   cover?: NotionForm["coverSource"];
   coverMissing?: NotionClipDraft["coverMissing"];
   fieldSettings?: NotionForm["fieldSettings"];
+  formId: NotionForm["id"];
   messages: ReadonlyMap<string, string>;
   missing: ReadonlyMap<string, NotionImageMissing>;
   properties: NotionProperty[];
@@ -72,6 +73,7 @@ export function NotionPropertyFields({
   cover,
   coverMissing,
   fieldSettings,
+  formId,
   messages,
   missing,
   properties,
@@ -138,6 +140,7 @@ export function NotionPropertyFields({
           error={errors?.cover}
           icon="image"
           id={`${id}-cover`}
+          key={formId}
           kind="cover"
           label={t("notionPane.cover")}
           missing={coverMissing}
@@ -150,6 +153,7 @@ export function NotionPropertyFields({
         disabled={disabled}
         errors={errors}
         fieldSettings={fieldSettings}
+        formId={formId}
         input={input}
         messages={messages}
         missing={missing}
@@ -168,6 +172,7 @@ function NotionAdditionalFields({
   disabled,
   errors,
   fieldSettings,
+  formId,
   input,
   messages,
   missing,
@@ -265,6 +270,7 @@ function NotionAdditionalFields({
             ({ propertyId }) => propertyId === property.id
           )}
           error={errors?.properties.get(property.id)}
+          formId={formId}
           key={property.id}
           message={messages.get(property.id)}
           missing={missing.get(property.id)}
@@ -301,6 +307,7 @@ function NotionAdditionalFields({
                     ({ propertyId }) => propertyId === property.id
                   )}
                   error={errors?.properties.get(property.id)}
+                  formId={formId}
                   property={property}
                   onChange={changeAdditional}
                   onCreateOption={onCreateOption}
@@ -314,10 +321,12 @@ function NotionAdditionalFields({
 }
 
 function NotionPreviewField({
+  formId,
   message,
   missing,
   ...field
 }: AdditionalFieldProps & {
+  formId: NotionForm["id"];
   message?: string;
   missing?: NotionImageMissing;
 }): React.JSX.Element {
@@ -336,6 +345,7 @@ function NotionPreviewField({
         error={field.error}
         icon={notionPropertyIcon("files")}
         id={id}
+        key={formId}
         kind="files"
         label={property.name}
         missing={missing}

@@ -182,6 +182,7 @@ export function NotionEditor({
             disabled={Boolean(busy)}
             errors={active.fields}
             fieldSettings={draft.form.fieldSettings}
+            formId={draft.form.id}
             input={draft.input}
             onChange={changeInput}
             onCreateOption={createOption}

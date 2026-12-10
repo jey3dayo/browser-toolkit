@@ -162,6 +162,7 @@ export const notionPane = {
     change: "{{name}}を変更",
     changeLabel: "変更",
     done: "完了",
+    doneFor: "完了（{{name}}）",
     loaded: "画像を表示しています。",
     loadFailed:
       "この URL の画像を読み込めませんでした。保存する URL は変わりません。",

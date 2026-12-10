@@ -478,7 +478,9 @@ export const ImageSourceFields: Story = {
       storyImages["author-avatar"]
     );
     await userEvent.tab();
-    await expect(canvas.getByRole("button", { name: "完了" })).toHaveFocus();
+    await expect(
+      canvas.getByRole("button", { name: "完了（アイコン）" })
+    ).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect(
       canvas.getByRole("button", { name: "アイコンを変更" })
@@ -493,7 +495,16 @@ export const ImageSourceFields: Story = {
         .closest(".notion-field-label")
         ?.querySelector("svg.lucide-paperclip")
     ).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "完了" }));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "アイコンを変更" })
+    );
+    const iconDone = canvas.getByRole("button", { name: "完了（アイコン）" });
+    const avatarDone = canvas.getByRole("button", { name: "完了（著者画像）" });
+    await expect(iconDone).toHaveTextContent("完了");
+    await expect(avatarDone).toHaveTextContent("完了");
+    await userEvent.click(avatarDone);
+    await expect(iconDone).toBeVisible();
+    await userEvent.click(iconDone);
   },
 };
 
@@ -522,7 +533,9 @@ export const ImageSourceFieldLoadFailed: Story = {
     await expect(input).toHaveValue(STORY_BROKEN_IMAGE);
     await userEvent.clear(input);
     await userEvent.type(input, storyImages["site-icon"]);
-    await userEvent.click(canvas.getByRole("button", { name: "完了" }));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "完了（アイコン）" })
+    );
     await waitFor(async () => {
       await expect(
         canvas.getByRole("button", { name: "アイコンを変更" })
@@ -2178,7 +2191,7 @@ export const ClipCoverEditing: Story = {
     await expect(footer.getBoundingClientRect().top).toBe(closedFooterTop);
     const input = canvas.getByRole("textbox", { name: "表紙" });
     await expect(input).toHaveFocus();
-    const done = canvas.getByRole("button", { name: "完了" });
+    const done = canvas.getByRole("button", { name: "完了（表紙）" });
     await expect(done).toBeVisible();
     await expect(input.getBoundingClientRect().right).toBeLessThanOrEqual(
       done.getBoundingClientRect().left

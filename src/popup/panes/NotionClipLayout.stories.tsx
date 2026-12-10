@@ -1295,7 +1295,7 @@ export const NarrowLongNames: Story = {
       cardRight
     );
     await userEvent.click(change);
-    const done = await canvas.findByRole("button", { name: "完了" });
+    const done = await canvas.findByRole("button", { name: "完了（表紙）" });
     await expect(lineLengths(done)).toEqual([2]);
     await expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
       cardRight
@@ -1349,7 +1349,7 @@ export const NarrowerCoverButtonWraps: Story = {
       "closed cover row"
     ).getBoundingClientRect().height;
     await userEvent.click(change);
-    const done = await canvas.findByRole("button", { name: "完了" });
+    const done = await canvas.findByRole("button", { name: "完了（表紙）" });
     await expect(lineLengths(done)).toEqual([2]);
     await expectInside(done, fields);
     const entry = required(
@@ -1421,7 +1421,9 @@ export const NarrowerImageUrlFieldWraps: Story = {
     await tabTo(change);
     await expect(change).toHaveFocus();
     await userEvent.keyboard("{Enter}");
-    const done = await within(row).findByRole("button", { name: "完了" });
+    const done = await within(row).findByRole("button", {
+      name: "完了（アイコン）",
+    });
     const inputFrame = required(
       row.querySelector(".notion-image-url-input"),
       "input frame"
@@ -1463,7 +1465,7 @@ export const CoverRowKeepsHeightWhenEditing: Story = {
     const closed = heightAt(".notion-image-url");
     await expect(distinct(closed).length).toBeGreaterThan(1);
     await userEvent.click(canvas.getByRole("button", { name: "表紙を変更" }));
-    await canvas.findByRole("button", { name: "完了" });
+    await canvas.findByRole("button", { name: "完了（表紙）" });
     await expect(heightAt(".notion-image-url-edit")).toEqual(closed);
   },
 };
