@@ -1737,7 +1737,12 @@ describe("Notion clip pane", () => {
     const { body } = dom.window.document;
     expect(body.textContent).toContain("保存先 記事一覧");
     expect(body.textContent).toContain("記事タイトル 消えない入力");
-    expect(body.textContent).toContain("ポップアップが閉じます");
+    expect(body.textContent).toContain(
+      "別タブで確認すると閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。"
+    );
+    expect(body.querySelector('[role="alert"]')?.textContent).toBe(
+      UNKNOWN_SAVE
+    );
     expect(body.textContent).not.toContain("未作成を確認して再送");
     expect(body.querySelector("form")).toBeNull();
     await act(async () => {
@@ -1810,7 +1815,12 @@ describe("Notion clip pane", () => {
       await clickSave();
 
       const { body } = dom.window.document;
-      expect(body.textContent).toContain("保存先名を検索");
+      expect(body.textContent).toContain(
+        "Notion で保存先名を検索してください。"
+      );
+      expect(body.textContent).toContain(
+        "二重保存を避けるため、Notion に記事がない場合だけ再送してください。"
+      );
       expect(body.textContent).not.toContain("Notion で保存先を確認");
       saveResult.mockReturnValue(Result.succeed(PAGE));
       await act(async () => {
@@ -2362,9 +2372,8 @@ describe("Notion clip hierarchy", () => {
 });
 
 const RETRY_BUTTON = /^(再試行|フォームを再読み込み)$/u;
-const UNKNOWN_SAVE =
-  "保存が完了した可能性があります。再度保存する前に Notion を確認してください。";
-const REFUSAL_LEAD = "今回の再送は実行されませんでした。";
+const UNKNOWN_SAVE = "保存結果は不明です。";
+const REFUSAL_LEAD = "再送なし。";
 const EXISTING_CHECK_FAILED =
   "既存ページを確認できなかったため、保存していません。もう一度保存すると確認し直します。";
 
@@ -2376,8 +2385,7 @@ function liveRegionsWith(text: string): HTMLElement[] {
   ).filter((region) => region.textContent?.includes(text));
 }
 
-const UNKNOWN_OVERWRITE =
-  "上書きできたか確認できません。Notion で確認してください。";
+const UNKNOWN_OVERWRITE = "上書き結果は不明です。";
 
 describe("Notion existing page detection", () => {
   const DETECTING_FORM: NotionForm = {
@@ -2595,7 +2603,7 @@ describe("Notion existing page detection", () => {
     },
     {
       error: { kind: "unknown-outcome" },
-      message: "上書きできたか確認できません。Notion で確認してください。",
+      message: "上書き結果は不明です。",
     },
     {
       error: { kind: "conflict", status: 409 },
@@ -2622,7 +2630,7 @@ describe("Notion existing page detection", () => {
       await click("上書きする");
 
       expect(pageText()).toContain(message);
-      expect(pageText()).not.toContain("保存が完了した可能性があります。");
+      expect(pageText()).not.toContain("保存結果は不明です。");
       expect(pageText()).toContain("重複しています。上書きしますか？");
       expect(pageText()).toContain(EXISTING_PAGE.title);
       expect(getButton("上書きする").getAttribute("aria-disabled")).toBe(
@@ -2634,7 +2642,7 @@ describe("Notion existing page detection", () => {
 
       expect(getInput("Title").value).toBe("残す入力");
       expect(pageText()).not.toContain(message);
-      expect(pageText()).not.toContain("保存が完了した可能性があります。");
+      expect(pageText()).not.toContain("保存結果は不明です。");
     }
   );
 
@@ -2741,6 +2749,7 @@ describe("Notion existing page detection", () => {
 
       expect(pageOverwrites(requests)).toHaveLength(2);
       expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+      expect(pageText()).not.toContain(REFUSAL_LEAD);
       expect(() => getButton("フォームを再読み込み")).toThrow();
       expect(() => getButton("再試行")).toThrow();
     }
@@ -2789,6 +2798,7 @@ describe("Notion existing page detection", () => {
       expect(pageText()).not.toContain(EXISTING_CHECK_FAILED);
       const regions = liveRegionsWith(notice);
       expect(regions).toHaveLength(1);
+      expect(regions[0]?.getAttribute("role")).toBe("alert");
       expect(regions[0]?.textContent).toContain(UNKNOWN_OVERWRITE);
       expect(() => getButton("フォームを再読み込み")).toThrow();
       expect(() => getButton("再試行")).toThrow();
@@ -3074,7 +3084,7 @@ describe("Notion existing page detection", () => {
     await click("未作成を確認して再送");
 
     expect(pageText()).toContain(EXISTING_PAGE.title);
-    expect(pageText()).not.toContain("保存が完了した可能性があります。");
+    expect(pageText()).not.toContain("保存結果は不明です。");
     expect(pageCreates(context.requests)).toHaveLength(2);
   });
 
@@ -3127,6 +3137,7 @@ describe("Notion existing page detection", () => {
       expect(pageText()).not.toContain(EXISTING_CHECK_FAILED);
       const regions = liveRegionsWith(notice);
       expect(regions).toHaveLength(1);
+      expect(regions[0]?.getAttribute("role")).toBe("alert");
       expect(regions[0]?.textContent).toContain(UNKNOWN_SAVE);
       expect(regions[0]).toBe(warning);
       expect(warning?.isConnected).toBe(true);

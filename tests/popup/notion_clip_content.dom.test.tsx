@@ -779,9 +779,16 @@ describe("Notion Save Webpage clip", () => {
       await click(CHOOSE_ARTICLES);
       await clickSave();
       expect(heading()).toBe("ページを作成しました（本文の保存結果は不明）");
+      expect(dom.window.document.activeElement?.textContent).toBe(heading());
       expect(
         dom.window.document.querySelector('[role="alert"]')?.textContent
-      ).toContain("本文の続きが保存できたか確認できません");
+      ).toBe(
+        "250 件中 100 件は保存済みです。残りの結果は不明です。自動では再送しません。Notion で確認してください。"
+      );
+      const open = getButton("Notion で開く");
+      const back = getButton("クリップ画面に戻る");
+      expect(open.nextElementSibling).toBe(back);
+      expect(dom.window.document.querySelector('[role="status"]')).toBeNull();
     });
 
     it("notes that a fully saved body was cut short", async () => {

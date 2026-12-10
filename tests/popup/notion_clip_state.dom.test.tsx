@@ -274,7 +274,7 @@ describe("Notion clip form refresh", () => {
 describe("Notion clip save during a connection change", () => {
   const STALE_CONNECTION =
     "Notion の接続が変わりました。保存先を再取得してください。";
-  const UNKNOWN_OUTCOME = "保存が完了した可能性があります。";
+  const UNKNOWN_OUTCOME = "保存結果は不明です。";
 
   it("discards a save whose token was replaced while it was being checked, tells the user, and saves after the connection settled", async () => {
     const { requests, runtime } = testRuntime();
