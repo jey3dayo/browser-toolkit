@@ -44,6 +44,7 @@ import {
   distinct,
   lineLengths,
   required,
+  tabTo,
 } from "./notionStoryMeasure";
 
 const LONG_NAME = "記事を読んだあとに書き残しておく感想とメモ";
@@ -1306,7 +1307,8 @@ async function expectInside(
   element: HTMLElement,
   fields: HTMLElement
 ): Promise<void> {
-  element.focus();
+  await tabTo(element);
+  await expect(element).toHaveFocus();
   await expect(element.matches(":focus-visible")).toBe(true);
   const style = getComputedStyle(element);
   const ring =

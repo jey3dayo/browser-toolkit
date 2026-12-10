@@ -1,4 +1,7 @@
+import { userEvent } from "storybook/test";
+
 export const CONTRAST_AA = 4.5;
+const MAX_TABS = 12;
 
 export function required<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) {
@@ -114,4 +117,15 @@ export function focusRingLeft(element: HTMLElement): number {
     Number.parseFloat(style.outlineOffset) -
     Number.parseFloat(style.outlineWidth)
   );
+}
+
+export async function tabTo(
+  target: HTMLElement,
+  remaining = MAX_TABS
+): Promise<void> {
+  if (target.ownerDocument.activeElement === target || remaining === 0) {
+    return;
+  }
+  await userEvent.tab();
+  await tabTo(target, remaining - 1);
 }

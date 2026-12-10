@@ -37,6 +37,7 @@ import {
   clipLeft,
   focusRingLeft,
   required,
+  tabTo,
   textLeft,
 } from "./notionStoryMeasure";
 
@@ -1079,16 +1080,6 @@ export const ExistingPageCloseTooltipInViewport: Story = {
     }
   },
 };
-
-const MAX_TABS = 12;
-
-async function tabTo(target: HTMLElement, remaining = MAX_TABS): Promise<void> {
-  if (target.ownerDocument.activeElement === target || remaining === 0) {
-    return;
-  }
-  await userEvent.tab();
-  await tabTo(target, remaining - 1);
-}
 
 export const ExistingPagesManyDark: Story = {
   args: detectionArgs({
