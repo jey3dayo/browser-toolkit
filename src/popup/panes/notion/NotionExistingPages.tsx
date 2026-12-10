@@ -9,6 +9,7 @@ import { Tooltip } from "@/components/shared/Tooltip";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import { NotionRecovery } from "@/popup/panes/notion/NotionRecovery";
 import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
 import {
   NotionDatabaseUrlSchema,
@@ -38,12 +39,19 @@ function useEscapeToBack(isActive: boolean, onBack: () => void) {
   }, [isActive, onBack]);
 }
 
+type ExistingRecovery = {
+  manageForms: () => void;
+  openTokenSettings: () => void;
+  retry?: () => void;
+  retryLabel?: string;
+};
+
 function NotionExistingError({
   error,
-  openTokenSettings,
+  recovery,
 }: {
   error: NonNullable<EditingClip["error"]>;
-  openTokenSettings: () => void;
+  recovery: ExistingRecovery;
 }): React.JSX.Element {
   if (error.kind === "unknown-outcome") {
     return (
@@ -52,13 +60,13 @@ function NotionExistingError({
       </p>
     );
   }
-  return (
-    <Stack spacing="small">
-      <NotionErrorNotice error={error} />
-      {error.kind === "update-forbidden" ? (
+  if (error.kind === "update-forbidden") {
+    return (
+      <Stack spacing="small">
+        <NotionErrorNotice error={error} />
         <div>
           <Button
-            onClick={openTokenSettings}
+            onClick={recovery.openTokenSettings}
             size="small"
             type="button"
             variant="outline"
@@ -66,16 +74,19 @@ function NotionExistingError({
             {t("notionPane.openSettings")}
           </Button>
         </div>
-      ) : null}
-    </Stack>
-  );
+      </Stack>
+    );
+  }
+  return <NotionRecovery error={error} {...recovery} />;
 }
 
 function NotionExistingDestinationLink({
   destinationUrl,
+  disabled,
   onOpenDestination,
 }: {
   destinationUrl: string | undefined;
+  disabled: boolean;
   onOpenDestination: (url: string) => void;
 }): React.JSX.Element | null {
   const url = is(NotionDatabaseUrlSchema, destinationUrl)
@@ -93,6 +104,7 @@ function NotionExistingDestinationLink({
     <div>
       <Button
         className="notion-existing-destination-link"
+        disabled={disabled}
         onClick={open}
         size="small"
         type="button"
@@ -115,7 +127,7 @@ export function NotionExistingPagesNotice({
   onOpen,
   onOpenDestination,
   onOverwrite,
-  openTokenSettings,
+  recovery,
 }: {
   blocked: boolean;
   busy: EditingClip["busy"];
@@ -127,7 +139,7 @@ export function NotionExistingPagesNotice({
   onOpen: (page: NotionExistingPage) => void;
   onOpenDestination: (url: string) => void;
   onOverwrite: () => void;
-  openTokenSettings: () => void;
+  recovery: ExistingRecovery;
 }): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -176,7 +188,10 @@ export function NotionExistingPagesNotice({
       </div>
       <ListItemRow
         title={
-          <span className="notion-existing-title" title={page.url}>
+          <span
+            className="notion-existing-title"
+            title={`${title}\n${page.url}`}
+          >
             {title}
           </span>
         }
@@ -208,21 +223,23 @@ export function NotionExistingPagesNotice({
       {others ? (
         <NotionExistingDestinationLink
           destinationUrl={destinationUrl}
+          disabled={working}
           onOpenDestination={onOpenDestination}
         />
       ) : null}
       {busy ? (
         <ProgressStatus
-          label={t("notionPane.existing.overwriting")}
+          label={t(
+            busy.kind === "save"
+              ? "notionPane.existing.overwriting"
+              : "notionPane.loading"
+          )}
           standalone
           startedAt={busy.startedAt}
         />
       ) : null}
       {error && !busy ? (
-        <NotionExistingError
-          error={error}
-          openTokenSettings={openTokenSettings}
-        />
+        <NotionExistingError error={error} recovery={recovery} />
       ) : null}
       {blocked && !error && !busy ? (
         <Hint role="status">{t("notionPane.loading")}</Hint>

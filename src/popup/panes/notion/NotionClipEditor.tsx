@@ -5,6 +5,7 @@ import {
   useId,
   useRef,
 } from "react";
+import { t } from "@/i18n";
 import type { NotionEditSection, PaneSurface } from "@/popup/panes";
 import { NotionClipActionControl } from "@/popup/panes/notion/NotionClipContent";
 import { NotionEditor } from "@/popup/panes/notion/NotionEditor";
@@ -191,7 +192,17 @@ export function NotionClipEditor({
         onOpen={openExisting}
         onOpenDestination={openDestination}
         onOverwrite={overwrite}
-        openTokenSettings={openTokenSettings}
+        recovery={{
+          manageForms,
+          openTokenSettings,
+          retry:
+            showRefresh ||
+            issueKind === "conflict" ||
+            issueKind === "stale-form"
+              ? retryEditor
+              : undefined,
+          retryLabel: changed ? t("notionPane.reloadForm") : undefined,
+        }}
       />
     );
   }

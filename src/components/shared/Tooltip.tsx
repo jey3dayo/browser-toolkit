@@ -1,5 +1,7 @@
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 
+const TOOLTIP_COLLISION_PADDING = 8;
+
 export type TooltipProps = {
   children: React.ReactElement;
   content: React.ReactNode;
@@ -15,6 +17,7 @@ export function Tooltip(props: TooltipProps): React.JSX.Element {
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner
           className="mbu-tooltip-positioner"
+          collisionPadding={TOOLTIP_COLLISION_PADDING}
           sideOffset={props.sideOffset ?? 6}
         >
           <BaseTooltip.Popup className="mbu-tooltip">

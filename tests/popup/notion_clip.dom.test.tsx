@@ -2253,6 +2253,8 @@ describe("Notion clip hierarchy", () => {
   });
 });
 
+const RETRY_BUTTON = /^(再試行|フォームを再読み込み)$/u;
+
 describe("Notion existing page detection", () => {
   const DETECTING_FORM: NotionForm = {
     ...FORM,
@@ -2282,7 +2284,7 @@ describe("Notion existing page detection", () => {
       Result.succeed(PAGE),
     options: Pick<
       Parameters<typeof testRuntime>[0] & object,
-      "forms" | "readArticle" | "readContent"
+      "forms" | "readArticle" | "readContent" | "resolveDestinations"
     > = {}
   ) {
     const context = testRuntime({
@@ -2343,10 +2345,11 @@ describe("Notion existing page detection", () => {
     expect(pageText()).not.toContain(EXISTING_PAGE.url);
     expect(pageText()).not.toContain(INITIAL_TAB.url);
     expect(pageText()).not.toContain("まだ保存していません");
-    expect(
-      dom.window.document.querySelector(`[title="${EXISTING_PAGE.url}"]`)
-        ?.textContent
-    ).toBe(EXISTING_PAGE.title);
+    const titled = dom.window.document.querySelector(".notion-existing-title");
+    expect(titled?.textContent).toBe(EXISTING_PAGE.title);
+    expect(titled?.getAttribute("title")).toBe(
+      `${EXISTING_PAGE.title}\n${EXISTING_PAGE.url}`
+    );
     expect(getButton("上書きする").className).toContain("btn-primary");
     expect(getButton("既存ページを開く").className).toContain("btn-outline");
     expect(getButton("入力に戻る").className).toContain("btn-ghost");
@@ -2420,13 +2423,13 @@ describe("Notion existing page detection", () => {
     expect(pageOverwrites(requests)[0]).not.toHaveProperty("blocks");
   });
 
-  it("does not send a second overwrite while one is running", async () => {
+  it("does not send a second overwrite or leave the popup while one is running", async () => {
     let release: (value: unknown) => void = () => undefined;
     const pending = new Promise((resolve) => {
       release = resolve;
     });
-    const { requests } = await openDetectingClip(
-      () => Result.succeed(FOUND),
+    const { requests, runtime } = await openDetectingClip(
+      () => Result.succeed({ ...FOUND, more: true }),
       () => pending
     );
     await clickSave();
@@ -2437,6 +2440,14 @@ describe("Notion existing page detection", () => {
     expect(getButton("上書きする").getAttribute("aria-disabled")).toBe("true");
     expect(pageText().split("上書き中")).toHaveLength(2);
     expect(getButton("入力に戻る").disabled).toBe(true);
+    expect(getButton("既存ページを開く").disabled).toBe(true);
+    expect(getButton("Notion の保存先を開く").disabled).toBe(true);
+    await act(async () => {
+      getButton("既存ページを開く").click();
+      getButton("Notion の保存先を開く").click();
+      await flush(dom.window);
+    });
+    expect(runtime.openUrl).not.toHaveBeenCalled();
     getButton("上書きする").focus();
     await pressEscape();
     expect(pageText()).toContain("重複しています。上書きしますか？");
@@ -2502,6 +2513,104 @@ describe("Notion existing page detection", () => {
       expect(pageText()).not.toContain("保存が完了した可能性があります。");
     }
   );
+
+  it.each([
+    { kind: "conflict", retry: true },
+    { kind: "stale-form", retry: true },
+    { kind: "stale-connection", retry: true },
+    { kind: "not-found", retry: true },
+  ] satisfies { kind: NotionError["kind"]; retry: boolean }[])(
+    "offers the editor's recovery buttons when an overwrite fails with $kind",
+    async ({ kind }) => {
+      await openDetectingClip(
+        () => Result.succeed(FOUND),
+        () => Result.fail({ kind })
+      );
+      await clickSave();
+
+      await click("上書きする");
+
+      expect(pageText()).toContain("重複しています。上書きしますか？");
+      expect(getButton(RETRY_BUTTON)).toBeTruthy();
+      if (kind === "not-found") {
+        expect(getButton("フォームを管理")).toBeTruthy();
+      }
+    }
+  );
+
+  it("reloads the form from the duplicate screen after a conflict and returns to the editor", async () => {
+    const { requests } = await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => Result.fail({ kind: "conflict", status: 409 })
+    );
+    await edit("Title", "残す入力");
+    await clickSave();
+    await click("上書きする");
+    const schemaReads = () =>
+      requests.mock.calls.filter(
+        ([request]) => request.action === "notionGetDatabaseSchema"
+      ).length;
+    const before = schemaReads();
+
+    await click("再試行");
+
+    expect(schemaReads()).toBeGreaterThan(before);
+    expect(pageText()).not.toContain("重複しています。上書きしますか？");
+    expect(getInput("Title").value).toBe("残す入力");
+  });
+
+  it("shows why the overwrite is unavailable when the form changed, and offers a reload", async () => {
+    const { requests, runtime } = await openDetectingClip(() =>
+      Result.succeed(FOUND)
+    );
+    await clickSave();
+    const latest = { ...DETECTING_FORM, revision: 2 };
+
+    await act(async () => {
+      await runtime.storageLocalSet({ notionForms: [latest] });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: [latest] } }, "local");
+      }
+      await flush(dom.window);
+    });
+
+    expect(pageText()).toContain("重複しています。上書きしますか？");
+    expect(pageText()).toContain("フォームが変更されました");
+    expect(getButton("上書きする").getAttribute("aria-disabled")).toBe("true");
+    await click("上書きする");
+    expect(pageOverwrites(requests)).toHaveLength(0);
+
+    await click("フォームを再読み込み");
+
+    expect(pageText()).not.toContain("重複しています。上書きしますか？");
+  });
+
+  it("shows why the overwrite is unavailable when the destination is lost, and offers the form settings", async () => {
+    const destination: { listed: boolean } = { listed: true };
+    const { requests, runtime } = await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => Result.succeed(PAGE),
+      {
+        resolveDestinations: (pairs) =>
+          destination.listed
+            ? pairs.map((pair) => ({ ...pair, label: "記事一覧" }))
+            : [],
+      }
+    );
+    await clickSave();
+    destination.listed = false;
+
+    await replaceToken(runtime, "ntn_changed_connection_test");
+
+    expect(pageText()).toContain("重複しています。上書きしますか？");
+    expect(getButton("上書きする").getAttribute("aria-disabled")).toBe("true");
+    expect(pageText()).toContain(
+      "この保存先を利用できません。フォームの保存先を確認してください。"
+    );
+    expect(getButton("フォームを管理")).toBeTruthy();
+    await click("上書きする");
+    expect(pageOverwrites(requests)).toHaveLength(0);
+  });
 
   it("offers the token settings when the integration cannot update content", async () => {
     await openDetectingClip(

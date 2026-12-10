@@ -892,7 +892,10 @@ export const ExistingPageFound: Story = {
     await expect(getComputedStyle(notice).outlineStyle).toBe("none");
     const title = canvas.getByText(existingPage.title);
     await expect(title).toBeVisible();
-    await expect(title).toHaveAttribute("title", existingPage.url);
+    await expect(title).toHaveAttribute(
+      "title",
+      `${existingPage.title}\n${existingPage.url}`
+    );
     await expect(canvas.queryByText(existingPage.url)).toBeNull();
     await expect(canvasElement.textContent).not.toContain(STORY_TAB_URL);
     await expect(canvasElement.textContent).not.toContain(
@@ -1082,12 +1085,12 @@ export const ExistingPageOverwriteKeepsBody: Story = {
 };
 
 export const ExistingPageOverwriting: Story = {
-  args: detectionArgs(singleMatch, "success", {
+  args: detectionArgs({ existing: [existingPage], more: true }, "success", {
     onRequest: overwriteRequests,
     overwritePending: true,
   }),
   globals: { theme: "dark" },
-  play: async ({ canvasElement }) => {
+  play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await saveDetectingClip(canvas);
     const busy = await canvas.findByRole("button", { name: OVERWRITE });
@@ -1102,6 +1105,15 @@ export const ExistingPageOverwriting: Story = {
     await expect(
       canvas.getByRole("button", { name: BACK_TO_INPUT })
     ).toBeDisabled();
+    const open = canvas.getByRole("button", { name: "既存ページを開く" });
+    const destination = canvas.getByRole("button", {
+      name: "Notion の保存先を開く",
+    });
+    await expect(open).toBeDisabled();
+    await expect(destination).toBeDisabled();
+    await userEvent.click(open);
+    await userEvent.click(destination);
+    await expect(args.runtime.openUrl).not.toHaveBeenCalled();
     const before = overwrites(overwriteRequests).length;
     await userEvent.click(busy);
     await userEvent.keyboard("{Escape}");
@@ -1109,6 +1121,90 @@ export const ExistingPageOverwriting: Story = {
     await expect(overwrites(overwriteRequests)).toHaveLength(before);
     await expect(canvas.getByText(OVERWRITE_PROMPT)).toBeVisible();
   },
+};
+
+const storageListeners: ((
+  changes: Record<string, unknown>,
+  area: string
+) => void)[] = [];
+
+const stubbedStorage = {
+  storage: {
+    onChanged: {
+      addListener: (listener: (typeof storageListeners)[number]) => {
+        storageListeners.push(listener);
+      },
+      removeListener: (listener: (typeof storageListeners)[number]) => {
+        const index = storageListeners.indexOf(listener);
+        if (index >= 0) {
+          storageListeners.splice(index, 1);
+        }
+      },
+    },
+  },
+};
+
+const blockedForms: NotionForm[] = [detectingForm];
+
+function blockedArgs() {
+  const { runtime, ...rest } = detectionArgs(singleMatch, "success", {
+    forms: blockedForms,
+  });
+  return { ...rest, runtime: { ...runtime, isExtensionPage: true } };
+}
+
+function stubChromeStorage() {
+  blockedForms.splice(0, blockedForms.length, detectingForm);
+  Object.defineProperty(globalThis, "chrome", {
+    configurable: true,
+    value: stubbedStorage,
+  });
+  return () => {
+    Reflect.deleteProperty(globalThis, "chrome");
+  };
+}
+
+function changeForm() {
+  const latest = { ...detectingForm, revision: 2 };
+  blockedForms.splice(0, blockedForms.length, latest);
+  for (const listener of storageListeners) {
+    listener({ notionForms: { newValue: [latest] } }, "local");
+  }
+}
+
+async function overwriteBlockedByFormChange(canvas: ReturnType<typeof within>) {
+  await saveDetectingClip(canvas);
+  await canvas.findByText(OVERWRITE_PROMPT);
+  changeForm();
+  await expect(
+    await canvas.findByText(
+      "フォームが変更されました。再読み込みしてください。"
+    )
+  ).toBeVisible();
+  await expect(canvas.getByRole("button", { name: OVERWRITE })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+  await expect(
+    canvas.getByRole("button", { name: "フォームを再読み込み" })
+  ).toBeVisible();
+  await expect(canvas.getByText(existingPage.title)).toBeVisible();
+}
+
+export const ExistingPageOverwriteBlocked: Story = {
+  args: blockedArgs(),
+  beforeEach: stubChromeStorage,
+  globals: { theme: "light" },
+  play: ({ canvasElement }) =>
+    overwriteBlockedByFormChange(within(canvasElement)),
+};
+
+export const ExistingPageOverwriteBlockedDark: Story = {
+  args: blockedArgs(),
+  beforeEach: stubChromeStorage,
+  globals: { theme: "dark" },
+  play: ({ canvasElement }) =>
+    overwriteBlockedByFormChange(within(canvasElement)),
 };
 
 const overwriteFailures: {
@@ -1184,8 +1280,11 @@ export const ExistingPageOverwriteConflict: Story = {
   args: detectionArgs(singleMatch, "success", {
     overwriteError: overwriteFailures[2].error,
   }),
-  play: ({ canvasElement }) =>
-    overwriteFails(within(canvasElement), overwriteFailures[2].message),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await overwriteFails(canvas, overwriteFailures[2].message);
+    await expect(canvas.getByRole("button", { name: "再試行" })).toBeVisible();
+  },
 };
 
 async function overwriteVanishes(canvas: ReturnType<typeof within>) {
