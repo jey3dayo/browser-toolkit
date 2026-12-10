@@ -16,6 +16,7 @@ import type {
   NotionForm,
   NotionSiteForm,
 } from "@/schemas/notion";
+import { isNotionRateLimit } from "@/utils/notion_rate_limit";
 
 export type LocalClipState =
   | { status: "loading" | "error" }
@@ -36,6 +37,7 @@ export type EditingClip = {
   error?: NotionError;
   existing?: NotionExistingPages;
   fields?: NotionPropertyErrors;
+  rejection?: NotionError;
 };
 
 export type ClipTarget = { id: number; url: string };
@@ -146,19 +148,27 @@ export function sameConnection(
   return expected.connectionRevision === revision && expected.token === token;
 }
 
+export type ClipFailure = { error: NotionError; rejection?: NotionError };
+
 export function preserveUnknownOutcome(
   error: NotionError,
   previous?: NotionError
-): NotionError {
-  const rejectedBeforeWriting =
-    error.kind === "stale-connection" || error.kind === "stale-form";
-  return rejectedBeforeWriting && previous ? previous : error;
+): ClipFailure {
+  if (!previous) {
+    return { error };
+  }
+  if (error.kind === "stale-connection" || error.kind === "stale-form") {
+    return { error: previous };
+  }
+  return isNotionRateLimit(error)
+    ? { error: previous, rejection: error }
+    : { error };
 }
 
 export function editingClipAfterFailure(
   view: EditingClip,
   draft: NotionClipDraft,
-  error: NotionError
+  { error, rejection }: ClipFailure
 ): EditingClip {
   return {
     draft,
@@ -171,6 +181,7 @@ export function editingClipAfterFailure(
             draft.form,
             draft.schema
           ).input,
+    ...(rejection && { rejection }),
     screen: "editing",
   };
 }

@@ -33,7 +33,7 @@ export function NotionUnknownOutcome({
   openUrl: (url: string) => void;
   surface: PaneSurface;
 }): React.JSX.Element {
-  const { busy, draft, error } = active;
+  const { busy, draft, error, rejection } = active;
   const url = resolvedUrl ?? draft.schema.databaseUrl;
   const databaseUrl = is(NotionDatabaseUrlSchema, url) ? url : undefined;
   const context = useRef<HTMLParagraphElement>(null);
@@ -52,6 +52,7 @@ export function NotionUnknownOutcome({
   return (
     <Stack spacing="small">
       {error ? <NotionErrorNotice error={error} /> : null}
+      {rejection && !busy ? <NotionErrorNotice error={rejection} /> : null}
       <p className="notion-outcome-context" ref={context} tabIndex={-1}>
         {t("notionPane.unknownOutcome.destination", {
           name: destinationName,

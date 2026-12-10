@@ -50,15 +50,20 @@ type ExistingRecovery = {
 function NotionExistingError({
   error,
   recovery,
+  rejection,
 }: {
   error: NonNullable<EditingClip["error"]>;
   recovery: ExistingRecovery;
+  rejection: EditingClip["rejection"];
 }): React.JSX.Element {
   if (error.kind === "unknown-outcome") {
     return (
-      <p className="notion-error-message" role="alert">
-        {t("notionPane.existing.unknownOutcome")}
-      </p>
+      <Stack spacing="small">
+        <p className="notion-error-message" role="alert">
+          {t("notionPane.existing.unknownOutcome")}
+        </p>
+        {rejection ? <NotionErrorNotice error={rejection} /> : null}
+      </Stack>
     );
   }
   if (error.kind === "update-forbidden") {
@@ -145,6 +150,7 @@ export function NotionExistingPagesNotice({
   onOpenDestination,
   onOverwrite,
   recovery,
+  rejection,
 }: {
   blocked: boolean;
   busy: EditingClip["busy"];
@@ -158,6 +164,7 @@ export function NotionExistingPagesNotice({
   onOpenDestination: (url: string) => void;
   onOverwrite: () => void;
   recovery: ExistingRecovery;
+  rejection?: EditingClip["rejection"];
 }): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -257,7 +264,11 @@ export function NotionExistingPagesNotice({
         />
       ) : null}
       {error && !busy ? (
-        <NotionExistingError error={error} recovery={recovery} />
+        <NotionExistingError
+          error={error}
+          recovery={recovery}
+          rejection={rejection}
+        />
       ) : null}
       {contentReason && !busy ? (
         <NotionExistingContentReason reason={contentReason} />
