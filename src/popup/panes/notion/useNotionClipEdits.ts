@@ -107,7 +107,7 @@ export function useNotionClipEdits(
     }
     setView((current) =>
       current.screen === "editing" && current.existing
-        ? { ...current, existing: undefined }
+        ? { ...current, error: undefined, existing: undefined }
         : current
     );
   }, [busy, setView]);

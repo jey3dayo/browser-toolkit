@@ -189,17 +189,6 @@ describe("Notion existing page detection", () => {
     expect(requests()).toEqual([SCHEMA_REQUEST, QUERY_REQUEST]);
   });
 
-  it("creates the page without querying when the user chose to save a duplicate", async () => {
-    network
-      .mockResolvedValueOnce(schemaResponse())
-      .mockResolvedValueOnce(createdResponse());
-
-    expect(await createNotionPage(TOKEN, DETECTING_FORM, INPUT, true)).toEqual(
-      CREATED_PAGE
-    );
-    expect(requests()).toEqual([SCHEMA_REQUEST, CREATE_REQUEST]);
-  });
-
   it.each([
     ["a different letter case", "https://example.test/Article?id=1#top"],
     ["a trailing slash", "https://example.test/article/?id=1#top"],

@@ -45,6 +45,7 @@ import {
   notify,
   PAGE,
   pageCreates,
+  pageOverwrites,
   registerNotionPaneFixture,
   reloadedTabs,
   reloadWatch,
@@ -2270,19 +2271,37 @@ describe("Notion existing page detection", () => {
   const LOOKUP_FAILED = "既存ページを確認できなかったため、保存していません。";
 
   type CreateRequest = Extract<NotionRequest, { action: "notionCreatePage" }>;
+  type OverwriteRequest = Extract<
+    NotionRequest,
+    { action: "notionOverwritePage" }
+  >;
 
   async function openDetectingClip(
-    create: (request: CreateRequest) => unknown
+    create: (request: CreateRequest) => unknown,
+    overwrite: (request: OverwriteRequest) => unknown = () =>
+      Result.succeed(PAGE),
+    options: Pick<
+      Parameters<typeof testRuntime>[0] & object,
+      "forms" | "readArticle" | "readContent"
+    > = {}
   ) {
     const context = testRuntime({
       forms: [DETECTING_FORM],
+      ...options,
       respond: (request) => {
-        if (request.action === "notionGetDatabaseSchema") {
-          return Result.succeed(schema(SOURCE_A, URL_COLUMN));
+        switch (request.action) {
+          case "notionGetDatabaseSchema":
+            return Result.succeed({
+              ...schema(SOURCE_A, URL_COLUMN),
+              databaseUrl: "https://www.notion.so/database",
+            });
+          case "notionCreatePage":
+            return create(request);
+          case "notionOverwritePage":
+            return overwrite(request);
+          default:
+            return Result.fail({ kind: "invalid-request" });
         }
-        return request.action === "notionCreatePage"
-          ? create(request)
-          : Result.fail({ kind: "invalid-request" });
       },
     });
     await render(context.runtime);
@@ -2294,7 +2313,20 @@ describe("Notion existing page detection", () => {
     return dom.window.document.body.textContent ?? "";
   }
 
-  it("stops the save, shows the existing page and opens it as the main action", async () => {
+  async function pressEscape() {
+    await act(async () => {
+      dom.window.document.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+      await flush(dom.window);
+    });
+  }
+
+  it("stops the save and shows one heading, the first match's title and two actions", async () => {
     const { requests, runtime } = await openDetectingClip(() =>
       Result.succeed(FOUND)
     );
@@ -2302,41 +2334,201 @@ describe("Notion existing page detection", () => {
     await clickSave();
 
     expect(heading()).toBe("記事一覧");
+    const notice = dom.window.document.querySelector(
+      '.notion-outcome-context[tabindex="-1"]'
+    );
+    expect(notice?.textContent).toBe("重複しています。上書きしますか？");
+    expect(dom.window.document.activeElement).toBe(notice);
     expect(pageText()).toContain(EXISTING_PAGE.title);
-    expect(pageText()).toContain(EXISTING_PAGE.url);
-    expect(pageText()).toContain(INITIAL_TAB.url);
-    expect(pageText()).toContain("まだ保存していません。");
-    expect(getButton("既存ページを開く").className).toContain("btn-primary");
-    expect(getButton("新規に保存").className).not.toContain("btn-primary");
+    expect(pageText()).not.toContain(EXISTING_PAGE.url);
+    expect(pageText()).not.toContain(INITIAL_TAB.url);
+    expect(pageText()).not.toContain("まだ保存していません");
+    expect(
+      dom.window.document.querySelector(`[title="${EXISTING_PAGE.url}"]`)
+        ?.textContent
+    ).toBe(EXISTING_PAGE.title);
+    expect(getButton("上書きする").className).toContain("btn-primary");
+    expect(getButton("既存ページを開く").className).toContain("btn-ghost");
+    expect(getButton("入力に戻る").className).toContain("btn-ghost");
+    expect(
+      [...dom.window.document.querySelectorAll("button")].map(
+        (button) => button.textContent
+      )
+    ).not.toContain("新規に保存");
+    expect(pageText()).not.toContain("ほかに一致");
     expect(runtime.openUrl).not.toHaveBeenCalled();
 
     await click("既存ページを開く");
 
     expect(runtime.openUrl).toHaveBeenCalledWith(EXISTING_PAGE.url);
     expect(pageCreates(requests)).toHaveLength(1);
-    expect(pageCreates(requests)[0]).not.toHaveProperty("allowDuplicate");
+    expect(pageOverwrites(requests)).toHaveLength(0);
   });
 
-  it("creates a new page only after the user chooses to save one", async () => {
-    const { requests } = await openDetectingClip((request) =>
-      Result.succeed(request.allowDuplicate ? PAGE : FOUND)
+  it("overwrites the first match with the kept input and reports it", async () => {
+    const second = {
+      pageId: "9b6d3a52-0b1d-4f6e-8d7c-2a1e5c4b7f22",
+      title: "二件目",
+      url: "https://www.notion.so/existing-second",
+    };
+    const { requests } = await openDetectingClip(() =>
+      Result.succeed({ existing: [EXISTING_PAGE, second], more: false })
     );
-    await edit("Title", "別件として残す記事");
+    await edit("Title", "上書きする題");
+    await clickSave();
+
+    await click("上書きする");
+
+    expect(heading()).toBe("上書きしました");
+    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(pageCreates(requests)).toHaveLength(1);
+    expect(pageOverwrites(requests)).toHaveLength(1);
+    expect(pageOverwrites(requests)[0]).toMatchObject({
+      pageId: EXISTING_PAGE.pageId,
+      title: "上書きする題",
+      url: INITIAL_TAB.url,
+    });
+    expect(pageOverwrites(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("says the body is kept when the form saves the page body", async () => {
+    const { requests } = await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => Result.succeed(PAGE),
+      {
+        forms: [{ ...DETECTING_FORM, clipAction: "webpage-content" }],
+        readArticle: async () => Result.succeed({ images: {} }),
+        readContent: async () =>
+          Result.succeed({
+            blocks: [
+              {
+                paragraph: {
+                  rich_text: [{ text: { content: "本文" }, type: "text" }],
+                },
+                type: "paragraph",
+              },
+            ],
+            truncated: false,
+          }),
+      }
+    );
+    await clickSave();
+
+    await click("上書きする");
+
+    expect(heading()).toBe("上書きしました（本文はそのまま）");
+    expect(pageOverwrites(requests)[0]).not.toHaveProperty("blocks");
+  });
+
+  it("does not send a second overwrite while one is running", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const { requests } = await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => pending
+    );
+    await clickSave();
+
+    await click("上書きする");
+    await click("上書き中");
+
+    expect(getButton("上書き中").getAttribute("aria-disabled")).toBe("true");
+    expect(getButton("入力に戻る").disabled).toBe(true);
+    await pressEscape();
+    expect(pageText()).toContain("重複しています。上書きしますか？");
+    expect(pageOverwrites(requests)).toHaveLength(1);
+
+    await act(async () => {
+      release(Result.succeed(PAGE));
+      await flush(dom.window);
+    });
+
+    expect(heading()).toBe("上書きしました");
+    expect(pageOverwrites(requests)).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      error: { kind: "update-forbidden", status: 403 },
+      message:
+        "上書きには、Notion の連携に「コンテンツを更新」の権限が要ります。",
+    },
+    {
+      error: { kind: "unknown-outcome" },
+      message: "上書きできたか確認できません。Notion で確認してください。",
+    },
+    {
+      error: { kind: "conflict", status: 409 },
+      message: "変更が競合しました。再読み込みしてからお試しください。",
+    },
+    {
+      error: { kind: "overloaded", status: 503 },
+      message: "Notion が混み合っています。",
+    },
+    {
+      error: { kind: "rate-limited", status: 429 },
+      message: "Notion の利用上限に達しました。",
+    },
+  ] satisfies { error: NotionError; message: string }[])(
+    "stays on the duplicate screen with the kept input when an overwrite fails with $error.kind",
+    async ({ error, message }) => {
+      const { requests } = await openDetectingClip(
+        () => Result.succeed(FOUND),
+        () => Result.fail(error)
+      );
+      await edit("Title", "残す入力");
+      await clickSave();
+
+      await click("上書きする");
+
+      expect(pageText()).toContain(message);
+      expect(pageText()).not.toContain("保存が完了した可能性があります。");
+      expect(pageText()).toContain("重複しています。上書きしますか？");
+      expect(pageText()).toContain(EXISTING_PAGE.title);
+      expect(getButton("上書きする").getAttribute("aria-disabled")).toBe(
+        "false"
+      );
+      expect(pageOverwrites(requests)).toHaveLength(1);
+
+      await click("入力に戻る");
+
+      expect(getInput("Title").value).toBe("残す入力");
+      expect(pageText()).not.toContain(message);
+      expect(pageText()).not.toContain("保存が完了した可能性があります。");
+    }
+  );
+
+  it("returns to the editor with the message when the existing page is gone, and saving again checks for duplicates", async () => {
+    let creates = 0;
+    const { requests } = await openDetectingClip(
+      () => {
+        creates += 1;
+        return Result.succeed(creates === 1 ? FOUND : PAGE);
+      },
+      () => Result.fail({ kind: "page-not-found", status: 404 })
+    );
+    await edit("Title", "残す入力");
+    await clickSave();
+
+    await click("上書きする");
+
+    expect(pageText()).toContain(
+      "既存ページが見つかりません。もう一度保存してください。"
+    );
+    expect(pageText()).not.toContain("重複しています。上書きしますか？");
+    expect(getInput("Title").value).toBe("残す入力");
+    expect(dom.window.document.activeElement?.tagName).toBe("H2");
 
     await clickSave();
-    expect(heading()).not.toBe("Notion に保存しました");
-    await click("新規に保存");
 
     expect(heading()).toBe("Notion に保存しました");
     expect(pageCreates(requests)).toHaveLength(2);
-    expect(pageCreates(requests)[1]).toMatchObject({
-      allowDuplicate: true,
-      title: "別件として残す記事",
-      url: INITIAL_TAB.url,
-    });
+    expect(pageOverwrites(requests)).toHaveLength(1);
   });
 
-  it("returns to the kept input and checks again when saving with another URL", async () => {
+  it("returns to the kept input with the close button and checks again when saving with another URL", async () => {
     const { requests } = await openDetectingClip((request) =>
       Result.succeed(request.url === INITIAL_TAB.url ? FOUND : PAGE)
     );
@@ -2357,10 +2549,22 @@ describe("Notion existing page detection", () => {
     expect(pageCreates(requests)[1]).toMatchObject({
       url: "https://example.test/another",
     });
-    expect(pageCreates(requests)[1]).not.toHaveProperty("allowDuplicate");
+    expect(pageOverwrites(requests)).toHaveLength(0);
   });
 
-  it("lists every returned match, names untitled pages and tells when more exist", async () => {
+  it("returns to the kept input with Escape", async () => {
+    await openDetectingClip(() => Result.succeed(FOUND));
+    await edit("Title", "残す入力");
+    await clickSave();
+
+    await pressEscape();
+
+    expect(dom.window.document.activeElement?.tagName).toBe("H2");
+    expect(getInput("Title").value).toBe("残す入力");
+    expect(pageText()).not.toContain("重複しています。上書きしますか？");
+  });
+
+  it("shows only the first match, notes the others and opens the destination", async () => {
     const second = {
       pageId: "9b6d3a52-0b1d-4f6e-8d7c-2a1e5c4b7f22",
       title: " ",
@@ -2372,9 +2576,14 @@ describe("Notion existing page detection", () => {
 
     await clickSave();
 
-    expect(pageText()).toContain("ほかにも一致するページがあります。");
-    await click("「無題」を開く");
-    expect(runtime.openUrl).toHaveBeenCalledWith(second.url);
+    expect(pageText()).toContain(EXISTING_PAGE.title);
+    expect(pageText()).not.toContain("無題");
+    expect(pageText()).toContain("ほかに一致するページがあります");
+    expect(pageText()).not.toContain("Notion の保存先で確認してください");
+    await click("Notion の保存先を開く");
+    expect(runtime.openUrl).toHaveBeenCalledWith(
+      "https://www.notion.so/database"
+    );
   });
 
   it("keeps the input and says nothing was saved when the lookup fails, then checks again on the next save", async () => {
@@ -2398,7 +2607,6 @@ describe("Notion existing page detection", () => {
 
     expect(heading()).toBe("Notion に保存しました");
     expect(pageCreates(requests)).toHaveLength(2);
-    expect(pageCreates(requests)[1]).not.toHaveProperty("allowDuplicate");
   });
 
   it("checks again when an unknown outcome is resent and shows the page the earlier request created", async () => {
@@ -2424,9 +2632,6 @@ describe("Notion existing page detection", () => {
     expect(pageText()).toContain(EXISTING_PAGE.title);
     expect(pageText()).not.toContain("保存が完了した可能性があります。");
     expect(pageCreates(context.requests)).toHaveLength(2);
-    expect(pageCreates(context.requests)[1]).not.toHaveProperty(
-      "allowDuplicate"
-    );
   });
 
   it("does not add the lookup explanation to a failure of the save itself", async () => {

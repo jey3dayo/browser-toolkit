@@ -4,6 +4,7 @@ import type { PaneSurface } from "@/popup/panes";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import { loadClipDraft } from "@/popup/panes/notion/notionClipLoad";
 import {
+  resolveClipOverwrite,
   resolveClipSave,
   restoreSchemaAfterFailure,
   type TokenGuard,
@@ -17,6 +18,7 @@ import {
   clipViewAfterLoadFailure,
   currentForm,
   type EditingClip,
+  overwriteTarget,
   picksTargetAgain,
   sameConnection,
   selectedForm,
@@ -270,98 +272,84 @@ export function useNotionClip(
     view.screen === "editing" && view.error?.kind === "unknown-outcome"
       ? view.error
       : undefined;
-  const submit = useCallback(
-    async (allowDuplicate = false) => {
+  const submit = useCallback(async () => {
+    if (
+      busy.current ||
+      view.screen !== "editing" ||
+      !saveConnection ||
+      contentPlan.blocked
+    ) {
+      return;
+    }
+    const editing: EditingClip = { ...view, existing: undefined };
+    const { draft } = editing;
+    const { blocks } = contentPlan;
+    const fields = clipFieldErrors(draft);
+    if (fields) {
+      setView({ ...editing, fields });
+      return;
+    }
+    busy.current = true;
+    const request = serial.current;
+    setView({
+      ...editing,
+      busy: { kind: "save", startedAt: performance.now() },
+    });
+    try {
+      const token = await guardToken();
+      if (request !== serial.current) {
+        return;
+      }
+      if (Result.isFailure(token)) {
+        setView(blockedSave(editing, recoveryError, token.error));
+        return;
+      }
       if (
-        busy.current ||
-        view.screen !== "editing" ||
-        !saveConnection ||
-        contentPlan.blocked
+        !sameConnection(saveConnection, connectionRevision.current, token.value)
       ) {
+        setView(blockedSave(editing, recoveryError, "stale-connection"));
+        await reload();
         return;
       }
-      const editing: EditingClip = { ...view, existing: undefined };
-      const { draft } = editing;
-      const { blocks } = contentPlan;
-      const fields = clipFieldErrors(draft);
-      if (fields) {
-        setView({ ...editing, fields });
-        return;
-      }
-      busy.current = true;
-      const request = serial.current;
-      setView({
-        ...editing,
-        busy: { kind: "save", startedAt: performance.now() },
+      const result = await sendNotionRequest(runtime, {
+        ...draft.input,
+        ...(blocks.length > 0 && { blocks }),
+        action: "notionCreatePage",
+        connectionId: saveConnection.connectionId,
+        formId: draft.form.id,
+        revision: draft.form.revision,
+        ...(draft.tab.url && { sourceUrl: draft.tab.url }),
+        titlePropertyId: draft.schema.properties.find(
+          ({ type }) => type === "title"
+        )?.id,
       });
-      try {
-        const token = await guardToken();
-        if (request !== serial.current) {
-          return;
-        }
-        if (Result.isFailure(token)) {
-          setView(blockedSave(editing, recoveryError, token.error));
-          return;
-        }
-        if (
-          !sameConnection(
-            saveConnection,
-            connectionRevision.current,
-            token.value
-          )
-        ) {
-          setView(blockedSave(editing, recoveryError, "stale-connection"));
-          await reload();
-          return;
-        }
-        const result = await sendNotionRequest(runtime, {
-          ...draft.input,
-          ...(allowDuplicate && { allowDuplicate }),
-          ...(blocks.length > 0 && { blocks }),
-          action: "notionCreatePage",
-          connectionId: saveConnection.connectionId,
-          formId: draft.form.id,
-          revision: draft.form.revision,
-          ...(draft.tab.url && { sourceUrl: draft.tab.url }),
-          titlePropertyId: draft.schema.properties.find(
-            ({ type }) => type === "title"
-          )?.id,
-        });
-        if (request !== serial.current) {
-          return;
-        }
-        const next = await resolveClipSave(
-          result,
-          editing,
-          contentPlan.truncated,
-          (error) =>
-            restoreSchemaAfterFailure(
-              runtime,
-              draft,
-              error,
-              guardToken,
-              reload
-            ),
-          recoveryError
-        );
-        if (request === serial.current) {
-          setView(next);
-        }
-      } finally {
-        busy.current = false;
+      if (request !== serial.current) {
+        return;
       }
-    },
-    [
-      connectionRevision,
-      contentPlan,
-      guardToken,
-      recoveryError,
-      reload,
-      runtime,
-      saveConnection,
-      view,
-    ]
-  );
+      const next = await resolveClipSave(
+        result,
+        editing,
+        contentPlan.truncated,
+        (error) =>
+          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
+        recoveryError
+      );
+      if (request === serial.current) {
+        setView(next);
+      }
+    } finally {
+      busy.current = false;
+    }
+  }, [
+    connectionRevision,
+    contentPlan,
+    guardToken,
+    recoveryError,
+    reload,
+    runtime,
+    saveConnection,
+    view,
+  ]);
   const save = useCallback(() => {
     if (!recoveryError) {
       return submit();
@@ -372,12 +360,80 @@ export function useNotionClip(
       return submit();
     }
   }, [recoveryError, submit, surface]);
-  const hasExisting = view.screen === "editing" && Boolean(view.existing);
-  const saveAsNew = useCallback(() => {
-    if (hasExisting) {
-      return submit(true);
+  const overwrite = useCallback(async (): Promise<boolean> => {
+    const target = overwriteTarget(view);
+    if (
+      busy.current ||
+      view.screen !== "editing" ||
+      !target ||
+      !saveConnection ||
+      contentPlan.blocked
+    ) {
+      return false;
     }
-  }, [hasExisting, submit]);
+    const editing: EditingClip = { ...view, error: undefined };
+    const { draft } = editing;
+    busy.current = true;
+    const request = serial.current;
+    setView({
+      ...editing,
+      busy: { kind: "save", startedAt: performance.now() },
+    });
+    try {
+      const token = await guardToken();
+      if (request !== serial.current) {
+        return false;
+      }
+      if (Result.isFailure(token)) {
+        setView({ ...editing, error: { kind: token.error } });
+        return false;
+      }
+      if (
+        !sameConnection(saveConnection, connectionRevision.current, token.value)
+      ) {
+        setView({ ...editing, error: { kind: "stale-connection" } });
+        await reload();
+        return false;
+      }
+      const result = await sendNotionRequest(runtime, {
+        ...draft.input,
+        action: "notionOverwritePage",
+        connectionId: saveConnection.connectionId,
+        formId: draft.form.id,
+        pageId: target.pageId,
+        revision: draft.form.revision,
+        ...(draft.tab.url && { sourceUrl: draft.tab.url }),
+        titlePropertyId: draft.schema.properties.find(
+          ({ type }) => type === "title"
+        )?.id,
+      });
+      if (request !== serial.current) {
+        return false;
+      }
+      const next = await resolveClipOverwrite(
+        result,
+        editing,
+        contentPlan.needsBody,
+        (error) =>
+          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload)
+      );
+      if (request !== serial.current) {
+        return false;
+      }
+      setView(next.view);
+      return next.restarts;
+    } finally {
+      busy.current = false;
+    }
+  }, [
+    connectionRevision,
+    contentPlan,
+    guardToken,
+    reload,
+    runtime,
+    saveConnection,
+    view,
+  ]);
 
   return {
     back,
@@ -404,6 +460,7 @@ export function useNotionClip(
     latest,
     loadSelection,
     local,
+    overwrite,
     refreshForm,
     reselect,
     restart,
@@ -412,7 +469,6 @@ export function useNotionClip(
     retrySelection,
     returnFocus,
     save,
-    saveAsNew,
     stale,
     view,
   };

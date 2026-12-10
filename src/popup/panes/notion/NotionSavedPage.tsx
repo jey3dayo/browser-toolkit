@@ -5,7 +5,15 @@ import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
 import type { NotionCreatedPage } from "@/schemas/notion";
 
-function savedTitle(page: NotionCreatedPage): TranslationKey {
+function savedTitle(
+  page: NotionCreatedPage,
+  overwritten: { bodyKept: boolean } | undefined
+): TranslationKey {
+  if (overwritten) {
+    return overwritten.bodyKept
+      ? "notionPane.overwrittenBodyKept"
+      : "notionPane.overwritten";
+  }
   switch (page.content?.error?.kind) {
     case undefined:
       return "notionPane.saved";
@@ -22,6 +30,7 @@ export function NotionSavedPage({
   destination,
   headingRef,
   openPage,
+  overwritten,
   page,
   truncated,
 }: {
@@ -30,6 +39,7 @@ export function NotionSavedPage({
   destination: string;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   openPage: (page: NotionCreatedPage) => void;
+  overwritten?: { bodyKept: boolean };
   page: NotionCreatedPage;
   truncated: boolean;
 }): React.JSX.Element {
@@ -38,7 +48,7 @@ export function NotionSavedPage({
   return (
     <PaneCard>
       <PaneTitle ref={headingRef} tabIndex={-1}>
-        {t(savedTitle(page))}
+        {t(savedTitle(page, overwritten))}
       </PaneTitle>
       <Hint>{t("notionPane.savedDestination", { name: destination })}</Hint>
       <Hint className="notion-saved-url">{page.url}</Hint>

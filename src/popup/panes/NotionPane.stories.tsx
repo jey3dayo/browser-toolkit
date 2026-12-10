@@ -10,6 +10,7 @@ import type { PopupRuntime } from "@/popup/runtime";
 import {
   NOTION_OPTION_COLORS,
   type NotionDatabaseSchema,
+  type NotionError,
   type NotionExistingPages,
   type NotionForm,
   type NotionRequest,
@@ -816,6 +817,7 @@ export const UnknownOutcome: Story = {
 
 const detectingSchema: NotionDatabaseSchema = {
   ...schema,
+  databaseUrl: "https://www.notion.so/story-database",
   properties: [
     ...schema.properties,
     { id: "source", name: "出典", type: "url" },
@@ -836,7 +838,8 @@ const existingPage = {
 
 function detectionArgs(
   existingPages: NotionExistingPages,
-  scenario: Scenario = "success"
+  scenario: Scenario = "success",
+  extras: StoryExtras = {}
 ) {
   return {
     ...storyArgs(scenario),
@@ -845,6 +848,7 @@ function detectionArgs(
       detectingSchema,
       detectingForm,
       {
+        ...extras,
         existingPages,
       }
     ),
@@ -858,47 +862,114 @@ async function saveDetectingClip(
   await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
 }
 
+const OTHER_MATCHES = "ほかに一致するページがあります";
+const LONG_EXISTING_TITLE =
+  "とても長いタイトルの保存済み記事が折り返されても操作ボタンと重ならないことを確かめる";
+const OVERWRITE_PROMPT = "重複しています。上書きしますか？";
+const OVERWRITE = "上書きする";
+const BACK_TO_INPUT = "入力に戻る";
+const singleMatch: NotionExistingPages = {
+  existing: [existingPage],
+  more: false,
+};
+const overwriteRequests: RequestLog = fn();
+
+function overwrites(requests: RequestLog) {
+  return requests.mock.calls.flatMap(([request]) =>
+    request.action === "notionOverwritePage" ? [request] : []
+  );
+}
+
 export const ExistingPageFound: Story = {
-  args: detectionArgs({ existing: [existingPage], more: false }),
+  args: detectionArgs(singleMatch),
   globals: { theme: "light" },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await saveDetectingClip(canvas);
-    const notice = await canvas.findByText(
-      "同じ元ページの URL を持つページが、この保存先にすでにあります。まだ保存していません。"
-    );
+    const notice = await canvas.findByText(OVERWRITE_PROMPT);
     await expect(notice).toHaveFocus();
     await expect(getComputedStyle(notice).outlineStyle).toBe("none");
-    await expect(canvas.getByText(existingPage.title)).toBeVisible();
-    await expect(canvas.getByText(existingPage.url)).toBeVisible();
-    await expect(
-      canvas.getByText(`元ページの URL ${STORY_TAB_URL}`)
-    ).toBeVisible();
+    const title = canvas.getByText(existingPage.title);
+    await expect(title).toBeVisible();
+    await expect(title).toHaveAttribute("title", existingPage.url);
+    await expect(canvas.queryByText(existingPage.url)).toBeNull();
+    await expect(canvasElement.textContent).not.toContain(STORY_TAB_URL);
+    await expect(canvasElement.textContent).not.toContain(
+      "まだ保存していません"
+    );
     await expect(canvas.queryByRole("radiogroup", { name: "内容" })).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "新規に保存" })
+    ).toBeNull();
+    await expect(canvas.queryByText(OTHER_MATCHES)).toBeNull();
+    const overwrite = canvas.getByRole("button", { name: OVERWRITE });
     const open = canvas.getByRole("button", { name: "既存ページを開く" });
-    const saveNew = canvas.getByRole("button", { name: "新規に保存" });
-    await expect(open).toHaveClass("btn-primary");
-    await expect(saveNew).toHaveClass("btn-ghost");
+    await expect(overwrite).toHaveClass("btn-primary");
+    await expect(open).toHaveClass("btn-ghost");
+    await expect(
+      canvas
+        .getAllByRole("button")
+        .filter((button) => button === overwrite || button === open)
+    ).toEqual([overwrite, open]);
     await expect(args.runtime.openUrl).not.toHaveBeenCalled();
     await userEvent.click(open);
     await expect(args.runtime.openUrl).toHaveBeenCalledWith(existingPage.url);
   },
 };
 
-export const ExistingPageBackToInput: Story = {
-  args: detectionArgs({ existing: [existingPage], more: false }),
+async function expectBackToEditor(canvas: ReturnType<typeof within>) {
+  await expect(
+    await canvas.findByRole("heading", { name: "記事データベース" })
+  ).toHaveFocus();
+  await expect(canvas.getByRole("textbox", { name: TITLE_COLUMN })).toHaveValue(
+    "残す入力"
+  );
+  await expect(canvas.queryByText(OVERWRITE_PROMPT)).toBeNull();
+}
+
+async function typeKeptTitle(canvas: ReturnType<typeof within>) {
+  await selectForm(canvas);
+  const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
+  await userEvent.clear(title);
+  await userEvent.type(title, "残す入力");
+  await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+}
+
+export const ExistingPageBackWithClose: Story = {
+  args: detectionArgs(singleMatch),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await saveDetectingClip(canvas);
-    await userEvent.click(
-      await canvas.findByRole("button", { name: "入力に戻る" })
-    );
+    await typeKeptTitle(canvas);
+    const close = await canvas.findByRole("button", { name: BACK_TO_INPUT });
+    await expect(close).toHaveClass("btn-ghost");
+    await userEvent.click(close);
+    await expectBackToEditor(canvas);
+  },
+};
+
+export const ExistingPageBackWithEscape: Story = {
+  args: detectionArgs(singleMatch),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await typeKeptTitle(canvas);
+    await canvas.findByText(OVERWRITE_PROMPT);
+    await userEvent.keyboard("{Escape}");
+    await expectBackToEditor(canvas);
+  },
+};
+
+export const ExistingPageCloseByKeyboard: Story = {
+  args: detectionArgs(singleMatch),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await typeKeptTitle(canvas);
+    await expect(await canvas.findByText(OVERWRITE_PROMPT)).toHaveFocus();
+    await userEvent.tab();
     await expect(
-      await canvas.findByRole("heading", { name: "記事データベース" })
+      canvas.getByRole("button", { name: BACK_TO_INPUT })
     ).toHaveFocus();
-    await expect(
-      canvas.getByRole("textbox", { name: TITLE_COLUMN })
-    ).toHaveValue(STORY_TAB_TITLE);
+    await userEvent.keyboard("{Enter}");
+    await expectBackToEditor(canvas);
   },
 };
 
@@ -907,8 +978,7 @@ export const ExistingPagesManyDark: Story = {
     existing: [
       {
         ...existingPage,
-        title:
-          "とても長いタイトルの保存済み記事が折り返されても操作ボタンと重ならないことを確かめる",
+        title: LONG_EXISTING_TITLE,
         url: "https://www.notion.so/workspace/a-very-long-existing-page-slug-that-has-to-wrap-inside-the-popup-0ea6f42eb94240dc839207b79563c2b0",
       },
       {
@@ -925,23 +995,22 @@ export const ExistingPagesManyDark: Story = {
     more: true,
   }),
   globals: { theme: "dark" },
-  play: async ({ canvasElement }) => {
+  play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await saveDetectingClip(canvas);
     await expect(
       await canvas.findByRole("button", { name: "既存ページを開く" })
     ).toBeVisible();
-    await expect(
-      canvas.getByRole("button", { name: "「無題」を開く" })
-    ).toHaveClass("btn-ghost");
-    await expect(
-      canvas.getByRole("button", { name: "「三件目の記事」を開く" })
-    ).toBeVisible();
-    await expect(
-      canvas.getByText(
-        "ほかにも一致するページがあります。Notion の保存先で確認してください。"
-      )
-    ).toBeVisible();
+    await expect(canvas.getByText(LONG_EXISTING_TITLE)).toBeVisible();
+    await expect(canvas.queryByText("三件目の記事")).toBeNull();
+    await expect(canvas.queryByText("無題")).toBeNull();
+    await expect(canvas.getByText(OTHER_MATCHES)).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Notion の保存先を開く" })
+    );
+    await expect(args.runtime.openUrl).toHaveBeenCalledWith(
+      detectingSchema.databaseUrl
+    );
     await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(
       canvasElement.clientWidth
     );
@@ -952,17 +1021,184 @@ export const ExistingPagesManyDark: Story = {
   },
 };
 
-export const ExistingPageSaveNew: Story = {
-  args: detectionArgs({ existing: [existingPage], more: false }),
+export const ExistingPageOverwrite: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    onRequest: overwriteRequests,
+  }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await saveDetectingClip(canvas);
     await userEvent.click(
-      await canvas.findByRole("button", { name: "新規に保存" })
+      await canvas.findByRole("button", { name: OVERWRITE })
     );
     await expect(
-      await canvas.findByRole("heading", { name: "Notion に保存しました" })
+      await canvas.findByRole("heading", { name: "上書きしました" })
     ).toHaveFocus();
+    await expect(canvasElement.textContent).not.toContain("本文はそのまま");
+    const [request] = overwrites(overwriteRequests);
+    await expect(request).toMatchObject({
+      action: "notionOverwritePage",
+      pageId: existingPage.pageId,
+      url: STORY_TAB_URL,
+    });
+  },
+};
+
+export const ExistingPageOverwriteKeepsBody: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: {
+      ...createNotionStoryRuntime(
+        "success",
+        detectingSchema,
+        {
+          ...detectingForm,
+          clipAction: "webpage-content",
+          content: { imageSource: "main-image" },
+        },
+        {
+          existingPages: singleMatch,
+          readContent: async () => Result.succeed(storyBody),
+        }
+      ),
+      readNotionArticle: async () => Result.succeed({ images: storyImages }),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    await bodyRead(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+    await userEvent.click(
+      await canvas.findByRole("button", { name: OVERWRITE })
+    );
+    await expect(
+      await canvas.findByRole("heading", {
+        name: "上書きしました（本文はそのまま）",
+      })
+    ).toHaveFocus();
+  },
+};
+
+export const ExistingPageOverwriting: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    onRequest: overwriteRequests,
+    overwritePending: true,
+  }),
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await saveDetectingClip(canvas);
+    const overwrite = await canvas.findByRole("button", { name: OVERWRITE });
+    await userEvent.click(overwrite);
+    const busy = await canvas.findByRole("button", { name: "上書き中" });
+    await expect(busy).toHaveAttribute("aria-disabled", "true");
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      "上書き中"
+    );
+    await expect(
+      canvas.getByRole("button", { name: BACK_TO_INPUT })
+    ).toBeDisabled();
+    const before = overwrites(overwriteRequests).length;
+    await userEvent.click(busy);
+    await userEvent.keyboard("{Escape}");
+    await expect(overwrites(overwriteRequests)).toHaveLength(before);
+    await expect(canvas.getByText(OVERWRITE_PROMPT)).toBeVisible();
+  },
+};
+
+const overwriteFailures: {
+  error: NotionError;
+  message: string;
+  story: string;
+}[] = [
+  {
+    error: { kind: "update-forbidden", status: 403 },
+    message:
+      "上書きには、Notion の連携に「コンテンツを更新」の権限が要ります。",
+    story: "UpdateForbidden",
+  },
+  {
+    error: { kind: "unknown-outcome" },
+    message: "上書きできたか確認できません。Notion で確認してください。",
+    story: "UnknownOutcome",
+  },
+  {
+    error: { kind: "conflict", status: 409 },
+    message: "変更が競合しました。再読み込みしてからお試しください。",
+    story: "Conflict",
+  },
+];
+
+async function overwriteFails(
+  canvas: ReturnType<typeof within>,
+  message: string
+) {
+  await saveDetectingClip(canvas);
+  await userEvent.click(await canvas.findByRole("button", { name: OVERWRITE }));
+  const alert = await canvas.findByRole("alert");
+  await expect(alert).toHaveTextContent(message);
+  await expect(canvas.getByText(OVERWRITE_PROMPT)).toBeVisible();
+  await expect(canvas.getByText(existingPage.title)).toBeVisible();
+  await expect(canvas.getByRole("button", { name: OVERWRITE })).toHaveFocus();
+}
+
+export const ExistingPageUpdateForbidden: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    overwriteError: overwriteFailures[0].error,
+  }),
+  play: ({ canvasElement }) =>
+    overwriteFails(within(canvasElement), overwriteFailures[0].message),
+};
+
+export const ExistingPageOverwriteUnknownOutcome: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    overwriteError: overwriteFailures[1].error,
+  }),
+  globals: { theme: "dark" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await overwriteFails(canvas, overwriteFailures[1].message);
+    await expect(canvasElement.textContent).not.toContain(
+      "保存が完了した可能性"
+    );
+    await expect(
+      canvas.getByRole("button", { name: "既存ページを開く" })
+    ).toBeEnabled();
+    await expect(args.runtime.openUrl).not.toHaveBeenCalled();
+  },
+};
+
+export const ExistingPageOverwriteConflict: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    overwriteError: overwriteFailures[2].error,
+  }),
+  play: ({ canvasElement }) =>
+    overwriteFails(within(canvasElement), overwriteFailures[2].message),
+};
+
+export const ExistingPageOverwritePageNotFound: Story = {
+  args: detectionArgs(singleMatch, "success", {
+    overwriteError: { kind: "page-not-found", status: 404 },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await typeKeptTitle(canvas);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: OVERWRITE })
+    );
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "既存ページが見つかりません。もう一度保存してください。"
+    );
+    await expect(canvas.queryByText(OVERWRITE_PROMPT)).toBeNull();
+    await expect(
+      canvas.getByRole("textbox", { name: TITLE_COLUMN })
+    ).toHaveValue("残す入力");
+    await expect(
+      await canvas.findByRole("heading", { name: "記事データベース" })
+    ).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+    await expect(await canvas.findByText(OVERWRITE_PROMPT)).toBeVisible();
   },
 };
 

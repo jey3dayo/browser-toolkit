@@ -417,8 +417,7 @@ async function resolvePageWrite(
 export async function createNotionPage(
   token: string,
   form: NotionForm,
-  input: NotionCreatePageInput,
-  allowDuplicate = false
+  input: NotionCreatePageInput
 ): Promise<NotionResult<NotionCreatePageResult>> {
   const checked = safeParse(NotionCreatePageInputSchema, input);
   if (!checked.success) {
@@ -432,7 +431,7 @@ export async function createNotionPage(
   if (Result.isFailure(body)) {
     return body;
   }
-  if (form.detectExistingPages && form.urlPropertyId && !allowDuplicate) {
+  if (form.detectExistingPages && form.urlPropertyId) {
     const found = await findNotionPagesByUrl(
       token,
       schema.value.dataSourceId,

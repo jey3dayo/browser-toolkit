@@ -1,103 +1,185 @@
 import { useCallback, useEffect, useRef } from "react";
+import { is } from "valibot";
+import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ListItemRow } from "@/components/shared/ListItemRow";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import type { NotionExistingPage, NotionExistingPages } from "@/schemas/notion";
+import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import type { EditingClip } from "@/popup/panes/notion/useNotionClip";
+import {
+  NotionDatabaseUrlSchema,
+  type NotionExistingPage,
+  type NotionExistingPages,
+} from "@/schemas/notion";
 
-function NotionExistingPageRow({
-  onOpen,
-  page,
-  primary,
-}: {
-  onOpen: (page: NotionExistingPage) => void;
-  page: NotionExistingPage;
-  primary: boolean;
-}): React.JSX.Element {
-  const open = useCallback(() => onOpen(page), [onOpen, page]);
-  const title = page.title.trim() || t("notionPane.existing.untitled");
-  return (
-    <ListItemRow
-      actions={
-        <Button
-          aria-label={
-            primary ? undefined : t("notionPane.existing.openNamed", { title })
-          }
-          onClick={open}
-          type="button"
-          variant={primary ? "primary" : "ghost"}
-        >
-          {t(
-            primary
-              ? "notionPane.existing.open"
-              : "notionPane.existing.openOther"
-          )}
-        </Button>
+function useEscapeToBack(isActive: boolean, onBack: () => void) {
+  useEffect(() => {
+    if (!isActive) {
+      return;
+    }
+    const listener = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        onBack();
       }
-      meta={page.url}
-      title={title}
-    />
+    };
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [isActive, onBack]);
+}
+
+function NotionExistingError({
+  error,
+}: {
+  error: NonNullable<EditingClip["error"]>;
+}): React.JSX.Element {
+  if (error.kind === "unknown-outcome") {
+    return (
+      <p className="notion-error-message" role="alert">
+        {t("notionPane.existing.unknownOutcome")}
+      </p>
+    );
+  }
+  return <NotionErrorNotice error={error} />;
+}
+
+function NotionExistingMore({
+  destinationUrl,
+  onOpenDestination,
+}: {
+  destinationUrl: string | undefined;
+  onOpenDestination: (url: string) => void;
+}): React.JSX.Element {
+  const url = is(NotionDatabaseUrlSchema, destinationUrl)
+    ? destinationUrl
+    : undefined;
+  const open = useCallback(() => {
+    if (url) {
+      onOpenDestination(url);
+    }
+  }, [onOpenDestination, url]);
+  return (
+    <div className="notion-existing-more">
+      <Hint>{t("notionPane.existing.more")}</Hint>
+      {url ? (
+        <Button
+          className="notion-existing-destination-link"
+          onClick={open}
+          size="small"
+          type="button"
+          variant="ghost"
+        >
+          {t("notionPane.existing.openDestination")}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
 export function NotionExistingPagesNotice({
   blocked,
+  busy,
+  destinationUrl,
+  error,
   found,
   isActive,
   onBack,
   onOpen,
-  onSaveNew,
-  url,
+  onOpenDestination,
+  onOverwrite,
 }: {
   blocked: boolean;
+  busy: EditingClip["busy"];
+  destinationUrl: string | undefined;
+  error: EditingClip["error"];
   found: NotionExistingPages;
   isActive: boolean;
   onBack: () => void;
   onOpen: (page: NotionExistingPage) => void;
-  onSaveNew: () => void;
-  url: string;
-}): React.JSX.Element {
+  onOpenDestination: (url: string) => void;
+  onOverwrite: () => void;
+}): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (isActive) {
       context.current?.focus();
     }
   }, [isActive]);
+  useEscapeToBack(isActive, onBack);
+
+  const working = Boolean(busy);
+  const submit = useCallback(() => {
+    if (!(working || blocked)) {
+      onOverwrite();
+    }
+  }, [blocked, onOverwrite, working]);
+  const [page] = found.existing;
+  const open = useCallback(() => {
+    if (page) {
+      onOpen(page);
+    }
+  }, [onOpen, page]);
+  if (!page) {
+    return null;
+  }
+  const title = page.title.trim() || t("notionPane.existing.untitled");
 
   return (
     <Stack spacing="small">
-      <p className="notion-outcome-context" ref={context} tabIndex={-1}>
-        {t("notionPane.existing.found")}
-      </p>
-      <Hint className="notion-saved-url">
-        {t("notionPane.existing.matchedUrl", { url })}
-      </Hint>
-      <div>
-        {found.existing.map((page, index) => (
-          <NotionExistingPageRow
-            key={page.pageId}
-            onOpen={onOpen}
-            page={page}
-            primary={index === 0}
-          />
-        ))}
-      </div>
-      {found.more ? <Hint>{t("notionPane.existing.more")}</Hint> : null}
-      <Hint>{t("notionPane.existing.saveNewHint")}</Hint>
-      <ButtonRow>
+      <div className="notion-existing-header">
+        <p className="notion-outcome-context" ref={context} tabIndex={-1}>
+          {t("notionPane.existing.found")}
+        </p>
         <Button
-          disabled={blocked}
-          onClick={onSaveNew}
+          aria-label={t("notionPane.existing.backToEdit")}
+          className="notion-existing-close"
+          disabled={working}
+          onClick={onBack}
+          size="small"
           type="button"
           variant="ghost"
         >
-          {t("notionPane.existing.saveNew")}
+          <Icon aria-hidden="true" name="close" size={14} />
         </Button>
-        <Button onClick={onBack} type="button" variant="ghost">
-          {t("notionPane.existing.backToEdit")}
+      </div>
+      <ListItemRow>
+        <strong className="search-engine-name" title={page.url}>
+          {title}
+        </strong>
+      </ListItemRow>
+      {found.existing.length > 1 || found.more ? (
+        <NotionExistingMore
+          destinationUrl={destinationUrl}
+          onOpenDestination={onOpenDestination}
+        />
+      ) : null}
+      <ButtonRow>
+        <Button
+          aria-disabled={working || blocked}
+          onClick={submit}
+          type="button"
+          variant="primary"
+        >
+          {t(
+            working
+              ? "notionPane.existing.overwriting"
+              : "notionPane.existing.overwrite"
+          )}
+        </Button>
+        <Button disabled={working} onClick={open} type="button" variant="ghost">
+          {t("notionPane.existing.open")}
         </Button>
       </ButtonRow>
+      {busy ? (
+        <ProgressStatus
+          label={t("notionPane.existing.overwriting")}
+          standalone
+          startedAt={busy.startedAt}
+        />
+      ) : null}
+      {error && !busy ? <NotionExistingError error={error} /> : null}
     </Stack>
   );
 }

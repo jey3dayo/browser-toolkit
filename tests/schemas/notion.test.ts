@@ -731,9 +731,8 @@ describe("existing page detection", () => {
   };
   const acceptsResult = (value: unknown) =>
     safeParse(NotionCreatePageResultSchema, value).success;
-  const acceptsRequest = (allowDuplicate: unknown) =>
-    safeParse(NotionRequestSchema, { ...createRequest, allowDuplicate })
-      .success;
+  const acceptsRequest = (extra: Record<string, unknown>) =>
+    safeParse(NotionRequestSchema, { ...createRequest, ...extra }).success;
 
   it("accepts one to five existing pages as the result of a save", () => {
     expect(acceptsResult({ existing: [existingPage], more: false })).toBe(true);
@@ -766,11 +765,9 @@ describe("existing page detection", () => {
     expect(acceptsResult(value)).toBe(false);
   });
 
-  it("lets a save skip detection only with an explicit true", () => {
-    expect(acceptsRequest(undefined)).toBe(true);
-    expect(acceptsRequest(true)).toBe(true);
-    expect(acceptsRequest(false)).toBe(false);
-    expect(acceptsRequest("true")).toBe(false);
+  it("accepts a save request and rejects one that tries to skip detection", () => {
+    expect(acceptsRequest({})).toBe(true);
+    expect(acceptsRequest({ allowDuplicate: true })).toBe(false);
   });
 });
 

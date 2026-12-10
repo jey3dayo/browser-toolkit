@@ -197,6 +197,36 @@
   outline: none;
 }
 
+.notion-existing-header {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.notion-existing-header > .notion-outcome-context {
+  min-width: 0;
+  padding-block: var(--spacing-xs);
+  overflow-wrap: anywhere;
+}
+
+.notion-existing-close {
+  flex: none;
+  padding: var(--spacing-xs);
+}
+
+.notion-existing-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs) var(--spacing-sm);
+  align-items: center;
+}
+
+.notion-existing-destination-link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .notion-error-message {
   color: var(--color-danger);
 }

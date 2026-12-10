@@ -13,7 +13,11 @@ import {
   preserveUnknownOutcome,
 } from "@/popup/panes/notion/notionClipState";
 import type { PopupRuntime } from "@/popup/runtime";
-import type { NotionCreatePageResult, NotionError } from "@/schemas/notion";
+import type {
+  NotionCreatedPage,
+  NotionCreatePageResult,
+  NotionError,
+} from "@/schemas/notion";
 
 export type TokenGuard = () => Promise<
   Result.Result<string, "storage" | "token-missing">
@@ -37,6 +41,37 @@ export async function restoreSchemaAfterFailure(
     }
   }
   return draft;
+}
+
+export async function resolveClipOverwrite(
+  result: Result.Result<NotionCreatedPage, NotionError>,
+  view: EditingClip,
+  bodyKept: boolean,
+  recoverSchema: (error: NotionError) => Promise<NotionClipDraft>
+): Promise<{ restarts: boolean; view: ClipView }> {
+  if (Result.isSuccess(result)) {
+    return {
+      restarts: false,
+      view: {
+        form: view.draft.form,
+        overwritten: { bodyKept },
+        page: result.value,
+        screen: "saved",
+        truncated: false,
+      },
+    };
+  }
+  const { error } = result;
+  const failed = editingClipAfterFailure(
+    view,
+    await recoverSchema(error),
+    error
+  );
+  const restarts = error.kind === "page-not-found";
+  return {
+    restarts,
+    view: restarts ? failed : { ...failed, existing: view.existing },
+  };
 }
 
 export async function resolveClipSave(

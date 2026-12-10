@@ -267,7 +267,12 @@ export function NotionPane({
     },
     [runtime]
   );
-  const { dismissExisting } = clip;
+  const { dismissExisting, overwrite: overwriteExisting } = clip;
+  const overwrite = useCallback(async () => {
+    if (await overwriteExisting()) {
+      requestHeadingFocus();
+    }
+  }, [overwriteExisting, requestHeadingFocus]);
   const backToEditor = useCallback(() => {
     requestHeadingFocus();
     dismissExisting();
@@ -336,6 +341,7 @@ export function NotionPane({
         destination={[destinationName, details].filter(Boolean).join(" · ")}
         headingRef={headingRef}
         openPage={openPage}
+        overwritten={view.overwritten}
         page={view.page}
         truncated={view.truncated}
       />
@@ -384,7 +390,8 @@ export function NotionPane({
       ) : null}
       <NotionHeldBody held={Boolean(card.held)}>
         {shown.screen === "editing" &&
-        shown.error?.kind === "unknown-outcome" ? (
+        shown.error?.kind === "unknown-outcome" &&
+        !shown.existing ? (
           <NotionUnknownOutcome
             active={shown}
             resolvedUrl={destination?.url}
@@ -407,13 +414,14 @@ export function NotionPane({
           />
         ) : null}
         {shown.screen === "editing" &&
-        shown.error?.kind !== "unknown-outcome" ? (
+        (shown.error?.kind !== "unknown-outcome" || shown.existing) ? (
           <NotionClipEditor
             active={shown}
             changed={clip.stale}
             content={clip.content}
             destinationFailure={destinations.error}
             destinationState={destinationState}
+            destinationUrl={destination?.url}
             dirty={dirty}
             hasForm={Boolean(clip.latest)}
             headingId={headingId}
@@ -424,12 +432,13 @@ export function NotionPane({
             dismissExisting={backToEditor}
             editForm={editForm}
             manageForms={manageForms}
+            openDestination={runtime.openUrl}
             openExisting={openPage}
             openTokenSettings={openTokenSettings}
+            overwrite={overwrite}
             refreshForm={clip.refreshForm}
             retryDestination={destinations.refresh}
             save={clip.save}
-            saveAsNew={clip.saveAsNew}
             surface={surface}
             titleRef={titleRef}
           />

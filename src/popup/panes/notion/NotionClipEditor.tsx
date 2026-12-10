@@ -38,11 +38,13 @@ type NotionClipEditorProps = {
   dismissExisting: () => void;
   editForm: (section?: NotionEditSection) => void;
   manageForms: () => void;
+  destinationUrl?: string;
+  openDestination: (url: string) => void;
   openExisting: (page: NotionExistingPage) => void;
+  overwrite: () => void;
   openTokenSettings: () => void;
   refreshForm: () => void;
   save: () => void;
-  saveAsNew: () => void;
 };
 
 function editorIssue(
@@ -119,6 +121,7 @@ export function NotionClipEditor({
   content,
   destinationFailure,
   destinationState,
+  destinationUrl,
   dirty,
   hasForm,
   headingId,
@@ -129,12 +132,13 @@ export function NotionClipEditor({
   dismissExisting,
   editForm,
   manageForms,
+  openDestination,
   openExisting,
   openTokenSettings,
+  overwrite,
   refreshForm,
   retryDestination,
   save,
-  saveAsNew,
   surface,
   titleRef,
 }: NotionClipEditorProps): React.JSX.Element {
@@ -178,12 +182,15 @@ export function NotionClipEditor({
     return (
       <NotionExistingPagesNotice
         blocked={blocked}
+        busy={busy}
+        destinationUrl={destinationUrl ?? draft.schema.databaseUrl}
+        error={active.error}
         found={active.existing}
         isActive={isActive}
         onBack={dismissExisting}
         onOpen={openExisting}
-        onSaveNew={saveAsNew}
-        url={draft.input.url}
+        onOpenDestination={openDestination}
+        onOverwrite={overwrite}
       />
     );
   }
