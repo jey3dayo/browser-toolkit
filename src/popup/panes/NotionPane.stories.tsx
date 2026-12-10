@@ -1136,6 +1136,7 @@ export const ExistingPagesManyDark: Story = {
       Number.parseFloat(questionStyle.fontSize)
     ).toBeGreaterThanOrEqual(Number.parseFloat(nameStyle.fontSize));
     await expect(questionStyle.fontWeight).toBe(nameStyle.fontWeight);
+    await expect(questionStyle.getPropertyValue("text-wrap")).toBe("balance");
     await expect(Number.parseFloat(questionStyle.fontSize)).toBeGreaterThan(
       Number.parseFloat(
         getComputedStyle(

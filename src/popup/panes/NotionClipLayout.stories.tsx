@@ -1408,6 +1408,9 @@ async function expectFailureRegion(
   );
   await expect(group.getAttribute("aria-describedby")).toBe(message.id);
   await expect(message).toHaveAttribute("role", "alert");
+  await expect(getComputedStyle(message).getPropertyValue("text-wrap")).toBe(
+    "pretty"
+  );
   const footer = required(
     canvasElement.querySelector<HTMLElement>(".notion-editor-footer"),
     "footer"

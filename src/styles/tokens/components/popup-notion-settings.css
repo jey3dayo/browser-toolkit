@@ -246,6 +246,7 @@
 
 .notion-error-message {
   color: var(--color-danger);
+  text-wrap: pretty;
 }
 
 .notion-refusal {
