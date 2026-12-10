@@ -18,6 +18,7 @@ const ERROR_MESSAGE: Record<NotionError["kind"], TranslationKey> = {
   network: "notionPane.errors.network",
   "not-found": "notionPane.errors.notFound",
   overloaded: "notionPane.errors.overloaded",
+  "page-not-found": "notionPane.errors.pageNotFound",
   "rate-limited": "notionPane.errors.rateLimited",
   "stale-connection": "notionPane.errors.staleConnection",
   "stale-form": "notionPane.errors.staleForm",
@@ -28,6 +29,7 @@ const ERROR_MESSAGE: Record<NotionError["kind"], TranslationKey> = {
   unauthorized: "notionPane.errors.unauthorized",
   "unavailable-destination": "notionPane.errors.unavailableDestination",
   "unknown-outcome": "notionPane.errors.unknownOutcome",
+  "update-forbidden": "notionPane.errors.updateForbidden",
   validation: "notionPane.errors.validation",
 };
 

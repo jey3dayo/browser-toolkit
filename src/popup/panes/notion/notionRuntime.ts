@@ -11,6 +11,7 @@ import {
   NOTION_PROTOCOL_VERSION,
   NotionCreateOptionSuccessSchema,
   NotionCreatePageResultSchema,
+  NotionCreatePageSuccessSchema,
   NotionErrorSchema,
   NotionFormsSchema,
   NotionGetDatabaseSchemaSuccessSchema,
@@ -32,6 +33,7 @@ const successSchemas: {
   notionGetDatabaseSchema: NotionGetDatabaseSchemaSuccessSchema,
   notionListDatabases: NotionListDatabasesSuccessSchema,
   notionMutateForm: NotionFormsSchema,
+  notionOverwritePage: NotionCreatePageSuccessSchema,
   notionReadForms: NotionFormsSchema,
   notionResolveDestinations: NotionResolvedDestinationsSchema,
   notionTestConnection: NotionTestConnectionSuccessSchema,
@@ -47,7 +49,8 @@ export async function sendNotionRequest<TRequest extends NotionPayload>(
   request: TRequest
 ): Promise<NotionResponse<TRequest["action"]>> {
   const action: TRequest["action"] = request.action;
-  const isPageCreation = action === "notionCreatePage";
+  const isPageWrite =
+    action === "notionCreatePage" || action === "notionOverwritePage";
   try {
     const response = await runtime.sendMessageToBackground<
       TRequest & { version: typeof NOTION_PROTOCOL_VERSION },
@@ -55,7 +58,7 @@ export async function sendNotionRequest<TRequest extends NotionPayload>(
     >({ ...request, version: NOTION_PROTOCOL_VERSION });
     if (Result.isFailure(response)) {
       return Result.fail({
-        kind: isPageCreation ? "unknown-outcome" : "network",
+        kind: isPageWrite ? "unknown-outcome" : "network",
       });
     }
     if (
@@ -64,11 +67,11 @@ export async function sendNotionRequest<TRequest extends NotionPayload>(
       return response.value;
     }
     return Result.fail({
-      kind: isPageCreation ? "unknown-outcome" : "invalid-response",
+      kind: isPageWrite ? "unknown-outcome" : "invalid-response",
     });
   } catch {
     return Result.fail({
-      kind: isPageCreation ? "unknown-outcome" : "network",
+      kind: isPageWrite ? "unknown-outcome" : "network",
     });
   }
 }

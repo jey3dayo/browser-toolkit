@@ -103,6 +103,16 @@ const NotionCreatePageRequestSchema = strictObject({
   revision: RevisionSchema,
   sourceUrl: optional(NotionWebUrlSchema),
 });
+const NotionOverwritePageRequestSchema = strictObject({
+  ...VersionedRequestFields,
+  ...NotionCreatePageInputSchema.entries,
+  action: literal("notionOverwritePage"),
+  connectionId: NotionConnectionIdSchema,
+  formId: UuidSchema,
+  pageId: UuidSchema,
+  revision: RevisionSchema,
+  sourceUrl: optional(NotionWebUrlSchema),
+});
 const NotionMutateFormRequestSchema = strictObject({
   ...VersionedRequestFields,
   action: literal("notionMutateForm"),
@@ -146,6 +156,7 @@ export const NotionRequestSchema = variant("action", [
   NotionListDatabasesRequestSchema,
   NotionGetDatabaseSchemaRequestSchema,
   NotionCreatePageRequestSchema,
+  NotionOverwritePageRequestSchema,
   NotionMutateFormRequestSchema,
   NotionReadFormsRequestSchema,
   NotionResolveDestinationsRequestSchema,
@@ -170,6 +181,8 @@ export const NotionErrorSchema = object({
     "network",
     "invalid-response",
     "unknown-outcome",
+    "update-forbidden",
+    "page-not-found",
     "unavailable-destination",
     "tab-changed",
     "superseded",

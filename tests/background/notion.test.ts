@@ -5,6 +5,7 @@ import {
   discoverNotionDatabases,
   getNotionDatabaseSchema,
   listNotionDatabases,
+  overwriteNotionPage,
   testNotionConnection,
 } from "@/background/notion";
 import { initializeDiscoveryDebugMode } from "@/background/notion_destination_diagnostics";
@@ -2278,5 +2279,540 @@ describe("Notion API", () => {
       type: "Failure",
     });
     expect(network).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("overwriteNotionPage", () => {
+  const OTHER_PAGE = "00000000-0000-4000-8000-000000000008";
+  const NO_PAGES: string[] = [];
+  const OTHER_OPTION = { id: "off%2B", name: "Another" };
+  const COVER = "https://cdn.example.com/cover.jpg";
+  const QUERY = [`${ORIGIN}/v1/data_sources/${SOURCE}/query`, "POST"];
+  const PATCH = [`${ORIGIN}/v1/pages/${PAGE}`, "PATCH"];
+  const FIXED_STATUS = { propertyId: "status", type: "status", value: "on%2B" };
+  const FIXED_TAGS = {
+    propertyId: "tags",
+    type: "multi_select",
+    value: ["on%2B"],
+  } as const;
+  const OVERWRITE_FORM: NotionForm = {
+    ...FORM_DATA,
+    coverSource: "main-image",
+    defaults: [{ ...FIXED_STATUS, type: "status" }, FIXED_TAGS],
+    detectExistingPages: true,
+  };
+
+  function twoOptionSource() {
+    return Response.json(
+      source({
+        properties: {
+          ...properties,
+          Tags: {
+            id: "tags",
+            multi_select: { options: [OPTION, OTHER_OPTION] },
+            name: "Tags",
+            type: "multi_select",
+          },
+        },
+      })
+    );
+  }
+
+  function foundPageList(ids: string[], hasMore = false, cursor?: string) {
+    return search(
+      ids.map((id) => ({
+        id,
+        object: "page",
+        properties: {
+          Title: {
+            id: "title",
+            title: [{ plain_text: "Saved article" }],
+            type: "title",
+          },
+          URL: { id: "url%3A", type: "url", url: SOURCE_URL },
+        },
+        url: "https://www.notion.so/existing",
+      })),
+      hasMore,
+      cursor
+    );
+  }
+
+  function foundPages(...ids: string[]) {
+    return foundPageList(ids);
+  }
+
+  function prepare(...patchResponses: (Response | Error)[]) {
+    network
+      .mockResolvedValueOnce(twoOptionSource())
+      .mockResolvedValueOnce(foundPages(PAGE));
+    for (const response of patchResponses) {
+      if (response instanceof Error) {
+        network.mockRejectedValueOnce(response);
+      } else {
+        network.mockResolvedValueOnce(response);
+      }
+    }
+  }
+
+  function overwrite(input: Partial<NotionCreatePageInput> = {}) {
+    return overwriteNotionPage(
+      TOKEN,
+      OVERWRITE_FORM,
+      { ...INPUT, ...input },
+      PAGE
+    );
+  }
+
+  it("updates one page with a single PATCH after re-detecting it, without the matched URL column or the body", async () => {
+    prepare(page());
+    expect(
+      await overwrite({
+        coverUrl: COVER,
+        values: [{ propertyId: "notes", type: "rich_text", value: "Memo" }],
+      })
+    ).toEqual({ type: "Success", value: { pageId: PAGE, url: PAGE_URL } });
+    expect(requests()).toEqual([
+      [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+      QUERY,
+      PATCH,
+    ]);
+    expect(requestBody(1)).toMatchObject({
+      filter: { property: "url%3A", url: { equals: SOURCE_URL } },
+    });
+    expect(requestBody(2)).toEqual({
+      cover: { external: { url: COVER }, type: "external" },
+      properties: {
+        notes: { rich_text: [{ text: { content: "Memo" }, type: "text" }] },
+        title: { title: [{ text: { content: "Article" }, type: "text" }] },
+      },
+    });
+    for (const [url] of network.mock.calls) {
+      expect(String(url)).not.toContain("/blocks");
+    }
+    const patch = network.mock.calls[2]?.[1];
+    expect(patch?.redirect).toBe("error");
+    expect(new Headers(patch?.headers).get("Authorization")).toBe(
+      `Bearer ${TOKEN}`
+    );
+  });
+
+  it("omits the cover and blank values, and sends no parent, erase_content or template", async () => {
+    prepare(page());
+    await overwrite({
+      values: [
+        { propertyId: "notes", type: "rich_text", value: "" },
+        { propertyId: "check", type: "checkbox", value: false },
+      ],
+    });
+    expect(requestBody(2)).toEqual({
+      properties: {
+        title: { title: [{ text: { content: "Article" }, type: "text" }] },
+      },
+    });
+  });
+
+  it("does not send form fixed values, but sends a value the user changed", async () => {
+    prepare(page());
+    await overwrite({
+      values: [
+        { ...FIXED_STATUS, type: "status" },
+        { ...FIXED_TAGS, value: ["on%2B"] },
+        { propertyId: "select", type: "select", value: OPTION.id },
+      ],
+    });
+    expect(requestBody(2)).toEqual({
+      properties: {
+        select: { select: { id: "on%2B" } },
+        title: { title: [{ text: { content: "Article" }, type: "text" }] },
+      },
+    });
+  });
+
+  it("treats a fixed multi-select as unchanged whatever its order, and replaces it as a whole once changed", async () => {
+    const form: NotionForm = {
+      ...OVERWRITE_FORM,
+      defaults: [
+        {
+          propertyId: "tags",
+          type: "multi_select",
+          value: [OPTION.id, OTHER_OPTION.id],
+        },
+      ],
+    };
+    network
+      .mockResolvedValueOnce(twoOptionSource())
+      .mockResolvedValueOnce(foundPages(PAGE))
+      .mockResolvedValueOnce(page())
+      .mockResolvedValueOnce(twoOptionSource())
+      .mockResolvedValueOnce(foundPages(PAGE))
+      .mockResolvedValueOnce(page());
+    await overwriteNotionPage(
+      TOKEN,
+      form,
+      {
+        ...INPUT,
+        values: [
+          {
+            propertyId: "tags",
+            type: "multi_select",
+            value: [OTHER_OPTION.id, OPTION.id],
+          },
+        ],
+      },
+      PAGE
+    );
+    expect(requestBody(2)).toEqual({
+      properties: {
+        title: { title: [{ text: { content: "Article" }, type: "text" }] },
+      },
+    });
+    await overwriteNotionPage(
+      TOKEN,
+      form,
+      {
+        ...INPUT,
+        values: [
+          {
+            propertyId: "tags",
+            type: "multi_select",
+            value: [OTHER_OPTION.id],
+          },
+        ],
+      },
+      PAGE
+    );
+    expect(requestBody(5)).toEqual({
+      properties: {
+        tags: { multi_select: [{ id: "off%2B" }] },
+        title: { title: [{ text: { content: "Article" }, type: "text" }] },
+      },
+    });
+  });
+
+  it("sends a value chosen at save, which the form holds no fixed value for", async () => {
+    network
+      .mockResolvedValueOnce(twoOptionSource())
+      .mockResolvedValueOnce(foundPages(PAGE))
+      .mockResolvedValueOnce(page());
+    await overwriteNotionPage(
+      TOKEN,
+      { ...OVERWRITE_FORM, defaults: [FIXED_TAGS] },
+      {
+        ...INPUT,
+        values: [{ propertyId: "status", type: "status", value: OPTION.id }],
+      },
+      PAGE
+    );
+    expect(requestBody(2)).toMatchObject({
+      properties: { status: { status: { id: "on%2B" } } },
+    });
+  });
+
+  describe("fixed title", () => {
+    const TITLE_DEFAULT = {
+      propertyId: "title",
+      type: "title",
+      value: "Fixed title",
+    } as const;
+    const titleForm: NotionForm = {
+      ...OVERWRITE_FORM,
+      defaults: [TITLE_DEFAULT],
+    };
+
+    function run(title: string, values: NotionCreatePageInput["values"]) {
+      return overwriteNotionPage(
+        TOKEN,
+        titleForm,
+        { ...INPUT, title, values },
+        PAGE
+      );
+    }
+
+    it("does not send a title equal to the form's fixed title", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPages(PAGE))
+        .mockResolvedValueOnce(page());
+      await run("Fixed title", [
+        { propertyId: "notes", type: "rich_text", value: "Memo" },
+      ]);
+      expect(requestBody(2)).toEqual({
+        properties: {
+          notes: { rich_text: [{ text: { content: "Memo" }, type: "text" }] },
+        },
+      });
+    });
+
+    it("sends a title that differs from the form's fixed title", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPages(PAGE))
+        .mockResolvedValueOnce(page());
+      await run("Page title", []);
+      expect(requestBody(2)).toEqual({
+        properties: {
+          title: { title: [{ text: { content: "Page title" }, type: "text" }] },
+        },
+      });
+    });
+
+    it("sends no PATCH and succeeds with the existing page when nothing is left to send", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPages(PAGE));
+      expect(await run("Fixed title", [])).toEqual({
+        type: "Success",
+        value: { pageId: PAGE, url: "https://www.notion.so/existing" },
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+      ]);
+    });
+
+    it("still sends the cover when only the cover is left", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPages(PAGE))
+        .mockResolvedValueOnce(page());
+      await overwriteNotionPage(
+        TOKEN,
+        titleForm,
+        { ...INPUT, coverUrl: COVER, title: "Fixed title" },
+        PAGE
+      );
+      expect(requestBody(2)).toEqual({
+        cover: { external: { url: COVER }, type: "external" },
+        properties: {},
+      });
+    });
+  });
+
+  describe("finding the target among many matches", () => {
+    const manyIds = Array.from(
+      { length: 6 },
+      (_, index) => `00000000-0000-4000-8000-0000000002${index}0`
+    );
+
+    it("overwrites a target that ranks sixth, beyond the five pages shown to the user", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPageList([...manyIds.slice(0, 5), PAGE]))
+        .mockResolvedValueOnce(page());
+      expect(await overwrite()).toMatchObject({ type: "Success" });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+        PATCH,
+      ]);
+    });
+
+    it("follows next_cursor until the target appears", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPageList(manyIds, true, "cursor-2"))
+        .mockResolvedValueOnce(foundPageList([PAGE]))
+        .mockResolvedValueOnce(page());
+      expect(await overwrite()).toMatchObject({ type: "Success" });
+      expect(requestBody(1)).not.toHaveProperty("start_cursor");
+      expect(requestBody(2)).toMatchObject({ start_cursor: "cursor-2" });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+        QUERY,
+        PATCH,
+      ]);
+    });
+
+    it("reports page-not-found after the last page lacks the target", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPageList(manyIds, true, "cursor-2"))
+        .mockResolvedValueOnce(foundPageList([OTHER_PAGE]));
+      expect(await overwrite()).toEqual({
+        error: { kind: "page-not-found" },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+        QUERY,
+      ]);
+    });
+
+    it("stops at five queries and refuses to overwrite when the target is still not found", async () => {
+      network.mockResolvedValueOnce(twoOptionSource());
+      for (let index = 0; index < 5; index += 1) {
+        network.mockResolvedValueOnce(
+          foundPageList(manyIds, true, `cursor-${index + 2}`)
+        );
+      }
+      expect(await overwrite()).toMatchObject({
+        error: { kind: "invalid-response", step: "existing-pages" },
+        type: "Failure",
+      });
+      expect(requests()).toHaveLength(6);
+    });
+
+    it("refuses to overwrite when more results exist but no cursor is given", async () => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPageList(manyIds, true));
+      expect(await overwrite()).toMatchObject({
+        error: { kind: "invalid-response", step: "existing-pages" },
+        type: "Failure",
+      });
+      expect(requests()).toHaveLength(2);
+    });
+  });
+
+  it.each([
+    { ids: NO_PAGES, label: "does not appear in the results" },
+    { ids: [OTHER_PAGE], label: "was replaced by another page" },
+  ])(
+    "returns page-not-found without a PATCH when the target $label",
+    async ({ ids }) => {
+      network
+        .mockResolvedValueOnce(twoOptionSource())
+        .mockResolvedValueOnce(foundPages(...ids));
+      expect(await overwrite()).toEqual({
+        error: { kind: "page-not-found" },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+      ]);
+    }
+  );
+
+  it("overwrites the chosen page even when other pages match too", async () => {
+    network
+      .mockResolvedValueOnce(twoOptionSource())
+      .mockResolvedValueOnce(foundPages(OTHER_PAGE, PAGE))
+      .mockResolvedValueOnce(page());
+    expect(await overwrite()).toMatchObject({ type: "Success" });
+    expect(requests()[2]).toEqual(PATCH);
+  });
+
+  it("reports a failed re-detection as an existing-page lookup failure without a PATCH", async () => {
+    network
+      .mockResolvedValueOnce(twoOptionSource())
+      .mockResolvedValueOnce(apiError(500, "internal_server_error"))
+      .mockResolvedValueOnce(apiError(500, "internal_server_error"))
+      .mockResolvedValueOnce(apiError(500, "internal_server_error"));
+    expect(await overwrite()).toMatchObject({
+      error: { step: "existing-pages" },
+      type: "Failure",
+    });
+    expect(requests().some(([, method]) => method === "PATCH")).toBe(false);
+  });
+
+  it.each([
+    { code: "restricted_resource", kind: "update-forbidden", status: 403 },
+    { code: "object_not_found", kind: "page-not-found", status: 404 },
+    { code: "conflict_error", kind: "conflict", status: 409 },
+    { code: "rate_limited", kind: "rate-limited", status: 429 },
+    { code: "validation_error", kind: "validation", status: 400 },
+    { code: "unauthorized", kind: "unauthorized", status: 401 },
+  ])(
+    "maps a $status from the PATCH to $kind without repeating it",
+    async ({ code, kind, status }) => {
+      prepare(apiError(status, code));
+      expect(await overwrite()).toMatchObject({
+        error: { kind, status },
+        type: "Failure",
+      });
+      expect(
+        requests().filter(([, method]) => method === "PATCH")
+      ).toHaveLength(1);
+    }
+  );
+
+  it.each([
+    { label: "500", response: apiError(500, "internal_server_error") },
+    { label: "503", response: apiError(503, "service_unavailable") },
+    { label: "504", response: new Response("upstream", { status: 504 }) },
+    { label: "invalid 2xx JSON", response: new Response("bad JSON") },
+    {
+      label: "a page of another data source",
+      response: page({
+        parent: { data_source_id: SECOND_SOURCE, type: "data_source_id" },
+      }),
+    },
+    { label: "another page", response: page({ id: OTHER_PAGE }) },
+    {
+      label: "a page without a parent",
+      response: Response.json({ id: PAGE, object: "page", url: PAGE_URL }),
+    },
+  ])(
+    "reports an unknown outcome and does not repeat the PATCH after $label",
+    async ({ response }) => {
+      prepare(response);
+      expect(await overwrite()).toMatchObject({
+        error: { kind: "unknown-outcome" },
+        type: "Failure",
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+        PATCH,
+      ]);
+    }
+  );
+
+  it("reports an unknown outcome when the PATCH connection drops", async () => {
+    prepare(new TypeError("Connection dropped"));
+    expect(await overwrite()).toEqual({
+      error: { kind: "unknown-outcome" },
+      type: "Failure",
+    });
+    expect(requests()).toHaveLength(3);
+  });
+
+  it("keeps the 403 of a lost destination apart from a missing update permission", async () => {
+    network.mockResolvedValueOnce(apiError(403, "restricted_resource"));
+    expect(await overwrite()).toMatchObject({
+      error: { kind: "forbidden", status: 403 },
+      type: "Failure",
+    });
+    expect(requests()).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      form: { ...OVERWRITE_FORM, urlPropertyId: undefined },
+      input: INPUT,
+      label: "a form without an original URL column",
+    },
+    {
+      form: OVERWRITE_FORM,
+      input: { ...INPUT, title: "" },
+      label: "an invalid title",
+    },
+  ])("rejects $label before any PATCH", async ({ form, input }) => {
+    network.mockResolvedValueOnce(twoOptionSource());
+    const result = await overwriteNotionPage(TOKEN, form, input, PAGE);
+    expect(result).toMatchObject({ type: "Failure" });
+    expect(requests().some(([, method]) => method === "PATCH")).toBe(false);
+  });
+
+  it("validates a required column over the whole input, not only what is sent", async () => {
+    network.mockResolvedValueOnce(twoOptionSource());
+    const result = await overwriteNotionPage(
+      TOKEN,
+      {
+        ...OVERWRITE_FORM,
+        fieldSettings: [{ propertyId: "notes", required: true }],
+      },
+      INPUT,
+      PAGE
+    );
+    expect(result).toEqual({
+      error: { kind: "validation", propertyId: "notes" },
+      type: "Failure",
+    });
+    expect(requests()).toHaveLength(1);
   });
 });

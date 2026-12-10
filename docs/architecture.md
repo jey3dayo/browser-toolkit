@@ -178,7 +178,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 - すべてのメッセージ形式を Union 型で定義し、未知の action には即座に失敗応答を返す
 - 非同期応答を行うリスナーは `return true` を返し、メッセージチャネルを閉じないようにする
-- Notion 系のアクションは、送信元が拡張自身の `popup.html` / `options.html` であることと `NotionRequestSchema` による本文の検証を通してから handler に渡す
+- Notion 系のアクション（`notionOverwritePage` を含む）は、送信元が拡張自身の `popup.html` / `options.html` であることと `NotionRequestSchema` による本文の検証を通してから handler に渡す。これらは `RUNTIME_GUARDS` には載せない
 - Notion 系以外の handler のアクションはすべて、同じように送信元と本文を検証してから handler に渡す。対象は `testAiToken`・`testOpenAiToken`・`chatgptAuthState`・`chatgptSignIn`・`chatgptSignOut`・`downloadDebugLogs`・`clearDebugLogs`・`getDebugLogStats`・`getDebugLogs`・`runContextAction`・`summarizeEvent`・`searchBlocklistMutate`・`chatFollowUp`・`openPopupPane`・`downloadImage`（表は `src/background/runtime_guard.ts`、スキーマは `src/schemas/runtime_requests.ts`、送信元の判定は `src/background/runtime_sender.ts`）。`runtimeHandlers` のアクションはすべてこの表に載せる。`tests/background/runtime_guard.test.ts` が、載っていない handler がないことを検査する。送信元は 3 区分で、拒否時は `Result.fail` に表示用の文字列を載せて返す。
   - 拡張ページ限定（`popup.html` / `options.html`）: `searchBlocklistMutate` とコンテンツスクリプト限定のアクションを除くアクション
   - 拡張ページ、または検索結果ページのコンテンツスクリプト: `searchBlocklistMutate`。コンテンツスクリプトは `https://www.google.com` と `https://www.google.co.jp` の `/search` 配下からのタブ付きの送信に限る
@@ -363,6 +363,8 @@ select・multi_select・status の列は、割当方式に「保存時に選択�
 照会できなかったときは、ページを作成せず、エラーに `step: "existing-pages"` を付けて返します。通信断、Notion のエラー応答、形式が読めない応答のほか、返ってきたページに比べる列がない場合と、完全一致が 0 件のまま続きの結果がある場合も、一致の有無を判断できないので照会の失敗として扱います。作成の要求を送る前に止めるので、`unknown-outcome` にはなりません。popup はこの印を見て、既存ページを確認できなかったため保存していないことを表示します。
 
 利用者が「新規に保存」を選んだときだけ、popup は `notionCreatePage` に `allowDuplicate: true` を付けて送り、background は照会を省いて作成します。照会と作成を background の 1 回の要求にまとめているのは、照会のあとで popup が閉じても、一致がなければ保存まで進めるためです。一致したときの表示は `src/popup/panes/notion/NotionExistingPages.tsx` が描画します。照会から作成までのあいだに別の経路で同じ URL のページが作られた場合は検出できません。画面上の規則は同じ仕様の「Detect existing pages」を参照してください。
+
+既存ページの上書きは `notionOverwritePage`（`overwriteNotionPage`、`src/background/notion_page.ts`）が受け持ちます。要求は `notionCreatePage` の入力に、対象の `pageId` を足したものです。`blocks` と `allowDuplicate` は持たず、拡張ページ専用で、`NotionRequestSchema` の `strictObject` と `version` を handler の前で検証します。background は検証のあと、同じ照会（`findNotionPageByUrl`、`src/background/notion_existing_pages.ts`）を `next_cursor` もたどって最大 5 回再実行し、`pageId` が結果に含まれるときだけ、`PATCH /v1/pages/{pageId}` を 1 回送ります。送るのはプロパティと表紙だけで、本文には触れません。元ページの URL を入れる列と、フォームの固定値（タイトルを含む）と同じ値の列は送らず、タグ（multi_select）は配列ごと置き換えます。応答の `parent.data_source_id` は作成と同じ検証で照合します。対象がない（再検出に含まれない、404）ときは `page-not-found`、403 は `update-forbidden`、通信断と 5xx は `unknown-outcome` を返し、自動では再送しません。仕様は [Notion クリップの設計記録](superpowers/specs/2026-11-29-notion-clip-design.md)の「既存ページの上書き」を参照してください。popup からはまだ呼びません。
 
 最後に使ったフォームは、`chrome.storage.local` の `notionLastFormId` にフォームの ID だけを記録します。`notionForms` とは別のキーなので、フォームの移行や revision には関与しません。popup が保存先の一覧でフォームを選んだときと、background が記事の保存に成功したときに書き込みます。任意のキーの追加だけなので、マイグレーションは追加していません。読み込み時に UUID として検証し、不正な値や削除済みのフォームを指す値は記録なしとして扱います。
 

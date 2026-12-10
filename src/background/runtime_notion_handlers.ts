@@ -4,6 +4,7 @@ import {
   appendNotionContent,
   createNotionOption,
   createNotionPage,
+  overwriteNotionPage,
   testNotionConnection,
 } from "@/background/notion";
 import {
@@ -192,6 +193,37 @@ async function createPageForForm(
   });
 }
 
+async function overwritePageForForm(
+  request: RequestFor<"notionOverwritePage">
+): Promise<NotionResponse<"notionOverwritePage">> {
+  const forms = await queueFormOperation(readForms);
+  if (Result.isFailure(forms)) {
+    return forms;
+  }
+  const form = forms.value.find(({ id }) => id === request.formId);
+  if (form?.revision !== request.revision) {
+    return Result.fail({ kind: "stale-form" });
+  }
+  return withToken(async (token) => {
+    if (request.connectionId !== (await notionConnectionId(token, form))) {
+      return Result.fail({ kind: "stale-connection" });
+    }
+    const overwritten = await overwriteNotionPage(
+      token,
+      form,
+      request,
+      request.pageId
+    );
+    if (Result.isFailure(overwritten)) {
+      await forgetLostNotionDestination(token, form, overwritten.error);
+      return overwritten;
+    }
+    await rememberLastForm(form.id);
+    await rememberSiteForm(form.id, request.sourceUrl);
+    return overwritten;
+  });
+}
+
 async function rememberLastForm(formId: string): Promise<void> {
   try {
     await storageLocalSet({ notionLastFormId: formId });
@@ -368,6 +400,13 @@ const notionRuntimeHandlers: {
       sendResponse,
       STORAGE_ERROR
     ),
+  notionOverwritePage: (
+    request: RequestFor<"notionOverwritePage">,
+    sendResponse: RuntimeSendResponse
+  ) =>
+    sendNotionResponse(overwritePageForForm(request), sendResponse, {
+      kind: "unknown-outcome",
+    }),
   notionReadForms: (_request, sendResponse) =>
     sendNotionResponse(
       queueFormOperation(readForms),

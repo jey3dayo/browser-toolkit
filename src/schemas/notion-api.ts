@@ -223,6 +223,7 @@ export const NotionApiPageSchema = object({
 
 export const NotionApiPageQuerySchema = object({
   has_more: boolean(),
+  next_cursor: nullish(string()),
   object: literal("list"),
   results: array(
     object({

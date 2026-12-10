@@ -95,6 +95,7 @@ export const notionPane = {
     notFound:
       "保存先が見つかりません。削除されていないか、連携に共有されているかを確認してください。",
     overloaded: "Notion が混み合っています。",
+    pageNotFound: "既存ページが見つかりません。もう一度保存してください。",
     rateLimited: "Notion の利用上限に達しました。",
     rateLimitedWorkspace:
       "Notion ワークスペース全体の利用上限に達しました。ほかの連携の利用分も合算されます。",
@@ -113,6 +114,8 @@ export const notionPane = {
       "この保存先を利用できません。フォームの保存先を確認してください。",
     unknownOutcome:
       "保存が完了した可能性があります。再度保存する前に Notion を確認してください。",
+    updateForbidden:
+      "上書きには、Notion の連携に「コンテンツを更新」の権限が要ります。",
     validation: "入力したプロパティを確認してください。",
   },
   existing: {

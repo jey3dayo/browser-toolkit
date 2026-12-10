@@ -12,6 +12,7 @@ import {
   NotionContactTextSchema,
   NotionCreatePageResultSchema,
   NotionCreatePageSuccessSchema,
+  NotionErrorSchema,
   NotionExternalFileUrlSchema,
   NotionFormsSchema,
   NotionGetDatabaseSchemaSuccessSchema,
@@ -771,4 +772,52 @@ describe("existing page detection", () => {
     expect(acceptsRequest(false)).toBe(false);
     expect(acceptsRequest("true")).toBe(false);
   });
+});
+
+describe("notionOverwritePage request", () => {
+  const request = {
+    action: "notionOverwritePage",
+    connectionId: "a".repeat(64),
+    formId: "cab599e2-fed0-4506-84fa-9b00ada50792",
+    pageId: "0ea6f42e-b942-40dc-8392-07b79563c2b0",
+    revision: 1,
+    title: "Article",
+    url: "https://example.test/article",
+    values: [],
+    version: NOTION_PROTOCOL_VERSION,
+  };
+  const accepts = (value: unknown) =>
+    safeParse(NotionRequestSchema, value).success;
+
+  it("accepts the page to overwrite with the clip input", () => {
+    expect(accepts(request)).toBe(true);
+    expect(
+      accepts({
+        ...request,
+        coverUrl: "https://example.test/cover.png",
+        sourceUrl: "https://example.test/article",
+      })
+    ).toBe(true);
+  });
+
+  it.each([
+    { extra: "an unknown key", value: { ...request, extra: true } },
+    { extra: "blocks", value: { ...request, blocks: [] } },
+    { extra: "allowDuplicate", value: { ...request, allowDuplicate: true } },
+    { extra: "erase_content", value: { ...request, erase_content: true } },
+    { extra: "no pageId", value: { ...request, pageId: undefined } },
+    { extra: "a non-UUID pageId", value: { ...request, pageId: "page" } },
+    { extra: "no connectionId", value: { ...request, connectionId: "a" } },
+    { extra: "a stale version", value: { ...request, version: 2 } },
+    { extra: "no version", value: { ...request, version: undefined } },
+  ])("rejects a request with $extra", ({ value }) => {
+    expect(accepts(value)).toBe(false);
+  });
+
+  it.each(["update-forbidden", "page-not-found"])(
+    "accepts the %s error kind",
+    (kind) => {
+      expect(safeParse(NotionErrorSchema, { kind }).success).toBe(true);
+    }
+  );
 });
