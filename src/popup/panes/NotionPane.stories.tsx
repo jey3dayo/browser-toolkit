@@ -954,15 +954,44 @@ export const SavedPage: Story = {
   },
 };
 
+const SAVE_UNKNOWN =
+  "保存結果は不明です。再度保存する前に Notion で確認してください。";
+const OVERWRITE_UNKNOWN =
+  "上書き結果は不明です。既存ページを開いて確認してください。";
+const REFUSAL_LEAD = "今回は再送できませんでした。";
+const RESEND_AFTER_CHECK = "未作成を確認して再送";
+const OUTCOME_ACTIONS =
+  /^(Notion で保存先を確認|保存済みとして戻る|未作成を確認して再送)$/u;
+
 export const UnknownOutcome: Story = {
   args: storyArgs("unknown"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await selectForm(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
-    await expect(
-      await canvas.findByText("保存先 記事データベース")
-    ).toBeVisible();
+    const restoreWidth = setNarrowOutcomeWidth(canvasElement.ownerDocument);
+    try {
+      await selectForm(canvas);
+      await userEvent.click(
+        canvas.getByRole("button", { name: SAVE_ARTICLES })
+      );
+      const alert = await canvas.findByRole("alert");
+      const warning = within(alert).getByText(SAVE_UNKNOWN);
+      await expect(warning).toBeVisible();
+      await expect(textLineCount(warning)).toBeLessThanOrEqual(2);
+      await expect(canvas.getByText("保存先 記事データベース")).toHaveFocus();
+      await expect(
+        canvas.getByText(
+          "Notion で保存先を検索し、この記事があるか確認してください。"
+        )
+      ).toBeVisible();
+      await expect(
+        canvas.getByText(
+          "別タブで確認するとポップアップが閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。"
+        )
+      ).toBeVisible();
+      await expect(canvas.queryByRole("button", { name: RESEND })).toBeNull();
+    } finally {
+      restoreWidth();
+    }
   },
 };
 
@@ -977,9 +1006,12 @@ const refusedSaveSequence = {
 export const UnknownOutcomeResendRefused: Story = {
   args: {
     ...storyArgs("success"),
-    runtime: createNotionStoryRuntime("success", schema, form, {
-      createSequence: refusedSaveSequence,
-    }),
+    runtime: createNotionStoryRuntime(
+      "success",
+      { ...schema, databaseUrl: "https://www.notion.so/story-database" },
+      form,
+      { createSequence: refusedSaveSequence }
+    ),
     surface: "options",
   },
   beforeEach: () => {
@@ -990,22 +1022,40 @@ export const UnknownOutcomeResendRefused: Story = {
     const canvas = within(canvasElement);
     await selectForm(canvas);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
-    await userEvent.click(
-      await canvas.findByRole("button", { name: "未作成を確認して再送" })
+    const alert = await canvas.findByRole("alert");
+    await expect(alert.textContent).toBe(SAVE_UNKNOWN);
+    await expect(canvas.getByText("保存先 記事データベース")).toHaveFocus();
+    const instructions = canvas.getByText(
+      "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。"
     );
-    await expect(
-      await canvas.findByText("Notion が混み合っています。")
-    ).toBeVisible();
-    await expect(
-      canvas.getByText(
-        "保存が完了した可能性があります。再度保存する前に Notion を確認してください。"
-      )
-    ).toBeVisible();
-    await expect(canvas.getByText(REFUSAL_LEAD)).toBeVisible();
-    await expect(canvas.getAllByRole("alert")).toHaveLength(1);
-    await expect(
-      canvas.getByRole("button", { name: "未作成を確認して再送" })
-    ).toBeEnabled();
+    await expect(instructions).toBeVisible();
+    const actions = canvas.getAllByRole("button", {
+      name: OUTCOME_ACTIONS,
+    });
+    await expect(actions.map((button) => button.textContent)).toEqual([
+      "Notion で保存先を確認",
+      "保存済みとして戻る",
+      RESEND_AFTER_CHECK,
+    ]);
+    const resend = canvas.getByRole("button", { name: RESEND_AFTER_CHECK });
+    const restoreWidth = setNarrowOutcomeWidth(canvasElement.ownerDocument);
+    try {
+      await expect(textLineCount(instructions)).toBeLessThanOrEqual(2);
+      await userEvent.click(resend);
+      const reason = await within(alert).findByText(
+        "Notion が混み合っています。"
+      );
+      const lead = within(alert).getByText(REFUSAL_LEAD);
+      await expect(reason).toBeVisible();
+      await expect(lead).toBeVisible();
+      await expect(textLineCount(lead, reason)).toBeLessThanOrEqual(2);
+    } finally {
+      restoreWidth();
+    }
+    await expect(within(alert).getByText(SAVE_UNKNOWN)).toBeVisible();
+    await expect(canvas.getAllByRole("alert")).toEqual([alert]);
+    await expect(within(alert).queryByRole("status")).toBeNull();
+    await expect(resend).toBeEnabled();
   },
 };
 
@@ -1503,7 +1553,7 @@ const overwriteFailures: {
   },
   {
     error: { kind: "unknown-outcome" },
-    message: "上書きできたか確認できません。Notion で確認してください。",
+    message: OVERWRITE_UNKNOWN,
     story: "UnknownOutcome",
   },
   {
@@ -1550,7 +1600,7 @@ export const ExistingPageOverwriteUnknownOutcome: Story = {
     const canvas = within(canvasElement);
     await overwriteFails(canvas, overwriteFailures[1].message);
     await expect(canvasElement.textContent).not.toContain(
-      "保存が完了した可能性"
+      "保存結果は不明です。"
     );
     await expect(
       canvas.getByRole("button", { name: "既存ページを開く" })
@@ -1567,13 +1617,35 @@ const refusedResendSequence = {
   sent: 0,
 };
 
-const OVERWRITE_UNKNOWN =
-  "上書きできたか確認できません。Notion で確認してください。";
 const RATE_LIMITED_NOTICE = "Notion の利用上限に達しました。";
-const REFUSAL_LEAD = /今回の再送は実行されませんでした。/u;
-const NARROW_WIDTH = 320;
+const NARROW_WIDTH = 350;
 const WORKSPACE_LIMIT_NOTICE =
-  "Notion ワークスペース全体の利用上限に達しました。ほかの連携の利用分も合算されます。";
+  "ワークスペース全体で利用上限に達しました。各連携の利用分は合算されます。";
+
+function setNarrowOutcomeWidth(document: Document): () => void {
+  const surface = document.querySelector<HTMLElement>(".mbu-surface");
+  const narrowed = surface ? [document.body, surface] : [document.body];
+  const original = narrowed.map((element) => element.style.cssText);
+  for (const element of narrowed) {
+    element.style.boxSizing = "border-box";
+    element.style.minWidth = "0";
+    element.style.width = `${NARROW_WIDTH}px`;
+  }
+  return () => {
+    narrowed.forEach((element, index) => {
+      element.style.cssText = original[index] ?? "";
+    });
+  };
+}
+
+function textLineCount(...elements: HTMLElement[]): number {
+  const tops = elements.flatMap((element) => {
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    return Array.from(range.getClientRects(), (rect) => rect.top);
+  });
+  return new Set(tops).size;
+}
 
 const narrowRefusalSequence = {
   errors: [
@@ -1622,39 +1694,31 @@ export const ExistingPageOverwriteResendRefusedNarrow: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const { body, documentElement } = canvasElement.ownerDocument;
-    const surface =
-      canvasElement.ownerDocument.querySelector<HTMLElement>(".mbu-surface");
-    const narrowed = [body, surface].filter(
-      (element): element is HTMLElement => element !== null
-    );
-    const original = narrowed.map((element) => element.style.cssText);
-    for (const element of narrowed) {
-      element.style.boxSizing = "border-box";
-      element.style.minWidth = "0";
-      element.style.width = `${NARROW_WIDTH}px`;
-    }
+    const { documentElement } = canvasElement.ownerDocument;
+    const restoreWidth = setNarrowOutcomeWidth(canvasElement.ownerDocument);
     try {
       await overwriteFails(canvas, OVERWRITE_UNKNOWN);
       await userEvent.click(canvas.getByRole("button", { name: OVERWRITE }));
       const reason = await canvas.findByText(WORKSPACE_LIMIT_NOTICE);
       await expect(reason).toBeVisible();
-      const [alert] = canvas.getAllByRole("alert");
-      await expect(alert).toHaveTextContent(REFUSAL_LEAD);
-      await expect(canvas.getAllByRole("alert").length).toBe(1);
-      await expect(reason.getBoundingClientRect().height).toBeGreaterThan(
-        Number.parseFloat(getComputedStyle(reason).fontSize) * 2
-      );
-      await expect(alert?.scrollWidth).toBeLessThanOrEqual(
-        alert?.clientWidth ?? 0
-      );
+      const alert = canvas.getByRole("alert");
+      const notice = within(alert);
+      const warning = notice.getByText(OVERWRITE_UNKNOWN);
+      const lead = notice.getByText(REFUSAL_LEAD);
+      await expect(
+        textLineCount(warning),
+        "unknown outcome"
+      ).toBeLessThanOrEqual(2);
+      await expect(
+        textLineCount(lead, reason),
+        `resend refusal at ${lead.parentElement?.clientWidth}px`
+      ).toBeLessThanOrEqual(3);
+      await expect(alert.scrollWidth).toBeLessThanOrEqual(alert.clientWidth);
       await expect(documentElement.scrollWidth).toBeLessThanOrEqual(
         documentElement.clientWidth
       );
     } finally {
-      narrowed.forEach((element, index) => {
-        element.style.cssText = original[index] ?? "";
-      });
+      restoreWidth();
     }
   },
 };

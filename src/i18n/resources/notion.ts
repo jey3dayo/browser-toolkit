@@ -58,7 +58,7 @@ export const notionPane = {
       failedTitle: "ページを作成しました（本文は途中まで）",
       truncated: "本文が長いため、途中までを保存しました。",
       unknown:
-        "Notion のページは作成済みです。本文の続きが保存できたか確認できません（{{total}} 件中 {{saved}} 件は保存済み）。自動では再送しないので、Notion で確認してください。",
+        "本文 {{total}} 件のうち、保存を確認できたのは {{saved}} 件です。続きは Notion で確認してください。自動では再送しません。",
       unknownTitle: "ページを作成しました（本文の保存結果は不明）",
     },
     switchToBookmark: "今回は「リンクのみ」に切り替える",
@@ -116,7 +116,7 @@ export const notionPane = {
     unavailableDestination:
       "この保存先を利用できません。フォームの保存先を確認してください。",
     unknownOutcome:
-      "保存が完了した可能性があります。再度保存する前に Notion を確認してください。",
+      "保存結果は不明です。再度保存する前に Notion で確認してください。",
     updateForbidden:
       "上書きには、Notion の連携に「コンテンツを更新」の権限が要ります。",
     validation: "入力したプロパティを確認してください。",
@@ -130,7 +130,8 @@ export const notionPane = {
     openDestination: "Notion の保存先を開く",
     overwrite: "上書きする",
     overwriting: "上書き中",
-    unknownOutcome: "上書きできたか確認できません。Notion で確認してください。",
+    unknownOutcome:
+      "上書き結果は不明です。既存ページを開いて確認してください。",
     untitled: "無題",
   },
   fallbackMapping: "{{name}} の初期値 = {{value}}",
@@ -197,7 +198,9 @@ export const notionPane = {
   overwritten: "上書きしました",
   overwrittenBodyKept: "上書きしました（本文はそのまま）",
   refusal: {
-    lead: "今回の再送は実行されませんでした。前回の結果は変わりません。",
+    lead: "今回は再送できませんでした。",
+    rateLimitedWorkspace:
+      "ワークスペース全体で利用上限に達しました。各連携の利用分は合算されます。",
   },
   reloadForm: "フォームを再読み込み",
   requiredChoice: "必須のフィールドです。選択してください。",
@@ -248,17 +251,17 @@ export const notionPane = {
   unavailableMappings: "割当を確認できません。再取得してください。",
   unknownDestination: "名称不明の保存先",
   unknownOutcome: {
-    confirmSaved: "保存済み",
+    confirmSaved: "保存済みとして戻る",
     destination: "保存先 {{name}}",
-    findByName: "Notion で保存先名を検索し、記事があるか確認してください。",
+    findByName: "Notion で保存先を検索し、この記事があるか確認してください。",
     openDestination: "Notion で保存先を確認",
     optionsInstructions:
-      "Notion で記事が見つかったら「保存済み」を選んでください。見つからなかった場合は再送できます。",
+      "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。",
     popupInstructions:
-      "別タブで確認するとポップアップが閉じます。記事が作成されていない場合だけ、元の記事に戻ってクリップし直してください。",
+      "別タブで確認するとポップアップが閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。",
     retry: "未作成を確認して再送",
     retryBlocked:
-      "設定を読み込めないか、フォームが変更されたため、ここからは再送できません。",
+      "この画面からは再送できません。設定やフォームを見直し、元の保存先に記事がないことを確かめてから保存し直してください。",
     title: "記事タイトル {{title}}",
   },
   unresolvedForms: "保存先を確認できないフォームがあります。",

@@ -274,7 +274,8 @@ describe("Notion clip form refresh", () => {
 describe("Notion clip save during a connection change", () => {
   const STALE_CONNECTION =
     "Notion の接続が変わりました。保存先を再取得してください。";
-  const UNKNOWN_OUTCOME = "保存が完了した可能性があります。";
+  const UNKNOWN_OUTCOME =
+    "保存結果は不明です。再度保存する前に Notion で確認してください。";
 
   it("discards a save whose token was replaced while it was being checked, tells the user, and saves after the connection settled", async () => {
     const { requests, runtime } = testRuntime();
@@ -323,6 +324,37 @@ describe("Notion clip save during a connection change", () => {
 
 describe("Notion clip restart with the latest form", () => {
   const LATEST: NotionForm = { ...FORM, revision: 2 };
+
+  it("replaces the resend instructions when the form changes after an unknown outcome", async () => {
+    const { requests, runtime } = testRuntime({
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema"
+          ? Result.succeed(schema(request.dataSourceId))
+          : Result.fail({ kind: "unknown-outcome" }),
+    });
+    await render(runtime, "options");
+    await click(CHOOSE_ARTICLES);
+    await clickSave();
+    const instructions =
+      "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。";
+    const recovery =
+      "この画面からは再送できません。設定やフォームを見直し、元の保存先に記事がないことを確かめてから保存し直してください。";
+    expect(getButton("未作成を確認して再送").disabled).toBe(false);
+    expect(bodyText()).toContain(instructions);
+    expect(bodyText()).not.toContain(recovery);
+
+    await publishRevision(runtime, LATEST);
+
+    expect(getButton("未作成を確認して再送").disabled).toBe(true);
+    expect(getButton("保存済みとして戻る").disabled).toBe(false);
+    const text = bodyText();
+    expect(text).not.toContain(instructions);
+    expect(text).toContain(recovery);
+    expect(text.indexOf(recovery)).toBeLessThan(
+      text.indexOf("未作成を確認して再送")
+    );
+    expect(pageCreates(requests)).toHaveLength(1);
+  });
 
   it("saves against the latest revision when the user clips again", async () => {
     const { requests, runtime } = testRuntime();

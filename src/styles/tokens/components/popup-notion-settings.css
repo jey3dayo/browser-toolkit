@@ -250,8 +250,6 @@
 }
 
 .notion-refusal {
-  display: grid;
-  gap: var(--spacing-xs);
   padding-inline-start: var(--spacing-md);
   margin-block: var(--spacing-sm) var(--spacing-xs);
   font-size: var(--font-size-sm);
@@ -261,6 +259,15 @@
 
 .notion-refusal > p {
   margin: 0;
+}
+
+.notion-refusal > p + p:not(.notion-refusal-reason) {
+  margin-block-start: var(--spacing-xs);
+}
+
+.notion-refusal-lead,
+.notion-refusal-reason {
+  display: inline;
 }
 
 .notion-refusal-lead {

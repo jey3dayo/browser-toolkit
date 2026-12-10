@@ -75,10 +75,17 @@ function NotionRefusalNotice({
     [retryAt, waits]
   );
   const codes = [error.code, error.rateLimitReason].filter(Boolean);
+  const reason = errorMessage(error);
   return (
     <div className="notion-refusal">
       <p className="notion-refusal-lead">{t("notionPane.refusal.lead")}</p>
-      <p className="notion-refusal-reason">{t(errorMessage(error))}</p>
+      <p className="notion-refusal-reason">
+        {t(
+          reason === "notionPane.errors.rateLimitedWorkspace"
+            ? "notionPane.refusal.rateLimitedWorkspace"
+            : reason
+        )}
+      </p>
       {wait ? <Hint>{wait}</Hint> : null}
       {codes.length > 0 ? <Hint>{codes.join(" · ")}</Hint> : null}
     </div>
