@@ -46,25 +46,40 @@ function opacityOf(element: HTMLElement): number {
   return opacity;
 }
 
-export function contrast(element: HTMLElement): number {
+function contrastAgainst(
+  start: HTMLElement | null,
+  color: string,
+  opacity: number
+): number {
   const backgrounds: string[] = [];
-  for (
-    let node: HTMLElement | null = element;
-    node;
-    node = node.parentElement
-  ) {
+  for (let node = start; node; node = node.parentElement) {
     backgrounds.unshift(getComputedStyle(node).backgroundColor);
   }
-  const back = luminance(paint(backgrounds));
-  const text = paint([...backgrounds, getComputedStyle(element).color]);
   const base = paint(backgrounds);
-  const opacity = opacityOf(element);
+  const back = luminance(base);
+  const text = paint([...backgrounds, color]);
   const fore = luminance(
     text.map(
       (channel, index) => base[index] + (channel - base[index]) * opacity
     )
   );
   return (Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05);
+}
+
+export function contrast(element: HTMLElement): number {
+  return contrastAgainst(
+    element,
+    getComputedStyle(element).color,
+    opacityOf(element)
+  );
+}
+
+export function outlineContrast(element: HTMLElement): number {
+  return contrastAgainst(
+    element.parentElement,
+    getComputedStyle(element).outlineColor,
+    opacityOf(element)
+  );
 }
 
 export function lineLengths(element: HTMLElement): number[] {

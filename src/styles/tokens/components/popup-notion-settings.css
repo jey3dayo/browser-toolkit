@@ -343,6 +343,8 @@
 }
 
 .notion-destination-chip {
+  --notion-destination-chip-selected-weight: 650;
+
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -372,7 +374,7 @@
 }
 
 .notion-destination-chip[data-pressed] {
-  font-weight: 650;
+  font-weight: var(--notion-destination-chip-selected-weight);
   color: color-mix(in oklab, var(--color-primary) 55%, var(--color-text));
   background: color-mix(
     in oklab,
@@ -384,6 +386,7 @@
 
 .notion-destination-chip:focus-visible {
   outline: var(--focus-ring);
+  outline-color: var(--color-primary);
   outline-offset: var(--focus-ring-offset);
 }
 
@@ -417,4 +420,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
+}
+
+.notion-destination-chip [data-chip-label] {
+  display: grid;
+}
+
+.notion-destination-chip [data-chip-label] > span,
+.notion-destination-chip [data-chip-label]::after {
+  grid-area: 1 / 1;
+  overflow: hidden;
+}
+
+.notion-destination-chip [data-chip-label] > span {
+  contain: inline-size;
+  text-overflow: ellipsis;
+}
+
+.notion-destination-chip [data-chip-label]::after {
+  visibility: hidden;
+  font-weight: var(--notion-destination-chip-selected-weight);
+  content: attr(data-chip-label) / "";
 }
