@@ -15,6 +15,11 @@ const LIGHT_DARK_PAIR =
 const RAW_HEX = /#[\da-f]{3,8}/iu;
 const COLORS = NOTION_OPTION_COLORS.filter((color) => color !== "default");
 const THEMES = ["light", "dark"] as const;
+const THEME_BLOCK = /([^{}]+)\{([^{}]*)\}/gu;
+const THEME_SELECTORS = {
+  dark: ':root[data-theme="dark"]',
+  light: ':root[data-theme="light"]',
+} as const;
 
 function declarations(file: string): Map<string, string> {
   const css = fs.readFileSync(path.join(TOKENS, file), "utf8");
@@ -29,6 +34,27 @@ function declarations(file: string): Map<string, string> {
 const primitives = declarations("primitives.css");
 const semantic = declarations("semantic.css");
 
+function themeDeclarations(theme: (typeof THEMES)[number]) {
+  const css = fs.readFileSync(path.join(TOKENS, "semantic.css"), "utf8");
+  const block = [...css.matchAll(THEME_BLOCK)].find(([, selector]) =>
+    selector.includes(THEME_SELECTORS[theme])
+  );
+  if (!block) {
+    throw new Error(`no ${theme} theme block in semantic.css`);
+  }
+  return new Map(
+    [...block[2].matchAll(DECLARATION)].map(([, name, value]) => [
+      name,
+      value.replace(WHITESPACE, " ").trim(),
+    ])
+  );
+}
+
+const themeTokens = {
+  dark: themeDeclarations("dark"),
+  light: themeDeclarations("light"),
+};
+
 function resolve(value: string): string {
   const reference = VAR_REFERENCE.exec(value);
   if (!reference) {
@@ -39,6 +65,14 @@ function resolve(value: string): string {
     throw new Error(`unresolved token ${reference[1]}`);
   }
   return resolve(next);
+}
+
+function themeColor(token: string, theme: (typeof THEMES)[number]): string {
+  const value = themeTokens[theme].get(token);
+  if (value === undefined) {
+    throw new Error(`${token} is not set in the ${theme} theme`);
+  }
+  return resolve(value);
 }
 
 function themed(token: string): { dark: string; light: string } {
@@ -105,6 +139,32 @@ describe("Notion option color tokens", () => {
         expect(contrast(bg[theme], dot[theme])).toBeGreaterThanOrEqual(
           MIN_DOT_CONTRAST
         );
+      }
+    );
+  });
+
+  describe("default", () => {
+    it.each(THEMES)(
+      "keeps the label at 4.5:1 or more on the neutral fill in %s",
+      (theme) => {
+        expect(
+          contrast(
+            themeColor("--color-surface-2", theme),
+            themeColor("--color-text", theme)
+          )
+        ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      }
+    );
+
+    it.each(THEMES)(
+      "keeps the dot at 3:1 or more on the neutral fill in %s",
+      (theme) => {
+        expect(
+          contrast(
+            themeColor("--color-surface-2", theme),
+            themeColor("--color-text-muted", theme)
+          )
+        ).toBeGreaterThanOrEqual(MIN_DOT_CONTRAST);
       }
     );
   });
