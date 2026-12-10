@@ -157,6 +157,18 @@ export function planNotionClipContent({
 const EXCERPT_MAX_LENGTH = 300;
 const WHITESPACE_RUN = /\s+/gu;
 
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function cutAtGrapheme(text: string): string {
+  const graphemes = Array.from(
+    GRAPHEMES.segment(text),
+    ({ segment }) => segment
+  );
+  return graphemes.length > EXCERPT_MAX_LENGTH
+    ? `${graphemes.slice(0, EXCERPT_MAX_LENGTH).join("")}…`
+    : text;
+}
+
 export function clipContentExcerpt(
   state: NotionContentState
 ): string | undefined {
@@ -173,10 +185,7 @@ export function clipContentExcerpt(
       .replace(WHITESPACE_RUN, " ")
       .trim();
     if (text) {
-      const characters = Array.from(text);
-      return characters.length > EXCERPT_MAX_LENGTH
-        ? `${characters.slice(0, EXCERPT_MAX_LENGTH).join("")}…`
-        : text;
+      return text.length > EXCERPT_MAX_LENGTH ? cutAtGrapheme(text) : text;
     }
   }
   return undefined;

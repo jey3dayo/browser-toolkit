@@ -383,9 +383,21 @@ describe("clipContentExcerpt", () => {
     ).toBe("<b>強調</b> & <script>");
   });
 
-  it("cuts a very long paragraph without splitting an emoji", () => {
-    const excerpt = clipContentExcerpt(ready([paragraph("😀".repeat(500))]));
-    expect(excerpt).toBe(`${"😀".repeat(300)}…`);
+  it.each([
+    { name: "an emoji", unit: "😀" },
+    { name: "a joined family emoji", unit: "👨‍👩‍👧‍👦" },
+    { name: "a flag", unit: "🇯🇵" },
+    { name: "a Japanese character", unit: "字" },
+  ])("cuts a very long paragraph without splitting $name", ({ unit }) => {
+    expect(clipContentExcerpt(ready([paragraph(unit.repeat(500))]))).toBe(
+      `${unit.repeat(300)}…`
+    );
+  });
+
+  it("keeps a paragraph of exactly the limit whole", () => {
+    expect(clipContentExcerpt(ready([paragraph("字".repeat(300))]))).toBe(
+      "字".repeat(300)
+    );
   });
 
   it("does not use the truncation note as an excerpt", () => {
