@@ -29,6 +29,8 @@ type NotionCoverFieldProps = {
   value: string;
 };
 
+type ImageOutcome = { kind: "failed" | "loaded"; url: string };
+
 const COVER_THUMB_WIDTH = 64;
 const COVER_THUMB_HEIGHT = 48;
 
@@ -178,28 +180,41 @@ export function NotionCoverField({
   value,
 }: NotionCoverFieldProps): React.JSX.Element {
   const [editing, setEditing] = useState(false);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<ImageOutcome | null>(null);
   const { input, target, trigger } = useCoverFocus(editing);
   const open = useCallback(() => {
     target.current = "input";
-    setFailedUrl(null);
+    setOutcome(null);
     setEditing(true);
   }, [target]);
   const close = useCallback(() => {
     target.current = "trigger";
-    setFailedUrl(null);
+    setOutcome(null);
     setEditing(false);
   }, [target]);
-  const markFailed = useCallback(() => setFailedUrl(value), [value]);
-  const markLoaded = useCallback(() => setLoadedUrl(value), [value]);
+  const change = useCallback(
+    (next: string) => {
+      setOutcome(null);
+      onChange(next);
+    },
+    [onChange]
+  );
+  const markFailed = useCallback(
+    () => setOutcome({ kind: "failed", url: value }),
+    [value]
+  );
+  const markLoaded = useCallback(
+    () => setOutcome({ kind: "loaded", url: value }),
+    [value]
+  );
+  const loaded = outcome?.kind === "loaded" && outcome.url === value;
+  const failed = outcome?.kind === "failed" && outcome.url === value;
   const onEscape = closeOnEscape(close);
 
   const errorId = `${id}-error`;
   const reasonId = `${id}-reason`;
-  const reason = coverReason(value, failedUrl === value, missing);
-  const status =
-    reason || (loadedUrl === value ? t("notionPane.coverImageStatus") : "");
+  const reason = coverReason(value, failed, missing);
+  const status = reason || (loaded ? t("notionPane.coverImageStatus") : "");
   const described = [status ? reasonId : "", error ? errorId : ""]
     .filter(Boolean)
     .join(" ");
@@ -218,7 +233,7 @@ export function NotionCoverField({
             id={`${id}-input`}
             maxLength={NOTION_TEXT_LIMIT}
             onKeyDown={onEscape}
-            onValueChange={onChange}
+            onValueChange={change}
             placeholder={t("notionPane.coverPlaceholder")}
             ref={input}
             type="url"
@@ -238,7 +253,7 @@ export function NotionCoverField({
         <div className="notion-cover">
           <CoverThumb
             disabled={disabled}
-            loaded={loadedUrl === value}
+            loaded={loaded}
             missing={missing}
             onFail={markFailed}
             onLoad={markLoaded}

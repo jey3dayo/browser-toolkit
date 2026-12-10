@@ -242,6 +242,50 @@ describe("Notion clip cover field", () => {
     expect(describedBy(changeButton())).toBe("表紙の画像を表示しています。");
   });
 
+  function expectNotLoadedYet() {
+    expect(thumbImage()).not.toBeNull();
+    expect(thumbImage()?.hasAttribute("data-loaded")).toBe(false);
+    expect(changeButton().hasAttribute("aria-describedby")).toBe(false);
+  }
+
+  async function expectLoadedAfterLoad() {
+    await loadImage();
+    expect(thumbImage()?.hasAttribute("data-loaded")).toBe(true);
+    expect(describedBy(changeButton())).toBe("表紙の画像を表示しています。");
+  }
+
+  it("waits for the new image after reopening the field with the same URL", async () => {
+    await openClip({ "main-image": COVER });
+    await loadImage();
+    await click("表紙を変更");
+    await click("完了");
+    expectNotLoadedYet();
+    await expectLoadedAfterLoad();
+  });
+
+  it("waits for the image again when the URL goes back to a loaded one", async () => {
+    await openClip({ "main-image": COVER });
+    await loadImage();
+    await click("表紙を変更");
+    await editCover("https://cdn.example.com/other.jpg");
+    await click("完了");
+    expectNotLoadedYet();
+    await click("表紙を変更");
+    await editCover(COVER);
+    await click("完了");
+    expectNotLoadedYet();
+    await expectLoadedAfterLoad();
+  });
+
+  it("waits for the retried image after a failed load", async () => {
+    await openClip({ "main-image": COVER });
+    await failImage();
+    await click("表紙を変更");
+    await click("完了");
+    expectNotLoadedYet();
+    await expectLoadedAfterLoad();
+  });
+
   it("does not take focus when the frame is pressed and still opens the field on click", async () => {
     await openClip({ "main-image": COVER });
     const press = new dom.window.MouseEvent("mousedown", {
