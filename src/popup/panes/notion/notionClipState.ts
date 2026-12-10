@@ -150,7 +150,9 @@ export function preserveUnknownOutcome(
   error: NotionError,
   previous?: NotionError
 ): NotionError {
-  return error.kind === "stale-connection" && previous ? previous : error;
+  const rejectedBeforeWriting =
+    error.kind === "stale-connection" || error.kind === "stale-form";
+  return rejectedBeforeWriting && previous ? previous : error;
 }
 
 export function editingClipAfterFailure(

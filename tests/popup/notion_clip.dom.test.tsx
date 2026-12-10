@@ -2596,6 +2596,34 @@ describe("Notion existing page detection", () => {
     expect(sent[1]?.pageId).toBe(EXISTING_PAGE.pageId);
   });
 
+  it.each([{ kind: "stale-connection" }, { kind: "stale-form" }] satisfies {
+    kind: NotionError["kind"];
+  }[])(
+    "keeps the earlier unknown outcome when the resend is rejected with $kind before writing",
+    async ({ kind }) => {
+      let attempts = 0;
+      const { requests } = await openDetectingClip(
+        () => Result.succeed(FOUND),
+        () => {
+          attempts += 1;
+          return Result.fail(
+            attempts === 1 ? { kind: "unknown-outcome" } : { kind }
+          );
+        }
+      );
+      await clickSave();
+      await click("上書きする");
+      expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+
+      await click("上書きする");
+
+      expect(pageOverwrites(requests)).toHaveLength(2);
+      expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+      expect(() => getButton("フォームを再読み込み")).toThrow();
+      expect(() => getButton("再試行")).toThrow();
+    }
+  );
+
   it("shows the overwrite's unknown outcome over a form change that happened while waiting, without a reload button", async () => {
     let release: (value: unknown) => void = () => undefined;
     const pending = new Promise((resolve) => {

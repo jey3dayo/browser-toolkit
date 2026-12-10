@@ -47,7 +47,8 @@ export async function resolveClipOverwrite(
   result: Result.Result<NotionCreatedPage, NotionError>,
   view: EditingClip,
   bodyKept: boolean,
-  recoverSchema: (error: NotionError) => Promise<NotionClipDraft>
+  recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
+  recoveryError?: NotionError
 ): Promise<{ restarts: boolean; view: ClipView }> {
   if (Result.isSuccess(result)) {
     return {
@@ -65,7 +66,7 @@ export async function resolveClipOverwrite(
   const failed = editingClipAfterFailure(
     view,
     await recoverSchema(error),
-    error
+    preserveUnknownOutcome(error, recoveryError)
   );
   const restarts = error.kind === "page-not-found";
   return {

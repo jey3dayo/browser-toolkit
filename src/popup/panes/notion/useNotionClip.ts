@@ -385,13 +385,13 @@ export function useNotionClip(
         return false;
       }
       if (Result.isFailure(token)) {
-        setView({ ...editing, error: { kind: token.error } });
+        setView(blockedSave(editing, recoveryError, token.error));
         return false;
       }
       if (
         !sameConnection(saveConnection, connectionRevision.current, token.value)
       ) {
-        setView({ ...editing, error: { kind: "stale-connection" } });
+        setView(blockedSave(editing, recoveryError, "stale-connection"));
         await reload();
         return false;
       }
@@ -415,7 +415,8 @@ export function useNotionClip(
         editing,
         contentPlan.needsBody,
         (error) =>
-          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload)
+          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
+        recoveryError
       );
       if (request !== serial.current) {
         return false;
@@ -429,6 +430,7 @@ export function useNotionClip(
     connectionRevision,
     contentPlan,
     guardToken,
+    recoveryError,
     reload,
     runtime,
     saveConnection,

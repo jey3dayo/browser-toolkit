@@ -33,7 +33,10 @@ import {
   clipSaveTarget,
   settledFlags,
 } from "@/popup/panes/notion/notionClipDestination";
-import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
+import type {
+  ClipTarget,
+  ClipView,
+} from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
 import { shownSelection, useHeldCard } from "@/popup/panes/notion/useHeldCard";
 import { useNotionClip } from "@/popup/panes/notion/useNotionClip";
@@ -63,6 +66,42 @@ type NotionPaneProps = PopupPaneBaseProps & {
   resumeTarget?: ClipTarget;
   surface: PaneSurface;
 };
+
+function useRefocusAfterRefresh({
+  headingRef,
+  refresh,
+  requestHeadingFocus,
+  shown,
+  titleFocusPending,
+}: {
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  shown: ClipView;
+  refresh: () => Promise<boolean>;
+  requestHeadingFocus: () => void;
+  titleFocusPending: React.RefObject<boolean>;
+}) {
+  const leavesExisting = shown.screen === "editing" && Boolean(shown.existing);
+  return useCallback(async () => {
+    const headingHidden =
+      headingRef.current?.classList.contains("mbu-visually-hidden") ?? false;
+    const focusTitle = leavesExisting && headingHidden;
+    if (focusTitle) {
+      titleFocusPending.current = true;
+    }
+    const refreshed = await refresh();
+    if (!refreshed) {
+      titleFocusPending.current &&= !focusTitle;
+    } else if (leavesExisting && !focusTitle) {
+      requestHeadingFocus();
+    }
+  }, [
+    headingRef,
+    leavesExisting,
+    refresh,
+    requestHeadingFocus,
+    titleFocusPending,
+  ]);
+}
 
 export function NotionPane({
   clipIntent = null,
@@ -272,11 +311,13 @@ export function NotionPane({
     overwrite: overwriteExisting,
     refreshForm: refreshClipForm,
   } = clip;
-  const refreshForm = useCallback(async () => {
-    if (await refreshClipForm()) {
-      requestHeadingFocus();
-    }
-  }, [refreshClipForm, requestHeadingFocus]);
+  const refreshForm = useRefocusAfterRefresh({
+    headingRef,
+    refresh: refreshClipForm,
+    requestHeadingFocus,
+    shown,
+    titleFocusPending,
+  });
   const overwrite = useCallback(async () => {
     if (await overwriteExisting()) {
       requestHeadingFocus();
