@@ -12,6 +12,9 @@ const WHITESPACE = /\s+/gu;
 const VAR_REFERENCE = /^var\((--[\w-]+)\)$/u;
 const LIGHT_DARK_PAIR =
   /^light-dark\( ?(var\(--[\w-]+\)), (var\(--[\w-]+\)) ?\)$/u;
+const DOT_SIZE_RULE =
+  /inline-size: var\(--notion-option-dot-size\);\s*block-size: var\(--notion-option-dot-size\)/u;
+const PIXELS = /^\d+px$/u;
 const RAW_HEX = /#[\da-f]{3,8}/iu;
 const COLORS = NOTION_OPTION_COLORS.filter((color) => color !== "default");
 const THEMES = ["light", "dark"] as const;
@@ -119,6 +122,16 @@ describe("Notion option color tokens", () => {
     }
   });
 
+  it("take the dot size from one token in every rule that draws a dot", () => {
+    const read = (file: string) =>
+      fs.readFileSync(path.join(TOKENS, "components", file), "utf8");
+    expect(semantic.get("--notion-option-dot-size")).toMatch(PIXELS);
+    expect(read("popup.css")).toMatch(DOT_SIZE_RULE);
+    expect(read("popup-controls.css")).toContain(
+      "--choice-pill-dot: var(--notion-option-dot-size);"
+    );
+  });
+
   describe.each(COLORS)("%s", (color) => {
     const bg = themed(`--notion-option-${color}-bg`);
     const fg = themed(`--notion-option-${color}-fg`);
@@ -169,9 +182,14 @@ describe("Notion option color tokens", () => {
     );
   });
 
-  it("keeps gray visibly apart from the neutral default fill in light", () => {
-    const gray = themed("--notion-option-gray-bg").light;
-    const neutral = resolve("var(--primitive-color-neutral-150)");
-    expect(contrast(gray, neutral)).toBeGreaterThanOrEqual(MIN_GRAY_SEPARATION);
-  });
+  it.each(THEMES)(
+    "keeps gray visibly apart from the neutral default fill in %s",
+    (theme) => {
+      const gray = themed("--notion-option-gray-bg")[theme];
+      const neutral = themeColor("--color-surface-2", theme);
+      expect(contrast(gray, neutral)).toBeGreaterThanOrEqual(
+        MIN_GRAY_SEPARATION
+      );
+    }
+  );
 });

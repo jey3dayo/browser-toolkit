@@ -328,7 +328,7 @@
 .mbu-choice-select-input {
   --choice-pill-inset: var(--spacing-xs);
   --choice-pill-padding: 10px;
-  --choice-pill-dot: 8px;
+  --choice-pill-dot: var(--notion-option-dot-size);
   --choice-pill-gap: 6px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

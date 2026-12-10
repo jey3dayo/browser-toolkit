@@ -29,8 +29,8 @@
 .chip-option::before,
 .option-dot {
   flex: none;
-  inline-size: 8px;
-  block-size: 8px;
+  inline-size: var(--notion-option-dot-size);
+  block-size: var(--notion-option-dot-size);
   background: var(--option-dot, var(--color-text-muted));
   border-radius: var(--radius-pill);
 }

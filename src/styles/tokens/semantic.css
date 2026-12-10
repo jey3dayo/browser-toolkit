@@ -214,6 +214,7 @@
 
 :root,
 :host {
+  --notion-option-dot-size: 8px;
   --notion-option-gray-bg: light-dark(
     var(--primitive-color-option-gray-light-bg),
     var(--primitive-color-option-gray-dark-bg)
