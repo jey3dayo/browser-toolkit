@@ -100,3 +100,61 @@ Notion API 呼び出しは background の `src/background/notion.ts` に集約�
 3. 追加プロパティは段階表示にします。タイトルと URL は常時表示し、追加プロパティは「初期値があるもの」と「スキーマ順の先頭3件」を出し、残りは「さらにN件のフィールド」に畳みます。畳んだ先にエラーがある場合は自動で開きます。
 
 フォローアップとして別 Issue に切るもの：select・multi_select・status のチップ型コンボボックス化とクリップ時の新規オプション作成（共有 Select の作り替えと、ページ作成時に新しい選択肢が作られるかの実 DB 確認が前提）、Clip Action への Webpage Content（ページ本文の blocks 保存）の追加。
+
+## 既存ページの上書き（background 処理）
+
+重複検出で見つかった既存ページを、クリップ画面の入力で更新する処理です。background と通信の入口だけを実装し、画面（重複検出の画面の「上書きする」）からはまだ呼びません。
+
+### 更新の範囲
+
+第 1 段は、プロパティと表紙だけを更新します。`PATCH /v1/pages/{page_id}` に `properties` と、表紙があれば `cover` だけを送ります。`parent`、`erase_content`、`template`、`children` は送らず、ページ本文（ブロック）には触れません。「Web ページ」で上書きしても本文はそのまま残ります。上書きの要求は `blocks` も `allowDuplicate` も持ちません。
+
+`PATCH` は送ったプロパティだけを更新し、送らなかったプロパティの値は変えません。配列（multi_select・files）は配列全体を置き換えます。タグ（multi_select）は和集合にせず、クリップ画面で選んだ値に置き換えます。
+
+### 送る列と送らない列
+
+検証は、作成と同じ規則で入力の全体に対して行います（型、選択肢、必須列、500KB の上限）。そのうえで、実際に送る列を次に絞ります。
+
+| 列 | 扱い |
+| --- | --- |
+| タイトル、元ページの URL を入れる列、表紙 | 常に送る |
+| フォームの固定値（`defaults`）と同じ値の列 | 送らない。Notion で手直しした値（ステータスなど）を戻さないため |
+| 固定値と違う値の列（ページから取った値、クリップ画面で人が変えた値、保存時に選ぶ列） | 送る |
+| 空の値、チェックを外したチェックボックス | 送らない（作成と同じ規則） |
+
+固定値かどうかは、保存済みのフォームの `defaults` と、要求の `values` を background で突き合わせて決めます。popup が「触った列」を申告する項目は設けません。multi_select は並び順を無視して比べます。
+
+### 手順
+
+1. 保存済みのフォームの `revision` と、保存先の `connectionId` を確認します。違えば `stale-form`、`stale-connection` を返します。
+2. 保存先の列定義を取得し、入力を検証して本体を組み立てます。元ページの URL を入れる列（`urlPropertyId`）がないフォームは `invalid-request` です。
+3. `findNotionPagesByUrl` を再実行します。要求の `pageId` が結果に含まれなければ、`PATCH` を送らずに `page-not-found` を返します。再検出に失敗したときは、`step: "existing-pages"` を付けて返し、`PATCH` は送りません。
+4. `PATCH /v1/pages/{pageId}` を 1 回だけ送ります。自動では再送しません。
+5. 応答の `id` と `parent.data_source_id` を、作成と同じ検証（`parseCreatedPage`）で照合します。一致しなければ書き込みは済んでいるので `unknown-outcome` にします。
+
+成功したときだけ、`notionLastFormId` と `notionSiteForms`（`sourceUrl` があるとき）を作成と同じ規則で記録します。
+
+### エラー種別
+
+| 事象 | 種別 | 書き込み |
+| --- | --- | --- |
+| 対象が再検出に含まれない、`PATCH` が 404 | `page-not-found`（新設） | されていない |
+| `PATCH` が 403（連携に「コンテンツを更新」の権限がない） | `update-forbidden`（新設） | されていない |
+| `PATCH` が 409 | `conflict` | されていない |
+| `PATCH` が 429 | `rate-limited` | されていない |
+| `PATCH` が 400 | `validation` | されていない |
+| `PATCH` が 401 | `unauthorized` | されていない |
+| 通信断、5xx（529 を除く）、応答の形式や照合の不一致 | `unknown-outcome` | 不明 |
+
+`forbidden` と `not-found` は、保存先を失った印として保存先のキャッシュを消す種別です。ページ単位の 403 と 404 でキャッシュを消さないように、上書きでは別の種別にしています。再検出の照会が返す 403 と 404 は、保存先の問題なので従来の `forbidden` と `not-found` のままです。作成の 503 にある `committed_resource_id` の確認は、上書きでは行いません。
+
+### 通信の入口
+
+`notionOverwritePage` は拡張ページ（`popup.html` / `options.html`）専用です。`NotionRequestSchema` の `strictObject` で検証し、`version` も必須です。余計なキーは `invalid-request` で拒否します。Notion 系のアクションは `RUNTIME_GUARDS` を通らず、`src/background/runtime.ts` の入口で送信元とスキーマを検証してから handler に渡します。
+
+### 残る制約
+
+- 人が固定値と同じ値を選び直しても、固定値と区別できないので送りません。
+- フォームのタイトルの取得元が「固定値」のときも、タイトルは常に送ります。
+- 本文は更新しません。更新する場合は、`erase_content`（API では元に戻せない）か追記かを別に決めます。
+- 検出から `PATCH` までの間に、別の経路でページが書き換えられた場合の競合は、`409` が返ったときだけ検知できます。

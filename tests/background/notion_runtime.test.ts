@@ -13,6 +13,7 @@ import {
   NOTION_PROTOCOL_VERSION,
   type NotionForm,
   type NotionFormInput,
+  NotionRequestSchema,
 } from "@/schemas/notion";
 import {
   legacyReadLaterForm,
@@ -1878,5 +1879,357 @@ describe("Notion popup runtime transport", () => {
       failure("network")
     );
     expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Notion page overwrite runtime", () => {
+  const EXISTING_URL = "https://www.notion.so/existing-page";
+  const OTHER_PAGE = "00000000-0000-4000-8000-000000000009";
+  const CONTENT_SCRIPT = {
+    id: EXTENSION_ID,
+    tab: { id: 7 },
+    url: "https://example.test/article",
+  };
+  const FIXED_STATUS = {
+    propertyId: "status",
+    type: "status",
+    value: "open",
+  } as const;
+  const OVERWRITE_STORED_FORM: NotionForm = {
+    ...STORED_FORM,
+    defaults: [FIXED_STATUS],
+    detectExistingPages: true,
+    urlPropertyId: "url",
+  };
+  const requestLines = () =>
+    network.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${url}`);
+
+  function urlColumnSource() {
+    return Response.json({
+      id: SOURCE,
+      in_trash: false,
+      object: "data_source",
+      parent: { database_id: DATABASE, type: "database_id" },
+      properties: {
+        Status: {
+          id: "status",
+          name: "Status",
+          status: { options: [{ id: "open", name: "Open" }] },
+          type: "status",
+        },
+        Title: { id: "title", name: "Title", title: {}, type: "title" },
+        URL: { id: "url", name: "URL", type: "url", url: {} },
+      },
+    });
+  }
+
+  function foundPage(id: string) {
+    return Response.json({
+      has_more: false,
+      object: "list",
+      results: [
+        {
+          id,
+          object: "page",
+          properties: {
+            Title: {
+              id: "title",
+              title: [{ plain_text: "Saved article" }],
+              type: "title",
+            },
+            URL: { id: "url", type: "url", url: CREATE_PAGE.url },
+          },
+          url: EXISTING_URL,
+        },
+      ],
+    });
+  }
+
+  async function prepare() {
+    persisted.notionApiToken = TOKEN;
+    persisted.notionForms = [OVERWRITE_STORED_FORM];
+    const connectionId = await resolveConnectionId();
+    network.mockClear();
+    return {
+      ...CREATE_PAGE,
+      action: "notionOverwritePage",
+      connectionId,
+      pageId: PAGE,
+      sourceUrl: CREATE_PAGE.url,
+      values: [FIXED_STATUS],
+    };
+  }
+
+  it("updates the chosen page only after re-detecting it, then records the form and the site", async () => {
+    const request = await prepare();
+    network
+      .mockResolvedValueOnce(urlColumnSource())
+      .mockResolvedValueOnce(foundPage(PAGE))
+      .mockResolvedValueOnce(
+        Response.json({
+          id: PAGE,
+          object: "page",
+          parent: { data_source_id: SOURCE, type: "data_source_id" },
+          url: PAGE_URL,
+        })
+      );
+    expect(await send(request)).toEqual(
+      Result.succeed({ pageId: PAGE, url: PAGE_URL })
+    );
+    expect(requestLines()).toEqual([
+      `GET https://api.notion.com/v1/data_sources/${SOURCE}`,
+      `POST https://api.notion.com/v1/data_sources/${SOURCE}/query`,
+      `PATCH https://api.notion.com/v1/pages/${PAGE}`,
+    ]);
+    const body = network.mock.calls[2]?.[1]?.body;
+    expect(JSON.parse(String(body))).toEqual({
+      properties: {
+        title: { title: [{ text: { content: "An article" }, type: "text" }] },
+        url: { url: CREATE_PAGE.url },
+      },
+    });
+    expect(persisted.notionLastFormId).toBe(FORM);
+    expect(persisted.notionSiteForms).toEqual([
+      expect.objectContaining({ formId: FORM, host: "example.test" }),
+    ]);
+  });
+
+  it.each([
+    { found: OTHER_PAGE, label: "another page" },
+    { found: undefined, label: "no page" },
+  ])(
+    "returns page-not-found without a PATCH or a record when re-detection finds $label",
+    async ({ found }) => {
+      const request = await prepare();
+      network
+        .mockResolvedValueOnce(urlColumnSource())
+        .mockResolvedValueOnce(
+          found
+            ? foundPage(found)
+            : Response.json({ has_more: false, object: "list", results: [] })
+        );
+      expect(await send(request)).toEqual(failure("page-not-found"));
+      expect(requestLines()).toHaveLength(2);
+      expect(persisted.notionLastFormId).toBeUndefined();
+      expect(persisted.notionSiteForms).toBeUndefined();
+    }
+  );
+
+  it.each([
+    { kind: "update-forbidden", status: 403 },
+    { kind: "page-not-found", status: 404 },
+    { kind: "conflict", status: 409 },
+    { kind: "rate-limited", status: 429 },
+  ])(
+    "returns $kind for a $status from the PATCH and records nothing",
+    async ({ kind, status }) => {
+      const request = await prepare();
+      network
+        .mockResolvedValueOnce(urlColumnSource())
+        .mockResolvedValueOnce(foundPage(PAGE))
+        .mockResolvedValueOnce(
+          Response.json(
+            { code: "error", message: "failed", object: "error", status },
+            { status }
+          )
+        );
+      expect(await send(request)).toMatchObject({
+        error: { kind, status },
+        type: "Failure",
+      });
+      expect(persisted.notionLastFormId).toBeUndefined();
+      expect(persisted.notionSiteForms).toBeUndefined();
+    }
+  );
+
+  it("returns an unknown outcome when the PATCH never gets an answer, and does not repeat it", async () => {
+    const request = await prepare();
+    network
+      .mockResolvedValueOnce(urlColumnSource())
+      .mockResolvedValueOnce(foundPage(PAGE))
+      .mockRejectedValueOnce(new TypeError("Connection dropped"));
+    expect(await send(request)).toEqual(failure("unknown-outcome"));
+    expect(requestLines()).toHaveLength(3);
+    expect(persisted.notionLastFormId).toBeUndefined();
+  });
+
+  it("refuses a stale form revision and a changed connection before any request", async () => {
+    const request = await prepare();
+    expect(await send({ ...request, revision: 2 })).toEqual(
+      failure("stale-form")
+    );
+    network.mockResolvedValueOnce(
+      Response.json({
+        data_sources: [{ id: SOURCE, name: "Renamed" }],
+        id: DATABASE,
+        object: "database",
+        title: [{ plain_text: "Renamed" }],
+      })
+    );
+    expect(await send({ ...request, connectionId: "f".repeat(64) })).toEqual(
+      failure("stale-connection")
+    );
+    expect(requestLines().some((line) => line.startsWith("PATCH"))).toBe(false);
+  });
+
+  it.each([
+    { label: "a content script", sender: CONTENT_SCRIPT },
+    {
+      label: "another extension",
+      sender: { id: "different-extension", url: POPUP.url },
+    },
+    { label: "a web page without an extension ID", sender: { url: POPUP.url } },
+  ])(
+    "denies a request from $label before using storage or fetch",
+    async ({ sender }) => {
+      expect(
+        await send(
+          {
+            action: "notionOverwritePage",
+            connectionId: "0".repeat(64),
+            formId: FORM,
+            pageId: PAGE,
+            revision: 1,
+            title: "An article",
+            url: "https://example.test/article",
+            values: [],
+          },
+          sender,
+          false
+        )
+      ).toEqual(failure("forbidden"));
+      expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      expect(network).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(
+    NotionRequestSchema.options.map(({ entries }) => entries.action.literal)
+  )("denies a content script for %s", async (action) => {
+    expect(await send({ action }, CONTENT_SCRIPT, false)).toEqual(
+      failure("forbidden")
+    );
+    expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { extra: { extra: true }, label: "an unknown key" },
+    { extra: { blocks: [paragraph(text("body"))] }, label: "body blocks" },
+    { extra: { allowDuplicate: true }, label: "allowDuplicate" },
+    { extra: { erase_content: true }, label: "erase_content" },
+    { extra: { pageId: "page" }, label: "a non-UUID pageId" },
+  ])(
+    "rejects a payload with $label before using storage or fetch",
+    async ({ extra }) => {
+      expect(
+        await send(
+          {
+            action: "notionOverwritePage",
+            connectionId: "0".repeat(64),
+            formId: FORM,
+            pageId: PAGE,
+            revision: 1,
+            title: "An article",
+            url: "https://example.test/article",
+            values: [],
+            ...extra,
+          },
+          POPUP,
+          false
+        )
+      ).toEqual(failure("invalid-request"));
+      expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+      expect(network).not.toHaveBeenCalled();
+    }
+  );
+
+  it("treats an unversioned overwrite as a stale form", async () => {
+    expect(
+      await send(
+        {
+          action: "notionOverwritePage",
+          connectionId: "0".repeat(64),
+          formId: FORM,
+          pageId: PAGE,
+          revision: 1,
+          title: "An article",
+          url: "https://example.test/article",
+          values: [],
+        },
+        POPUP,
+        false,
+        false
+      )
+    ).toEqual(failure("stale-form"));
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  describe("popup transport", () => {
+    const overwrite = {
+      connectionId: "0".repeat(64),
+      formId: FORM,
+      pageId: PAGE,
+      revision: 1,
+      title: "An article",
+      url: "https://example.test/article",
+      values: [],
+    };
+
+    it("accepts a validated page and keeps a validated failure", async () => {
+      chromeStub.runtime.sendMessage.mockImplementationOnce((_, callback) =>
+        callback(Result.succeed({ pageId: PAGE, url: PAGE_URL }))
+      );
+      expect(
+        await sendNotionRequest(createPopupTabs(true), {
+          ...overwrite,
+          action: "notionOverwritePage",
+        })
+      ).toEqual(Result.succeed({ pageId: PAGE, url: PAGE_URL }));
+      chromeStub.runtime.sendMessage.mockImplementationOnce((_, callback) =>
+        callback(Result.fail({ kind: "update-forbidden", status: 403 }))
+      );
+      expect(
+        await sendNotionRequest(createPopupTabs(true), {
+          ...overwrite,
+          action: "notionOverwritePage",
+        })
+      ).toEqual(Result.fail({ kind: "update-forbidden", status: 403 }));
+    });
+
+    it.each([
+      { payload: { ok: true } },
+      { payload: Result.succeed({ existing: [], more: false }) },
+      { payload: Result.fail({ kind: "incorrect" }) },
+    ])(
+      "maps a malformed result to an unknown outcome without retrying",
+      async ({ payload }) => {
+        chromeStub.runtime.sendMessage.mockImplementation((_, callback) =>
+          callback(payload)
+        );
+        expect(
+          await sendNotionRequest(createPopupTabs(true), {
+            ...overwrite,
+            action: "notionOverwritePage",
+          })
+        ).toEqual(failure("unknown-outcome"));
+        expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it("maps a runtime disconnect to an unknown outcome", async () => {
+      chromeStub.runtime.sendMessage.mockImplementation((_, callback) => {
+        chromeStub.runtime.lastError = { message: "transport detail" };
+        callback();
+        chromeStub.runtime.lastError = null;
+      });
+      expect(
+        await sendNotionRequest(createPopupTabs(true), {
+          ...overwrite,
+          action: "notionOverwritePage",
+        })
+      ).toEqual(failure("unknown-outcome"));
+    });
   });
 });

@@ -40,7 +40,8 @@ export function registerRuntimeMessageHandlers(): void {
         }
         if (
           (request.action === "notionMutateForm" ||
-            request.action === "notionCreatePage") &&
+            request.action === "notionCreatePage" ||
+            request.action === "notionOverwritePage") &&
           (!("version" in request) ||
             request.version !== NOTION_PROTOCOL_VERSION)
         ) {

@@ -190,12 +190,17 @@ function validateClipDestination(
   }
 }
 
-function buildPageBody(
+type PageWrites = {
+  titleId: string;
+  writes: Map<string, PropertyWrite>;
+};
+
+function collectPageWrites(
   schema: NotionDatabaseSchema,
   form: NotionForm,
   input: NotionCreatePageInput
-): NotionResult<string> {
-  const { properties, dataSourceId } = schema;
+): NotionResult<PageWrites> {
+  const { properties } = schema;
   const propertyById = new Map(
     properties.map((property) => [property.id, property])
   );
@@ -241,17 +246,90 @@ function buildPageBody(
   if (missingRequiredId) {
     return Result.fail({ kind: "validation", propertyId: missingRequiredId });
   }
-  const body = JSON.stringify({
-    ...(input.coverUrl && {
-      cover: { external: { url: input.coverUrl }, type: "external" },
-    }),
-    parent: { data_source_id: dataSourceId, type: "data_source_id" },
-    properties: Object.fromEntries(writes),
-  });
+  return Result.succeed({ titleId: title.id, writes });
+}
+
+function serializePageBody(fields: object): NotionResult<string> {
+  const body = JSON.stringify(fields);
   if (new TextEncoder().encode(body).byteLength > NOTION_MAX_BODY_BYTES) {
     return Result.fail({ kind: "validation" });
   }
   return Result.succeed(body);
+}
+
+function coverField(input: NotionCreatePageInput) {
+  return (
+    input.coverUrl && {
+      cover: { external: { url: input.coverUrl }, type: "external" },
+    }
+  );
+}
+
+function buildPageBody(
+  schema: NotionDatabaseSchema,
+  form: NotionForm,
+  input: NotionCreatePageInput
+): NotionResult<string> {
+  const collected = collectPageWrites(schema, form, input);
+  if (Result.isFailure(collected)) {
+    return collected;
+  }
+  return serializePageBody({
+    ...coverField(input),
+    parent: {
+      data_source_id: schema.dataSourceId,
+      type: "data_source_id",
+    },
+    properties: Object.fromEntries(collected.value.writes),
+  });
+}
+
+function sameValue(
+  left: NotionPropertyValue["value"],
+  right: NotionPropertyValue["value"]
+): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length && left.every((id) => right.includes(id))
+    );
+  }
+  return left === right;
+}
+
+function isFormDefault(
+  form: NotionForm,
+  { propertyId, value }: NotionPropertyValue
+): boolean {
+  return form.defaults.some(
+    (fixed) => fixed.propertyId === propertyId && sameValue(fixed.value, value)
+  );
+}
+
+function buildOverwriteBody(
+  schema: NotionDatabaseSchema,
+  form: NotionForm,
+  input: NotionCreatePageInput
+): NotionResult<string> {
+  const collected = collectPageWrites(schema, form, input);
+  if (Result.isFailure(collected)) {
+    return collected;
+  }
+  const { titleId, writes } = collected.value;
+  const sent = new Set([titleId]);
+  if (form.urlPropertyId) {
+    sent.add(form.urlPropertyId);
+  }
+  for (const value of input.values) {
+    if (!isFormDefault(form, value)) {
+      sent.add(value.propertyId);
+    }
+  }
+  return serializePageBody({
+    ...coverField(input),
+    properties: Object.fromEntries(
+      [...writes].filter(([propertyId]) => sent.has(propertyId))
+    ),
+  });
 }
 
 function parseCreatedPage(
@@ -275,6 +353,16 @@ function parseCreatedPage(
   return Result.succeed({ pageId, url });
 }
 
+function privateValues(input: NotionCreatePageInput): string[] {
+  return [
+    input.title,
+    input.url,
+    ...input.values.flatMap(({ value }) =>
+      typeof value === "boolean" ? [] : value
+    ),
+  ];
+}
+
 async function resolvePageWrite(
   token: string,
   dataSourceId: string,
@@ -288,14 +376,7 @@ async function resolvePageWrite(
   if (ok) {
     return parseCreatedPage(json, dataSourceId);
   }
-  const privateValues = [
-    input.title,
-    input.url,
-    ...input.values.flatMap(({ value }) =>
-      typeof value === "boolean" ? [] : value
-    ),
-  ];
-  const error = classifyHttpError(response, token, privateValues);
+  const error = classifyHttpError(response, token, privateValues(input));
   if (status < 500 || status === 529) {
     return Result.fail(error);
   }
@@ -365,6 +446,93 @@ export async function createNotionPage(
   return resolvePageWrite(
     token,
     schema.value.dataSourceId,
+    result.value,
+    checked.output
+  );
+}
+
+function overwriteFailure(error: NotionError): NotionError {
+  switch (error.kind) {
+    case "forbidden":
+      return { ...error, kind: "update-forbidden" };
+    case "not-found":
+      return { ...error, kind: "page-not-found" };
+    default:
+      return error;
+  }
+}
+
+function resolveOverwrite(
+  token: string,
+  dataSourceId: string,
+  pageId: string,
+  response: ApiResponse,
+  input: NotionCreatePageInput
+): NotionResult<NotionCreatedPage> {
+  const {
+    json,
+    response: { status, ok },
+  } = response;
+  if (ok) {
+    return parseCreatedPage(json, dataSourceId, pageId);
+  }
+  const error = classifyHttpError(response, token, privateValues(input));
+  return Result.fail(
+    status >= 500 && status !== 529
+      ? { ...error, kind: "unknown-outcome" }
+      : overwriteFailure(error)
+  );
+}
+
+export async function overwriteNotionPage(
+  token: string,
+  form: NotionForm,
+  input: NotionCreatePageInput,
+  pageId: string
+): Promise<NotionResult<NotionCreatedPage>> {
+  const checked = safeParse(NotionCreatePageInputSchema, input);
+  const { urlPropertyId } = form;
+  if (!(checked.success && urlPropertyId)) {
+    return Result.fail({ kind: "invalid-request" });
+  }
+  const schema = await getNotionDatabaseSchema(token, form);
+  if (Result.isFailure(schema)) {
+    return schema;
+  }
+  const { dataSourceId } = schema.value;
+  const body = buildOverwriteBody(schema.value, form, checked.output);
+  if (Result.isFailure(body)) {
+    return body;
+  }
+  const found = await findNotionPagesByUrl(
+    token,
+    dataSourceId,
+    urlPropertyId,
+    checked.output.url
+  );
+  if (Result.isFailure(found)) {
+    return Result.fail({ ...found.error, step: "existing-pages" });
+  }
+  if (!found.value?.existing.some((page) => page.pageId === pageId)) {
+    return Result.fail({ kind: "page-not-found" });
+  }
+  const result = await requestNotion(
+    token,
+    `/v1/pages/${pageId}`,
+    body.value,
+    "PATCH"
+  );
+  if (Result.isFailure(result)) {
+    return Result.fail(
+      result.error.kind === "network"
+        ? { kind: "unknown-outcome" }
+        : result.error
+    );
+  }
+  return resolveOverwrite(
+    token,
+    dataSourceId,
+    pageId,
     result.value,
     checked.output
   );
