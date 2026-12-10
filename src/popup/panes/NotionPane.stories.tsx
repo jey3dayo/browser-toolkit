@@ -961,7 +961,7 @@ const OVERWRITE_UNKNOWN =
 const REFUSAL_LEAD = "今回は再送できませんでした。";
 const RESEND_AFTER_CHECK = "未作成を確認して再送";
 const OUTCOME_ACTIONS =
-  /^(Notion で保存先を確認|保存済みを確認|未作成を確認して再送)$/u;
+  /^(Notion で保存先を確認|保存済みとして戻る|未作成を確認して再送)$/u;
 
 export const UnknownOutcome: Story = {
   args: storyArgs("unknown"),
@@ -1025,29 +1025,29 @@ export const UnknownOutcomeResendRefused: Story = {
     const alert = await canvas.findByRole("alert");
     await expect(alert.textContent).toBe(SAVE_UNKNOWN);
     await expect(canvas.getByText("保存先 記事データベース")).toHaveFocus();
-    await expect(
-      canvas.getByText(
-        "Notion で記事が見つかったら「保存済みを確認」を選んでください。二重保存を避けるため、記事がない場合だけ再送してください。"
-      )
-    ).toBeVisible();
+    const instructions = canvas.getByText(
+      "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。"
+    );
+    await expect(instructions).toBeVisible();
     const actions = canvas.getAllByRole("button", {
       name: OUTCOME_ACTIONS,
     });
     await expect(actions.map((button) => button.textContent)).toEqual([
       "Notion で保存先を確認",
-      "保存済みを確認",
+      "保存済みとして戻る",
       RESEND_AFTER_CHECK,
     ]);
     const resend = canvas.getByRole("button", { name: RESEND_AFTER_CHECK });
-    await userEvent.click(resend);
-    const reason = await within(alert).findByText(
-      "Notion が混み合っています。"
-    );
-    const lead = within(alert).getByText(REFUSAL_LEAD);
-    await expect(reason).toBeVisible();
-    await expect(lead).toBeVisible();
     const restoreWidth = setNarrowOutcomeWidth(canvasElement.ownerDocument);
     try {
+      await expect(textLineCount(instructions)).toBeLessThanOrEqual(2);
+      await userEvent.click(resend);
+      const reason = await within(alert).findByText(
+        "Notion が混み合っています。"
+      );
+      const lead = within(alert).getByText(REFUSAL_LEAD);
+      await expect(reason).toBeVisible();
+      await expect(lead).toBeVisible();
       await expect(textLineCount(lead, reason)).toBeLessThanOrEqual(2);
     } finally {
       restoreWidth();

@@ -251,17 +251,17 @@ export const notionPane = {
   unavailableMappings: "割当を確認できません。再取得してください。",
   unknownDestination: "名称不明の保存先",
   unknownOutcome: {
-    confirmSaved: "保存済みを確認",
+    confirmSaved: "保存済みとして戻る",
     destination: "保存先 {{name}}",
     findByName: "Notion で保存先を検索し、この記事があるか確認してください。",
     openDestination: "Notion で保存先を確認",
     optionsInstructions:
-      "Notion で記事が見つかったら「保存済みを確認」を選んでください。二重保存を避けるため、記事がない場合だけ再送してください。",
+      "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。",
     popupInstructions:
       "別タブで確認するとポップアップが閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。",
     retry: "未作成を確認して再送",
     retryBlocked:
-      "設定を読めないか、フォームが変わったため、この画面からは再送できません。",
+      "この画面からは再送できません。設定やフォームを見直し、元の保存先に記事がないことを確かめてから保存し直してください。",
     title: "記事タイトル {{title}}",
   },
   unresolvedForms: "保存先を確認できないフォームがあります。",

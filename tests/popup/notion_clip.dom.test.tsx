@@ -1792,7 +1792,7 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toHaveLength(1);
   });
 
-  it.each(["保存済みを確認", "未作成を確認して再送"])(
+  it.each(["保存済みとして戻る", "未作成を確認して再送"])(
     "keeps the Options clip unsent until the user chooses %s",
     async (decision) => {
       const saveResult = vi
@@ -1822,7 +1822,7 @@ describe("Notion clip pane", () => {
         "Notion で保存先を検索し、この記事があるか確認してください。"
       );
       expect(body.textContent).toContain(
-        "Notion で記事が見つかったら「保存済みを確認」を選んでください。二重保存を避けるため、記事がない場合だけ再送してください。"
+        "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。"
       );
       expect(body.textContent).not.toContain("Notion で保存先を確認");
       saveResult.mockReturnValue(Result.succeed(PAGE));
@@ -1844,7 +1844,7 @@ describe("Notion clip pane", () => {
         expect(body.querySelector("form")).toBeNull();
       }
       await click(decision);
-      if (decision === "保存済みを確認") {
+      if (decision === "保存済みとして戻る") {
         expect(pageCreates(requests)).toHaveLength(1);
         expect(getButton(CHOOSE_ARTICLES)).toBeDefined();
       } else {

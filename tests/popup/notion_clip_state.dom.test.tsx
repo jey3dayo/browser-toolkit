@@ -325,7 +325,7 @@ describe("Notion clip save during a connection change", () => {
 describe("Notion clip restart with the latest form", () => {
   const LATEST: NotionForm = { ...FORM, revision: 2 };
 
-  it("explains that a changed form blocks resend from the unknown-outcome screen", async () => {
+  it("replaces the resend instructions when the form changes after an unknown outcome", async () => {
     const { requests, runtime } = testRuntime({
       respond: (request) =>
         request.action === "notionGetDatabaseSchema"
@@ -335,11 +335,23 @@ describe("Notion clip restart with the latest form", () => {
     await render(runtime, "options");
     await click(CHOOSE_ARTICLES);
     await clickSave();
+    const instructions =
+      "見つかったら「保存済みとして戻る」を選んでください。重複防止のため、なければ再送できます。";
+    const recovery =
+      "この画面からは再送できません。設定やフォームを見直し、元の保存先に記事がないことを確かめてから保存し直してください。";
+    expect(getButton("未作成を確認して再送").disabled).toBe(false);
+    expect(bodyText()).toContain(instructions);
+    expect(bodyText()).not.toContain(recovery);
+
     await publishRevision(runtime, LATEST);
 
     expect(getButton("未作成を確認して再送").disabled).toBe(true);
-    expect(bodyText()).toContain(
-      "設定を読めないか、フォームが変わったため、この画面からは再送できません。"
+    expect(getButton("保存済みとして戻る").disabled).toBe(false);
+    const text = bodyText();
+    expect(text).not.toContain(instructions);
+    expect(text).toContain(recovery);
+    expect(text.indexOf(recovery)).toBeLessThan(
+      text.indexOf("未作成を確認して再送")
     );
     expect(pageCreates(requests)).toHaveLength(1);
   });

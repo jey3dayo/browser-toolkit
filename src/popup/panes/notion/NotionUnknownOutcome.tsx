@@ -48,6 +48,9 @@ export function NotionUnknownOutcome({
       openUrl(databaseUrl);
     }
   }, [databaseUrl, openUrl]);
+  const optionsInstructions = blocked
+    ? "notionPane.unknownOutcome.retryBlocked"
+    : "notionPane.unknownOutcome.optionsInstructions";
 
   return (
     <Stack spacing="small">
@@ -72,7 +75,7 @@ export function NotionUnknownOutcome({
         {t(
           surface === "popup"
             ? "notionPane.unknownOutcome.popupInstructions"
-            : "notionPane.unknownOutcome.optionsInstructions"
+            : optionsInstructions
         )}
       </Hint>
       {databaseUrl ? (
@@ -108,9 +111,6 @@ export function NotionUnknownOutcome({
               {t("notionPane.unknownOutcome.retry")}
             </Button>
           </ButtonRow>
-          {blocked ? (
-            <Hint>{t("notionPane.unknownOutcome.retryBlocked")}</Hint>
-          ) : null}
           {busy ? (
             <ProgressStatus
               label={t("notionPane.saving")}
