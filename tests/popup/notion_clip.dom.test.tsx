@@ -2871,6 +2871,10 @@ describe("Notion existing page detection", () => {
 
     expect(pageText()).toContain(UNKNOWN_OVERWRITE);
     expect(pageText()).not.toContain("フォームが変更されました");
+    const open = getButton("既存ページを開く");
+    expect(dom.window.document.activeElement).toBe(open);
+    expect(open.disabled).toBe(false);
+    expect(getButton("上書きする").getAttribute("aria-disabled")).toBe("true");
     expect(() => getButton("フォームを再読み込み")).toThrow();
     expect(() => getButton("再試行")).toThrow();
   });

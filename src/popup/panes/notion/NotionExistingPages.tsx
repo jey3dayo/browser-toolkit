@@ -140,6 +140,53 @@ function NotionExistingContentReason({
   return <Hint role="status">{t(reason.key)}</Hint>;
 }
 
+function NotionExistingActions({
+  blocked,
+  checkPageFirst,
+  onOpen,
+  onOverwrite,
+  ref,
+  working,
+}: {
+  blocked: boolean;
+  checkPageFirst: boolean;
+  onOpen: () => void;
+  onOverwrite: () => void;
+  ref: React.Ref<HTMLElement>;
+  working: boolean;
+}): React.JSX.Element {
+  const overwriteButton = (
+    <Button
+      aria-disabled={working || blocked}
+      key="overwrite"
+      onClick={onOverwrite}
+      type="button"
+      variant={checkPageFirst ? "outline" : "primary"}
+    >
+      {t("notionPane.existing.overwrite")}
+    </Button>
+  );
+  const openButton = (
+    <Button
+      disabled={working}
+      key="open"
+      onClick={onOpen}
+      ref={ref}
+      type="button"
+      variant={checkPageFirst ? "primary" : "outline"}
+    >
+      {t("notionPane.existing.open")}
+    </Button>
+  );
+  return (
+    <ButtonRow>
+      {checkPageFirst
+        ? [openButton, overwriteButton]
+        : [overwriteButton, openButton]}
+    </ButtonRow>
+  );
+}
+
 export function NotionExistingPagesNotice({
   blocked,
   busy,
@@ -170,12 +217,20 @@ export function NotionExistingPagesNotice({
   rejection?: EditingClip["rejection"];
 }): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
+  const openButtonRef = useRef<HTMLElement>(null);
+  const working = Boolean(busy);
+  const checkPageFirst =
+    !working && error?.kind === "unknown-outcome" && !rejection;
   useEffect(() => {
     if (isActive) {
       context.current?.focus();
     }
   }, [isActive]);
-  const working = Boolean(busy);
+  useEffect(() => {
+    if (isActive && checkPageFirst) {
+      openButtonRef.current?.focus();
+    }
+  }, [checkPageFirst, isActive]);
   useEscapeToBack(isActive && !working, onBack);
   const submit = useCallback(() => {
     if (!(working || blocked)) {
@@ -193,6 +248,14 @@ export function NotionExistingPagesNotice({
   }
   const title = page.title.trim() || t("notionPane.existing.untitled");
   const others = found.existing.length > 1 || found.more;
+  const errorNotice =
+    error && !busy ? (
+      <NotionExistingError
+        error={error}
+        recovery={recovery}
+        rejection={rejection}
+      />
+    ) : null;
 
   return (
     <Stack spacing="small">
@@ -230,24 +293,15 @@ export function NotionExistingPagesNotice({
           {t("notionPane.existing.lastEdited")}
         </Hint>
       ) : null}
-      <ButtonRow>
-        <Button
-          aria-disabled={working || blocked}
-          onClick={submit}
-          type="button"
-          variant="primary"
-        >
-          {t("notionPane.existing.overwrite")}
-        </Button>
-        <Button
-          disabled={working}
-          onClick={open}
-          type="button"
-          variant="outline"
-        >
-          {t("notionPane.existing.open")}
-        </Button>
-      </ButtonRow>
+      {checkPageFirst ? errorNotice : null}
+      <NotionExistingActions
+        blocked={blocked}
+        checkPageFirst={checkPageFirst}
+        onOpen={open}
+        onOverwrite={submit}
+        ref={openButtonRef}
+        working={working}
+      />
       {others ? (
         <NotionExistingDestinationLink
           destinationUrl={destinationUrl}
@@ -266,13 +320,7 @@ export function NotionExistingPagesNotice({
           startedAt={busy.startedAt}
         />
       ) : null}
-      {error && !busy ? (
-        <NotionExistingError
-          error={error}
-          recovery={recovery}
-          rejection={rejection}
-        />
-      ) : null}
+      {checkPageFirst ? null : errorNotice}
       {contentReason && !busy ? (
         <NotionExistingContentReason reason={contentReason} />
       ) : null}
