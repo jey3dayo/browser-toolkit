@@ -570,10 +570,13 @@ async function expectStacked(root: HTMLElement): Promise<void> {
 async function expectFocusFollowsDomOrder(canvas: Canvas): Promise<void> {
   const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
   const url = canvas.getByRole("textbox", { name: TITLE_LINK });
-  const cover = canvas.getByRole("textbox", { name: "表紙" });
+  const cover = required(
+    canvas.getAllByRole("button", { name: "表紙を変更" }).at(-1),
+    "cover change button"
+  );
   await expect(
-    [...document.querySelectorAll("input")].filter((input) =>
-      [title, url, cover].includes(input)
+    [...document.querySelectorAll("input, button")].filter((control) =>
+      [title, url, cover].includes(control)
     )
   ).toEqual([title, url, cover]);
   title.focus();

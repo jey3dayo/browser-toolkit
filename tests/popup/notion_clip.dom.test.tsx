@@ -25,11 +25,14 @@ import {
   clickSave,
   clipActionDescriptionText,
   clipActionGroup,
+  coverThumb,
+  coverValue,
   DATABASE,
   deferred,
   destinationBlock,
   dom,
   edit,
+  editCover,
   FORM,
   FORM_A,
   FORM_B,
@@ -505,9 +508,9 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     expect(getInput("公開日").value).toBe("2026-11-30");
     expect(getInput("参考 URL").value).toBe(INITIAL_TAB.url);
-    expect(getInput("表紙").value).toBe(coverUrl);
+    expect(await coverValue()).toBe(coverUrl);
     await edit("記事 URL", "https://example.test/revised");
-    await edit("表紙", "https://cdn.example.com/revised.jpg");
+    await editCover("https://cdn.example.com/revised.jpg");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([
       {
@@ -579,14 +582,14 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     const invalidCover = "https://192.0.2.1/cover.jpg";
-    await edit("表紙", invalidCover);
+    await editCover(invalidCover);
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
-    expect(getInput("表紙").value).toBe(invalidCover);
+    expect(await coverValue()).toBe(invalidCover);
     expect(dom.window.document.body.textContent).toContain(
       "公開 HTTPS の画像 URL を入力してください。"
     );
-    await edit("表紙", "");
+    await editCover("");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([{ coverUrl: "" }]);
   });
@@ -618,7 +621,10 @@ describe("Notion clip pane", () => {
     const { body } = dom.window.document;
     expect(body.textContent).not.toContain("タイトルを入力してください");
     expect(body.textContent).toContain("ページに値が見つかりませんでした");
-    expect(body.textContent).toContain("表紙なしで保存します");
+    expect(coverThumb().textContent).toBe("表紙なし");
+    expect(coverThumb().title).toContain(
+      "このページには表紙にできる画像がありません"
+    );
     await clickSave();
     const [saved] = pageCreates(requests);
     expect(saved).toMatchObject({ title: INITIAL_TAB.url, values: [] });
@@ -689,7 +695,7 @@ describe("Notion clip pane", () => {
     expect(stop).toHaveBeenCalled();
     changed = false;
     await click("対象を選び直す");
-    expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
+    expect(await coverValue()).toBe("https://cdn.example.com/new.jpg");
   });
 
   it("reads the tab and article again when the tab reloads while the destination loads", async () => {
@@ -705,7 +711,7 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(getInput("Title").value).toBe("新タイトル");
-    expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
+    expect(await coverValue()).toBe("https://cdn.example.com/new.jpg");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([
       { coverUrl: "https://cdn.example.com/new.jpg", title: "新タイトル" },
@@ -739,7 +745,7 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     expect(readArticle).toHaveBeenCalledTimes(2);
     expect(getInput("Title").value).toBe("新タイトル");
-    expect(getInput("表紙").value).toBe("https://cdn.example.com/new.jpg");
+    expect(await coverValue()).toBe("https://cdn.example.com/new.jpg");
   });
 
   it("reads only the tab again when the tab reloads and no article is needed", async () => {
@@ -841,7 +847,7 @@ describe("Notion clip pane", () => {
       await flush(dom.window);
     });
     expect(getInput("Title").value).toBe("読み込み後のタイトル");
-    expect(getInput("表紙").value).toBe("https://cdn.example.com/loaded.jpg");
+    expect(await coverValue()).toBe("https://cdn.example.com/loaded.jpg");
     expect(editorBeforeSettled).toBeNull();
   });
 
@@ -934,7 +940,7 @@ describe("Notion clip pane", () => {
       "対象タブのページが変わりました"
     );
     expect(getInput("Title").value).toBe("上限時点のタイトル");
-    expect(getInput("表紙").value).toBe("");
+    expect(await coverValue()).toBe("");
     expect(editorBeforeLimit).toBeNull();
   });
 
@@ -959,7 +965,7 @@ describe("Notion clip pane", () => {
       await flush(dom.window);
     });
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
-    expect(getInput("表紙").value).toBe("");
+    expect(await coverValue()).toBe("");
     expect(editorBeforeLimit).toBeNull();
   });
 
@@ -1061,7 +1067,7 @@ describe("Notion clip pane", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     expect(readArticle).toHaveBeenCalledTimes(2);
-    expect(getInput("表紙").value).toBe("https://cdn.example.com/retried.jpg");
+    expect(await coverValue()).toBe("https://cdn.example.com/retried.jpg");
   });
 
   it("reads again at most once while the tab keeps reloading", async () => {
@@ -1211,7 +1217,7 @@ describe("Notion clip pane", () => {
     expect(getInput("タイトルのリンク").value).toBe("");
     await edit("Title", "手入力の記事");
     await edit("タイトルのリンク", "https://news.example.com/article");
-    await edit("表紙", coverUrl);
+    await editCover(coverUrl);
     await clickSave();
 
     expect(pageCreates(requests)).toMatchObject([{ coverUrl }]);
@@ -1515,7 +1521,7 @@ describe("Notion clip pane", () => {
         imageSources: ["author-avatar", "site-icon"],
         url: INITIAL_TAB.url,
       });
-      expect(getInput("表紙").value).toBe(ICON);
+      expect(await coverValue()).toBe(ICON);
       expect(getInput("アイコン").value).toBe(ICON);
       expect(getInput("著者画像").value).toBe(AVATAR);
       await clickSave();

@@ -55,6 +55,44 @@ export const storyImages = {
   "site-icon": "https://images.example.com/favicon.ico",
 };
 
+export const STORY_BROKEN_IMAGE = "https://images.example.com/broken.jpg";
+
+function localStoryImage(url: string): string {
+  if (new URL(url, window.location.href).hostname !== "images.example.com") {
+    return url;
+  }
+  const name = url === STORY_BROKEN_IMAGE ? "missing.png" : "icon128.png";
+  return new URL(`/images/${name}`, window.location.origin).href;
+}
+
+function stubStoryImageHost(): void {
+  const { prototype } = HTMLImageElement;
+  const { setAttribute } = prototype;
+  const source = Object.getOwnPropertyDescriptor(prototype, "src");
+  prototype.setAttribute = function setStoryImage(name: string, value: string) {
+    setAttribute.call(
+      this,
+      name,
+      name === "src" ? localStoryImage(value) : value
+    );
+  };
+  if (source?.get && source.set) {
+    const { get, set } = source;
+    Object.defineProperty(prototype, "src", {
+      configurable: true,
+      enumerable: true,
+      get,
+      set(value: string) {
+        set.call(this, localStoryImage(value));
+      },
+    });
+  }
+}
+
+if (typeof HTMLImageElement !== "undefined") {
+  stubStoryImageHost();
+}
+
 export type Scenario =
   | "success"
   | "unconfigured"

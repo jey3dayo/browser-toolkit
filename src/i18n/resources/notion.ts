@@ -66,12 +66,23 @@ export const notionPane = {
     unavailable: "本文を読み取れませんでした。",
   },
   cover: "表紙",
+  coverChange: "表紙を変更",
+  coverChangeLabel: "変更",
+  coverDone: "完了",
   coverFallback:
     "表紙なしで保存します。このページには表紙にできる画像がありません。",
+  coverImageStatus: "表紙の画像を表示しています。",
+  coverLoadFailed:
+    "この URL の画像を読み込めませんでした。保存する URL は変わりません。",
+  coverNone: "表紙なし",
   coverOmitted: "空欄のときは表紙なしで保存します。",
   coverPlaceholder: "画像 URL を貼ると表紙になります",
   coverUnavailable:
     "表紙なしで保存します。元ページの情報を取得できませんでした。",
+  coverUnavailableLabel: "取得不可",
+  coverUnreadable: "表示不可",
+  coverUnsupported:
+    "公開された https の画像 URL ではないため、読み込みません。保存する URL は変わりません。",
   createForm: "フォームを作成",
   destinationChips: "保存先の切り替え",
   detectionEnabled: "既存ページを検出する設定",

@@ -522,6 +522,42 @@ export async function edit(label: string, value: string) {
   });
 }
 
+export async function openCover() {
+  if (!dom.window.document.querySelector(".notion-cover-edit")) {
+    await click("表紙を変更");
+  }
+}
+
+export async function coverValue(): Promise<string> {
+  await openCover();
+  return getInput("表紙").value;
+}
+
+export async function editCover(value: string) {
+  await openCover();
+  await edit("表紙", value);
+}
+
+export function changeButton(): HTMLElement {
+  const button = dom.window.document.querySelector<HTMLElement>(
+    ".notion-cover button:not(.notion-cover-thumb)"
+  );
+  if (!button) {
+    throw new Error("Cover change button not found");
+  }
+  return button;
+}
+
+export function coverThumb(): HTMLElement {
+  const thumb = dom.window.document.querySelector<HTMLElement>(
+    ".notion-cover-thumb"
+  );
+  if (!thumb) {
+    throw new Error("Cover thumbnail not found");
+  }
+  return thumb;
+}
+
 export function heading() {
   return dom.window.document.querySelector("h2")?.textContent;
 }
