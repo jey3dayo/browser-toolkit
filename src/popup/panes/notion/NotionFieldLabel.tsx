@@ -23,10 +23,20 @@ export function notionPropertyIcon(type: NotionProperty["type"]): IconName {
 }
 
 const TAIL_CHARACTERS = 2;
+const MAX_TAIL_WORD_CHARACTERS = 6;
+const WORD_SEGMENTER = new Intl.Segmenter("ja", { granularity: "word" });
 
-function splitTail(name: string): [string, string] {
+function tailLength(name: string): number {
+  const last = [...WORD_SEGMENTER.segment(name)].at(-1);
+  const wordLength = last?.isWordLike ? Array.from(last.segment).length : 0;
+  return wordLength > 0 && wordLength <= MAX_TAIL_WORD_CHARACTERS
+    ? Math.max(wordLength, TAIL_CHARACTERS)
+    : TAIL_CHARACTERS;
+}
+
+export function splitTail(name: string): [string, string] {
   const characters = Array.from(name);
-  const headLength = Math.max(characters.length - TAIL_CHARACTERS, 0);
+  const headLength = Math.max(characters.length - tailLength(name), 0);
   return [
     characters.slice(0, headLength).join(""),
     characters.slice(headLength).join(""),

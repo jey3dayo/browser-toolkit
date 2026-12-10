@@ -895,6 +895,61 @@ export const RequiredMarkStaysWithLastCharacter: Story = {
   },
 };
 
+const KATAKANA_REQUIRED = "閲覧数のランキング";
+
+const katakanaSchema: NotionDatabaseSchema = {
+  ...schema,
+  properties: [
+    { id: "title", name: TITLE_COLUMN, type: "title" },
+    { id: "ranking", name: KATAKANA_REQUIRED, type: "rich_text" },
+  ],
+};
+
+const katakanaForm: NotionForm = {
+  ...form,
+  fieldSettings: [{ propertyId: "ranking", required: true }],
+  fieldSources: [{ propertyId: "ranking", source: "none", type: "rich_text" }],
+};
+
+export const RequiredMarkStaysWithLastWord: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", katakanaSchema, katakanaForm)
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const field = required(
+      canvas
+        .getByRole("textbox", { name: `${KATAKANA_REQUIRED} *` })
+        .closest<HTMLElement>(".field"),
+      "nine-character required field"
+    );
+    const text = required(
+      field.querySelector<HTMLElement>(".notion-field-label-text"),
+      "label text"
+    );
+    const end = required(
+      field.querySelector<HTMLElement>(".notion-field-label-end"),
+      "last word with the mark"
+    );
+    const mark = required(
+      field.querySelector<HTMLElement>(".notion-field-label-mark"),
+      "required mark"
+    ).getBoundingClientRect();
+    await expect(end.textContent).toBe("ランキング *");
+    await expect(end.getClientRects()).toHaveLength(1);
+    await expect(
+      distinct([...text.getClientRects()].map((rect) => rect.top)).length
+    ).toBe(2);
+    await expect(
+      Math.abs(mark.top - end.getBoundingClientRect().top)
+    ).toBeLessThanOrEqual(ALIGNMENT_TOLERANCE);
+    await expect(mark.right).toBeLessThanOrEqual(
+      labelOf(field).getBoundingClientRect().right
+    );
+  },
+};
+
 const UNBROKEN_REQUIRED = `ID ${"W".repeat(80)}`;
 
 const unbrokenSchema: NotionDatabaseSchema = {
