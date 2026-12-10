@@ -22,6 +22,7 @@ import {
   notionFormContent,
 } from "@/schemas/notion";
 import { safeParseNotionCache } from "@/schemas/notion_cache";
+import { notionDestinationId } from "@/utils/notion_destination";
 import { legacyReadLaterForm } from "../fixtures/notionLegacyForms";
 
 describe("NotionNumberSchema", () => {
@@ -126,6 +127,7 @@ describe("option colors", () => {
   const SOURCE = "00000000-0000-4000-8000-000000000002";
   const DATABASE = "00000000-0000-4000-8000-000000000001";
   const DESTINATION = { databaseId: DATABASE, dataSourceId: SOURCE };
+  const CACHE_KEY = notionDestinationId(DESTINATION);
 
   function source(properties: Record<string, unknown>) {
     return safeParse(NotionApiSourceSchema, {
@@ -243,10 +245,10 @@ describe("option colors", () => {
       connection: "a".repeat(64),
       destinations: {},
       schemas: {
-        [SOURCE]: { fetchedAt: 1, properties },
+        [CACHE_KEY]: { fetchedAt: 1, properties },
       },
     });
-    expect(cache?.schemas[SOURCE]?.properties).toEqual(properties);
+    expect(cache?.schemas[CACHE_KEY]?.properties).toEqual(properties);
   });
 
   it("reads a cache saved before colors existed without a color key", () => {
@@ -261,11 +263,20 @@ describe("option colors", () => {
     const cache = safeParseNotionCache({
       connection: "a".repeat(64),
       destinations: {},
-      schemas: { [SOURCE]: { fetchedAt: 1, properties } },
-      searchSchemas: { fetchedAt: 1, properties: { [SOURCE]: properties } },
+      schemas: { [CACHE_KEY]: { fetchedAt: 1, properties } },
+      searchSchemas: { fetchedAt: 1, properties: { [CACHE_KEY]: properties } },
     });
-    expect(cache?.schemas[SOURCE]?.properties).toStrictEqual(properties);
-    expect(cache?.searchSchemas?.properties[SOURCE]).toStrictEqual(properties);
+    expect(CACHE_KEY).toBe(`${DATABASE}/${SOURCE}`);
+    expect(cache?.schemas[CACHE_KEY]?.properties).toStrictEqual(properties);
+    expect(cache?.schemas[SOURCE]).toBeUndefined();
+    expect(cache?.searchSchemas?.properties[CACHE_KEY]).toStrictEqual(
+      properties
+    );
+    const stored = cache?.schemas[CACHE_KEY]?.properties[0];
+    const options =
+      stored && stored.type === "status" ? stored.options : undefined;
+    expect(options).toEqual([{ id: "o1", name: "Open" }]);
+    expect(options?.some((option) => "color" in option)).toBe(false);
   });
 });
 
