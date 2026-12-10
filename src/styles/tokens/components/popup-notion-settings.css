@@ -233,11 +233,13 @@
 }
 
 .notion-existing-destination-link {
-  margin-inline-start: calc(-1 * var(--spacing-sm));
+  padding-inline: var(--spacing-xs);
+  margin-inline-start: calc(-1 * var(--spacing-xs));
   font-weight: 400;
   color: var(--color-text-muted);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+  border-inline-width: 0;
 }
 
 .notion-error-message {

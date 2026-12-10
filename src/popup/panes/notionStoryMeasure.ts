@@ -91,3 +91,27 @@ export function lineLengths(element: HTMLElement): number[] {
   }
   return lines.sort((a, b) => a.top - b.top).map(({ count }) => count);
 }
+
+export function textLeft(element: HTMLElement): number {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return range.getBoundingClientRect().left;
+}
+
+export function clipLeft(element: HTMLElement): number {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (getComputedStyle(node).overflowX !== "visible") {
+      return node.getBoundingClientRect().left;
+    }
+  }
+  return 0;
+}
+
+export function focusRingLeft(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return (
+    element.getBoundingClientRect().left -
+    Number.parseFloat(style.outlineOffset) -
+    Number.parseFloat(style.outlineWidth)
+  );
+}

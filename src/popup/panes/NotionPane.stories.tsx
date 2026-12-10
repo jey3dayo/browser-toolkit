@@ -33,7 +33,12 @@ import {
   webpageForm,
   webpageRuntime,
 } from "./notionClipStoryFixtures";
-import { required } from "./notionStoryMeasure";
+import {
+  clipLeft,
+  focusRingLeft,
+  required,
+  textLeft,
+} from "./notionStoryMeasure";
 
 const CHOOSE_ANY = /を選択$/u;
 const BLOCK_COUNT_NOTICE = /ブロック/u;
@@ -1107,9 +1112,23 @@ export const ExistingPagesManyDark: Story = {
     await expect(canvas.queryByText("三件目の記事")).toBeNull();
     await expect(canvas.queryByText("無題")).toBeNull();
     await expect(canvas.getByText(OTHER_MATCHES)).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Notion の保存先を開く" })
+    const destinationLink = canvas.getByRole("button", {
+      name: "Notion の保存先を開く",
+    });
+    const question = required(
+      canvasElement.querySelector<HTMLElement>(
+        ".notion-existing-header > .notion-outcome-context"
+      ),
+      "duplicate question"
     );
+    await expect(
+      Math.abs(textLeft(destinationLink) - textLeft(question))
+    ).toBeLessThan(0.5);
+    destinationLink.focus();
+    await expect(focusRingLeft(destinationLink)).toBeGreaterThanOrEqual(
+      clipLeft(destinationLink)
+    );
+    await userEvent.click(destinationLink);
     await expect(args.runtime.openUrl).toHaveBeenCalledWith(
       detectingSchema.databaseUrl
     );
