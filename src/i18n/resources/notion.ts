@@ -121,7 +121,8 @@ export const notionPane = {
   existing: {
     backToEdit: "入力に戻る",
     found: "重複しています。上書きしますか？",
-    more: "ほかに一致するページがあります",
+    lastEdited: "上書きするのは、最後に編集した 1 件です。",
+    more: "ほかに一致するページがあります。",
     open: "既存ページを開く",
     openDestination: "Notion の保存先を開く",
     overwrite: "上書きする",

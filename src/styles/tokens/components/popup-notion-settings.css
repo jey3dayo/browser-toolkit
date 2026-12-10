@@ -200,29 +200,42 @@
 .notion-existing-header {
   display: flex;
   gap: var(--spacing-sm);
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
 }
 
 .notion-existing-header > .notion-outcome-context {
   min-width: 0;
-  padding-block: var(--spacing-xs);
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
 .notion-existing-close {
+  box-sizing: border-box;
+  display: grid;
   flex: none;
-  padding: var(--spacing-xs);
+  place-items: center;
+  min-inline-size: calc(var(--spacing-xl) * 2 + var(--primitive-space-1));
+  min-block-size: calc(var(--spacing-xl) * 2 + var(--primitive-space-1));
+  padding: var(--button-icon-padding-sm);
 }
 
-.notion-existing-more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-xs) var(--spacing-sm);
-  align-items: center;
+.notion-existing-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-weight: 500;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
 }
 
 .notion-existing-destination-link {
+  margin-inline-start: calc(-1 * var(--spacing-sm));
+  font-weight: 400;
+  color: var(--color-text-muted);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

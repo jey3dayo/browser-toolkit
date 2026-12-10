@@ -2432,14 +2432,15 @@ describe("Notion existing page detection", () => {
     await clickSave();
 
     await click("上書きする");
-    await click("上書き中");
+    await click("上書きする");
 
-    expect(getButton("上書き中").getAttribute("aria-disabled")).toBe("true");
+    expect(getButton("上書きする").getAttribute("aria-disabled")).toBe("true");
+    expect(pageText().split("上書き中")).toHaveLength(2);
     expect(getButton("入力に戻る").disabled).toBe(true);
-    getButton("上書き中").focus();
+    getButton("上書きする").focus();
     await pressEscape();
     expect(pageText()).toContain("重複しています。上書きしますか？");
-    expect(dom.window.document.activeElement).toBe(getButton("上書き中"));
+    expect(dom.window.document.activeElement).toBe(getButton("上書きする"));
     expect(pageOverwrites(requests)).toHaveLength(1);
 
     await act(async () => {
@@ -2501,6 +2502,22 @@ describe("Notion existing page detection", () => {
       expect(pageText()).not.toContain("保存が完了した可能性があります。");
     }
   );
+
+  it("offers the token settings when the integration cannot update content", async () => {
+    await openDetectingClip(
+      () => Result.succeed(FOUND),
+      () => Result.fail({ kind: "update-forbidden", status: 403 })
+    );
+    await clickSave();
+
+    await click("上書きする");
+    await click("設定を開く");
+
+    expect(navigate).toHaveBeenCalledWith("pane-notion", {
+      focus: "notion-token",
+      surface: "options",
+    });
+  });
 
   it("returns to the editor with the message when the existing page is gone, and saving again checks for duplicates", async () => {
     let creates = 0;
@@ -2602,7 +2619,9 @@ describe("Notion existing page detection", () => {
 
     expect(pageText()).toContain(EXISTING_PAGE.title);
     expect(pageText()).not.toContain("無題");
-    expect(pageText()).toContain("ほかに一致するページがあります");
+    expect(pageText()).toContain(
+      "ほかに一致するページがあります。上書きするのは、最後に編集した 1 件です。"
+    );
     expect(pageText()).not.toContain("Notion の保存先で確認してください");
     await click("Notion の保存先を開く");
     expect(runtime.openUrl).toHaveBeenCalledWith(

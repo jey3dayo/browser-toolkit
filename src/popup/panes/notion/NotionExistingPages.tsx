@@ -5,6 +5,7 @@ import { Button } from "@/components/shared/Button";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ListItemRow } from "@/components/shared/ListItemRow";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
+import { Tooltip } from "@/components/shared/Tooltip";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
@@ -39,8 +40,10 @@ function useEscapeToBack(isActive: boolean, onBack: () => void) {
 
 function NotionExistingError({
   error,
+  openTokenSettings,
 }: {
   error: NonNullable<EditingClip["error"]>;
+  openTokenSettings: () => void;
 }): React.JSX.Element {
   if (error.kind === "unknown-outcome") {
     return (
@@ -49,16 +52,32 @@ function NotionExistingError({
       </p>
     );
   }
-  return <NotionErrorNotice error={error} />;
+  return (
+    <Stack spacing="small">
+      <NotionErrorNotice error={error} />
+      {error.kind === "update-forbidden" ? (
+        <div>
+          <Button
+            onClick={openTokenSettings}
+            size="small"
+            type="button"
+            variant="outline"
+          >
+            {t("notionPane.openSettings")}
+          </Button>
+        </div>
+      ) : null}
+    </Stack>
+  );
 }
 
-function NotionExistingMore({
+function NotionExistingDestinationLink({
   destinationUrl,
   onOpenDestination,
 }: {
   destinationUrl: string | undefined;
   onOpenDestination: (url: string) => void;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const url = is(NotionDatabaseUrlSchema, destinationUrl)
     ? destinationUrl
     : undefined;
@@ -67,20 +86,20 @@ function NotionExistingMore({
       onOpenDestination(url);
     }
   }, [onOpenDestination, url]);
+  if (!url) {
+    return null;
+  }
   return (
-    <div className="notion-existing-more">
-      <Hint>{t("notionPane.existing.more")}</Hint>
-      {url ? (
-        <Button
-          className="notion-existing-destination-link"
-          onClick={open}
-          size="small"
-          type="button"
-          variant="ghost"
-        >
-          {t("notionPane.existing.openDestination")}
-        </Button>
-      ) : null}
+    <div>
+      <Button
+        className="notion-existing-destination-link"
+        onClick={open}
+        size="small"
+        type="button"
+        variant="ghost"
+      >
+        {t("notionPane.existing.openDestination")}
+      </Button>
     </div>
   );
 }
@@ -96,6 +115,7 @@ export function NotionExistingPagesNotice({
   onOpen,
   onOpenDestination,
   onOverwrite,
+  openTokenSettings,
 }: {
   blocked: boolean;
   busy: EditingClip["busy"];
@@ -107,6 +127,7 @@ export function NotionExistingPagesNotice({
   onOpen: (page: NotionExistingPage) => void;
   onOpenDestination: (url: string) => void;
   onOverwrite: () => void;
+  openTokenSettings: () => void;
 }): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -131,6 +152,7 @@ export function NotionExistingPagesNotice({
     return null;
   }
   const title = page.title.trim() || t("notionPane.existing.untitled");
+  const others = found.existing.length > 1 || found.more;
 
   return (
     <Stack spacing="small">
@@ -138,28 +160,32 @@ export function NotionExistingPagesNotice({
         <p className="notion-outcome-context" ref={context} tabIndex={-1}>
           {t("notionPane.existing.found")}
         </p>
-        <Button
-          aria-label={t("notionPane.existing.backToEdit")}
-          className="notion-existing-close"
-          disabled={working}
-          onClick={onBack}
-          size="small"
-          type="button"
-          variant="ghost"
-        >
-          <Icon aria-hidden="true" name="close" size={14} />
-        </Button>
+        <Tooltip content={t("notionPane.existing.backToEdit")}>
+          <Button
+            aria-label={t("notionPane.existing.backToEdit")}
+            className="notion-existing-close"
+            disabled={working}
+            onClick={onBack}
+            size="small"
+            type="button"
+            variant="ghost"
+          >
+            <Icon aria-hidden="true" name="close" size={14} />
+          </Button>
+        </Tooltip>
       </div>
-      <ListItemRow>
-        <strong className="search-engine-name" title={page.url}>
-          {title}
-        </strong>
-      </ListItemRow>
-      {found.existing.length > 1 || found.more ? (
-        <NotionExistingMore
-          destinationUrl={destinationUrl}
-          onOpenDestination={onOpenDestination}
-        />
+      <ListItemRow
+        title={
+          <span className="notion-existing-title" title={page.url}>
+            {title}
+          </span>
+        }
+      />
+      {others ? (
+        <Hint>
+          {t("notionPane.existing.more")}
+          {t("notionPane.existing.lastEdited")}
+        </Hint>
       ) : null}
       <ButtonRow>
         <Button
@@ -168,11 +194,7 @@ export function NotionExistingPagesNotice({
           type="button"
           variant="primary"
         >
-          {t(
-            working
-              ? "notionPane.existing.overwriting"
-              : "notionPane.existing.overwrite"
-          )}
+          {t("notionPane.existing.overwrite")}
         </Button>
         <Button
           disabled={working}
@@ -183,6 +205,12 @@ export function NotionExistingPagesNotice({
           {t("notionPane.existing.open")}
         </Button>
       </ButtonRow>
+      {others ? (
+        <NotionExistingDestinationLink
+          destinationUrl={destinationUrl}
+          onOpenDestination={onOpenDestination}
+        />
+      ) : null}
       {busy ? (
         <ProgressStatus
           label={t("notionPane.existing.overwriting")}
@@ -190,7 +218,15 @@ export function NotionExistingPagesNotice({
           startedAt={busy.startedAt}
         />
       ) : null}
-      {error && !busy ? <NotionExistingError error={error} /> : null}
+      {error && !busy ? (
+        <NotionExistingError
+          error={error}
+          openTokenSettings={openTokenSettings}
+        />
+      ) : null}
+      {blocked && !error && !busy ? (
+        <Hint role="status">{t("notionPane.loading")}</Hint>
+      ) : null}
     </Stack>
   );
 }

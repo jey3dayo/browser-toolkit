@@ -184,13 +184,14 @@ export function NotionClipEditor({
         blocked={blocked}
         busy={busy}
         destinationUrl={destinationUrl ?? draft.schema.databaseUrl}
-        error={active.error}
+        error={error}
         found={active.existing}
         isActive={isActive}
         onBack={dismissExisting}
         onOpen={openExisting}
         onOpenDestination={openDestination}
         onOverwrite={overwrite}
+        openTokenSettings={openTokenSettings}
       />
     );
   }
