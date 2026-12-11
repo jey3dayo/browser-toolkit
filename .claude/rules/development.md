@@ -41,7 +41,8 @@ browser-toolkit/
         └── tokens/
             ├── primitives.css
             ├── semantic.css
-            └── components.css
+            ├── components.css    # components/ 配下を @import する集約
+            └── components/       # コンポーネント別 CSS
 ```
 
 ## コーディング規約

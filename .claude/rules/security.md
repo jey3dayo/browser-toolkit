@@ -181,6 +181,7 @@ await debugLog("context", "input received", { length: userInput.length });
 ```typescript
 // src/search-blocklist/rules.ts の上限値
 const SEARCH_BLOCKLIST_RULE_LIMIT = 2000;
+// src/search-blocklist/patterns.ts の上限値
 const SEARCH_BLOCKLIST_PATTERN_MAX_LENGTH = 255;
 const SEARCH_BLOCKLIST_PATTERN_MAX_WILDCARDS = 3;
 const SEARCH_BLOCKLIST_URL_MAX_LENGTH = 2048;

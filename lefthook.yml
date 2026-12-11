@@ -25,7 +25,7 @@ pre-push:
         - ".github/**"
         - "mise.toml"
       run: mise run lint:actions
-    - name: lint
+    - name: lint:biome
       glob:
         - "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
         - "tsconfig.json"
@@ -47,6 +47,8 @@ pre-push:
         - "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
         - "manifest.json"
         - "popup.html"
+        - "options.html"
+        - "src/prompts/*.toml"
         - "scripts/**"
         - "package.json"
         - "pnpm-lock.yaml"

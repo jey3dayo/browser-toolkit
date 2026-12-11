@@ -53,7 +53,7 @@ Browser Toolkit では、UI のスタイルを **Design Tokens**（CSS カスタ
 - `src/styles/base.css`: ドキュメントの基本設定（リセット、レイアウトに依存する基本変数）
 - `src/styles/layout.css`: 画面レイアウト（アプリシェル、サイドバー、ドロワー、ヘッダー）
 - `src/styles/utilities.css`: 小さなユーティリティクラス（`.stack`、`.row-between` など）
-- `src/styles/tokens/components.css`: ポップアップと ShadowRoot の両方で共有するコンポーネントスタイル
+- `src/styles/tokens/components.css`: ポップアップと ShadowRoot の両方で共有するコンポーネントスタイル（実体は `src/styles/tokens/components/*.css` に分割され、このファイルが `@import` で集約する）
 
 ## ShadowRoot への適用
 
