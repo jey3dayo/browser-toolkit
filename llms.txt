@@ -1,6 +1,6 @@
 # Browser Toolkit
 
-> 個人用の Chrome 拡張機能（Manifest V3）。テーブルソート、フォーカス維持、AI 連携（OpenAI / ChatGPT プラン / Anthropic / z.ai）による Context Actions、Gemini 連携、カレンダー登録、リンク作成、検索エンジン・まとめて検索、テキストテンプレート、QR コード生成、Google 検索結果ブロックリスト、X 画像ズームをまとめたユーティリティ集。
+> 個人用の Chrome 拡張機能（Manifest V3）。Notion への保存（クリップ）、テーブルソート、フォーカス維持、AI 連携（OpenAI / ChatGPT プラン / Anthropic / z.ai）による Context Actions、Gemini 連携、カレンダー登録、リンク作成、検索エンジン・まとめて検索、テキストテンプレート、QR コード生成、Google 検索結果ブロックリスト、X 画像ズームをまとめたユーティリティ集。
 
 ## Overview
 
@@ -53,6 +53,7 @@
   - `chatgpt_session.ts` — ChatGPT プランのサインイン・リフレッシュ・サインアウト
   - `context_menu_registry.ts`, `context_menu_actions.ts`, `context_menu_gemini.ts`, `context_menu_qrcode.ts`, `context_menu_copy.ts`
   - `notion_clip_launch.ts` — 右クリックとショートカットから Notion保存のクリップ画面を開く起動（対象タブの記録と `chrome.action.openPopup()`）
+  - `notion*.ts` / `notion_*.ts` — Notion API 連携（保存先の取得・キャッシュ、ページ作成・既存ページ検出、レート制限レーン）
   - `focus_override_registration.ts` — フォーカス維持スクリプトの登録制御
   - `runtime_handlers.ts`, `runtime_chatgpt_handlers.ts`, `runtime_search_blocklist_handlers.ts`, `runtime_debug_handlers.ts`, `runtime_types.ts` — 型安全なメッセージハンドラ
   - `calendar.ts`, `calendar_extraction.ts` — イベント抽出と `.ics` 生成
@@ -70,6 +71,8 @@
   - `runtime.ts` — UI 側の `chrome.runtime` / `chrome.storage` 呼び出し
 - `src/i18n/` — `resources/`（機能別の UI 文言）、`resources.ts`（i18next 用の集約）、`lite.ts`（軽量バンドル向け）
 - `src/schemas/provider.ts` — `AiProvider` / `PROVIDER_CONFIGS` / `normalizeAiModel`
+- `src/schemas/notion*.ts` — Notion フォーム・保存先・通信プロトコルの Valibot スキーマ
+- `src/popup/panes/notion/` — Notion クリップ画面・フォーム編集 UI
 - `src/constants/` — `api-endpoints.ts`（`ALLOWED_API_ORIGINS`）、`models.ts`、`timeouts.ts`
 - `src/storage/` — 永続化型定義とマイグレーション（`migrations.ts`）
 - `src/prompts/` — 組み込みアクションプロンプト（TOML）
