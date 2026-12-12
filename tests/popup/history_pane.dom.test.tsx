@@ -69,9 +69,12 @@ function stubClipboard(writeText: (text: string) => Promise<void>): void {
   });
 }
 
-async function clickCopy(container: HTMLDivElement): Promise<void> {
+async function clickButton(
+  container: HTMLDivElement,
+  label: string
+): Promise<void> {
   const button = Array.from(container.querySelectorAll("button")).find(
-    (candidate) => candidate.textContent === "コピー"
+    (candidate) => candidate.textContent === label
   );
   expect(button).toBeDefined();
   await act(async () => {
@@ -80,7 +83,7 @@ async function clickCopy(container: HTMLDivElement): Promise<void> {
   });
 }
 
-describe("HistoryPane copy", () => {
+describe("HistoryPane", () => {
   afterEach(async () => {
     await act(async () => {
       for (const root of mountedRoots.splice(0)) {
@@ -92,6 +95,24 @@ describe("HistoryPane copy", () => {
     Reflect.deleteProperty(navigator, "clipboard");
   });
 
+  it("全削除に失敗したら行を残し、再試行が成功したら一覧を空にする", async () => {
+    const runtime = buildRuntime();
+    vi.spyOn(runtime, "storageLocalSet").mockResolvedValueOnce(
+      Result.fail("failed")
+    );
+    const notify = { error: vi.fn(), info: vi.fn(), success: vi.fn() };
+    const container = await renderHistoryPane({ notify, runtime });
+
+    await clickButton(container, "全削除");
+    expect(container.textContent).toContain("copied text");
+    expect(notify.error).toHaveBeenCalledWith("履歴の削除に失敗しました");
+    expect(notify.success).not.toHaveBeenCalled();
+
+    await clickButton(container, "全削除");
+    expect(container.textContent).toContain("履歴がありません");
+    expect(notify.success).toHaveBeenCalledWith("履歴を削除しました");
+  });
+
   it("トリム済みの本文をコピーして成功を通知する", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     stubClipboard(writeText);
@@ -101,7 +122,7 @@ describe("HistoryPane copy", () => {
     };
     const container = await renderHistoryPane(props);
 
-    await clickCopy(container);
+    await clickButton(container, "コピー");
 
     expect(writeText).toHaveBeenCalledWith("copied text");
     expect(props.notify.success).toHaveBeenCalledWith("コピーしました");
@@ -116,7 +137,7 @@ describe("HistoryPane copy", () => {
     };
     const container = await renderHistoryPane(props);
 
-    await clickCopy(container);
+    await clickButton(container, "コピー");
 
     expect(props.notify.error).toHaveBeenCalledWith("コピーに失敗しました");
     expect(props.notify.success).not.toHaveBeenCalled();
