@@ -8,7 +8,6 @@ import path from "node:path";
 // （参照ファイルの欠落はストアの自動インストールテストで落ちる）
 
 const rootFiles = [
-  "docs/third-party/unicode-emoji.txt",
   "manifest.json",
   "popup.html",
   "options.html",
