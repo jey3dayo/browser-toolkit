@@ -1,11 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { SortableList } from "@/components/SortableList";
 import { Badge } from "@/components/shared/Badge";
-import {
-  ActionListItem,
-  EditorPanel,
-  PaneCard,
-} from "@/components/shared/Layout";
+import { ActionListItem, EditorPanel } from "@/components/shared/Layout";
 import {
   ActionTitle,
   EditorTitle,
@@ -23,6 +19,7 @@ import { useActionEditor } from "@/popup/panes/actions/useActionEditor";
 import { useActionRunner } from "@/popup/panes/actions/useActionRunner";
 import { useActions } from "@/popup/panes/actions/useActions";
 import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
+import { SyncListPane } from "@/popup/panes/SyncListPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import type { Notifier } from "@/ui/toast";
 
@@ -41,6 +38,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     setActions,
     persistActionsUpdate,
     resetActions,
+    loadState,
   } = useActions({
     notify: props.notify,
     onEditorReset: () => {
@@ -167,7 +165,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
   );
 
   return (
-    <PaneCard className="actions-page">
+    <SyncListPane loadState={loadState} className="actions-page">
       {output.status === "ready" ? (
         <Badge data-testid="action-source" variant="chipSoft">
           {output.sourceLabel}
@@ -240,6 +238,6 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
           <EmptyMessage>{t("actions.reorder.empty")}</EmptyMessage>
         )}
       </EditorPanel>
-    </PaneCard>
+    </SyncListPane>
   );
 }
