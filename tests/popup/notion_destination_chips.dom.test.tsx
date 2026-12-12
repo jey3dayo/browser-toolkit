@@ -34,6 +34,7 @@ import {
   render,
   renderDirect,
   replaceToken,
+  root,
   SECOND_FORM,
   SOURCE_A,
   SOURCE_B,
@@ -169,14 +170,13 @@ describe("Notion destination icons", () => {
     await renderDirect(runtime);
 
     expect(images).toHaveLength(1);
-    const title = getInput("Title");
-    expect(dom.window.document.activeElement).toBe(title);
+    expect(dom.window.document.querySelector("form")).toBeNull();
     expect(dom.window.document.querySelector(ICON)).toBeNull();
     await act(async () => {
       images[0].dispatchEvent(new dom.window.Event("load"));
       await flush(dom.window);
     });
-    expect(dom.window.document.activeElement).toBe(title);
+    expect(dom.window.document.activeElement).toBe(getInput("Title"));
     const image = dom.window.document.querySelector(`img${ICON}`);
     expect(images[0].getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(image?.getAttribute("src")).toBe(ICON_URL);
@@ -232,10 +232,58 @@ describe("Notion destination icons", () => {
     expect(images[1].onload).toBeTypeOf("function");
     expect(dom.window.document.querySelector(ICON)).toBeNull();
 
-    await click("保存先を切り替え");
+    act(() => root.render(null));
     expect(images[1].onload).toBeNull();
     expect(images[1].onerror).toBeNull();
     expect(images[1].getAttribute("src")).toBeNull();
+  });
+
+  it("keeps the original image request running when another destination resolves", async () => {
+    const images = mockImages();
+    const later = deferred<NotionDatabaseOption[]>();
+    const { lookups, runtime } = testRuntime({
+      forms: [FORM, { ...SECOND_FORM, clipAction: "webpage-content" }],
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        pairs.some(({ dataSourceId }) => dataSourceId === SOURCE_B)
+          ? later.promise
+          : resolveNames(pairs).map((option) => ({
+              ...option,
+              icon: { external: { url: ICON_URL }, type: "external" },
+            })),
+    });
+    await renderDirect(runtime);
+    expect(images).toHaveLength(1);
+    expect(lookups).toHaveBeenCalledWith(true, [SOURCE_B]);
+    const [first] = images;
+
+    await act(async () => {
+      later.complete([
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE_B,
+          icon: {
+            external: { url: "https://cdn.example.com/another.png" },
+            type: "external",
+          },
+          label: "別の保存先",
+        },
+      ]);
+      await flush(dom.window);
+    });
+    expect(images).toHaveLength(2);
+    expect(first.onload).toBeTypeOf("function");
+    expect(first.getAttribute("src")).toBe(ICON_URL);
+    expect(dom.window.document.querySelector("form")).toBeNull();
+
+    await act(async () => {
+      first.dispatchEvent(new dom.window.Event("load"));
+      images[1].dispatchEvent(new dom.window.Event("error"));
+      await flush(dom.window);
+    });
+    expect(chipNames()).toEqual(["記事一覧", "別の保存先"]);
+    expect(chipGroup()?.querySelectorAll(ICON)).toHaveLength(1);
+    expect(dom.window.document.activeElement).toBe(getInput("Title"));
   });
 });
 

@@ -60,15 +60,10 @@ export const STORY_BROKEN_IMAGE = "https://images.example.com/broken.jpg";
 const heldStoryImages = new Map<string, (image: HTMLImageElement) => void>();
 
 export function holdStoryImage(url: string) {
-  const images = new Set<HTMLImageElement>();
   return {
     image: new Promise<HTMLImageElement>((resolve) => {
-      heldStoryImages.set(url, (image) => {
-        images.add(image);
-        resolve(image);
-      });
+      heldStoryImages.set(url, resolve);
     }),
-    pendingImage: () => [...images].find((image) => image.onload !== null),
     release: () => heldStoryImages.delete(url),
   };
 }

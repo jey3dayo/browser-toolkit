@@ -84,7 +84,6 @@ export function useNotionDestinations(
     loaded.attempt === attempt &&
     loaded.runtime === runtime;
   return {
-    attempt,
     error: current ? loaded.error : undefined,
     loading: Boolean(connection && destinations?.length && !current),
     options: current ? loaded.options : undefined,
