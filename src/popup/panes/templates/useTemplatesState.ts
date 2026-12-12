@@ -13,6 +13,8 @@ import type { Notifier } from "@/ui/toast";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 
+type TemplateDraft = Pick<TextTemplate, "id" | "title" | "content">;
+
 export function useTemplatesState(params: {
   runtime: PopupRuntime;
   notify: Notifier;
@@ -21,6 +23,7 @@ export function useTemplatesState(params: {
   editingId: string | null;
   titleInput: string;
   contentInput: string;
+  isSaving: boolean;
   setTitleInput: (value: string) => void;
   setContentInput: (value: string) => void;
   toggleTemplateHidden: (templateId: string, hidden: boolean) => Promise<void>;
@@ -34,14 +37,13 @@ export function useTemplatesState(params: {
 } {
   const { runtime, notify } = params;
   const [templates, setTemplates] = useState<TextTemplate[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [titleInput, setTitleInput] = useState("");
-  const [contentInput, setContentInput] = useState("");
-  const editingIdRef = useRef<string | null>(null);
+  const [draft, setDraft] = useState<TemplateDraft | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const draftRef = useRef<TemplateDraft | null>(null);
 
-  const updateEditingId = (value: string | null): void => {
-    editingIdRef.current = value;
-    setEditingId(value);
+  const updateDraft = (value: TemplateDraft | null): void => {
+    draftRef.current = value;
+    setDraft(value);
   };
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function useTemplatesState(params: {
         return;
       }
       const next = changes.textTemplates?.newValue;
-      if (editingIdRef.current !== null || !Array.isArray(next)) {
+      if (draftRef.current !== null || !Array.isArray(next)) {
         return;
       }
       setTemplates(next);
@@ -146,28 +148,25 @@ export function useTemplatesState(params: {
     });
 
   const startEdit = (template: TextTemplate): void => {
-    updateEditingId(template.id);
-    setTitleInput(template.title);
-    setContentInput(template.content);
+    const { id, title, content } = template;
+    updateDraft({ content, id, title });
   };
 
   const startNew = (): void => {
-    updateEditingId("new");
-    setTitleInput("");
-    setContentInput("");
+    updateDraft({ content: "", id: "new", title: "" });
   };
 
   const cancelEdit = (): void => {
-    updateEditingId(null);
-    setTitleInput("");
-    setContentInput("");
+    updateDraft(null);
   };
 
-  const parseTemplateInput = (): { title: string; content: string } | null => {
+  const parseTemplateInput = (
+    current: TemplateDraft
+  ): { title: string; content: string } | null => {
     const title = requireTrimmedString({
       emptyMessage: t("templatesPane.errors.titleRequired"),
       notify,
-      value: titleInput,
+      value: current.title,
     });
     if (!title) {
       return null;
@@ -175,7 +174,7 @@ export function useTemplatesState(params: {
     const content = requireTrimmedString({
       emptyMessage: t("templatesPane.errors.contentRequired"),
       notify,
-      value: contentInput,
+      value: current.content,
     });
     if (!content) {
       return null;
@@ -184,6 +183,7 @@ export function useTemplatesState(params: {
   };
 
   const buildNextTemplates = (
+    editingId: string,
     params2: {
       title: string;
       content: string;
@@ -193,10 +193,6 @@ export function useTemplatesState(params: {
     { next: TextTemplate[]; successMessage: string },
     string
   > => {
-    if (!editingId) {
-      return Result.fail(t("templatesPane.errors.targetNotFound"));
-    }
-
     if (editingId === "new") {
       const id = generateTemplateId(params2.title);
       if (base.some((template) => template.id === id)) {
@@ -225,13 +221,18 @@ export function useTemplatesState(params: {
   };
 
   const saveEdit = (): Promise<void> => {
-    const input = parseTemplateInput();
+    const { current } = draftRef;
+    if (isSaving || !current) {
+      return Promise.resolve();
+    }
+    const input = parseTemplateInput(current);
     if (!input) {
       return Promise.resolve();
     }
 
+    setIsSaving(true);
     return runTemplateMutation((base) => {
-      const nextResult = buildNextTemplates(input, base);
+      const nextResult = buildNextTemplates(current.id, input, base);
       if (Result.isFailure(nextResult)) {
         notify.error(nextResult.error);
         return null;
@@ -240,16 +241,20 @@ export function useTemplatesState(params: {
       return {
         applyNext: () => {
           setTemplates(next);
-          cancelEdit();
         },
         next,
         onFailure: () => {
           notify.error(t("templatesPane.errors.saveFailed"));
         },
         onSuccess: () => {
+          if (draftRef.current === current) {
+            cancelEdit();
+          }
           notify.success(nextResult.value.successMessage);
         },
       };
+    }).finally(() => {
+      setIsSaving(false);
     });
   };
 
@@ -259,7 +264,7 @@ export function useTemplatesState(params: {
       return {
         applyNext: () => {
           setTemplates(next);
-          if (editingId === templateId) {
+          if (draftRef.current?.id === templateId) {
             cancelEdit();
           }
         },
@@ -325,18 +330,29 @@ export function useTemplatesState(params: {
 
   return {
     cancelEdit,
-    contentInput,
-    editingId,
+    contentInput: draft?.content ?? "",
+    editingId: draft?.id ?? null,
     handleReorder,
+    isSaving,
     removeTemplate,
     resetToDefaults,
     saveEdit,
-    setContentInput,
-    setTitleInput,
+    setContentInput: (content) => {
+      const { current } = draftRef;
+      if (current) {
+        updateDraft({ ...current, content });
+      }
+    },
+    setTitleInput: (title) => {
+      const { current } = draftRef;
+      if (current) {
+        updateDraft({ ...current, title });
+      }
+    },
     startEdit,
     startNew,
     templates,
-    titleInput,
+    titleInput: draft?.title ?? "",
     toggleTemplateHidden,
   };
 }

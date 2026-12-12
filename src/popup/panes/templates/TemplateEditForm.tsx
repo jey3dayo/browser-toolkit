@@ -9,6 +9,7 @@ import { t } from "@/i18n";
 export function TemplateEditForm(props: {
   titleInput: string;
   contentInput: string;
+  isSaving: boolean;
   onTitleInputChange: (value: string) => void;
   onContentInputChange: (value: string) => void;
   onSave: () => void;
@@ -26,6 +27,7 @@ export function TemplateEditForm(props: {
     <Form onFormSubmit={props.onSave} variant="stack">
       <Input
         data-testid="template-title-input"
+        disabled={props.isSaving}
         onValueChange={props.onTitleInputChange}
         placeholder={t("templatesPane.titlePlaceholder")}
         type="text"
@@ -34,6 +36,7 @@ export function TemplateEditForm(props: {
       />
       <Textarea
         data-testid="template-content-input"
+        disabled={props.isSaving}
         onChange={handleContentChange}
         placeholder={t("templatesPane.contentPlaceholder")}
         rows={4}
@@ -43,6 +46,7 @@ export function TemplateEditForm(props: {
       <RowBetween>
         <Button
           data-testid="save-template"
+          disabled={props.isSaving}
           onClick={props.onSave}
           type="button"
           variant="ghost"
@@ -51,6 +55,7 @@ export function TemplateEditForm(props: {
         </Button>
         <Button
           data-testid="cancel-edit"
+          disabled={props.isSaving}
           onClick={props.onCancel}
           type="button"
           variant="ghost"

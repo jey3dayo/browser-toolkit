@@ -1,8 +1,8 @@
+import { Result } from "@praha/byethrow";
 import { useCallback, useState } from "react";
 import type { ContextAction, ContextActionKind } from "@/context_actions";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
-import { persistWithRollback } from "@/popup/utils/persist";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import type { Notifier } from "@/ui/toast";
 
@@ -37,6 +37,7 @@ export function useActionEditor(params: {
   editorTitle: string;
   editorKind: ContextActionKind;
   editorPrompt: string;
+  isSaving: boolean;
   setEditorTitle: (title: string) => void;
   setEditorKind: (kind: ContextActionKind) => void;
   setEditorPrompt: (prompt: string) => void;
@@ -46,6 +47,7 @@ export function useActionEditor(params: {
   resetEditorState: () => void;
 } {
   const [editor, setEditor] = useState<ContextAction>(EMPTY_EDITOR_STATE);
+  const [isSaving, setIsSaving] = useState(false);
 
   const resetEditorState = useCallback((): void => {
     setEditor(EMPTY_EDITOR_STATE);
@@ -72,6 +74,10 @@ export function useActionEditor(params: {
   );
 
   const saveEditor = useCallback(async (): Promise<void> => {
+    if (isSaving) {
+      return;
+    }
+
     const title = requireTrimmedString({
       emptyMessage: t("actions.errors.titleRequired"),
       notify: params.notify,
@@ -101,34 +107,33 @@ export function useActionEditor(params: {
       title,
     };
 
-    const previous = params.actions;
     const nextActions = editor.id
       ? params.actions.map((action) =>
           action.id === editor.id ? next : action
         )
       : [...params.actions, next];
 
-    await persistWithRollback({
-      applyNext: () => {
-        params.setActions(nextActions);
-        setEditor((current) => ({ ...current, id: nextId }));
-      },
-      onFailure: () => {
+    setIsSaving(true);
+    try {
+      const result = await params.runtime.storageSyncSet({
+        contextActions: nextActions,
+      });
+      if (Result.isFailure(result)) {
         params.notify.error(t("actions.errors.saveFailed"));
-      },
-      onSuccess: () => {
-        params.notify.success(t("actions.success.saved"));
-      },
-      persist: () =>
-        params.runtime.storageSyncSet({
-          contextActions: nextActions,
-        }),
-      rollback: () => {
-        params.setActions(previous);
-      },
-    });
+        return;
+      }
+
+      params.setActions(nextActions);
+      setEditor((current) =>
+        current === editor ? { ...current, id: nextId } : current
+      );
+      params.notify.success(t("actions.success.saved"));
+    } finally {
+      setIsSaving(false);
+    }
   }, [
     editor,
+    isSaving,
     params.actions,
     params.notify,
     params.runtime,
@@ -156,6 +161,7 @@ export function useActionEditor(params: {
     editorKind: editor.kind,
     editorPrompt: editor.prompt,
     editorTitle: editor.title,
+    isSaving,
     resetEditorState,
     saveEditor,
     selectActionForEdit,

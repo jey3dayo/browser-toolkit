@@ -21,6 +21,7 @@ import { useActions } from "@/popup/panes/actions/useActions";
 import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import { SyncListPane } from "@/popup/panes/SyncListPane";
 import type { PopupRuntime } from "@/popup/runtime";
+import { persistWithRollback } from "@/popup/utils/persist";
 import type { Notifier } from "@/ui/toast";
 
 export type ActionsPaneProps = {
@@ -72,6 +73,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     editorTitle,
     editorKind,
     editorPrompt,
+    isSaving,
     setEditorTitle,
     setEditorKind,
     setEditorPrompt,
@@ -93,13 +95,20 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
 
   const handleReorder = useCallback(
     async (reorderedActions: ContextAction[]): Promise<void> => {
-      await persistActionsUpdate(
-        reorderedActions,
-        t("actions.reorder.saved"),
-        t("actions.reorder.saveFailed")
-      );
+      if (isSaving) {
+        return;
+      }
+
+      await persistWithRollback({
+        applyNext: () => setActions(reorderedActions),
+        onFailure: () => props.notify.error(t("actions.reorder.saveFailed")),
+        onSuccess: () => props.notify.success(t("actions.reorder.saved")),
+        persist: () =>
+          props.runtime.storageSyncSet({ contextActions: reorderedActions }),
+        rollback: () => setActions(actions),
+      });
     },
-    [persistActionsUpdate]
+    [actions, isSaving, props.notify, props.runtime, setActions]
   );
 
   const handleRunAction = useCallback(
@@ -209,6 +218,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         editorKind={editorKind}
         editorPrompt={editorPrompt}
         editorTitle={editorTitle}
+        isSaving={isSaving}
         onChangeKind={handleChangeKind}
         onChangePrompt={handleChangePrompt}
         onChangeTitle={handleChangeTitle}
@@ -223,7 +233,11 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         <EditorTitle>{t("actions.reorder.title")}</EditorTitle>
         <Hint as="div">{t("actions.reorder.description")}</Hint>
         {actions.length > 0 ? (
-          <SortableList items={actions} onReorder={handleReorderList}>
+          <SortableList
+            disabled={isSaving}
+            items={actions}
+            onReorder={handleReorderList}
+          >
             {(action) => (
               <ActionListItem>
                 <ActionTitle>{action.title}</ActionTitle>
