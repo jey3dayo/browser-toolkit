@@ -320,6 +320,14 @@
   .confirm-dialog-url-more {
     display: block;
   }
+
+  .confirm-dialog-url-wrap:not([data-more]) .confirm-dialog-url-more {
+    visibility: hidden;
+  }
+}
+
+.summary-output-waiting {
+  resize: none;
 }
 
 .summary-run-status:not(:empty) {

@@ -31,16 +31,14 @@ export function useDomainPatterns(
   };
 
   const enableNow = async (): Promise<void> => {
-    const tabIdResult = await props.runtime.getActiveTabId({
-      fallbackToWebTab: true,
-    });
+    const tabIdResult = await props.runtime.getActiveTabId();
     if (Result.isFailure(tabIdResult)) {
       props.notify.error(tabIdResult.error);
       return;
     }
     const tabId = tabIdResult.value;
     if (tabId === null) {
-      props.notify.error(t("tablePane.errors.activeTabMissing"));
+      props.notify.error(t("popup.currentTabUnavailable"));
       return;
     }
 

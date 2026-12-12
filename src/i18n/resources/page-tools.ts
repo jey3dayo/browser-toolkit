@@ -20,7 +20,6 @@ export const tablePane = {
       noPatterns: "まだフォーカス維持パターンが登録されていません",
       reloadRequired:
         "登録済みパターンに一致していますが、まだ反映されていません。再読み込みすると反映されます",
-      urlUnavailable: "現在のタブのURLを確認できませんでした",
     },
     eyebrow: "現在のタブ診断",
     labels: {
@@ -46,7 +45,6 @@ export const tablePane = {
   },
   enableCurrentTab: "このタブで有効化",
   errors: {
-    activeTabMissing: "有効なタブが見つかりません",
     addFailed: "追加に失敗しました",
     deleteFailed: "削除に失敗しました",
     patternRequired: "パターンを入力してください",

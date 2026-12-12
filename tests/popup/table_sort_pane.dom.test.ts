@@ -71,9 +71,20 @@ async function setupTablePane(
   );
 
   chromeStub.tabs.query.mockImplementation(
-    (_queryInfo: unknown, callback: (tabs: unknown[]) => void) => {
+    (queryInfo: { active?: boolean }, callback: (tabs: unknown[]) => void) => {
       chromeStub.runtime.lastError = null;
-      callback([activeTab]);
+      callback(
+        queryInfo.active
+          ? [activeTab]
+          : [
+              activeTab,
+              {
+                id: 20,
+                lastAccessed: 300,
+                url: "https://pocket.shonenmagazine.com/title/456",
+              },
+            ]
+      );
     }
   );
 
@@ -305,6 +316,25 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
         '[data-testid="focus-diagnostic-reload"]'
       )
     ).toBeNull();
+  });
+
+  it("hides tab operations on an unsupported tab even when a recent site matches", async () => {
+    const { dom, chromeStub } = await setupTablePane({
+      activeTab: { id: 10, title: "Settings", url: "chrome://settings" },
+    });
+    const doc = dom.window.document;
+
+    expect(doc.body.textContent).toContain(
+      "対象ページを開いて、ポップアップを開き直してください。"
+    );
+    expect(
+      doc.querySelector(
+        '[data-testid="enable-table-sort"], [data-testid="focus-pattern-add"], [data-testid="focus-diagnostic-refresh"], [data-testid="focus-diagnostic-reload"]'
+      )
+    ).toBeNull();
+    expect(chromeStub.scripting.executeScript).not.toHaveBeenCalled();
+    expect(chromeStub.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
   });
 
   it("shows reload-required when the URL matches but override is not applied", async () => {

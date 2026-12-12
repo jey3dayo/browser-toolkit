@@ -182,11 +182,12 @@ describe("popup context actions (React UI)", () => {
 
       await runSummary();
 
-      expect(
-        chromeStub.tabs.query.mock.invocationCallOrder.at(-1)
-      ).toBeLessThan(
-        chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0
-      );
+      const confirmationProbe =
+        chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0;
+      const [beforeConfirmation, afterConfirmation] =
+        chromeStub.tabs.query.mock.invocationCallOrder.slice(-2);
+      expect(beforeConfirmation).toBeLessThan(confirmationProbe);
+      expect(afterConfirmation).toBeGreaterThan(confirmationProbe);
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
       const dialog = dom.window.document.querySelector('[role="dialog"]');
       expect(dialog?.querySelector("textarea")?.value).toBe(
@@ -211,10 +212,11 @@ describe("popup context actions (React UI)", () => {
       if (decision === "本文を送信" && !nextTab) {
         const identityCheck =
           chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0;
-        expect(
-          chromeStub.tabs.query.mock.invocationCallOrder.at(-1)
-        ).toBeLessThan(identityCheck);
-        expect(identityCheck).toBeLessThan(
+        const [beforeSend, afterProbe] =
+          chromeStub.tabs.query.mock.invocationCallOrder.slice(-2);
+        expect(beforeSend).toBeLessThan(identityCheck);
+        expect(afterProbe).toBeGreaterThan(identityCheck);
+        expect(afterProbe).toBeLessThan(
           chromeStub.runtime.sendMessage.mock.invocationCallOrder[0] ?? 0
         );
         expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
@@ -333,7 +335,7 @@ describe("popup context actions (React UI)", () => {
       selector: '[data-action-id="builtin:summarize"]',
     },
   ])(
-    "rejects a document identity change during the final tab query in $hash ($identity)",
+    "rejects a document identity change before the last probe in $hash ($identity)",
     async ({ hash, selector, identity }) => {
       await act(async () => {
         dom.window.location.hash = hash;
@@ -375,6 +377,117 @@ describe("popup context actions (React UI)", () => {
       ).toContain("新しい対象で実行し直してください");
     }
   );
+
+  it.each(["before confirmation", "after confirmation"])(
+    "stops if the active tab changes during the document probe %s",
+    async (phase) => {
+      const url = "https://example.com/";
+      replyWithTarget(url, "page");
+      chromeStub.runtime.sendMessage.mockClear();
+      if (phase === "after confirmation") {
+        await runSummary();
+      }
+      chromeStub.tabs.sendMessage.mockImplementationOnce(
+        (...args: unknown[]) => {
+          const callback = args.find((item) => typeof item === "function");
+          chromeStub.tabs.query.mockImplementation(
+            (_query: unknown, respond: (tabs: unknown[]) => void) => {
+              respond([{ id: 2, url: "https://example.com/another-tab" }]);
+            }
+          );
+          callback?.({ documentId: "stub-document", url });
+        }
+      );
+
+      const doc = dom.window.document;
+      if (phase === "before confirmation") {
+        await runSummary();
+      } else {
+        const send = Array.from(
+          doc.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+        ).find((button) => button.textContent === "本文を送信");
+        expect(send).toBeDefined();
+        await act(async () => {
+          send?.click();
+          await flush(dom.window);
+        });
+      }
+
+      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+      expect(doc.querySelector(".confirm-dialog")).toBeNull();
+      expect(doc.querySelector(".summary-run-status")?.textContent).toContain(
+        "新しい対象で実行し直してください"
+      );
+    }
+  );
+
+  it("stops a document check that times out and ignores a late reply", async () => {
+    const { createPopupRuntime } = await import("@/popup/runtime");
+    const { runWithSummaryTarget } = await import(
+      "@/popup/utils/summary_target"
+    );
+    const url = "https://example.com/";
+    replyWithTarget(url, "page");
+    let reply: ((identity: unknown) => void) | undefined;
+    chromeStub.tabs.sendMessage.mockImplementationOnce(
+      (
+        _tab: number,
+        _message: unknown,
+        callback: (identity: unknown) => void
+      ) => {
+        reply = callback;
+      }
+    );
+    const onError = vi.fn();
+    const confirmPage = vi.fn(async () => true);
+    const send = vi.fn(async () => {});
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const run = runWithSummaryTarget({
+        confirmPage,
+        onError,
+        onRecheck: vi.fn(),
+        runtime: createPopupRuntime(),
+        send,
+      });
+      await vi.advanceTimersByTimeAsync(3000);
+      await run;
+      expect(reply).toBeDefined();
+      reply?.({ documentId: "stub-document", url });
+      await Promise.resolve();
+
+      expect(onError).toHaveBeenCalledWith(
+        "対象ページの応答がありません。ページの読み込みを確認して、もう一度実行してください。"
+      );
+      expect(confirmPage).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the initial Web navigation from a browser page", async () => {
+    chromeStub.tabs.query.mockImplementation(
+      (_query: unknown, callback: (tabs: unknown[]) => void) => {
+        callback([
+          {
+            id: 1,
+            pendingUrl: "https://example.com/",
+            status: "loading",
+            url: "chrome://newtab/",
+          },
+        ]);
+      }
+    );
+
+    await runSummary();
+
+    expect(chromeStub.tabs.sendMessage).not.toHaveBeenCalled();
+    expect(
+      dom.window.document.querySelector(".summary-run-status")?.textContent
+    ).toBe("ページの読み込みが終わってから、もう一度実行してください。");
+  });
 
   it.each([
     {

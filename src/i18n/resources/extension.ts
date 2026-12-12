@@ -183,6 +183,8 @@ export const popup = {
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
     invalidResultFormat: "結果の形式が不正です",
   },
+  currentTabUnavailable:
+    "対象ページを開いて、ポップアップを開き直してください。",
   summaryTarget: {
     activeTabMissing:
       "対象の Web ページを表示して、ポップアップを開き直してください。",
@@ -193,6 +195,8 @@ export const popup = {
     confirmPageDescription:
       "本文を設定中の AI に送信します。アクションによってページのタイトルや URL も含まれます。",
     confirmPageTitle: "ページ本文を AI に送信しますか？",
+    documentCheckTimedOut:
+      "対象ページの応答がありません。ページの読み込みを確認して、もう一度実行してください。",
     emptyText:
       "ページに送信できる本文がありません。テキストを選択して再試行してください。",
     fetchFailed:

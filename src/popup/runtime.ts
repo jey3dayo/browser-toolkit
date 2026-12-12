@@ -91,9 +91,7 @@ export type PopupRuntime = {
   storageLocalRemove: (
     keys: (keyof LocalStorageData)[] | keyof LocalStorageData
   ) => Result.ResultAsync<void, string>;
-  getActiveTab: (options?: {
-    fallbackToWebTab?: boolean;
-  }) => Result.ResultAsync<ActiveTabInfo | null, string>;
+  getActiveTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
   getTab: (tabId: number) => Result.ResultAsync<ActiveTabInfo | null, string>;
   watchNotionTab: (tab: { id: number; url: string }) => {
     changed: () => boolean;
@@ -117,9 +115,7 @@ export type PopupRuntime = {
     NotionArticleContent,
     "unavailable" | "tab-changed" | "empty"
   >;
-  getActiveTabId: (options?: {
-    fallbackToWebTab?: boolean;
-  }) => Result.ResultAsync<number | null, string>;
+  getActiveTabId: () => Result.ResultAsync<number | null, string>;
   getRecentWebTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
   getSearchResultTabId: () => Result.ResultAsync<number | null, string>;
   matchesFocusOverridePatterns: (patterns: string[], url: string) => boolean;

@@ -96,6 +96,7 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     setPatterns,
     syncFocusPatternsRef,
   });
+  const hasTarget = typeof focusDiagnostic?.tabId === "number";
 
   const statusLabel = [
     t("tablePane.status.urlPatterns", { count: patterns.length }),
@@ -122,16 +123,18 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
   return (
     <PaneCard className="table-pane">
       <TablePaneHeader>
-        <TablePaneHeading>
-          <Button
-            data-testid="enable-table-sort"
-            onClick={handleEnableNow}
-            type="button"
-            variant="primary"
-          >
-            {t("tablePane.enableCurrentTab")}
-          </Button>
-        </TablePaneHeading>
+        {hasTarget && (
+          <TablePaneHeading>
+            <Button
+              data-testid="enable-table-sort"
+              onClick={handleEnableNow}
+              type="button"
+              variant="primary"
+            >
+              {t("tablePane.enableCurrentTab")}
+            </Button>
+          </TablePaneHeading>
+        )}
 
         <TablePaneStatus>{statusLabel}</TablePaneStatus>
       </TablePaneHeader>
@@ -187,18 +190,22 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
           onReloadCurrentTab={handleReloadCurrentTab}
         />
 
-        <Hint as="div">{t("tablePane.focus.reloadHint")}</Hint>
-        <PatternAddForm
-          buttonTestId="focus-pattern-add"
-          errorMessage={focusPatternAddError ?? undefined}
-          errorTestId="focus-pattern-error"
-          inputTestId="focus-pattern-input"
-          onSubmit={addFocusPattern}
-          onSubmitError={handlePatternSubmitError}
-          onValueChange={setFocusPatternInput}
-          placeholder="example.com/title/*"
-          value={focusPatternInput}
-        />
+        {hasTarget && (
+          <>
+            <Hint as="div">{t("tablePane.focus.reloadHint")}</Hint>
+            <PatternAddForm
+              buttonTestId="focus-pattern-add"
+              errorMessage={focusPatternAddError ?? undefined}
+              errorTestId="focus-pattern-error"
+              inputTestId="focus-pattern-input"
+              onSubmit={addFocusPattern}
+              onSubmitError={handlePatternSubmitError}
+              onValueChange={setFocusPatternInput}
+              placeholder="example.com/title/*"
+              value={focusPatternInput}
+            />
+          </>
+        )}
 
         {focusPatterns.length > 0 ? (
           <ScrollArea>

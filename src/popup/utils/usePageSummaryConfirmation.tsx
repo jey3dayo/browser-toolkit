@@ -12,14 +12,15 @@ import { t } from "@/i18n";
 
 function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const [more, setMore] = useState(false);
+  const [overflow, setOverflow] = useState<"none" | "more" | "end">("none");
   const updateOverflow = useCallback(() => {
     const input = inputRef.current;
-    setMore(
-      Boolean(
-        input && input.scrollHeight - input.clientHeight - input.scrollTop > 1
-      )
-    );
+    if (!input || input.scrollHeight - input.clientHeight <= 1) {
+      setOverflow("none");
+      return;
+    }
+    const remaining = input.scrollHeight - input.clientHeight - input.scrollTop;
+    setOverflow(remaining > 1 ? "more" : "end");
   }, []);
 
   useLayoutEffect(() => {
@@ -33,7 +34,10 @@ function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
   }, [updateOverflow, url]);
 
   return (
-    <div className="confirm-dialog-url-wrap" data-more={more || undefined}>
+    <div
+      className="confirm-dialog-url-wrap"
+      data-more={overflow === "more" || undefined}
+    >
       <Textarea
         aria-label={t("popup.summaryTarget.pageUrl")}
         className="confirm-dialog-url"
@@ -44,7 +48,7 @@ function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
         value={url}
         variant="summary"
       />
-      {more && (
+      {overflow !== "none" && (
         <Hint className="confirm-dialog-url-more">
           {t("popup.summaryTarget.moreUrl")}
         </Hint>

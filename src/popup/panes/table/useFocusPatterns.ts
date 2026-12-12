@@ -51,27 +51,11 @@ export function useFocusPatterns(
 
   useEffect(() => {
     let cancelled = false;
-    let focusPatternsHydrated = false;
-
-    const diagnoseIfVisible = (): void => {
-      if (!focusPatternsHydrated) {
-        return;
-      }
-      if (window.location.hash !== "#pane-table") {
-        return;
-      }
-      requestFocusDiagnostic(false);
-    };
-
     const markFocusPatternsHydrated = (): void => {
-      if (cancelled) {
-        return;
+      if (!cancelled) {
+        requestFocusDiagnostic(false);
       }
-      focusPatternsHydrated = true;
-      diagnoseIfVisible();
     };
-
-    window.addEventListener("hashchange", diagnoseIfVisible);
 
     (async () => {
       const data = await props.runtime.storageSyncGet([
@@ -101,7 +85,6 @@ export function useFocusPatterns(
 
     return () => {
       cancelled = true;
-      window.removeEventListener("hashchange", diagnoseIfVisible);
     };
   }, [
     props.runtime,
@@ -135,15 +118,20 @@ export function useFocusPatterns(
       return;
     }
 
-    let addSuccessMessage = t("tablePane.success.added");
     const activeTab = await props.runtime.getActiveTab();
-    if (
-      Result.isSuccess(activeTab) &&
-      activeTab.value?.url &&
-      props.runtime.matchesFocusOverridePatterns([raw], activeTab.value.url)
-    ) {
-      addSuccessMessage = t("tablePane.success.addedReload");
+    if (Result.isFailure(activeTab)) {
+      setFocusPatternAddError(activeTab.error);
+      return;
     }
+    if (!activeTab.value?.url) {
+      setFocusPatternAddError(t("popup.currentTabUnavailable"));
+      return;
+    }
+    const addSuccessMessage = t(
+      props.runtime.matchesFocusOverridePatterns([raw], activeTab.value.url)
+        ? "tablePane.success.addedReload"
+        : "tablePane.success.added"
+    );
 
     const next = [...focusPatterns, raw];
     const saved = await persistWithRollback({

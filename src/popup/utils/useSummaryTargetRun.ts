@@ -42,12 +42,12 @@ export function useSummaryTargetRun(
     setStatus("checking");
     let recheckTimer: number | undefined;
     let progressTimer: number | undefined;
+    let recheckStartedAt: number | undefined;
     const clearTimers = () => {
       window.clearTimeout(recheckTimer);
       window.clearTimeout(progressTimer);
     };
-    const scheduleProgress = () => {
-      const startedAt = performance.now();
+    const scheduleProgress = (startedAt = performance.now()) => {
       progressTimer = window.setTimeout(
         () => setProgressStartedAt(startedAt),
         PROGRESS_DELAY_MS
@@ -70,16 +70,17 @@ export function useSummaryTargetRun(
           clearTimers();
           setProgressStartedAt(undefined);
           setStatus("rechecking");
+          recheckStartedAt = performance.now();
           recheckTimer = window.setTimeout(
             () => setSlowRecheck(true),
             RECHECK_STATUS_DELAY_MS
           );
-          scheduleProgress();
+          scheduleProgress(recheckStartedAt);
         },
         runtime,
         send: (resolved) => {
           clearTimers();
-          setProgressStartedAt(performance.now());
+          setProgressStartedAt(recheckStartedAt ?? performance.now());
           setStatus("sending");
           return params.send(resolved);
         },

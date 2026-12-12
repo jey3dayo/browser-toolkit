@@ -24,13 +24,13 @@ describe("popup create link pane", () => {
   let dom: JSDOM;
   let chromeStub: PopupChromeStub;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.resetModules();
 
     dom = createPopupDom("chrome-extension://test/popup.html#pane-create-link");
     chromeStub = createPopupChromeStub();
 
-    chromeStub.tabs.query.mockImplementationOnce(
+    chromeStub.tabs.query.mockImplementation(
       (_queryInfo: unknown, callback: (tabs: unknown[]) => void) => {
         chromeStub.runtime.lastError = null;
         callback([
@@ -55,12 +55,14 @@ describe("popup create link pane", () => {
         writeText: vi.fn(async () => undefined),
       },
     });
+  });
 
+  async function mountPopup(): Promise<void> {
     await act(async () => {
       await import("@/popup.ts");
       await flush(dom.window);
     });
-  });
+  }
 
   afterEach(async () => {
     await act(async () => {
@@ -71,6 +73,7 @@ describe("popup create link pane", () => {
   });
 
   it("loads active tab title/url, formats markdown, and copies to clipboard", async () => {
+    await mountPopup();
     expect(dom.window.document.body.textContent).toContain("リンク作成");
     expect(dom.window.document.body.textContent).toContain(
       "現在のタブの URL を選んだ形式でコピーできます（タイトルと URL は編集できます）。"
@@ -114,11 +117,76 @@ describe("popup create link pane", () => {
     expect(dom.window.document.body.textContent).toContain("コピーしました");
   });
 
-  it("does not show refresh button", () => {
+  it("does not show refresh button", async () => {
+    await mountPopup();
     const refreshButton = dom.window.document.querySelector<HTMLButtonElement>(
       '[data-testid="create-link-refresh"]'
     );
     expect(refreshButton).toBeNull();
+  });
+
+  it("does not show links or copy actions on an unsupported page", async () => {
+    chromeStub.tabs.query.mockImplementation(
+      (
+        queryInfo: { active?: boolean },
+        callback: (tabs: unknown[]) => void
+      ) => {
+        callback(
+          queryInfo.active
+            ? [{ id: 1, url: "chrome://settings" }]
+            : [
+                {
+                  id: 2,
+                  title: "Recent article",
+                  url: "https://recent.example/",
+                },
+              ]
+        );
+      }
+    );
+
+    await mountPopup();
+
+    const doc = dom.window.document;
+    expect(doc.body.textContent).toContain(
+      "対象ページを開いて、ポップアップを開き直してください。"
+    );
+    expect(
+      doc.querySelector(
+        '[data-testid="create-link-url"], [data-testid="create-link-copy"], [data-testid="create-link-qr"]'
+      )
+    ).toBeNull();
+  });
+
+  it("ignores a copy failure from a previous URL in the same tab", async () => {
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (items: unknown) => void) => {
+        const lastCopyTitleLinkFailure = {
+          error: "Permission denied",
+          occurredAt: Date.now(),
+          pageTitle: "Previous article",
+          pageUrl: "https://example.com/previous",
+          tabId: 1,
+          text: "Previous article",
+        };
+        callback(
+          keys.includes("lastCopyTitleLinkFailure")
+            ? { lastCopyTitleLinkFailure }
+            : {}
+        );
+      }
+    );
+
+    await mountPopup();
+
+    expect(
+      dom.window.document.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-url"]'
+      )?.value
+    ).toBe("https://example.com/path?q=1");
+    expect(dom.window.document.body.textContent).not.toContain(
+      "自動コピーできませんでした"
+    );
   });
 
   it("uses initial link and format instead of active tab and stored format", async () => {

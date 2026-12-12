@@ -27,6 +27,8 @@ type SummaryTabRuntime = Pick<
 >;
 type TargetErrorReporter = (message: string) => void;
 
+const DOCUMENT_CHECK_TIMEOUT_MS = 3000;
+
 const DocumentIdSchema = pipe(string(), minLength(1));
 const DocumentIdentitySchema = object({
   documentId: DocumentIdSchema,
@@ -52,6 +54,10 @@ async function readSummaryTab(
     return null;
   }
   const tab = active.value;
+  if (tab?.pendingUrl && (!expected || tab.id === expected.id)) {
+    onError(t("popup.summaryTarget.loading"));
+    return null;
+  }
   if (
     !tab ||
     (expected && (tab.id !== expected.id || tab.url !== expected.url))
@@ -63,10 +69,6 @@ async function readSummaryTab(
           : "popup.summaryTarget.activeTabMissing"
       )
     );
-    return null;
-  }
-  if (tab.pendingUrl) {
-    onError(t("popup.summaryTarget.loading"));
     return null;
   }
   const { url } = tab;
@@ -95,6 +97,25 @@ async function reportSummaryReadError(
   }
 }
 
+async function readSummaryDocument(
+  runtime: SummaryTabRuntime,
+  tabId: number
+): Promise<Result.Result<unknown, string> | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      runtime.sendMessageToTab<GetSummaryDocumentIdMessage, unknown>(tabId, {
+        action: "getSummaryDocumentId",
+      }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), DOCUMENT_CHECK_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function withVerifiedSummaryDocument<T>(
   runtime: SummaryTabRuntime,
   onError: TargetErrorReporter,
@@ -105,10 +126,11 @@ async function withVerifiedSummaryDocument<T>(
   if (!(await readSummaryTab(runtime, onError, original))) {
     return null;
   }
-  const response = await runtime.sendMessageToTab<
-    GetSummaryDocumentIdMessage,
-    unknown
-  >(original.id, { action: "getSummaryDocumentId" });
+  const response = await readSummaryDocument(runtime, original.id);
+  if (!response) {
+    onError(t("popup.summaryTarget.documentCheckTimedOut"));
+    return null;
+  }
   if (Result.isFailure(response)) {
     await reportSummaryReadError(runtime, onError, original, "reloadPage");
     return null;
@@ -123,6 +145,9 @@ async function withVerifiedSummaryDocument<T>(
     identity.output.url !== original.url
   ) {
     onError(t("popup.summaryTarget.targetChanged"));
+    return null;
+  }
+  if (!(await readSummaryTab(runtime, onError, original))) {
     return null;
   }
   return proceed();

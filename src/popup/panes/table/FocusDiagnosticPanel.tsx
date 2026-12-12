@@ -147,29 +147,31 @@ export function FocusDiagnosticPanel({
             </FocusDiagnosticUrl>
           </FocusDiagnosticSummary>
         </Stack>
-        <FocusDiagnosticActions>
-          <Button
-            data-testid="focus-diagnostic-refresh"
-            disabled={focusDiagnosticRunning}
-            onClick={onRefresh}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            {t("tablePane.diagnostic.refresh")}
-          </Button>
-          {focusDiagnostic?.kind === "reload-required" ? (
+        {typeof focusDiagnostic?.tabId === "number" && (
+          <FocusDiagnosticActions>
             <Button
-              data-testid="focus-diagnostic-reload"
-              onClick={onReloadCurrentTab}
+              data-testid="focus-diagnostic-refresh"
+              disabled={focusDiagnosticRunning}
+              onClick={onRefresh}
               size="small"
               type="button"
-              variant="primary"
+              variant="ghost"
             >
-              {t("tablePane.diagnostic.reload")}
+              {t("tablePane.diagnostic.refresh")}
             </Button>
-          ) : null}
-        </FocusDiagnosticActions>
+            {focusDiagnostic.kind === "reload-required" && (
+              <Button
+                data-testid="focus-diagnostic-reload"
+                onClick={onReloadCurrentTab}
+                size="small"
+                type="button"
+                variant="primary"
+              >
+                {t("tablePane.diagnostic.reload")}
+              </Button>
+            )}
+          </FocusDiagnosticActions>
+        )}
       </RowBetween>
 
       <FocusDiagnosticDescription>

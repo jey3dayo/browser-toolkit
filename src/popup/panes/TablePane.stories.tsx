@@ -33,7 +33,7 @@ export const Basic: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
 
-    await userEvent.click(canvas.getByTestId("enable-table-sort"));
+    await userEvent.click(await canvas.findByTestId("enable-table-sort"));
     await waitFor(() => {
       expect(args.notify.success).toHaveBeenCalledWith(
         "テーブルソートを有効化しました"

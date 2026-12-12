@@ -62,7 +62,7 @@ async function resolveInitialLinkState(
     };
   }
 
-  const activeTab = await runtime.getActiveTab({ fallbackToWebTab: true });
+  const activeTab = await runtime.getActiveTab();
   if (Result.isFailure(activeTab)) {
     await debugLog(
       "CreateLinkPane.resolveInitialLinkState",
@@ -72,12 +72,12 @@ async function resolveInitialLinkState(
     );
     return {};
   }
-  if (!activeTab.value) {
+  if (!activeTab.value?.url) {
     return {};
   }
   return {
     title: activeTab.value.title ?? "",
-    url: activeTab.value.url ?? "",
+    url: activeTab.value.url,
   };
 }
 
@@ -104,6 +104,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const [url, setUrl] = useState(initialLink?.url ?? "");
   const [format, setFormat] = useState<LinkFormat>(initialFormat ?? "markdown");
   const [showQr, setShowQr] = useState(false);
+  const [hasTarget, setHasTarget] = useState(initialLink ? true : null);
 
   const titleInputId = useId();
   const urlInputId = useId();
@@ -127,6 +128,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
       if (cancelled) {
         return;
       }
+      setHasTarget(Boolean(linkState.url));
       const nextState = { ...linkState, ...formatState };
       if (nextState.title !== undefined) {
         setTitle(nextState.title);
@@ -235,6 +237,14 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     },
     [handleFormatChange]
   );
+
+  if (!hasTarget) {
+    return (
+      <PaneCard>
+        {hasTarget === false && <Hint>{t("popup.currentTabUnavailable")}</Hint>}
+      </PaneCard>
+    );
+  }
 
   return (
     <PaneCard>

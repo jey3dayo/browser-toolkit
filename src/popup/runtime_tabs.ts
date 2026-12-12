@@ -84,25 +84,11 @@ export type PopupTabsRuntime = Pick<
 >;
 
 export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
-  const getActiveTab: PopupRuntime["getActiveTab"] = async (options) => {
+  const getActiveTab: PopupRuntime["getActiveTab"] = async () => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
       return Result.succeed(null);
     }
     return await wrapChromeApi<ActiveTabInfo | null>((resolve, reject) => {
-      const resolveFromWebTabs = () => {
-        chrome.tabs.query({ currentWindow: true }, (tabs) => {
-          const err = chrome.runtime.lastError;
-          if (err) {
-            reject(new Error(err.message));
-            return;
-          }
-          const tab = pickMostRecentlyAccessedTab(
-            tabs.filter((candidate) => isWebPageUrl(candidate.url))
-          );
-          resolve(tab?.id === undefined ? null : tabInfo(tab, tab.id));
-        });
-      };
-
       chrome.tabs.query(
         {
           active: true,
@@ -115,23 +101,16 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             return;
           }
           const [tab] = result;
-          if (tab?.id === undefined) {
+          if (tab?.id === undefined || tab.active === false) {
             resolve(null);
             return;
           }
-          const { url } = tab;
-          const needsFallback =
-            url === undefined ||
-            url.startsWith("chrome://") ||
-            url.startsWith(chrome.runtime.getURL(""));
-          if (needsFallback && options?.fallbackToWebTab) {
-            resolveFromWebTabs();
+          const { id, pendingUrl, url } = tab;
+          if (url?.startsWith("file://") || isWebPageUrl(url)) {
+            resolve(tabInfo(tab, id));
             return;
           }
-          const waitingForUrl = url === undefined && tab.pendingUrl;
-          resolve(
-            !needsFallback || waitingForUrl ? tabInfo(tab, tab.id) : null
-          );
+          resolve(isWebPageUrl(pendingUrl) ? { id, pendingUrl } : null);
         }
       );
     }, "タブ情報の取得に失敗しました");
@@ -180,12 +159,12 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     });
   };
 
-  const getActiveTabId: PopupRuntime["getActiveTabId"] = async (options) => {
-    const activeTab = await getActiveTab(options);
+  const getActiveTabId: PopupRuntime["getActiveTabId"] = async () => {
+    const activeTab = await getActiveTab();
     if (Result.isFailure(activeTab)) {
       return activeTab;
     }
-    return Result.succeed(activeTab.value?.id ?? null);
+    return Result.succeed(activeTab.value?.url ? activeTab.value.id : null);
   };
 
   const getSearchResultTabId: PopupRuntime["getSearchResultTabId"] =

@@ -408,58 +408,59 @@ describe("createPopupRuntime", () => {
 
     it.each([
       "chrome-extension://test/options.html#pane-actions",
+      "chrome-extension://another-extension/index.html",
       "chrome://settings",
+      "about:blank",
       undefined,
-    ])("only uses the recent Web tab when requested (%s)", async (url) => {
-      chromeStub.tabs.query.mockImplementation(
-        (queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
-          chromeStub.runtime.lastError = null;
-          const info = queryInfo as { active?: boolean };
-          if (info.active) {
+    ])(
+      "does not substitute a recent Web tab for an unsupported page (%s)",
+      async (url) => {
+        chromeStub.tabs.query.mockImplementation(
+          (
+            queryInfo: { active?: boolean },
+            callback?: (tabs: unknown[]) => void
+          ) => {
+            chromeStub.runtime.lastError = null;
+            if (queryInfo.active) {
+              callback?.([
+                {
+                  id: 1,
+                  title: "設定",
+                  url,
+                },
+              ]);
+              return;
+            }
             callback?.([
+              { id: 1, url },
               {
-                id: 1,
-                title: "設定",
-                url,
+                id: 2,
+                lastAccessed: 100,
+                title: "old",
+                url: "https://example.com/old",
+              },
+              {
+                id: 3,
+                lastAccessed: 300,
+                title: "recent",
+                url: "https://example.com/recent",
               },
             ]);
-            return;
           }
-          callback?.([
-            { id: 1, url },
-            {
-              id: 2,
-              lastAccessed: 100,
-              title: "old",
-              url: "https://example.com/old",
-            },
-            {
-              id: 3,
-              lastAccessed: 300,
-              title: "recent",
-              url: "https://example.com/recent",
-            },
-          ]);
-        }
-      );
+        );
 
-      const runtime = createPopupRuntime();
-      expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
-      expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
-      expect(chromeStub.tabs.query).toHaveBeenCalledTimes(2);
-      expect(await runtime.getActiveTab({ fallbackToWebTab: true })).toEqual(
-        Result.succeed({
-          id: 3,
-          title: "recent",
-          url: "https://example.com/recent",
-        })
-      );
-      expect(await runtime.getActiveTabId({ fallbackToWebTab: true })).toEqual(
-        Result.succeed(3)
-      );
-      expect(Result.isFailure(await runtime.reloadTab(3))).toBe(true);
-      expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
-    });
+        const runtime = createPopupRuntime();
+        expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
+        expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
+        expect(Result.isFailure(await runtime.reloadTab(3))).toBe(true);
+        expect(chromeStub.tabs.query).toHaveBeenCalledTimes(3);
+        expect(chromeStub.tabs.query).not.toHaveBeenCalledWith(
+          { currentWindow: true },
+          expect.any(Function)
+        );
+        expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
+      }
+    );
 
     it.each([
       {

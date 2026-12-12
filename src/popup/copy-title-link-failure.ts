@@ -107,12 +107,16 @@ export async function handleCopyTitleLinkFailureOnPopupOpen(params: {
     return;
   }
 
-  const activeTabIdResult = await params.runtime.getActiveTabId();
-  if (Result.isFailure(activeTabIdResult)) {
+  const activeTab = await params.runtime.getActiveTab();
+  if (Result.isFailure(activeTab)) {
     return;
   }
-  const activeTabId = activeTabIdResult.value;
-  if (activeTabId === null || activeTabId !== failure.tabId) {
+  const tab = activeTab.value;
+  if (
+    tab?.id !== failure.tabId ||
+    tab.url !== failure.pageUrl ||
+    tab.pendingUrl
+  ) {
     return;
   }
 

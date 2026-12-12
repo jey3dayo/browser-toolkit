@@ -58,9 +58,7 @@ export function useFocusDiagnostic(
   );
 
   async function resolveFocusDiagnostic(): Promise<FocusDiagnosticView> {
-    const activeTab = await props.runtime.getActiveTab({
-      fallbackToWebTab: true,
-    });
+    const activeTab = await props.runtime.getActiveTab();
     if (Result.isFailure(activeTab)) {
       return buildFocusDiagnosticView({
         currentUrl: null,
@@ -74,7 +72,7 @@ export function useFocusDiagnostic(
     if (!tab?.url) {
       return buildFocusDiagnosticView({
         currentUrl: summarizeUrl(tab?.url),
-        description: t("tablePane.diagnostic.descriptions.urlUnavailable"),
+        description: t("popup.currentTabUnavailable"),
         kind: "unavailable",
         tabId: null,
       });
