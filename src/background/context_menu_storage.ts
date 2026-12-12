@@ -24,62 +24,21 @@ type EnsureStorageInitializedOptions<T> = {
   normalize?: (raw: unknown) => T[];
   defaults: T[];
   functionName: string;
-  initializeOnEmpty?: boolean;
   logDetails?: boolean;
 };
 
-async function initializeOnEmptyPattern<T>(
+async function loadOrInitialize<T>(
   raw: unknown,
-  normalize: ((raw: unknown) => T[]) | undefined,
   storageKey: keyof SyncStorageData,
   defaults: T[],
-  functionName: string,
-  logDetails: boolean
-): Promise<T[]> {
-  let existing: T[];
-  if (normalize) {
-    existing = normalize(raw);
-  } else if (Array.isArray(raw)) {
-    existing = raw as T[];
-  } else {
-    existing = [];
-  }
-
-  if (logDetails) {
-    await debugLog(functionName, "normalized existing", {
-      count: existing.length,
-      existing,
-    });
-  }
-
-  if (existing.length > 0) {
-    if (logDetails) {
-      await debugLog(functionName, "returning existing");
-    }
-    return existing;
-  }
-
-  if (logDetails) {
-    await debugLog(functionName, "saving defaults", { defaults });
-  }
-
-  await storageSyncSet({ [storageKey]: defaults });
-
-  if (logDetails) {
-    await debugLog(functionName, "returning defaults");
-  }
-
-  return defaults;
-}
-
-async function initializeOnUndefinedPattern<T>(
-  raw: unknown,
-  storageKey: keyof SyncStorageData,
-  defaults: T[]
+  normalize?: (raw: unknown) => T[]
 ): Promise<T[]> {
   if (raw === undefined) {
     await storageSyncSet({ [storageKey]: defaults });
     return defaults;
+  }
+  if (normalize) {
+    return normalize(raw);
   }
   if (Array.isArray(raw)) {
     return raw as T[];
@@ -92,7 +51,6 @@ async function ensureStorageInitialized<T>({
   normalize,
   defaults,
   functionName,
-  initializeOnEmpty = true,
   logDetails = false,
 }: EnsureStorageInitializedOptions<T>): Promise<T[]> {
   try {
@@ -108,18 +66,7 @@ async function ensureStorageInitialized<T>({
 
     const raw = stored[storageKey];
 
-    if (initializeOnEmpty) {
-      return initializeOnEmptyPattern(
-        raw,
-        normalize,
-        storageKey,
-        defaults,
-        functionName,
-        logDetails
-      );
-    }
-
-    return initializeOnUndefinedPattern(raw, storageKey, defaults);
+    return loadOrInitialize(raw, storageKey, defaults, normalize);
   } catch (error) {
     await debugLog(
       functionName,
@@ -144,7 +91,6 @@ export function ensureContextActionsInitialized(): Promise<ContextAction[]> {
   return ensureStorageInitialized({
     defaults: DEFAULT_CONTEXT_ACTIONS,
     functionName: "ensureContextActionsInitialized",
-    initializeOnEmpty: true,
     logDetails: false,
     normalize: normalizeContextActions,
     storageKey: "contextActions",
@@ -155,7 +101,6 @@ export function ensureSearchEnginesInitialized(): Promise<SearchEngine[]> {
   return ensureStorageInitialized({
     defaults: DEFAULT_SEARCH_ENGINES,
     functionName: "ensureSearchEnginesInitialized",
-    initializeOnEmpty: true,
     logDetails: true,
     normalize: normalizeSearchEngines,
     storageKey: "searchEngines",
@@ -168,7 +113,6 @@ export function ensureSearchEngineGroupsInitialized(): Promise<
   return ensureStorageInitialized({
     defaults: DEFAULT_SEARCH_ENGINE_GROUPS,
     functionName: "ensureSearchEngineGroupsInitialized",
-    initializeOnEmpty: true,
     logDetails: true,
     normalize: normalizeSearchEngineGroups,
     storageKey: "searchEngineGroups",
@@ -186,7 +130,6 @@ export function ensureTextTemplatesInitialized(): Promise<TextTemplate[]> {
   return ensureStorageInitialized({
     defaults: DEFAULT_TEXT_TEMPLATES,
     functionName: "ensureTextTemplatesInitialized",
-    initializeOnEmpty: false,
     logDetails: false,
     storageKey: "textTemplates",
   });

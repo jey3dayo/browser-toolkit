@@ -46,6 +46,12 @@ export type SearchGroupsState = {
   handleReorder: (reorderedGroups: SearchEngineGroup[]) => Promise<void>;
 };
 
+function resolveGroups(raw: unknown): SearchEngineGroup[] {
+  return raw === undefined
+    ? DEFAULT_SEARCH_ENGINE_GROUPS
+    : normalizeSearchEngineGroups(raw);
+}
+
 export function useSearchGroupsState(
   props: PopupPaneBaseProps
 ): SearchGroupsState {
@@ -90,19 +96,13 @@ export function useSearchGroupsState(
         return;
       }
 
-      const existingGroups = normalizeSearchEngineGroups(
-        data.value.searchEngineGroups
+      const { searchEngineGroups, searchEngines } = data.value;
+      setGroups(resolveGroups(searchEngineGroups));
+      setEngines(
+        searchEngines === undefined
+          ? DEFAULT_SEARCH_ENGINES
+          : normalizeSearchEngines(searchEngines)
       );
-      const groupsResult =
-        existingGroups.length > 0
-          ? existingGroups
-          : DEFAULT_SEARCH_ENGINE_GROUPS;
-      setGroups(groupsResult);
-
-      const existingEngines = normalizeSearchEngines(data.value.searchEngines);
-      const enginesResult =
-        existingEngines.length > 0 ? existingEngines : DEFAULT_SEARCH_ENGINES;
-      setEngines(enginesResult);
     };
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
@@ -131,12 +131,7 @@ export function useSearchGroupsState(
       if (!Array.isArray(raw) || editingNameGroupIdRef.current !== null) {
         return;
       }
-      const existingGroups = normalizeSearchEngineGroups(raw);
-      setGroups(
-        existingGroups.length > 0
-          ? existingGroups
-          : DEFAULT_SEARCH_ENGINE_GROUPS
-      );
+      setGroups(normalizeSearchEngineGroups(raw));
     };
     onChanged?.addListener(handleStorageChange);
 
@@ -151,12 +146,7 @@ export function useSearchGroupsState(
     if (Result.isFailure(data)) {
       return null;
     }
-    const existingGroups = normalizeSearchEngineGroups(
-      data.value.searchEngineGroups
-    );
-    return existingGroups.length > 0
-      ? existingGroups
-      : DEFAULT_SEARCH_ENGINE_GROUPS;
+    return resolveGroups(data.value.searchEngineGroups);
   };
 
   const enginesById = useMemo(
