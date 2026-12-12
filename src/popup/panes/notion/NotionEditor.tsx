@@ -111,7 +111,6 @@ function NotionEditorStatus({
 export function NotionEditor({
   active,
   blocked,
-  changed,
   clipAction,
   destinationState,
   dirty,
@@ -123,6 +122,7 @@ export function NotionEditor({
   manageForms,
   openTokenSettings,
   retry,
+  retryLabel,
   saveButton,
   submit,
   surface,
@@ -130,7 +130,6 @@ export function NotionEditor({
 }: {
   active: EditingClip;
   blocked: boolean;
-  changed: boolean;
   clipAction: React.ReactNode;
   destinationState: DestinationState;
   dirty: boolean;
@@ -142,6 +141,7 @@ export function NotionEditor({
   manageForms: () => void;
   openTokenSettings: () => void;
   retry?: () => void;
+  retryLabel?: string;
   saveButton: React.RefObject<HTMLElement | null>;
   submit: () => void;
   surface: PaneSurface;
@@ -225,7 +225,7 @@ export function NotionEditor({
           manageForms={manageForms}
           openTokenSettings={openTokenSettings}
           retry={retry}
-          retryLabel={changed ? t("notionPane.reloadForm") : undefined}
+          retryLabel={retryLabel}
         />
       ) : null}
     </Stack>

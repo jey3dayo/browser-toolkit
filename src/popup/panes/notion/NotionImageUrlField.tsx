@@ -356,6 +356,7 @@ export function NotionImageUrlField({
           />
           <Button
             aria-describedby={described || undefined}
+            aria-invalid={Boolean(error)}
             aria-label={buttonNames.change}
             className="notion-clip-focus-ring"
             disabled={disabled}

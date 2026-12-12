@@ -1312,6 +1312,55 @@ describe("Notion clip pane", () => {
     ]);
   });
 
+  it("reloads after a new save conflicts and keeps the inputs that still fit", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      fieldSources: [
+        { propertyId: "reference", source: "none", type: "url" },
+        { propertyId: "removed", source: "none", type: "url" },
+      ],
+    };
+    const columns: NotionDatabaseSchema["properties"] = [
+      { id: "reference", name: "出典", type: "url" },
+      { id: "removed", name: "旧リンク", type: "url" },
+    ];
+    let conflicted = false;
+    const { requests, runtime } = testRuntime({
+      forms: [form],
+      respond: (request) => {
+        if (request.action === "notionGetDatabaseSchema") {
+          return Result.succeed(
+            schema(
+              request.dataSourceId,
+              conflicted
+                ? columns.filter(({ id }) => id !== "removed")
+                : columns
+            )
+          );
+        }
+        conflicted = true;
+        return Result.fail({ kind: "conflict", status: 409 });
+      },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "保存前の編集");
+    await edit("出典", "https://example.test/reference");
+    await edit("旧リンク", "https://example.test/old");
+    await clickSave();
+    await click("フォームを再読み込み");
+
+    expect(getInput("Title").value).toBe("保存前の編集");
+    expect(getInput("出典").value).toBe("https://example.test/reference");
+    const review = [...dom.window.document.querySelectorAll('[role="status"]')]
+      .map((notice) => notice.textContent)
+      .filter((message) =>
+        message?.includes("フォームで割当を見直してください。")
+      );
+    expect(review).toEqual([expect.stringContaining("旧リンク")]);
+    expect(pageCreates(requests)).toHaveLength(1);
+  });
+
   it("blocks a save when the form's URL column no longer exists", async () => {
     const { runtime, requests } = testRuntime({
       forms: [{ ...FORM, urlPropertyId: "removed" }],
@@ -1605,15 +1654,14 @@ describe("Notion clip pane", () => {
       expect(fileThumbnail("アイコン").querySelector("img")).toBeNull();
       await clickSave();
       expect(pageCreates(requests)).toHaveLength(0);
-      const change = getButton("アイコンを変更");
+      const input = getInput("アイコン");
       const descriptions =
-        change.getAttribute("aria-describedby")?.split(" ") ?? [];
+        input.getAttribute("aria-describedby")?.split(" ") ?? [];
       expect(
         descriptions.map(
           (id) => dom.window.document.getElementById(id)?.textContent
         )
       ).toContain("公開 HTTPS の URL を2,000文字以内で入力してください。");
-      await click("アイコンを変更");
       await edit("アイコン", "https://cdn.example.com/other.ico");
       await click("完了（アイコン）");
       await clickSave();

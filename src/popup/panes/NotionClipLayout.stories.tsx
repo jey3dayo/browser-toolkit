@@ -1787,6 +1787,52 @@ export const LastFieldAboveFooter: Story = {
   },
 };
 
+export const SaveFocusesFirstCollapsedInvalidField: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime(
+      "success",
+      {
+        ...manyFieldsSchema,
+        properties: [
+          ...manyFieldsSchema.properties,
+          { id: "reference", name: "出典", type: "url" },
+          { id: "related", name: "関連記事", type: "url" },
+        ],
+      },
+      manyFieldsForm
+    )
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const first = { name: "出典" };
+    await userEvent.click(
+      canvas.getByRole("button", { name: "さらに2件のフィールド" })
+    );
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "関連記事" }),
+      "invalid"
+    );
+    await userEvent.type(canvas.getByRole("textbox", first), "invalid");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "フィールドを閉じる" })
+    );
+    await expect(canvas.queryByRole("textbox", first)).toBeNull();
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
+    const footer = required(save.closest(".notion-editor-footer"), "footer");
+    await userEvent.click(save);
+    const invalid = await canvas.findByRole("textbox", first);
+
+    await expect(invalid).toHaveFocus();
+    await expect(invalid.getBoundingClientRect().bottom).toBeLessThan(
+      footer.getBoundingClientRect().top
+    );
+    await expect(invalid.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      scrollerOf(invalid).getBoundingClientRect().top
+    );
+  },
+};
+
 const SCROLLABLE_OVERFLOW = /auto|scroll/;
 
 function scrollerOf(element: HTMLElement): Element {

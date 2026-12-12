@@ -85,6 +85,7 @@ function editorIssue(
 function useNotionSaveFocus(
   save: () => void,
   busy: boolean,
+  fields: EditingClip["fields"],
   hasError: boolean,
   isActive: boolean
 ) {
@@ -103,10 +104,22 @@ function useNotionSaveFocus(
     }
     const previous = activeFocus.current;
     activeFocus.current = null;
-    if (hasError) {
+    const invalid = fields
+      ? saveButton.current
+          ?.closest("form")
+          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      : undefined;
+    if (invalid) {
+      invalid.scrollIntoView?.({ behavior: "instant", block: "nearest" });
+      if (invalid.matches(".notion-image-url button")) {
+        invalid.click();
+      } else {
+        invalid.focus({ preventScroll: true });
+      }
+    } else if (hasError) {
       (previous.isConnected ? previous : saveButton.current)?.focus();
     }
-  }, [busy, hasError, isActive]);
+  }, [busy, fields, hasError, isActive]);
 
   return { saveButton, submit };
 }
@@ -168,6 +181,7 @@ export function NotionClipEditor({
   const showRefresh =
     (changed && hasForm) ||
     destinationState === "failed" ||
+    issueKind === "conflict" ||
     issueKind === "not-found" ||
     issueKind === "forbidden" ||
     issueKind === "unavailable-destination" ||
@@ -176,6 +190,7 @@ export function NotionClipEditor({
 
   const reloadsForm =
     changed || issueKind === "conflict" || issueKind === "stale-form";
+  const retryLabel = reloadsForm ? t("notionPane.reloadForm") : undefined;
   const retryEditor = shouldRetryDestination(destinationState, error)
     ? retryDestination
     : refreshForm;
@@ -183,6 +198,7 @@ export function NotionClipEditor({
   const { saveButton, submit } = useNotionSaveFocus(
     save,
     Boolean(busy),
+    active.fields,
     Boolean(error),
     isActive
   );
@@ -205,7 +221,7 @@ export function NotionClipEditor({
           manageForms,
           openTokenSettings,
           retry: showRefresh || reloadsForm ? retryEditor : undefined,
-          retryLabel: reloadsForm ? t("notionPane.reloadForm") : undefined,
+          retryLabel,
         }}
         rejection={active.rejection}
       />
@@ -216,7 +232,6 @@ export function NotionClipEditor({
     <NotionEditor
       active={active}
       blocked={blocked}
-      changed={changed}
       clipAction={
         <NotionClipActionControl
           content={content}
@@ -236,6 +251,7 @@ export function NotionClipEditor({
       manageForms={manageForms}
       openTokenSettings={openTokenSettings}
       retry={showRefresh ? retryEditor : undefined}
+      retryLabel={retryLabel}
       saveButton={saveButton}
       submit={submit}
       surface={surface}
