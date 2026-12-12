@@ -52,6 +52,7 @@ const EDIT_THIS_FORM = "このフォームを編集";
 const COVER_ABSENT_REASON =
   "表紙なしで保存します。このページには表紙にできる画像がありません。";
 const IMAGE_LOAD_FAILED = /この URL の画像を読み込めませんでした/u;
+const NO_FILE_PREVIEW = "プレビューなし · broken.jpg";
 
 const manyFieldsSchema: NotionDatabaseSchema = {
   databaseId: schema.databaseId,
@@ -515,7 +516,7 @@ export const ImageSourceFields: Story = {
   },
 };
 
-async function expectImageUrlFocusRing(control: HTMLElement) {
+async function expectClipFocusRing(control: HTMLElement) {
   await expect(control).toHaveFocus();
   await expect(control.matches(":focus-visible")).toBe(true);
   const { outlineStyle, outlineWidth, outlineOffset } =
@@ -525,6 +526,27 @@ async function expectImageUrlFocusRing(control: HTMLElement) {
   await expect(outlineOffset).toBe("2px");
   await expect(outlineContrast(control)).toBeGreaterThanOrEqual(3);
 }
+
+export const ClipFieldFocus: Story = {
+  args: storyArgs("success"),
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const gear = canvas.getByRole("button", { name: EDIT_THIS_FORM });
+    await tabTo(gear);
+    await expectClipFocusRing(gear);
+    await userEvent.tab();
+    await expectClipFocusRing(
+      canvas.getByRole("textbox", { name: TITLE_COLUMN })
+    );
+  },
+};
+
+export const ClipFieldFocusDark: Story = {
+  ...ClipFieldFocus,
+  globals: { theme: "dark" },
+};
 
 export const ImageUrlFieldFocus: Story = {
   args: ImageSourceFields.args,
@@ -536,15 +558,15 @@ export const ImageUrlFieldFocus: Story = {
       name: "アイコンを変更",
     });
     await tabTo(change);
-    await expectImageUrlFocusRing(change);
+    await expectClipFocusRing(change);
     await userEvent.keyboard("{Enter}");
     const url = canvas.getByRole("textbox", { name: "アイコン" });
     await userEvent.tab();
-    await expectImageUrlFocusRing(
+    await expectClipFocusRing(
       canvas.getByRole("button", { name: "完了（アイコン）" })
     );
     await userEvent.tab({ shift: true });
-    await expectImageUrlFocusRing(url);
+    await expectClipFocusRing(url);
   },
 };
 
@@ -572,6 +594,9 @@ export const ImageSourceFieldLoadFailed: Story = {
     const row = required(change.closest<HTMLElement>(".field"), "icon row");
     const failed = await within(row).findByText("表示不可");
     await expect(failed).toBeVisible();
+    const file = within(row).getByText(NO_FILE_PREVIEW);
+    await expect(file).toBeVisible();
+    await expect(file).toHaveAttribute("title", STORY_BROKEN_IMAGE);
     await expect(change).toHaveAccessibleDescription(IMAGE_LOAD_FAILED);
     await userEvent.click(change);
     const input = canvas.getByRole("textbox", { name: "アイコン" });
@@ -586,6 +611,44 @@ export const ImageSourceFieldLoadFailed: Story = {
         canvas.getByRole("button", { name: "アイコンを変更" })
       ).toHaveAccessibleDescription("画像を表示しています。");
     });
+    await expect(within(row).queryByText(NO_FILE_PREVIEW)).toBeNull();
+  },
+};
+
+export const FileNamedCover: Story = {
+  args: {
+    ...ImageSourceFields.args,
+    runtime: createNotionStoryRuntime(
+      "success",
+      {
+        ...imageSchema,
+        properties: imageSchema.properties.map((property) =>
+          property.id === "icon" ? { ...property, name: "表紙" } : property
+        ),
+      },
+      imageForm
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const cover = canvas.getByRole("button", {
+      name: "表紙を変更",
+    });
+    const file = canvas.getByRole("button", {
+      name: "変更（表紙・ファイル欄）",
+    });
+    await expect(file).toHaveTextContent("変更");
+    await userEvent.click(cover);
+    await userEvent.click(file);
+    await expect(
+      canvas.getByRole("button", { name: "完了（表紙）" })
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", {
+        name: "完了（表紙・ファイル欄）",
+      })
+    ).toHaveTextContent("完了");
   },
 };
 
@@ -962,27 +1025,54 @@ const REFUSAL_LEAD = "今回は再送できませんでした。";
 const RESEND_AFTER_CHECK = "未作成を確認して再送";
 const OUTCOME_ACTIONS =
   /^(Notion で保存先を確認|保存済みとして戻る|未作成を確認して再送)$/u;
+const UNBROKEN_DESTINATION = "UnbrokenDestinationName".repeat(5);
 
 export const UnknownOutcome: Story = {
-  args: storyArgs("unknown"),
+  args: {
+    ...storyArgs("unknown"),
+    runtime: createNotionStoryRuntime("unknown", schema, form, {
+      destinationLabel: UNBROKEN_DESTINATION,
+    }),
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const restoreWidth = setNarrowOutcomeWidth(canvasElement.ownerDocument);
     try {
-      await selectForm(canvas);
+      await userEvent.click(
+        await canvas.findByRole("button", { name: CHOOSE_ANY })
+      );
+      const title = "UnbrokenArticleTitle".repeat(6);
+      const titleInput = await canvas.findByRole("textbox", {
+        name: TITLE_COLUMN,
+      });
+      await userEvent.clear(titleInput);
+      await userEvent.click(titleInput);
+      await userEvent.paste(title);
       await userEvent.click(
         canvas.getByRole("button", { name: SAVE_ARTICLES })
       );
       const alert = await canvas.findByRole("alert");
       const warning = within(alert).getByText(SAVE_UNKNOWN);
       await expect(warning).toBeVisible();
+      const destination = canvas.getByText(`保存先 ${UNBROKEN_DESTINATION}`);
+      const article = canvas.getByText(`記事タイトル ${title}`);
+      const instructions = canvas.getByText(
+        "Notion で保存先を検索し、この記事があるか確認してください。"
+      );
+      const rightEdges = [alert, destination, article, instructions].flatMap(
+        (element) => {
+          const range = element.ownerDocument.createRange();
+          range.selectNodeContents(element);
+          return [
+            element.getBoundingClientRect().right,
+            range.getBoundingClientRect().right,
+          ];
+        }
+      );
+      await expect(Math.max(...rightEdges)).toBeLessThanOrEqual(NARROW_WIDTH);
       await expect(textLineCount(warning)).toBeLessThanOrEqual(2);
-      await expect(canvas.getByText("保存先 記事データベース")).toHaveFocus();
-      await expect(
-        canvas.getByText(
-          "Notion で保存先を検索し、この記事があるか確認してください。"
-        )
-      ).toBeVisible();
+      await expect(destination).toHaveFocus();
+      await expect(instructions).toBeVisible();
       await expect(
         canvas.getByText(
           "別タブで確認するとポップアップが閉じます。二重保存を避けるため、記事がない場合だけ元の記事から保存し直してください。"
@@ -1606,7 +1696,19 @@ export const ExistingPageOverwriteUnknownOutcome: Story = {
   globals: { theme: "dark" },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    const alert = await overwriteFails(canvas, overwriteFailures[1].message);
+    const focusedAfterWarning: EventTarget[] = [];
+    const recordFocus = (event: FocusEvent) => {
+      if (event.target && canvas.queryByText(OVERWRITE_UNKNOWN)) {
+        focusedAfterWarning.push(event.target);
+      }
+    };
+    canvasElement.addEventListener("focusin", recordFocus);
+    try {
+      await overwriteFails(canvas, OVERWRITE_UNKNOWN);
+    } finally {
+      canvasElement.removeEventListener("focusin", recordFocus);
+    }
+    const alert = canvas.getByRole("alert");
     const open = canvas.getByRole("button", { name: OPEN_EXISTING_PAGE });
     const overwrite = canvas.getByRole("button", { name: OVERWRITE });
     await expect(alert.compareDocumentPosition(open)).toBe(
@@ -1620,6 +1722,7 @@ export const ExistingPageOverwriteUnknownOutcome: Story = {
     await expect(overwrite).toHaveClass("btn-outline");
     await expect(overwrite).not.toHaveClass("btn-primary");
     await expect(open).toHaveFocus();
+    await expect(focusedAfterWarning).toEqual([open]);
     await expect(canvasElement.textContent).not.toContain(
       "保存結果は不明です。"
     );
@@ -1628,12 +1731,15 @@ export const ExistingPageOverwriteUnknownOutcome: Story = {
     await expect(args.runtime.openUrl).toHaveBeenCalledWith(existingPage.url);
     await expect(overwrites(unknownOverwriteRequests)).toHaveLength(1);
     await userEvent.tab();
-    await expect(overwrite).toHaveFocus();
-    await expect(overwrite.matches(":focus-visible")).toBe(true);
+    await expectClipFocusRing(overwrite);
     await userEvent.tab({ shift: true });
-    await expect(open).toHaveFocus();
-    await expect(open.matches(":focus-visible")).toBe(true);
+    await expectClipFocusRing(open);
   },
+};
+
+export const ExistingPageOverwriteUnknownOutcomeLight: Story = {
+  ...ExistingPageOverwriteUnknownOutcome,
+  globals: { theme: "light" },
 };
 
 const refusedResendSequence = {

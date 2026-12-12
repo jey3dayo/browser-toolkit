@@ -58,6 +58,22 @@ function thumbnailSource(value: string): string | undefined {
   return is(NotionExternalFileUrlSchema, value) ? value : undefined;
 }
 
+function filePreviewName(value: string): string {
+  if (!URL.canParse(value)) {
+    return "";
+  }
+  const { hostname, pathname } = new URL(value);
+  const name = pathname.split("/").at(-1);
+  if (!name) {
+    return hostname;
+  }
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
 function useImageFieldFocus(editing: boolean) {
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLElement>(null);
@@ -143,7 +159,20 @@ function keepFocus(event: MouseEvent<HTMLElement>) {
   event.preventDefault();
 }
 
-function ImageThumb({
+function imageFieldButtonNames(kind: ImageFieldKind, name: string) {
+  if (kind === "files" && name === t("notionPane.cover")) {
+    return {
+      change: t("notionPane.imageUrl.changeFileNamedCover", { name }),
+      done: t("notionPane.imageUrl.doneFileNamedCover", { name }),
+    };
+  }
+  return {
+    change: t("notionPane.imageUrl.change", { name }),
+    done: t("notionPane.imageUrl.doneFor", { name }),
+  };
+}
+
+function ImageUrlPreview({
   disabled,
   fallback,
   kind,
@@ -152,6 +181,7 @@ function ImageThumb({
   onLoad,
   onOpen,
   source,
+  value,
 }: {
   disabled: boolean | undefined;
   fallback: ReturnType<typeof previewFallback>;
@@ -161,35 +191,44 @@ function ImageThumb({
   onLoad: () => void;
   onOpen: () => void;
   source: string | undefined;
+  value: string;
 }): React.JSX.Element {
   const watchImage = useImageEvents(onFail, onLoad);
+  const fileName = kind === "files" && fallback ? filePreviewName(value) : "";
   return (
-    <Button
-      aria-hidden="true"
-      className="notion-image-url-thumb notion-clip-focus-ring"
-      data-kind={kind}
-      data-state={fallback ? "empty" : "image"}
-      disabled={disabled}
-      onClick={onOpen}
-      onMouseDown={keepFocus}
-      tabIndex={-1}
-      title={fallback?.reason}
-      type="button"
-    >
-      {fallback ? (
-        fallback.text
-      ) : (
-        <img
-          alt=""
-          data-loaded={loaded ? "" : undefined}
-          height={THUMB_HEIGHT}
-          ref={watchImage}
-          referrerPolicy="no-referrer"
-          src={source}
-          width={THUMB_WIDTH}
-        />
-      )}
-    </Button>
+    <>
+      <Button
+        aria-hidden="true"
+        className="notion-image-url-thumb notion-clip-focus-ring"
+        data-kind={kind}
+        data-state={fallback ? "empty" : "image"}
+        disabled={disabled}
+        onClick={onOpen}
+        onMouseDown={keepFocus}
+        tabIndex={-1}
+        title={fallback?.reason}
+        type="button"
+      >
+        {fallback ? (
+          fallback.text
+        ) : (
+          <img
+            alt=""
+            data-loaded={loaded ? "" : undefined}
+            height={THUMB_HEIGHT}
+            ref={watchImage}
+            referrerPolicy="no-referrer"
+            src={source}
+            width={THUMB_WIDTH}
+          />
+        )}
+      </Button>
+      {fileName ? (
+        <span className="notion-file-preview-name" title={value}>
+          {t("notionPane.imageUrl.noFilePreview", { name: fileName })}
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -242,6 +281,7 @@ export function NotionImageUrlField({
   const reasonId = `${id}-reason`;
   const source = thumbnailSource(value);
   const fallback = previewFallback(kind, value, source, failed, missing);
+  const buttonNames = imageFieldButtonNames(kind, label);
   const status =
     fallback?.reason ??
     (loaded
@@ -284,7 +324,7 @@ export function NotionImageUrlField({
             />
           </div>
           <Button
-            aria-label={t("notionPane.imageUrl.doneFor", { name: label })}
+            aria-label={buttonNames.done}
             className="notion-clip-focus-ring"
             onClick={close}
             onKeyDown={onEscape}
@@ -297,7 +337,7 @@ export function NotionImageUrlField({
         </div>
       ) : (
         <div className="notion-image-url">
-          <ImageThumb
+          <ImageUrlPreview
             disabled={disabled}
             fallback={fallback}
             kind={kind}
@@ -306,10 +346,11 @@ export function NotionImageUrlField({
             onLoad={markLoaded}
             onOpen={open}
             source={source}
+            value={value}
           />
           <Button
             aria-describedby={described || undefined}
-            aria-label={t("notionPane.imageUrl.change", { name: label })}
+            aria-label={buttonNames.change}
             className="notion-clip-focus-ring"
             disabled={disabled}
             onClick={open}

@@ -161,12 +161,15 @@ export const notionPane = {
   imageUrl: {
     absent: "ページに画像が見つかりませんでした。",
     change: "{{name}}を変更",
+    changeFileNamedCover: "変更（{{name}}・ファイル欄）",
     changeLabel: "変更",
     done: "完了",
+    doneFileNamedCover: "完了（{{name}}・ファイル欄）",
     doneFor: "完了（{{name}}）",
     loaded: "画像を表示しています。",
     loadFailed:
       "この URL の画像を読み込めませんでした。保存する URL は変わりません。",
+    noFilePreview: "プレビューなし · {{name}}",
     none: "画像なし",
     omitted: "画像の URL が空欄です。",
     placeholder: "画像の URL を入力",

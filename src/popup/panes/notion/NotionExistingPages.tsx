@@ -155,9 +155,11 @@ function NotionExistingActions({
   ref: React.Ref<HTMLElement>;
   working: boolean;
 }): React.JSX.Element {
+  const focusRing = checkPageFirst ? "notion-clip-focus-ring" : undefined;
   const overwriteButton = (
     <Button
       aria-disabled={working || blocked}
+      className={focusRing}
       key="overwrite"
       onClick={onOverwrite}
       type="button"
@@ -168,8 +170,9 @@ function NotionExistingActions({
   );
   const openButton = (
     <Button
+      className={focusRing}
       disabled={working}
-      key="open"
+      key={checkPageFirst ? "open-first" : "open"}
       onClick={onOpen}
       ref={ref}
       type="button"
