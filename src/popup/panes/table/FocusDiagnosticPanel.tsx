@@ -156,6 +156,7 @@ export function FocusDiagnosticPanel({
             <Button
               data-testid="focus-diagnostic-refresh"
               disabled={focusDiagnosticRunning}
+              focusableWhenDisabled
               onClick={onRefresh}
               size="small"
               type="button"

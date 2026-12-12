@@ -190,16 +190,30 @@ function CreateLinkFields({
 export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const { initialFormat, initialLink, notify, runtime } = props;
   const { t } = useTranslation(undefined, { i18n });
-  const [title, setTitle] = useState(initialLink?.title ?? "");
-  const [url, setUrl] = useState(initialLink?.url ?? "");
+  const [titleField, setTitleField] = useState({
+    edited: false,
+    value: initialLink?.title ?? "",
+  });
+  const [urlField, setUrlField] = useState({
+    edited: false,
+    value: initialLink?.url ?? "",
+  });
   const [format, setFormat] = useState<LinkFormat>(initialFormat ?? "markdown");
   const [showQr, setShowQr] = useState(false);
   const [linkStatus, setLinkStatus] = useState<LinkReadStatus>(
     initialLink ? "available" : "loading"
   );
   const linkRequest = useRef({ focusAfterRetry: false, id: 0 });
-  const fieldEdits = useRef(new Set<"format" | "title" | "url">());
+  const formatEdited = useRef(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const { value: title } = titleField;
+  const { value: url } = urlField;
+  const hasDraft = titleField.edited || urlField.edited;
+  const showForm =
+    hasDraft ||
+    linkStatus === "available" ||
+    linkStatus === "error" ||
+    linkStatus === "retrying";
 
   const output = useMemo(
     () => formatLink({ title, url }, format),
@@ -217,12 +231,12 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
             return;
           }
           if (linkState.status === "available") {
-            if (!fieldEdits.current.has("title")) {
-              setTitle(linkState.title);
-            }
-            if (!fieldEdits.current.has("url")) {
-              setUrl(linkState.url);
-            }
+            setTitleField((field) =>
+              field.edited ? field : { ...field, value: linkState.title }
+            );
+            setUrlField((field) =>
+              field.edited ? field : { ...field, value: linkState.url }
+            );
             linkRequest.current.focusAfterRetry = Boolean(
               retryButton &&
                 (document.activeElement === retryButton ||
@@ -259,7 +273,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     let cancelled = false;
     resolveInitialFormatState(runtime, initialFormat)
       .then((nextFormat) => {
-        if (!(cancelled || fieldEdits.current.has("format")) && nextFormat) {
+        if (!(cancelled || formatEdited.current) && nextFormat) {
           setFormat(nextFormat);
         }
       })
@@ -271,20 +285,18 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
 
   const retryLinkRead = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
-      setLinkStatus(linkStatus === "navigating" ? "loading" : "retrying");
+      setLinkStatus(showForm ? "retrying" : "loading");
       readLink(event.currentTarget);
     },
-    [linkStatus, readLink]
+    [readLink, showForm]
   );
 
   const handleTitleChange = useCallback((value: string) => {
-    fieldEdits.current.add("title");
-    setTitle(value);
+    setTitleField({ edited: true, value });
   }, []);
 
   const handleUrlChange = useCallback((value: string) => {
-    fieldEdits.current.add("url");
-    setUrl(value);
+    setUrlField({ edited: true, value });
   }, []);
 
   const drawQrCanvas = useCallback(
@@ -313,7 +325,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
       if (!next) {
         return;
       }
-      fieldEdits.current.add("format");
+      formatEdited.current = true;
       const prev = format;
       await persistWithRollback({
         applyNext: () => {
@@ -372,11 +384,14 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     [handleFormatChange]
   );
 
-  const statusLabel = LINK_STATUS_LABEL_KEYS[linkStatus];
+  const statusLabel =
+    linkStatus === "unavailable" && hasDraft
+      ? "createLink.tabUnavailable"
+      : LINK_STATUS_LABEL_KEYS[linkStatus];
   const statusNotice = statusLabel && (
     <RowBetween>
       <Hint role="status">{t(statusLabel)}</Hint>
-      {linkStatus !== "unavailable" && (
+      {(linkStatus !== "unavailable" || hasDraft) && (
         <Button
           data-testid="create-link-retry"
           disabled={linkStatus === "loading" || linkStatus === "retrying"}
@@ -392,11 +407,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     </RowBetween>
   );
 
-  if (
-    linkStatus === "loading" ||
-    linkStatus === "navigating" ||
-    linkStatus === "unavailable"
-  ) {
+  if (!showForm) {
     return <PaneCard>{statusNotice}</PaneCard>;
   }
 

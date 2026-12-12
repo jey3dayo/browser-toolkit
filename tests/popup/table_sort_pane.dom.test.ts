@@ -431,13 +431,22 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
     ).toBeNull();
     expect(chromeStub.scripting.executeScript).not.toHaveBeenCalled();
 
+    let reply: ((tabs: unknown[]) => void) | undefined;
     chromeStub.tabs.query.mockImplementation(
       (_query: unknown, callback: (tabs: unknown[]) => void) => {
-        callback([{ id: 10, url: next }]);
+        reply = callback;
       }
     );
     await act(async () => {
+      refresh?.focus();
       refresh?.click();
+      await flush(dom.window);
+    });
+    expect(refresh?.getAttribute("aria-disabled")).toBe("true");
+    expect(doc.activeElement).toBe(refresh);
+
+    await act(async () => {
+      reply?.([{ id: 10, url: next }]);
       await flush(dom.window);
     });
 

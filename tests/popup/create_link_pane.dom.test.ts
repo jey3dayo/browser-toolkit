@@ -225,6 +225,74 @@ describe("popup create link pane", () => {
     }
   );
 
+  it.each([
+    {
+      reason: "ページの読み込みが終わってから、もう一度実行してください。",
+      status: "a navigating tab",
+      tab: {
+        id: 1,
+        pendingUrl: "https://next.example/",
+        url: "https://previous.example/",
+      },
+    },
+    {
+      reason: "このタブはリンク情報の自動取得に対応していません。",
+      status: "an unsupported tab",
+      tab: { id: 1, url: "chrome://settings" },
+    },
+  ])(
+    "keeps a manually entered link when retry finds $status",
+    async ({ reason, tab }) => {
+      chromeStub.tabs.query
+        .mockImplementationOnce(
+          (_query: unknown, callback: (tabs: unknown[]) => void) => {
+            chromeStub.runtime.lastError = { message: "Tab lookup failed" };
+            callback([]);
+          }
+        )
+        .mockImplementationOnce(
+          (_query: unknown, callback: (tabs: unknown[]) => void) => {
+            chromeStub.runtime.lastError = null;
+            callback([tab]);
+          }
+        );
+      await mountPopup();
+
+      const doc = dom.window.document;
+      const url = doc.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-url"]'
+      );
+      const retry = doc.querySelector<HTMLButtonElement>(
+        '[data-testid="create-link-retry"]'
+      );
+      const copy = doc.querySelector<HTMLButtonElement>(
+        '[data-testid="create-link-copy"]'
+      );
+      if (!(url && retry && copy)) {
+        throw new Error("Missing the link form");
+      }
+      await act(async () => {
+        inputValue(dom.window, url, "https://manual.example/");
+        retry.click();
+        await flush(dom.window);
+      });
+
+      expect(doc.body.contains(url)).toBe(true);
+      expect(url.value).toBe("https://manual.example/");
+      expect(doc.body.contains(retry)).toBe(true);
+      expect(retry.disabled).toBe(false);
+      expect(doc.body.textContent).toContain(reason);
+      expect(doc.body.contains(copy)).toBe(true);
+      await act(async () => {
+        copy.click();
+        await flush(dom.window);
+      });
+      expect(dom.window.navigator.clipboard.writeText).toHaveBeenCalledWith(
+        "<https://manual.example/>"
+      );
+    }
+  );
+
   it("waits for a committed page and focuses the link form when retry succeeds", async () => {
     let reply: ((tabs: unknown[]) => void) | undefined;
     chromeStub.tabs.query
