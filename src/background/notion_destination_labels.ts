@@ -12,7 +12,6 @@ import type { RecordDiscoveryDiagnostic } from "./notion_destination_diagnostics
 import {
   type DiscoveryReport,
   fetchNotionDatabaseInfo,
-  fetchNotionSourceIcon,
   type NotionDatabaseInfo,
   type ParentPageTitles,
   type RawNotionSource,
@@ -44,13 +43,6 @@ function visibleDestinationName(option: NotionDatabaseOption): string {
   return notionDestinationKey(option.label, details);
 }
 
-function withSourceIcon(
-  option: NotionDatabaseOption,
-  icon: NotionDatabaseOption["icon"]
-): NotionDatabaseOption {
-  return icon ? { ...option, icon } : option;
-}
-
 export function composeDestinationLabels(
   sources: readonly RawNotionSource[],
   infos: ReadonlyMap<string, NotionDatabaseInfo | undefined>,
@@ -61,7 +53,8 @@ export function composeDestinationLabels(
     if (!info) {
       return [];
     }
-    if (!(info.title && info.sourceNames.has(source.dataSourceId))) {
+    const dataSource = info.dataSources.get(source.dataSourceId);
+    if (!(info.title && dataSource)) {
       record?.({
         databaseId: source.databaseId,
         dataSourceId: source.dataSourceId,
@@ -71,21 +64,18 @@ export function composeDestinationLabels(
       });
       return [];
     }
-    const sourceName =
-      info.sourceNames.get(source.dataSourceId) || source.ownTitle;
+    const sourceName = dataSource.name || source.ownTitle;
+    const icon = source.icon ?? dataSource.icon ?? info.icon;
     return [
-      withSourceIcon(
-        {
-          databaseId: source.databaseId,
-          dataSourceId: source.dataSourceId,
-          ...(info.icon && { icon: info.icon }),
-          label: info.title,
-          ...(info.parentLabel && { parentLabel: info.parentLabel }),
-          ...(info.url && { url: info.url }),
-          ...(sourceName && { sourceName }),
-        },
-        source.icon
-      ),
+      {
+        databaseId: source.databaseId,
+        dataSourceId: source.dataSourceId,
+        ...(icon && { icon }),
+        label: info.title,
+        ...(info.parentLabel && { parentLabel: info.parentLabel }),
+        ...(info.url && { url: info.url }),
+        ...(sourceName && { sourceName }),
+      },
     ];
   });
 }
@@ -159,19 +149,11 @@ async function resolveNotionOptions(
       )
     )
   );
-  const options = composeDestinationLabels(sources, infos, report.record);
   return {
     incomplete: [...infos.values()].some(
       (info) => info?.parentLabel === undefined
     ),
-    options: await Promise.all(
-      options.map(async (option) =>
-        withSourceIcon(
-          option,
-          await fetchNotionSourceIcon(token, option, report)
-        )
-      )
-    ),
+    options: composeDestinationLabels(sources, infos, report.record),
     unlabeledDatabases: new Set(
       [...infos]
         .filter(([, info]) => info && info.parentLabel === undefined)

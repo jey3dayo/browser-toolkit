@@ -82,7 +82,13 @@ export const NotionApiBlockSchema = object({
 
 export const NotionApiDatabaseSchema = object({
   data_sources: optional(
-    array(object({ id: UuidSchema, name: optional(string()) }))
+    array(
+      object({
+        icon: fallback(optional(NotionDestinationIconSchema), undefined),
+        id: UuidSchema,
+        name: optional(string()),
+      })
+    )
   ),
   icon: fallback(optional(NotionDestinationIconSchema), undefined),
   id: UuidSchema,
@@ -197,16 +203,11 @@ const ApiPropertySchema = union([
   ),
 ]);
 
-export const NotionApiSourceIdentitySchema = object({
-  icon: fallback(optional(NotionDestinationIconSchema), undefined),
+export const NotionApiSourceSchema = object({
   id: UuidSchema,
   in_trash: boolean(),
   object: literal("data_source"),
   parent: SourceParentSchema,
-});
-
-export const NotionApiSourceSchema = object({
-  ...NotionApiSourceIdentitySchema.entries,
   properties: pipe(
     ApiObjectSchema,
     transform((properties) => Object.values(properties)),

@@ -55,11 +55,12 @@ function database(
   id = DATABASE,
   sourceId = SOURCE,
   title = "Bookmarks",
-  icon?: unknown
+  icon?: unknown,
+  sourceIcon?: unknown
 ) {
   return () =>
     Response.json({
-      data_sources: [{ id: sourceId, name: "Articles" }],
+      data_sources: [{ icon: sourceIcon, id: sourceId, name: "Articles" }],
       icon,
       id,
       object: "database",
@@ -67,10 +68,9 @@ function database(
     });
 }
 
-function source(tags: string[] = [], inTrash = false, icon?: unknown): Answer {
+function source(tags: string[] = [], inTrash = false): Answer {
   return () =>
     Response.json({
-      icon,
       id: SOURCE,
       in_trash: inTrash,
       object: "data_source",
@@ -357,15 +357,15 @@ describe("Notion cache lifetimes", () => {
     { databaseIcon: externalIcon, expected: undefined, sourceIcon: fileIcon },
     { databaseIcon: books, expected: books, sourceIcon: externalIcon },
   ])(
-    "prefers the saved destination source emoji ($sourceIcon, $databaseIcon)",
+    "prefers the saved destination source emoji in the response ($sourceIcon, $databaseIcon)",
     async ({ databaseIcon, expected, sourceIcon }) => {
       answers[GET_DATABASE] = database(
         DATABASE,
         SOURCE,
         "Bookmarks",
-        databaseIcon
+        databaseIcon,
+        sourceIcon
       );
-      answers[GET_SOURCE] = source([], false, sourceIcon);
       answers[SEARCH] = () => search(sourceIcon);
       const option = {
         ...DESTINATION,
@@ -380,11 +380,53 @@ describe("Notion cache lifetimes", () => {
 
       expect(await send(NAMES)).toStrictEqual(names);
       expect(await send(NAMES)).toStrictEqual(names);
-      expect(sent()).toEqual([GET_DATABASE, GET_SOURCE]);
+      expect(sent()).toEqual([GET_DATABASE]);
       expect(await sendCandidates()).toStrictEqual({
         type: "Success",
         value: { incomplete: false, options: [option] },
       });
+      expect(sent()).toEqual([GET_DATABASE, SEARCH, GET_DATABASE]);
+    }
+  );
+
+  it("uses a source icon from search even when the database only supplies its own icon", async () => {
+    answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", books);
+    answers[SEARCH] = () => search(pin);
+
+    expect(await send(NAMES)).toMatchObject({
+      type: "Success",
+      value: [{ icon: books }],
+    });
+    expect(await sendCandidates()).toMatchObject({
+      type: "Success",
+      value: { options: [{ icon: pin }] },
+    });
+    expect(sent()).toEqual([GET_DATABASE, SEARCH, GET_DATABASE]);
+  });
+
+  it.each([
+    { code: "rate_limited", status: 429 },
+    { code: "overloaded", status: 529 },
+  ])(
+    "opens from a fresh name lookup without an icon request that could trigger $status",
+    async ({ status, code }) => {
+      answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", books);
+      answers[GET_SOURCE] = apiError(status, code, "60");
+
+      const names = await send(NAMES);
+      expect(names).toMatchObject({
+        type: "Success",
+        value: [{ icon: books, label: "Bookmarks" }],
+      });
+      expect(await send(NAMES)).toEqual(names);
+      expect(sent()).toEqual([GET_DATABASE]);
+
+      answers[GET_SOURCE] = source();
+      expect(await send(SCHEMA)).toMatchObject({
+        type: "Success",
+        value: { properties: [{ id: "tags" }, { id: "title" }] },
+      });
+      expect(sent()).toEqual([GET_DATABASE, GET_SOURCE]);
     }
   );
 
@@ -444,7 +486,7 @@ describe("Notion cache lifetimes", () => {
 
       expect(await send(NAMES)).toStrictEqual(result);
       expect(await send(NAMES)).toStrictEqual(result);
-      expect(sent()).toEqual([GET_DATABASE, GET_SOURCE]);
+      expect(sent()).toEqual([GET_DATABASE]);
     }
   );
 
@@ -718,12 +760,7 @@ describe("Notion cache lifetimes", () => {
       type: "Success",
       value: [{ label: "Bookmarks" }, { label: "Reading" }],
     });
-    expect(sent()).toEqual([
-      GET_DATABASE,
-      GET_SOURCE,
-      GET_SECOND_DATABASE,
-      `GET /v1/data_sources/${SECOND_SOURCE}`,
-    ]);
+    expect(sent()).toEqual([GET_DATABASE, GET_SECOND_DATABASE]);
   });
 
   it("omits destinations that share a name even when one name comes from the cache", async () => {
@@ -958,13 +995,7 @@ describe("Notion cache invalidation", () => {
     await send(NAMES);
     await send(SCHEMA);
     await sendCandidates();
-    expect(sent()).toEqual([
-      GET_DATABASE,
-      GET_SOURCE,
-      GET_SOURCE,
-      SEARCH,
-      GET_DATABASE,
-    ]);
+    expect(sent()).toEqual([GET_DATABASE, GET_SOURCE, SEARCH, GET_DATABASE]);
   });
 
   it("does not write back an answer that arrives after the token changed", async () => {
@@ -976,7 +1007,6 @@ describe("Notion cache invalidation", () => {
     const pending = send({ ...SCHEMA, ...EDITING });
     await vi.waitFor(() => expect(network).toHaveBeenCalled());
     changeToken(OTHER_TOKEN);
-    answers[GET_SOURCE] = source();
     await send({ ...NAMES, ...EDITING });
     arrive(await source(["Old"])());
     await pending;

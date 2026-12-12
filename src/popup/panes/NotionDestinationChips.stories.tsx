@@ -619,6 +619,16 @@ export const MoreFormsThanChips: Story = {
   },
 };
 
+function headingNameRange(heading: HTMLElement): Range {
+  const range = heading.ownerDocument.createRange();
+  range.selectNode(required(heading.lastChild, "destination name text"));
+  return range;
+}
+
+function verticalCenter({ top, height }: DOMRect): number {
+  return top + height / 2;
+}
+
 export const SingleForm: Story = {
   args: storyArgs(
     createChipRuntime({
@@ -640,23 +650,23 @@ export const SingleForm: Story = {
     );
     await expect(icon).toHaveTextContent(PIN.emoji);
     await expect(icon).toHaveAttribute("aria-hidden", "true");
-    await expect(icon).toBe(heading.firstChild);
+    const iconSlot = required(
+      icon.parentElement,
+      "destination heading emoji slot"
+    );
+    await expect(iconSlot).toBe(heading.firstElementChild);
     await expect(heading).toHaveAccessibleName("Web Clips");
-    const nameRange = heading.ownerDocument.createRange();
-    nameRange.selectNode(required(icon.nextSibling, "destination name text"));
-    const nameBounds = nameRange.getBoundingClientRect();
-    const iconBounds = icon.getBoundingClientRect();
+    const nameBounds = headingNameRange(heading).getBoundingClientRect();
     await expect(
       Math.abs(
-        nameBounds.top +
-          nameBounds.height / 2 -
-          (iconBounds.top + iconBounds.height / 2)
+        verticalCenter(nameBounds) -
+          verticalCenter(icon.getBoundingClientRect())
       )
     ).toBeLessThanOrEqual(1);
     const headingHeight = heading.getBoundingClientRect().height;
-    icon.style.display = "none";
+    iconSlot.style.display = "none";
     const textHeight = heading.getBoundingClientRect().height;
-    icon.style.removeProperty("display");
+    iconSlot.style.removeProperty("display");
     await expect(headingHeight).toBe(textHeight);
     await expect(
       canvas.queryByRole("group", { name: CHIP_GROUP })
@@ -678,5 +688,30 @@ export const SingleForm: Story = {
       name: "Web Clips",
     });
     await waitFor(() => expect(reopened).toHaveFocus());
+  },
+};
+
+export const WrappedHeading: Story = {
+  args: storyArgs(
+    createChipRuntime({
+      destinations: [{ ...destination(1, LONG_NAME), icon: PIN }],
+      lastFormIndex: 0,
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const heading = await within(canvasElement).findByRole("heading", {
+      level: 1,
+      name: LONG_NAME,
+    });
+    heading.style.maxInlineSize = "200px";
+    const lines = headingNameRange(heading).getClientRects();
+    await expect(lines.length).toBeGreaterThan(1);
+    const firstLine = required(lines[0], "first destination name line");
+    const icon = required(heading.querySelector(ICON), "destination emoji");
+    await expect(
+      Math.abs(
+        verticalCenter(firstLine) - verticalCenter(icon.getBoundingClientRect())
+      )
+    ).toBeLessThanOrEqual(2);
   },
 };

@@ -33,7 +33,14 @@
 
 .notion-clip-heading-with-icon {
   display: inline-flex;
+  align-items: flex-start;
+}
+
+.notion-clip-heading-icon {
+  display: flex;
+  flex: none;
   align-items: center;
+  block-size: 1lh;
 }
 
 .notion-destination-icon {

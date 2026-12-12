@@ -4,7 +4,6 @@ import {
   NotionApiBlockSchema,
   NotionApiDatabaseSchema,
   NotionApiPageTitleSchema,
-  NotionApiSourceIdentitySchema,
   type NotionDatabaseDestination,
   type NotionDestinationIcon,
   type NotionError,
@@ -39,9 +38,12 @@ export type RawNotionSource = NotionDatabaseDestination & {
 };
 
 export type NotionDatabaseInfo = {
+  dataSources: ReadonlyMap<
+    string,
+    { icon?: NotionDestinationIcon; name: string }
+  >;
   icon?: NotionDestinationIcon;
   parentLabel: string | undefined;
-  sourceNames: Map<string, string>;
   title: string;
   url?: string;
 };
@@ -50,34 +52,6 @@ export type RequestOrigin = {
   priority: NotionRequestPriority;
   signal?: AbortSignal;
 };
-
-export async function fetchNotionSourceIcon(
-  token: string,
-  { databaseId, dataSourceId }: NotionDatabaseDestination,
-  { priority, signal }: RequestOrigin
-): Promise<NotionDestinationIcon | undefined> {
-  const result = await requestNotionAs(
-    priority,
-    token,
-    `/v1/data_sources/${dataSourceId}`,
-    undefined,
-    signal
-  );
-  if (Result.isFailure(result) || !result.value.response.ok) {
-    return undefined;
-  }
-  const { success, output } = safeParse(
-    NotionApiSourceIdentitySchema,
-    result.value.json
-  );
-  return success &&
-    output.id === dataSourceId &&
-    output.parent.database_id === databaseId &&
-    isSourceParentType(output.parent.type) &&
-    !output.in_trash
-    ? output.icon
-    : undefined;
-}
 
 async function fetchParentPageTitle(
   token: string,
@@ -249,11 +223,13 @@ export function describeNotionDatabase({
   title,
   url,
 }: NotionApiDatabase): Omit<NotionDatabaseInfo, "parentLabel"> {
-  const sourceNames = new Map<string, string>();
-  for (const source of data_sources ?? []) {
-    sourceNames.set(source.id, source.name?.trim() ?? "");
-  }
-  return { icon, sourceNames, title: joinPlainText(title), url };
+  const dataSources = new Map(
+    (data_sources ?? []).map(({ id, name, icon: sourceIcon }) => [
+      id,
+      { icon: sourceIcon, name: name?.trim() ?? "" },
+    ])
+  );
+  return { dataSources, icon, title: joinPlainText(title), url };
 }
 
 export function recordUnresolvedParent(

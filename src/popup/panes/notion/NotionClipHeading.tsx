@@ -101,6 +101,7 @@ function NotionClipHeading({
   visuallyHidden?: boolean;
 }): React.JSX.Element {
   const hidden = visuallyHidden ? "mbu-visually-hidden" : undefined;
+  const icon = visuallyHidden ? undefined : destinationIcon;
   return (
     <div
       className="notion-clip-destination"
@@ -108,18 +109,16 @@ function NotionClipHeading({
     >
       <div className="notion-clip-heading">
         <PaneTitle
-          className={
-            !visuallyHidden && destinationIcon
-              ? "notion-clip-heading-with-icon"
-              : hidden
-          }
+          className={icon ? "notion-clip-heading-with-icon" : hidden}
           id={headingId}
           level={headingLevel}
           ref={headingRef}
           tabIndex={-1}
         >
-          {visuallyHidden ? null : (
-            <NotionDestinationIcon icon={destinationIcon} />
+          {icon && (
+            <span className="notion-clip-heading-icon">
+              <NotionDestinationIcon icon={icon} />
+            </span>
           )}
           {destinationName}
         </PaneTitle>
