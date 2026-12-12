@@ -22,6 +22,7 @@ import { ActionTargetAccordion } from "@/popup/panes/actions/ActionTargetAccordi
 import { useActionEditor } from "@/popup/panes/actions/useActionEditor";
 import { useActionRunner } from "@/popup/panes/actions/useActionRunner";
 import { useActions } from "@/popup/panes/actions/useActions";
+import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import type { PopupRuntime } from "@/popup/runtime";
 import type { Notifier } from "@/ui/toast";
 
@@ -57,6 +58,10 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     outputValue,
     canCopyOutput,
     targetSourceLabel,
+    confirmation,
+    busy,
+    progressStartedAt,
+    statusMessage,
   } = useActionRunner({
     actionsById,
     navigate: props.navigate,
@@ -100,8 +105,8 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
   );
 
   const handleRunAction = useCallback(
-    (actionId: string) => {
-      runAction(actionId).catch(() => {});
+    (actionId: string, trigger: HTMLElement) => {
+      runAction(actionId, trigger).catch(() => {});
     },
     [runAction]
   );
@@ -175,9 +180,16 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         <code>{"{{source}}"}</code>
       </Hint>
 
-      <ActionButtons actions={actions} onRun={handleRunAction} />
+      <div className="summary-run-controls">
+        <ActionButtons actions={actions} busy={busy} onRun={handleRunAction} />
+        <SummaryRunStatus
+          message={statusMessage}
+          progressStartedAt={progressStartedAt}
+        />
+      </div>
+      {confirmation}
 
-      {target ? (
+      {output.status === "ready" && target ? (
         <ActionTargetAccordion
           sourceLabel={targetSourceLabel}
           target={target}
@@ -187,6 +199,8 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
       <ActionOutputPanel
         canCopy={canCopyOutput}
         onCopy={handleCopyOutput}
+        running={output.status === "running"}
+        showEmpty={output.status === "idle"}
         title={outputTitle}
         value={outputValue}
       />

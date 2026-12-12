@@ -31,9 +31,6 @@ test.describe("Table Sort Feature", () => {
     const popupPage = await page.context().newPage();
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
 
-    await popupPage.click('button[aria-label="サイト別機能"]');
-    await popupPage.waitForSelector("text=サイト別機能");
-
     // "このタブで有効化" resolves the target tab via
     // chrome.tabs.query({ active: true, currentWindow: true }). Opening the
     // popup as a regular tab (via context.newPage()) — unlike a real
@@ -42,18 +39,18 @@ test.describe("Table Sort Feature", () => {
     // background before triggering enableNow().
     await page.bringToFront();
 
-    await popupPage.click("text=このタブで有効化");
-
+    await popupPage
+      .getByRole("tab", { name: "サイト別機能" })
+      .dispatchEvent("click");
+    const enable = popupPage.getByRole("button", { name: "このタブで有効化" });
+    await expect(enable).toBeEnabled();
+    await enable.dispatchEvent("click");
+    await expect(page.locator("#basic-table")).toHaveAttribute(
+      "data-sortable",
+      "true",
+      { timeout: 5000 }
+    );
     await popupPage.close();
-
-    await page.waitForSelector('table[data-sortable="true"]', {
-      timeout: 5000,
-    });
-
-    const isSortable = await page
-      .locator("#basic-table")
-      .getAttribute("data-sortable");
-    expect(isSortable).toBe("true");
 
     await page.click("th:first-child");
 

@@ -1,6 +1,5 @@
 import { Result } from "@praha/byethrow";
-import React, { useState } from "react";
-import { Button } from "@/components/shared/Button";
+import { useState } from "react";
 import type { ContextAction } from "@/context_actions";
 import { t } from "@/i18n";
 import type { PaneNavigator } from "@/popup/panes";
@@ -9,16 +8,9 @@ import type {
   RunContextActionRequest,
   SummaryTarget,
 } from "@/popup/runtime";
-import {
-  ensureOpenAiTokenConfigured,
-  type NotificationOptions,
-} from "@/popup/token_guard";
 import { createErrorReporter } from "@/popup/utils/error_reporter";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
-import {
-  fetchSummaryTargetForTab,
-  resolveActiveTabId,
-} from "@/popup/utils/summary_target";
+import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
 import type { Notifier } from "@/ui/toast";
 import { debugLog } from "@/utils/debug_log";
 import { copyReadyOutputText } from "../copyOutputText";
@@ -33,20 +25,28 @@ export function useActionRunner(params: {
 }): {
   output: OutputState;
   target: SummaryTarget | null;
-  runAction: (actionId: string) => Promise<void>;
+  runAction: (actionId: string, trigger: HTMLElement) => Promise<void>;
   copyOutput: () => Promise<void>;
   outputTitle: string;
   outputValue: string;
   canCopyOutput: boolean;
   targetSourceLabel: string;
+  confirmation: React.JSX.Element;
+  busy: boolean;
+  progressStartedAt: number | undefined;
+  statusMessage: string;
 } {
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
   const [target, setTarget] = useState<SummaryTarget | null>(null);
+  const { busy, confirmation, progressStartedAt, run, statusMessage } =
+    useSummaryTargetRun(
+      params,
+      t("popup.summaryTarget.confirmPageDescription"),
+      t("actions.output.running")
+    );
 
   const outputTitle =
-    output.status === "ready" || output.status === "running"
-      ? output.title
-      : t("actions.output.defaultTitle");
+    output.status === "idle" ? t("actions.output.defaultTitle") : output.title;
   const outputText = output.status === "ready" ? output.text : "";
   const canCopyOutput = Boolean(outputText.trim());
   const targetSourceLabel = target
@@ -56,8 +56,6 @@ export function useActionRunner(params: {
     switch (output.status) {
       case "ready":
         return output.text;
-      case "running":
-        return t("actions.output.running");
       case "error":
         return output.message;
       default:
@@ -65,103 +63,35 @@ export function useActionRunner(params: {
     }
   })();
 
-  const ensureTokenReady = async (): Promise<boolean> => {
-    const tokenConfigured = await ensureOpenAiTokenConfigured({
-      navigate: params.navigate,
-      showNotification: (messageOrOptions, type) => {
-        if (typeof messageOrOptions === "string") {
-          const message: string = messageOrOptions;
-          if (type === "error") {
-            params.notify.error(message);
-            return;
-          }
-          params.notify.info(message);
-          return;
-        }
-
-        const options: NotificationOptions = messageOrOptions;
-        if (type === "error") {
-          params.notify.error({
-            description: options.action
-              ? React.createElement(
-                  Button,
-                  {
-                    onClick: options.action.onClick,
-                    type: "button",
-                    variant: "toastActionLink",
-                  },
-                  options.action.label
-                )
-              : undefined,
-            title: options.message,
-          });
-          return;
-        }
-        params.notify.info(options.message);
-      },
-      storageLocalGet: (keys) => params.runtime.storageLocalGet(keys),
-    });
-
-    return !Result.isFailure(tokenConfigured);
-  };
-
   const baseReportError = createErrorReporter({
     navigate: params.navigate,
     notify: params.notify,
   });
 
-  const reportError = (message: string): void => {
+  const reportError = (title: string, message: string): void => {
     baseReportError(message);
-    setOutput({ status: "idle" });
+    setOutput({ message, status: "error", title });
   };
 
-  const runAction = async (actionId: string): Promise<void> => {
-    const action = params.actionsById.get(actionId);
-    if (!action) {
-      params.notify.error(t("actions.errors.notFound"));
-      setOutput({ status: "idle" });
-      return;
-    }
-
-    const tokenReady = await ensureTokenReady();
-    if (!tokenReady) {
-      setOutput({ status: "idle" });
-      return;
-    }
-
+  const sendAction = async (
+    action: ContextAction,
+    { tabId, target: summaryTarget }: { tabId: number; target: SummaryTarget }
+  ): Promise<void> => {
     setOutput({ status: "running", title: action.title });
     setTarget(null);
-
-    const tabId = await resolveActiveTabId({
-      onError: reportError,
-      runtime: params.runtime,
-    });
-    if (tabId === null) {
-      return;
-    }
-
-    const summaryTarget = await fetchSummaryTargetForTab({
-      onError: reportError,
-      runtime: params.runtime,
-      tabId,
-    });
-    if (!summaryTarget) {
-      return;
-    }
-    setTarget(summaryTarget);
 
     const responseUnknown = await params.runtime.sendMessageToBackground<
       RunContextActionRequest,
       unknown
     >({
       action: "runContextAction",
-      actionId,
+      actionId: action.id,
       source: "popup",
       tabId,
       target: summaryTarget,
     });
     if (Result.isFailure(responseUnknown)) {
-      reportError(responseUnknown.error);
+      reportError(action.title, responseUnknown.error);
       return;
     }
 
@@ -170,7 +100,7 @@ export function useActionRunner(params: {
       responseUnknown: responseUnknown.value,
     });
     if (Result.isFailure(parsed)) {
-      reportError(parsed.error);
+      reportError(action.title, parsed.error);
       return;
     }
 
@@ -178,6 +108,7 @@ export function useActionRunner(params: {
     params.notify.success(t("actions.success.completed"));
 
     if (parsed.value.status === "ready") {
+      setTarget(summaryTarget);
       const newEntry = {
         actionTitle: action.title,
         createdAt: Date.now(),
@@ -206,6 +137,21 @@ export function useActionRunner(params: {
     }
   };
 
+  const runAction = async (
+    actionId: string,
+    trigger: HTMLElement
+  ): Promise<void> => {
+    const action = params.actionsById.get(actionId);
+    if (!action) {
+      params.notify.error(t("actions.errors.notFound"));
+      return;
+    }
+    await run({
+      send: (resolved) => sendAction(action, resolved),
+      trigger,
+    });
+  };
+
   const copyOutput = async (): Promise<void> => {
     if (output.status !== "ready") {
       return;
@@ -221,12 +167,16 @@ export function useActionRunner(params: {
   };
 
   return {
+    busy,
     canCopyOutput,
+    confirmation,
     copyOutput,
     output,
     outputTitle,
     outputValue,
+    progressStartedAt,
     runAction,
+    statusMessage,
     target,
     targetSourceLabel,
   };

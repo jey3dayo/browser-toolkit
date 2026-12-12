@@ -91,9 +91,7 @@ export type PopupRuntime = {
   storageLocalRemove: (
     keys: (keyof LocalStorageData)[] | keyof LocalStorageData
   ) => Result.ResultAsync<void, string>;
-  getActiveTab: (options?: {
-    fallbackToWebTab?: boolean;
-  }) => Result.ResultAsync<ActiveTabInfo | null, string>;
+  getActiveTab: () => Result.ResultAsync<ActiveTabInfo | null, string>;
   getTab: (tabId: number) => Result.ResultAsync<ActiveTabInfo | null, string>;
   watchNotionTab: (tab: { id: number; url: string }) => {
     changed: () => boolean;

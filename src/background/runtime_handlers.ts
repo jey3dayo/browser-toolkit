@@ -59,6 +59,10 @@ function handleRunContextActionRequest(
 ): boolean {
   (async () => {
     try {
+      if (request.source !== "contextMenu" && !request.target) {
+        sendResponse(Result.fail(t("popup.summaryTarget.activeTabMissing")));
+        return;
+      }
       const target =
         request.target ??
         (await sendMessageToTab<ContentScriptMessage, SummaryTarget>(

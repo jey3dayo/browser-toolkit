@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 import {
   canSurfaceRender,
   getPaneSurfacePage,
@@ -83,31 +84,11 @@ export type PopupTabsRuntime = Pick<
 >;
 
 export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
-  const getActiveTab: PopupRuntime["getActiveTab"] = async (options) => {
+  const getActiveTab: PopupRuntime["getActiveTab"] = async () => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
       return Result.succeed(null);
     }
-    const extensionUrlPrefix = chrome.runtime.getURL("");
     return await wrapChromeApi<ActiveTabInfo | null>((resolve, reject) => {
-      const resolveFromWebTabs = (): void => {
-        chrome.tabs.query({ currentWindow: true }, (tabs) => {
-          const fallbackErr = chrome.runtime.lastError;
-          if (fallbackErr) {
-            reject(new Error(fallbackErr.message));
-            return;
-          }
-          const picked = pickMostRecentlyAccessedTab(
-            tabs.filter((tab) => isWebPageUrl(tab.url))
-          );
-          const pickedId = picked?.id;
-          if (!picked || pickedId === undefined) {
-            resolve(null);
-            return;
-          }
-          resolve(tabInfo(picked, pickedId));
-        });
-      };
-
       chrome.tabs.query(
         {
           active: true,
@@ -120,25 +101,16 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             return;
           }
           const [tab] = result;
-          const id = tab?.id;
-          if (id === undefined) {
+          if (tab?.id === undefined || tab.active === false) {
             resolve(null);
             return;
           }
-          const url = tab?.url;
-          if (options?.fallbackToWebTab === false && !isWebPageUrl(url)) {
-            resolve(null);
+          const { id, pendingUrl, url } = tab;
+          if (url?.startsWith("file://") || isWebPageUrl(url)) {
+            resolve(tabInfo(tab, id));
             return;
           }
-          if (
-            url === undefined ||
-            url.startsWith(extensionUrlPrefix) ||
-            url.startsWith("chrome://")
-          ) {
-            resolveFromWebTabs();
-            return;
-          }
-          resolve(tabInfo(tab, id));
+          resolve({ id, ...(isWebPageUrl(pendingUrl) && { pendingUrl }) });
         }
       );
     }, "タブ情報の取得に失敗しました");
@@ -192,7 +164,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     if (Result.isFailure(activeTab)) {
       return activeTab;
     }
-    return Result.succeed(activeTab.value?.id ?? null);
+    const tab = activeTab.value;
+    return tab?.pendingUrl
+      ? Result.fail(t("popup.summaryTarget.loading"))
+      : Result.succeed(tab?.url ? tab.id : null);
   };
 
   const getSearchResultTabId: PopupRuntime["getSearchResultTabId"] =
@@ -220,6 +195,14 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       return Result.fail(
         "拡張機能として開いてください（chrome-extension://...）"
       );
+    }
+
+    const activeTabId = await getActiveTabId();
+    if (Result.isFailure(activeTabId)) {
+      return activeTabId;
+    }
+    if (activeTabId.value !== tabId) {
+      return Result.fail(t("tablePane.errors.reloadTabMissing"));
     }
 
     return await wrapChromeApi<void>((resolve, reject) => {

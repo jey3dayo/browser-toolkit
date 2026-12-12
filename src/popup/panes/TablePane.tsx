@@ -77,6 +77,7 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     focusDiagnosticRunning,
     focusDiagnosticSlow,
     focusDiagnosticBadgeVariant,
+    hasTarget,
     runFocusDiagnostic,
     requestFocusDiagnostic,
     reloadCurrentTab,
@@ -102,6 +103,10 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     t("tablePane.status.focus", { count: focusPatterns.length }),
     focusDiagnostic?.label ?? t("tablePane.diagnostic.pending"),
   ].join(" · ");
+  const sortHint =
+    focusDiagnosticRunning || !focusDiagnostic
+      ? t("popup.currentTabReading")
+      : focusDiagnostic.description;
 
   const handleEnableNow = useCallback(() => {
     enableNow().catch(() => {});
@@ -123,14 +128,23 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     <PaneCard className="table-pane">
       <TablePaneHeader>
         <TablePaneHeading>
-          <Button
-            data-testid="enable-table-sort"
-            onClick={handleEnableNow}
-            type="button"
-            variant="primary"
-          >
-            {t("tablePane.enableCurrentTab")}
-          </Button>
+          {hasTarget ? (
+            <Button
+              data-testid="enable-table-sort"
+              onClick={handleEnableNow}
+              type="button"
+              variant="primary"
+            >
+              {t("tablePane.enableCurrentTab")}
+            </Button>
+          ) : (
+            <Hint role="status">
+              {sortHint}
+              {focusDiagnostic?.retryable &&
+                !focusDiagnosticRunning &&
+                ` ${t("tablePane.retrySort")}`}
+            </Hint>
+          )}
         </TablePaneHeading>
 
         <TablePaneStatus>{statusLabel}</TablePaneStatus>
@@ -187,7 +201,6 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
           onReloadCurrentTab={handleReloadCurrentTab}
         />
 
-        <Hint as="div">{t("tablePane.focus.reloadHint")}</Hint>
         <PatternAddForm
           buttonTestId="focus-pattern-add"
           errorMessage={focusPatternAddError ?? undefined}

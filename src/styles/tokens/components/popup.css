@@ -271,11 +271,33 @@
   inset: 50% auto auto 50%;
   z-index: 1251;
   width: min(28rem, calc(100% - var(--spacing-xl) * 2));
+  max-height: calc(100% - var(--spacing-xl) * 2);
   padding: var(--spacing-xl);
+  overflow: auto;
   color: var(--color-text);
+  overflow-wrap: anywhere;
   background: var(--color-surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-elevation);
   transform: translate(-50%, -50%);
+}
+
+.confirm-dialog .confirm-dialog-url {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: 4lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.summary-run-controls {
+  position: relative;
+}
+
+.summary-run-status:not(:empty) {
+  margin-top: var(--spacing-xs);
+  color: var(--color-text-muted);
 }

@@ -167,9 +167,7 @@ describe("Notion clip pane", () => {
     await click(CHOOSE_ARTICLES);
     expect(heading()).toBe("記事一覧");
     expect(dom.window.document.activeElement?.tagName).toBe("H2");
-    expect(runtime.getActiveTab).toHaveBeenCalledWith({
-      fallbackToWebTab: false,
-    });
+    expect(runtime.getActiveTab).toHaveBeenCalledWith();
     expect(requests).toHaveBeenCalledWith({
       action: "notionGetDatabaseSchema",
       databaseId: DATABASE,
@@ -1180,9 +1178,7 @@ describe("Notion clip pane", () => {
     expect(dom.window.document.body.textContent).toContain(
       "タイトルと URL は手入力できます"
     );
-    expect(runtime.getActiveTab).toHaveBeenCalledWith({
-      fallbackToWebTab: false,
-    });
+    expect(runtime.getActiveTab).toHaveBeenCalledWith();
   });
 
   it("permits the existing web-tab fallback on Options without showing the tab it read from", async () => {

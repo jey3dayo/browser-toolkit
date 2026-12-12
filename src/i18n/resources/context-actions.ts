@@ -58,7 +58,7 @@ export const actions = {
 
 export const calendarPane = {
   description:
-    "選択範囲があれば優先し、なければページ本文からイベントを抽出します。",
+    "選択したテキストからイベントを抽出します。ページ本文を使う場合は、AI に送信する前に確認します。",
   errors: {
     calendarUrlMissing: "カレンダーの登録リンクが見つかりません",
     clipboardUnavailable: "この環境ではクリップボードにコピーできません",

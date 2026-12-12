@@ -53,7 +53,7 @@ function readClipTab(
     return runtime.getTab(clipTabId);
   }
   return surface === "popup"
-    ? runtime.getActiveTab({ fallbackToWebTab: false })
+    ? runtime.getActiveTab()
     : runtime.getRecentWebTab();
 }
 

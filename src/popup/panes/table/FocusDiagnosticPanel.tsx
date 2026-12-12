@@ -1,5 +1,10 @@
 import { cva } from "class-variance-authority";
-import type { ComponentPropsWithoutRef } from "react";
+import {
+  type ComponentPropsWithoutRef,
+  type ComponentPropsWithRef,
+  useCallback,
+  useRef,
+} from "react";
 import { Badge, type BadgeProps } from "@/components/shared/Badge";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, RowBetween, Stack } from "@/components/shared/Layout";
@@ -18,6 +23,7 @@ export type FocusDiagnosticView = {
   matchedPattern: string | null;
   label: string;
   description: string;
+  retryable?: boolean;
 };
 
 export type FocusDiagnosticBadgeVariant = BadgeProps["variant"];
@@ -27,7 +33,7 @@ export const FOCUS_DIAGNOSTIC_SLOW_MS = 300;
 function FocusDiagnosticDescription({
   className,
   ...props
-}: ComponentPropsWithoutRef<"p">): React.JSX.Element {
+}: ComponentPropsWithRef<"p">): React.JSX.Element {
   return (
     <p
       className={cva("focus-diagnostic-description")({ className })}
@@ -127,6 +133,23 @@ export function FocusDiagnosticPanel({
   onRefresh,
   onReloadCurrentTab,
 }: FocusDiagnosticPanelProps): React.JSX.Element {
+  const descriptionRef = useRef<HTMLParagraphElement>(null);
+  const refreshRef = useCallback((button: HTMLElement | null) => {
+    if (!button) {
+      return;
+    }
+    return () => {
+      const doc = button.ownerDocument;
+      if (doc.activeElement === button) {
+        queueMicrotask(() => {
+          if (!button.isConnected && doc.activeElement === doc.body) {
+            descriptionRef.current?.focus();
+          }
+        });
+      }
+    };
+  }, []);
+
   return (
     <FocusDiagnosticPanelRoot>
       <RowBetween>
@@ -141,38 +164,45 @@ export function FocusDiagnosticPanel({
             >
               {focusDiagnostic?.label ?? t("tablePane.diagnostic.pending")}
             </Badge>
-            <FocusDiagnosticUrl data-testid="focus-diagnostic-summary">
-              {focusDiagnostic?.currentUrl ??
-                t("tablePane.diagnostic.pendingUrl")}
-            </FocusDiagnosticUrl>
+            {(!focusDiagnostic || focusDiagnostic.currentUrl) && (
+              <FocusDiagnosticUrl data-testid="focus-diagnostic-summary">
+                {focusDiagnostic?.currentUrl ??
+                  t("tablePane.diagnostic.pendingUrl")}
+              </FocusDiagnosticUrl>
+            )}
           </FocusDiagnosticSummary>
         </Stack>
-        <FocusDiagnosticActions>
-          <Button
-            data-testid="focus-diagnostic-refresh"
-            disabled={focusDiagnosticRunning}
-            onClick={onRefresh}
-            size="small"
-            type="button"
-            variant="ghost"
-          >
-            {t("tablePane.diagnostic.refresh")}
-          </Button>
-          {focusDiagnostic?.kind === "reload-required" ? (
+        {(typeof focusDiagnostic?.tabId === "number" ||
+          focusDiagnostic?.retryable) && (
+          <FocusDiagnosticActions>
             <Button
-              data-testid="focus-diagnostic-reload"
-              onClick={onReloadCurrentTab}
+              data-testid="focus-diagnostic-refresh"
+              disabled={focusDiagnosticRunning}
+              focusableWhenDisabled
+              onClick={onRefresh}
+              ref={refreshRef}
               size="small"
               type="button"
-              variant="primary"
+              variant="ghost"
             >
-              {t("tablePane.diagnostic.reload")}
+              {t("tablePane.diagnostic.refresh")}
             </Button>
-          ) : null}
-        </FocusDiagnosticActions>
+            {focusDiagnostic.kind === "reload-required" && (
+              <Button
+                data-testid="focus-diagnostic-reload"
+                onClick={onReloadCurrentTab}
+                size="small"
+                type="button"
+                variant="primary"
+              >
+                {t("tablePane.diagnostic.reload")}
+              </Button>
+            )}
+          </FocusDiagnosticActions>
+        )}
       </RowBetween>
 
-      <FocusDiagnosticDescription>
+      <FocusDiagnosticDescription ref={descriptionRef} tabIndex={-1}>
         {focusDiagnostic?.description ??
           t("tablePane.diagnostic.defaultDescription")}
       </FocusDiagnosticDescription>

@@ -1,36 +1,48 @@
-import { storageLocalSet } from "@/storage/helpers";
-import { ignoreRejection } from "@/utils/ignore_rejection";
+import { SELECTED_TEXT_CACHE_TIMEOUT_MS } from "@/constants/timeouts";
 
-/**
- * 現在の選択範囲をキャッシュに書き込む。
- * selectedTextOrigin を添えることで、消費側は同じ origin のページでのみ
- * キャッシュを fallback に使う。合成 mouseup では書き込まない。
- */
+const selections = new WeakMap<
+  Document,
+  { text: string; url: string; selectedAt: number }
+>();
+
 export function cacheCurrentSelection(): void {
-  const selectedText = window.getSelection()?.toString().trim() ?? "";
-  if (!selectedText) {
-    return;
+  const text = window.getSelection()?.toString().trim();
+  if (text) {
+    selections.set(document, {
+      selectedAt: Date.now(),
+      text,
+      url: window.location.href,
+    });
   }
-  // file: などの opaque origin は "null" と直列化され、別ページの
-  // キャッシュと区別が付かないため書き込まない
-  if (window.location.origin === "null") {
-    return;
+}
+
+export function getCachedSelection(): string | null {
+  const selection = selections.get(document);
+  if (!selection) {
+    return null;
   }
-  ignoreRejection(
-    storageLocalSet({
-      selectedText,
-      selectedTextOrigin: window.location.origin,
-      selectedTextUpdatedAt: Date.now(),
-    }),
-    "content: store selected text"
-  );
+  const age = Date.now() - selection.selectedAt;
+  if (
+    selection.url !== window.location.href ||
+    age < 0 ||
+    age > SELECTED_TEXT_CACHE_TIMEOUT_MS
+  ) {
+    selections.delete(document);
+    return null;
+  }
+  return selection.text;
 }
 
 export function setupSelectionCache(): void {
-  document.addEventListener("mouseup", (event) => {
-    if (!event.isTrusted) {
-      return;
+  const cachedDocument = document;
+  const clearSelection = (): void => {
+    selections.delete(cachedDocument);
+  };
+  window.addEventListener("pagehide", clearSelection);
+  window.navigation?.addEventListener("currententrychange", clearSelection);
+  cachedDocument.addEventListener("mouseup", (event) => {
+    if (event.isTrusted) {
+      cacheCurrentSelection();
     }
-    cacheCurrentSelection();
   });
 }

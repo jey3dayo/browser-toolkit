@@ -309,6 +309,9 @@ export const WithDescription: Story = {
       other.querySelector(".mbu-select-item-description")?.textContent
     ).toBe("プロパティに加えて、ページの本文も保存します。");
 
+    await waitFor(() => {
+      expect(getComputedStyle(other).pointerEvents).not.toBe("none");
+    });
     await userEvent.click(other);
     await waitFor(() => {
       expect(trigger.textContent).toContain("Web ページ");

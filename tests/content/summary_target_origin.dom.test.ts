@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSummaryTargetText } from "@/content/summary-target";
 import { createChromeStub } from "../helpers/chromeStub";
 
-describe("cached selection origin binding", () => {
+describe("legacy selection storage", () => {
   let dom: JSDOM;
 
   beforeEach(() => {
@@ -42,15 +42,14 @@ describe("cached selection origin binding", () => {
     };
   }
 
-  it("uses the cache when origin matches", async () => {
+  it("does not reuse legacy selection even when the origin matches", async () => {
     stubCachedSelection(
       freshPayload({ selectedTextOrigin: "https://viewer.example" })
     );
 
     const target = await getSummaryTargetText();
 
-    expect(target.source).toBe("selection");
-    expect(target.text).toBe("fresh selection");
+    expect(target.source).toBe("page");
     expect(target.url).toBe("https://viewer.example/page");
   });
 

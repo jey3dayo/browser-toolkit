@@ -183,9 +183,39 @@ export const popup = {
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
     invalidResultFormat: "結果の形式が不正です",
   },
+  currentTabReadFailed: "現在のタブの情報を取得できませんでした。",
+  currentTabReading: "現在のタブの情報を確認しています…",
+  currentTabUnavailable:
+    "対象ページを開いて、ポップアップを開き直してください。",
+  retryTabRead: "タブ情報を再取得",
   summaryTarget: {
-    activeTabMissing: "有効なタブが見つかりません",
-    fetchFailed: "対象テキストの取得に失敗しました",
+    activeTabMissing:
+      "対象の Web ページを表示して、ポップアップを開き直してください。",
+    cancel: "キャンセル",
+    checking: "対象を確認中…",
+    confirmCalendarPageDescription:
+      "抽出のため、本文・タイトル・URL を設定中の AI に送信します。カレンダーへの登録は抽出後に操作できます。",
+    confirmPageDescription:
+      "本文を設定中の AI に送信します。アクションによってページのタイトルや URL も含まれます。",
+    confirmPageTitle: "ページ本文を AI に送信しますか？",
+    documentCheckTimedOut:
+      "対象ページの応答がありません。ページの読み込みを確認して、もう一度実行してください。",
+    emptyText:
+      "ページに送信できる本文がありません。テキストを選択して再試行してください。",
+    fetchFailed:
+      "対象テキストを読み取れませんでした。テキストを選択し直して実行してください。",
+    loading: "ページの読み込みが終わってから、もう一度実行してください。",
+    moreUrl: "スクロールして URL の全文を確認できます。",
+    pageUrl: "対象ページの URL",
+    reloadPage: "ページを再読み込みしてください。",
+    sendPage: "本文を送信",
+    tabLookupFailed:
+      "現在のタブの情報を取得できませんでした。同じ操作をもう一度実行してください。",
+    targetChanged:
+      "対象ページが変わりました。新しい対象で実行し直してください。",
+    targetReadTimedOut:
+      "対象テキストを取得できませんでした。ページの読み込みを確認して、もう一度実行してください。",
+    waitingForResult: "結果を待っています。",
   },
   tokenGuard: {
     loadFailed: "AI設定の読み込みに失敗しました。",

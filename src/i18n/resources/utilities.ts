@@ -32,6 +32,7 @@ export const createLink = {
   success: {
     copied: "コピーしました",
   },
+  tabUnavailable: "このタブはリンク情報の自動取得に対応していません。",
   title: "リンク作成",
 } as const;
 

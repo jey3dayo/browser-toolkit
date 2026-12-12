@@ -9,6 +9,7 @@ import { CalendarOutputPanel } from "@/popup/panes/calendar/CalendarOutputPanel"
 import { CalendarTargetsField } from "@/popup/panes/calendar/CalendarTargetsField";
 import { useCalendarRun } from "@/popup/panes/calendar/useCalendarRun";
 import { useCalendarTargets } from "@/popup/panes/calendar/useCalendarTargets";
+import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 
 export type CalendarPaneProps = PopupPaneBaseProps & {
@@ -33,6 +34,10 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
     canCopyOutput,
     canOpenCalendar,
     canDownloadIcs,
+    confirmation,
+    busy,
+    progressStartedAt,
+    statusMessage,
     runCalendar,
     copyOutput,
     openCalendar,
@@ -58,9 +63,12 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
     openCalendar();
   }, [openCalendar]);
 
-  const handleRun = useCallback(() => {
-    runCalendar().catch(() => {});
-  }, [runCalendar]);
+  const handleRun = useCallback(
+    (trigger: HTMLElement) => {
+      runCalendar(trigger).catch(() => {});
+    },
+    [runCalendar]
+  );
 
   return (
     <PaneCard className="settings-surface calendar-settings-pane">
@@ -86,20 +94,29 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
           onToggle={toggleTarget}
         />
 
-        <CalendarActionButtons
-          copyState={{ enabled: canCopyOutput }}
-          googleState={{ enabled: canOpenCalendar, visible: hasGoogle }}
-          icsState={{ enabled: canDownloadIcs, visible: hasIcs }}
-          onCopy={handleCopy}
-          onDownloadIcs={handleDownloadIcs}
-          onOpenCalendar={handleOpenCalendar}
-          onRun={handleRun}
-        />
+        <div className="summary-run-controls">
+          <CalendarActionButtons
+            busy={busy}
+            copyState={{ enabled: canCopyOutput }}
+            googleState={{ enabled: canOpenCalendar, visible: hasGoogle }}
+            icsState={{ enabled: canDownloadIcs, visible: hasIcs }}
+            onCopy={handleCopy}
+            onDownloadIcs={handleDownloadIcs}
+            onOpenCalendar={handleOpenCalendar}
+            onRun={handleRun}
+          />
+          <SummaryRunStatus
+            message={statusMessage}
+            progressStartedAt={progressStartedAt}
+          />
+        </div>
       </section>
 
+      {confirmation}
       <CalendarOutputPanel
         outputTitle={outputTitle}
         outputValue={outputValue}
+        running={output.status === "running"}
       />
     </PaneCard>
   );

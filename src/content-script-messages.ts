@@ -1,3 +1,4 @@
+import type { Result } from "@praha/byethrow";
 import type { ExtractedEvent, SummarySource } from "@/shared_types";
 
 export type SummaryTarget = {
@@ -12,10 +13,18 @@ type ShowNotificationMessage = {
   message: string;
 };
 
-type GetSummaryTargetTextMessage = {
+export type GetSummaryTargetTextMessage = {
   action: "getSummaryTargetText";
   ignoreSelection?: boolean;
+  includeDocumentId?: boolean;
 };
+
+export type GetSummaryDocumentIdMessage = { action: "getSummaryDocumentId" };
+
+export type TrackedSummaryTargetResponse = Result.Result<
+  { documentId: string; target: SummaryTarget },
+  "fetchFailed"
+>;
 
 type CopyToClipboardMessage = {
   action: "copyToClipboard";
@@ -63,6 +72,7 @@ export type SearchBlocklistDiagnosticsResponse =
 export type ContentScriptMessage =
   | ShowNotificationMessage
   | GetSummaryTargetTextMessage
+  | GetSummaryDocumentIdMessage
   | CopyToClipboardMessage
   | PasteTemplateMessage
   | ActionOverlayRequest

@@ -8,12 +8,14 @@ type Props = {
   title: string;
   value: string;
   canCopy: boolean;
+  running?: boolean;
+  showEmpty?: boolean;
   onCopy: () => void;
 };
 
 export function ActionOutputPanel(props: Props): React.JSX.Element {
   return (
-    <OutputPanel>
+    <OutputPanel aria-busy={props.running}>
       <RowBetween>
         <MetaTitle>{props.title}</MetaTitle>
         <ButtonRow>
@@ -29,7 +31,10 @@ export function ActionOutputPanel(props: Props): React.JSX.Element {
           </Button>
         </ButtonRow>
       </RowBetween>
-      {props.value ? (
+      {props.running && (
+        <EmptyMessage>{t("popup.summaryTarget.waitingForResult")}</EmptyMessage>
+      )}
+      {!props.running && props.value && (
         <Textarea
           data-testid="action-output"
           readOnly
@@ -37,7 +42,8 @@ export function ActionOutputPanel(props: Props): React.JSX.Element {
           value={props.value}
           variant="summary"
         />
-      ) : (
+      )}
+      {!(props.running || props.value) && props.showEmpty !== false && (
         <EmptyMessage data-testid="action-output-empty">
           {t("actions.output.empty")}
         </EmptyMessage>

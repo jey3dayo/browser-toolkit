@@ -51,27 +51,11 @@ export function useFocusPatterns(
 
   useEffect(() => {
     let cancelled = false;
-    let focusPatternsHydrated = false;
-
-    const diagnoseIfVisible = (): void => {
-      if (!focusPatternsHydrated) {
-        return;
-      }
-      if (window.location.hash !== "#pane-table") {
-        return;
-      }
-      requestFocusDiagnostic(false);
-    };
-
     const markFocusPatternsHydrated = (): void => {
-      if (cancelled) {
-        return;
+      if (!cancelled) {
+        requestFocusDiagnostic(false);
       }
-      focusPatternsHydrated = true;
-      diagnoseIfVisible();
     };
-
-    window.addEventListener("hashchange", diagnoseIfVisible);
 
     (async () => {
       const data = await props.runtime.storageSyncGet([
@@ -101,7 +85,6 @@ export function useFocusPatterns(
 
     return () => {
       cancelled = true;
-      window.removeEventListener("hashchange", diagnoseIfVisible);
     };
   }, [
     props.runtime,
@@ -135,16 +118,6 @@ export function useFocusPatterns(
       return;
     }
 
-    let addSuccessMessage = t("tablePane.success.added");
-    const activeTab = await props.runtime.getActiveTab();
-    if (
-      Result.isSuccess(activeTab) &&
-      activeTab.value?.url &&
-      props.runtime.matchesFocusOverridePatterns([raw], activeTab.value.url)
-    ) {
-      addSuccessMessage = t("tablePane.success.addedReload");
-    }
-
     const next = [...focusPatterns, raw];
     const saved = await persistWithRollback({
       applyNext: () => {
@@ -154,9 +127,6 @@ export function useFocusPatterns(
       onFailure: () => {
         props.notify.error(t("tablePane.errors.addFailed"));
       },
-      onSuccess: () => {
-        props.notify.success(addSuccessMessage);
-      },
       persist: () =>
         props.runtime.storageSyncSet({ focusOverridePatterns: next }),
       rollback: () => {
@@ -164,9 +134,23 @@ export function useFocusPatterns(
       },
     });
 
-    if (saved) {
-      await runFocusDiagnostic(false);
+    if (!saved) {
+      return;
     }
+    syncFocusPatternsRef(next);
+    const activeTab = await props.runtime
+      .getActiveTab()
+      .catch(() => Result.succeed(null));
+    const tab = Result.isSuccess(activeTab) ? activeTab.value : null;
+    const url = tab?.pendingUrl ? undefined : tab?.url;
+    props.notify.success(
+      t(
+        url && props.runtime.matchesFocusOverridePatterns([raw], url)
+          ? "tablePane.success.addedReload"
+          : "tablePane.success.added"
+      )
+    );
+    await runFocusDiagnostic(false);
   };
 
   const removeFocusPattern = async (pattern: string): Promise<void> => {

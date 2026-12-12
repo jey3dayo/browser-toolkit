@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { useCallback } from "react";
-import { Button } from "@/components/shared/Button";
+import { useCallback, useRef } from "react";
+import { Button, type ButtonProps } from "@/components/shared/Button";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
 
@@ -66,9 +66,13 @@ export function DrawerDialog({
 
 type ConfirmDialogProps = {
   cancelLabel: string;
+  cancelVariant?: ButtonProps["variant"];
+  children?: React.ReactNode;
   confirmLabel: string;
+  confirmVariant?: ButtonProps["variant"];
   description: string;
   finalFocus?: React.ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
+  focusCancel?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   open: boolean;
@@ -77,14 +81,19 @@ type ConfirmDialogProps = {
 
 export function ConfirmDialog({
   cancelLabel,
+  cancelVariant = "ghost",
+  children,
   confirmLabel,
+  confirmVariant = "danger",
   description,
   finalFocus,
+  focusCancel,
   onCancel,
   onConfirm,
   open,
   title,
 }: ConfirmDialogProps): React.JSX.Element {
+  const cancelRef = useRef<HTMLElement | null>(null);
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       if (!nextOpen) {
@@ -99,17 +108,24 @@ export function ConfirmDialog({
         <BaseDialog.Backdrop className="confirm-dialog-backdrop" />
         <BaseDialog.Popup
           finalFocus={finalFocus}
+          initialFocus={focusCancel ? cancelRef : undefined}
           render={<Stack className="confirm-dialog" />}
         >
           <BaseDialog.Title render={<PaneTitle />}>{title}</BaseDialog.Title>
           <BaseDialog.Description render={<Hint />}>
             {description}
           </BaseDialog.Description>
+          {children}
           <ButtonRow>
-            <Button onClick={onCancel} type="button" variant="ghost">
+            <Button
+              onClick={onCancel}
+              ref={cancelRef}
+              type="button"
+              variant={cancelVariant}
+            >
               {cancelLabel}
             </Button>
-            <Button onClick={onConfirm} type="button" variant="danger">
+            <Button onClick={onConfirm} type="button" variant={confirmVariant}>
               {confirmLabel}
             </Button>
           </ButtonRow>

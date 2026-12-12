@@ -38,7 +38,7 @@ export function useDomainPatterns(
     }
     const tabId = tabIdResult.value;
     if (tabId === null) {
-      props.notify.error(t("tablePane.errors.activeTabMissing"));
+      props.notify.error(t("popup.currentTabUnavailable"));
       return;
     }
 

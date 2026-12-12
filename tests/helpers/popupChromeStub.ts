@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import { vi } from "vitest";
 
 export type PopupChromeStub = {
@@ -117,20 +118,36 @@ export function createPopupChromeStub(): PopupChromeStub {
       ),
       sendMessage: vi.fn((...args: unknown[]) => {
         clearError();
-        const callback = args.find((item) => typeof item === "function") as
-          | ((resp: unknown) => void)
-          | undefined;
+        const callback = args.find((item) => typeof item === "function");
         if (!callback) {
           return;
         }
-        const message = args[1] as { action?: unknown } | undefined;
-        if (message?.action === "getSummaryTargetText") {
-          callback({
+        const [, message] = args;
+        if (!(typeof message === "object" && message && "action" in message)) {
+          callback({ ok: true });
+          return;
+        }
+        if (message.action === "getSummaryDocumentId") {
+          callback(
+            Result.succeed({
+              documentId: "stub-document",
+              url: "https://example.com/",
+            })
+          );
+          return;
+        }
+        if (message.action === "getSummaryTargetText") {
+          const target = {
             source: "selection",
             text: "stub selection",
             title: "stub title",
-            url: "https://example.com",
-          });
+            url: "https://example.com/",
+          };
+          callback(
+            "includeDocumentId" in message && message.includeDocumentId
+              ? Result.succeed({ documentId: "stub-document", target })
+              : target
+          );
           return;
         }
         callback({ ok: true });

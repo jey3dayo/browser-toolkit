@@ -20,7 +20,6 @@ export const tablePane = {
       noPatterns: "まだフォーカス維持パターンが登録されていません",
       reloadRequired:
         "登録済みパターンに一致していますが、まだ反映されていません。再読み込みすると反映されます",
-      urlUnavailable: "現在のタブのURLを確認できませんでした",
     },
     eyebrow: "現在のタブ診断",
     labels: {
@@ -46,7 +45,6 @@ export const tablePane = {
   },
   enableCurrentTab: "このタブで有効化",
   errors: {
-    activeTabMissing: "有効なタブが見つかりません",
     addFailed: "追加に失敗しました",
     deleteFailed: "削除に失敗しました",
     patternRequired: "パターンを入力してください",
@@ -57,13 +55,12 @@ export const tablePane = {
     description:
       "タブを切り替えても、常に表示中として扱いたいサイトを登録できます",
     listAria: "フォーカス維持の登録済みパターン",
-    reloadHint:
-      "パターンを追加したあと、現在のタブが対象なら再読み込みすると反映されます",
     title: "フォーカス維持",
   },
   info: {
     duplicate: "すでに追加されています",
   },
+  retrySort: "下の「再診断」から確認できます。",
   rowFilter: {
     aria: "{{pattern}}の行フィルタリング",
     tooltip: "0円・ハイフン・空白・N/A の行を非表示にします",
