@@ -10,6 +10,7 @@ import {
   useChatGptAccount,
 } from "@/popup/panes/settings/useChatGptAccount";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import type { AiProvider } from "@/schemas/provider";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 function runSafely(action: () => Promise<void>): () => void {
@@ -85,9 +86,11 @@ function StatusBody({
 
 function Actions({
   account,
+  actionRef,
   disabled,
 }: {
   account: UseChatGptAccount;
+  actionRef?: React.Ref<HTMLElement>;
   disabled?: boolean;
 }): React.JSX.Element {
   const { auth, opening, busy } = account;
@@ -100,6 +103,7 @@ function Actions({
           data-testid="chatgpt-test"
           disabled={disabled || busy}
           onClick={runSafely(account.testConnection)}
+          ref={disabled || busy ? undefined : actionRef}
           type="button"
           variant="ghost"
         >
@@ -137,6 +141,7 @@ function Actions({
         data-testid="chatgpt-sign-in"
         disabled={disabled || opening || auth === null}
         onClick={handleSignIn}
+        ref={disabled || opening || auth === null ? undefined : actionRef}
         type="button"
         variant={variant}
       >
@@ -147,7 +152,12 @@ function Actions({
 }
 
 export function SettingsChatGptAccountSection(
-  props: PopupPaneBaseProps & { busy?: boolean; disabled?: boolean }
+  props: PopupPaneBaseProps & {
+    actionRef?: React.Ref<HTMLElement>;
+    busy?: boolean;
+    disabled?: boolean;
+    onProviderMismatch?: (provider: AiProvider) => void;
+  }
 ): React.JSX.Element {
   const account = useChatGptAccount(props);
 
@@ -171,7 +181,11 @@ export function SettingsChatGptAccountSection(
           </div>
         </div>
       </Fieldset>
-      <Actions account={account} disabled={props.disabled} />
+      <Actions
+        account={account}
+        actionRef={props.actionRef}
+        disabled={props.disabled}
+      />
     </SettingsPaneCard>
   );
 }

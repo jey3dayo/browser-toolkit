@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect } from "react";
 import { Button } from "@/components/shared/Button";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { RadioFieldset } from "@/components/shared/RadioFieldset";
@@ -21,6 +21,12 @@ export type SettingsProviderSectionProps = {
   disabled: boolean;
   status: SettingsStatus;
   failure: ProviderChange | null;
+  groupRef: React.RefObject<HTMLDivElement | null>;
+  providerMismatch: boolean;
+  reloadButtonRef: React.RefObject<HTMLElement | null>;
+  reloadDisabled: boolean;
+  reloading: boolean;
+  selectionKnown: boolean;
   changeProvider: (value: AiProvider) => Promise<void>;
   reloadSettings: () => void;
 };
@@ -36,13 +42,22 @@ export function SettingsProviderSection({
   disabled,
   status,
   failure,
+  groupRef,
+  providerMismatch,
+  reloadButtonRef,
+  reloadDisabled,
+  reloading,
+  selectionKnown,
   changeProvider,
   reloadSettings,
 }: SettingsProviderSectionProps): React.JSX.Element {
-  const radioGroup = useRef<HTMLDivElement>(null);
   const loadFailed = status === "loadFailed";
   const progress =
-    status === "ready" || loadFailed ? undefined : t(PROGRESS_LABELS[status]);
+    status === "ready" || loadFailed
+      ? undefined
+      : t(PROGRESS_LABELS[status], {
+          provider: PROVIDER_CONFIGS[provider].label,
+        });
   const error =
     failure &&
     t(
@@ -56,13 +71,21 @@ export function SettingsProviderSection({
     );
 
   useLayoutEffect(() => {
-    const group = radioGroup.current;
+    const group = groupRef.current;
     if (failure && group?.contains(document.activeElement)) {
       group
         .querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
         ?.focus();
     }
-  }, [failure]);
+  }, [failure, groupRef]);
+
+  const providerMessage =
+    providerMismatch && !reloading
+      ? t("settings.errors.providerMismatch")
+      : error;
+  const recoveryMessage = loadFailed
+    ? t("settings.errors.loadFailed")
+    : providerMessage;
 
   const handleValueChange = useCallback(
     (value: string) => {
@@ -76,7 +99,10 @@ export function SettingsProviderSection({
 
   return (
     <SettingsPaneCard section="provider">
-      <div aria-busy={progress !== undefined} ref={radioGroup}>
+      <div
+        aria-busy={status === "loading" || status === "savingProvider"}
+        ref={groupRef}
+      >
         <RadioFieldset
           disabled={disabled}
           groups={[
@@ -90,20 +116,24 @@ export function SettingsProviderSection({
           legend={t("settings.provider")}
           name="aiProvider"
           onValueChange={handleValueChange}
-          value={provider}
+          value={selectionKnown ? provider : ""}
         />
       </div>
-      <div className="mbu-overlay-status" role="status">
+      <div className="settings-operation-status" role="status">
         <ProgressStatus key={progress} label={progress} />
-        {loadFailed || error ? (
-          <Hint className="hint--danger">
-            {loadFailed ? t("settings.errors.loadFailed") : error}
-          </Hint>
+        {recoveryMessage ? (
+          <Hint className="hint--danger">{recoveryMessage}</Hint>
         ) : null}
       </div>
-      {loadFailed ? (
+      {loadFailed || reloading || providerMismatch ? (
         <div>
-          <Button onClick={reloadSettings} type="button" variant="outline">
+          <Button
+            aria-disabled={reloadDisabled || undefined}
+            onClick={reloadDisabled ? undefined : reloadSettings}
+            ref={reloadButtonRef}
+            type="button"
+            variant="outline"
+          >
             {t("settings.reload")}
           </Button>
         </div>

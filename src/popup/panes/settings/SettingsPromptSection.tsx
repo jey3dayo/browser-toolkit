@@ -9,6 +9,7 @@ import { t } from "@/i18n";
 import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
 
 export type SettingsPromptSectionProps = {
+  disabled: boolean;
   customPrompt: string;
   setCustomPrompt: (value: string) => void;
   promptInputId: string;
@@ -17,6 +18,7 @@ export type SettingsPromptSectionProps = {
 };
 
 export function SettingsPromptSection({
+  disabled,
   customPrompt,
   setCustomPrompt,
   promptInputId,
@@ -44,6 +46,7 @@ export function SettingsPromptSection({
           <Field htmlFor={promptInputId} label={t("settings.customPrompt")}>
             <Textarea
               data-testid="custom-prompt"
+              disabled={disabled}
               id={promptInputId}
               name="aiCustomPrompt"
               onChange={handlePromptChange}
@@ -57,6 +60,7 @@ export function SettingsPromptSection({
         <ButtonRow>
           <Button
             data-testid="prompt-save"
+            disabled={disabled}
             onClick={handleFormSubmit}
             type="button"
             variant="primary"
@@ -65,6 +69,7 @@ export function SettingsPromptSection({
           </Button>
           <Button
             data-testid="prompt-clear"
+            disabled={disabled}
             onClick={handleClearPrompt}
             type="button"
             variant="danger"

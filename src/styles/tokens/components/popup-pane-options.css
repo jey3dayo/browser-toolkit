@@ -380,6 +380,23 @@ input[type="checkbox"] {
   line-height: 1.55;
 }
 
+.settings-operation-status {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  min-block-size: 1.55em;
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.settings-pane-card[data-section="model"]
+  .mbu-select-trigger[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: var(--button-disabled-opacity);
+}
+
 .settings-pane-card .button-row {
   flex-wrap: wrap;
   gap: 8px;

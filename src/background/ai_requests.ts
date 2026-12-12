@@ -18,7 +18,6 @@ import { normalizeEvent } from "@/background/calendar";
 import type { ChatMessage } from "@/background/runtime_types";
 import { storageLocalGetTyped } from "@/background/storage";
 import type { SummaryTarget } from "@/background/types";
-import { t } from "@/i18n";
 import {
   EXTRACTED_EVENT_JSON_SCHEMA,
   ExtractedEventSchema,
@@ -29,6 +28,7 @@ import {
   isApiKeyProvider,
   safeParseAiProvider,
 } from "@/schemas/provider";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import type { ExtractedEvent } from "@/shared_types";
 
 const MAX_CHAT_TURNS = 20;
@@ -140,7 +140,7 @@ export async function testAiToken(
 
   const provider = safeParseAiProvider(storage.aiProvider) ?? "openai";
   if (provider !== expectedProvider) {
-    return Result.fail(t("settings.errors.providerChanged"));
+    return Result.fail(AI_TOKEN_PROVIDER_CHANGED);
   }
 
   let effectiveStorage = storage;

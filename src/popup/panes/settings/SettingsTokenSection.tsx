@@ -18,6 +18,7 @@ export type SettingsTokenSectionProps = {
   disabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
+  providerKnown: boolean;
   token: string;
   setToken: (value: string) => void;
   showToken: boolean;
@@ -34,6 +35,7 @@ export function SettingsTokenSection({
   disabled,
   provider,
   providerConfigs,
+  providerKnown,
   token,
   setToken,
   showToken,
@@ -60,9 +62,13 @@ export function SettingsTokenSection({
     <SettingsPaneCard busy={busy} section="token">
       <Form onFormSubmit={handleSaveToken} variant="stack">
         <Fieldset
-          legend={t("settings.apiToken", {
-            provider: providerConfigs[provider].label,
-          })}
+          legend={
+            providerKnown
+              ? t("settings.apiToken", {
+                  provider: providerConfigs[provider].label,
+                })
+              : t("settings.apiTokenGeneric")
+          }
           spacing="stack"
         >
           <Field htmlFor={tokenInputId} label={t("settings.token")}>

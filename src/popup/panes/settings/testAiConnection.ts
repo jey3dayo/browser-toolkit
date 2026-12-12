@@ -2,13 +2,21 @@ import { Result } from "@praha/byethrow";
 import { t } from "@/i18n";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { TestAiTokenRequest, TestAiTokenResponse } from "@/popup/runtime";
-import { type AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
-import { isTestAiTokenResponse } from "@/schemas/test-ai-token-response";
+import {
+  type AiProvider,
+  isApiKeyProvider,
+  PROVIDER_CONFIGS,
+} from "@/schemas/provider";
+import {
+  AI_TOKEN_PROVIDER_CHANGED,
+  isTestAiTokenResponse,
+} from "@/schemas/test-ai-token-response";
 
 export async function testAiConnection(
   { runtime, notify }: PopupPaneBaseProps,
   provider: AiProvider,
-  token?: string
+  token?: string,
+  onProviderMismatch?: (provider: AiProvider) => void
 ): Promise<void> {
   const { label } = PROVIDER_CONFIGS[provider];
   const response = await runtime.sendMessageToBackground<
@@ -17,7 +25,7 @@ export async function testAiConnection(
   >({
     action: "testAiToken",
     provider,
-    ...(token ? { token } : {}),
+    ...(token && isApiKeyProvider(provider) ? { token } : {}),
   });
   let result: TestAiTokenResponse = Result.fail(
     t("settings.errors.invalidBackgroundResponse")
@@ -28,8 +36,15 @@ export async function testAiConnection(
     result = response.value;
   }
   if (Result.isFailure(result)) {
+    const mismatch = result.error === AI_TOKEN_PROVIDER_CHANGED;
+    if (mismatch && onProviderMismatch) {
+      onProviderMismatch(provider);
+      return;
+    }
     notify.error({
-      description: result.error,
+      description: mismatch
+        ? t("settings.errors.providerChanged")
+        : result.error,
       title: t("settings.errors.tokenTestFailed", { provider: label }),
     });
     return;

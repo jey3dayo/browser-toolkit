@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Accordion } from "@/components/shared/Accordion";
 import { PaneCard } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
@@ -22,39 +22,60 @@ export type SettingsPaneProps = PopupPaneBaseProps & {
 export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
   const { tokenFocusRequest } = props;
   const tokenInputRef = useRef<HTMLInputElement | null>(null);
-  const pendingTokenFocus = useRef(false);
+  const reloadButtonRef = useRef<HTMLElement | null>(null);
+  const providerGroupRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocus = useRef<"auth" | "provider" | null>(null);
+  const [accountAction, setAccountAction] = useState<HTMLElement | null>(null);
   const state = useSettingsState({
     notify: props.notify,
     runtime: props.runtime,
   });
-  const { aiControlsDisabled, authProvider } = state;
+  const { aiControlsDisabled, authProvider, providerMismatch, reloadSettings } =
+    state;
 
   useEffect(() => {
-    pendingTokenFocus.current = !!tokenFocusRequest;
-    if (!tokenFocusRequest) {
-      return;
-    }
+    pendingFocus.current = tokenFocusRequest ? "auth" : null;
+  }, [tokenFocusRequest]);
+
+  useEffect(() => {
     const cancel = (event: FocusEvent) => {
-      if (event.target !== tokenInputRef.current) {
-        pendingTokenFocus.current = false;
+      if (
+        event.target !== reloadButtonRef.current &&
+        event.target !== document.body
+      ) {
+        pendingFocus.current = null;
       }
     };
     document.addEventListener("focusin", cancel);
     return () => document.removeEventListener("focusin", cancel);
-  }, [tokenFocusRequest]);
+  }, []);
+
+  const handleReload = useCallback(() => {
+    if (document.activeElement === reloadButtonRef.current) {
+      pendingFocus.current ??= providerMismatch ? "auth" : "provider";
+    }
+    reloadSettings();
+  }, [providerMismatch, reloadSettings]);
 
   useEffect(() => {
-    if (
-      !(tokenFocusRequest && pendingTokenFocus.current) ||
-      aiControlsDisabled
-    ) {
+    if (!pendingFocus.current || aiControlsDisabled) {
       return;
     }
-    pendingTokenFocus.current = false;
-    if (authProvider !== "chatgpt") {
-      tokenInputRef.current?.focus();
+    const authAction =
+      authProvider === "chatgpt" ? accountAction : tokenInputRef.current;
+    const target =
+      pendingFocus.current === "provider"
+        ? providerGroupRef.current?.querySelector<HTMLElement>(
+            '[role="radio"][aria-checked="true"]'
+          )
+        : authAction;
+    if (target) {
+      target.focus();
+      if (document.activeElement === target) {
+        pendingFocus.current = null;
+      }
     }
-  }, [aiControlsDisabled, authProvider, tokenFocusRequest]);
+  }, [accountAction, aiControlsDisabled, authProvider, tokenFocusRequest]);
 
   const settingsBusy =
     state.settingsStatus === "loading" ||
@@ -71,16 +92,24 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         changeProvider={state.changeProvider}
         disabled={state.providerSelectionDisabled}
         failure={state.providerFailure}
+        groupRef={providerGroupRef}
         provider={state.provider}
-        reloadSettings={state.reloadSettings}
+        providerMismatch={providerMismatch}
+        reloadButtonRef={reloadButtonRef}
+        reloadDisabled={settingsBusy || state.modelSaving}
+        reloadSettings={handleReload}
+        reloading={state.reloadingSettings}
+        selectionKnown={!state.settingsUnavailable}
         status={state.settingsStatus}
       />
 
       {authProvider === "chatgpt" ? (
         <SettingsChatGptAccountSection
+          actionRef={setAccountAction}
           busy={settingsBusy}
           disabled={state.aiControlsDisabled}
           notify={props.notify}
+          onProviderMismatch={state.reportProviderMismatch}
           runtime={props.runtime}
         />
       ) : (
@@ -90,6 +119,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           disabled={state.aiControlsDisabled}
           provider={authProvider}
           providerConfigs={PROVIDER_CONFIGS}
+          providerKnown={!state.settingsUnavailable}
           saveToken={state.saveToken}
           setShowToken={state.setShowToken}
           setToken={state.setToken}
@@ -102,25 +132,28 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       )}
 
       <SettingsModelSection
-        busy={settingsBusy || state.modelSaving}
-        disabled={state.aiControlsDisabled || state.modelSaving}
+        busy={settingsBusy}
+        disabled={state.aiControlsDisabled}
         model={state.model}
         provider={state.provider}
         providerConfigs={PROVIDER_CONFIGS}
         saveModel={state.saveModel}
+        saveFailed={state.modelSaveFailed}
+        saving={state.modelSaving}
       />
 
       <SettingsPromptSection
         clearPrompt={state.clearPrompt}
         customPrompt={state.customPrompt}
+        disabled={state.settingsUnavailable}
         promptInputId={state.promptInputId}
         savePrompt={state.savePrompt}
         setCustomPrompt={state.setCustomPrompt}
       />
 
       <SettingsThemeSection
+        disabled={state.settingsUnavailable}
         saveTheme={state.saveTheme}
-        setTheme={state.setTheme}
         theme={state.theme}
       />
 

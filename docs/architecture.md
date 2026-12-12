@@ -179,6 +179,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 - すべてのメッセージ形式を Union 型で定義し、未知の action には即座に失敗応答を返す
 - 非同期応答を行うリスナーは `return true` を返し、メッセージチャネルを閉じないようにする
 - `testAiToken` は、要求のプロバイダーと保存済みのプロバイダーが一致しない場合、外部 API に送信せずに失敗応答を返す
+- `testAiToken` の `provider` は必須で、省略した旧形式はリクエスト検証で拒否する。従来の `testOpenAiToken` は `openai` として照合し、保存済みのプロバイダーが `openai` の場合だけ実行する
 - Notion 系のアクション（`notionOverwritePage` を含む）は、送信元が拡張自身の `popup.html` / `options.html` であることと `NotionRequestSchema` による本文の検証を通してから handler に渡す。これらは `RUNTIME_GUARDS` には載せない
 - Notion 系以外の handler のアクションはすべて、同じように送信元と本文を検証してから handler に渡す。対象は `testAiToken`・`testOpenAiToken`・`chatgptAuthState`・`chatgptSignIn`・`chatgptSignOut`・`downloadDebugLogs`・`clearDebugLogs`・`getDebugLogStats`・`getDebugLogs`・`runContextAction`・`summarizeEvent`・`searchBlocklistMutate`・`chatFollowUp`・`openPopupPane`・`downloadImage`（表は `src/background/runtime_guard.ts`、スキーマは `src/schemas/runtime_requests.ts`、送信元の判定は `src/background/runtime_sender.ts`）。`runtimeHandlers` のアクションはすべてこの表に載せる。`tests/background/runtime_guard.test.ts` が、載っていない handler がないことを検査する。送信元は 3 区分で、拒否時は `Result.fail` に表示用の文字列を載せて返す。
   - 拡張ページ限定（`popup.html` / `options.html`）: `searchBlocklistMutate` とコンテンツスクリプト限定のアクションを除くアクション

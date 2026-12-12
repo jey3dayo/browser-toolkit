@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { OPENAI_MODELS } from "@/constants/models";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
@@ -21,6 +22,25 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const RESTORED_OPENAI = /OpenAIに戻しました/;
+const LOAD_FAILURE = /端末に保存されたAI設定を読み込めませんでした/;
+const narrow: NonNullable<Story["decorators"]> = [
+  (StoryComponent) => (
+    <div style={{ maxInlineSize: 350 }}>
+      <StoryComponent />
+    </div>
+  ),
+];
+const TOKEN_FOCUS_REQUEST = { target: "token" } as const;
+
+function createGate() {
+  const callbacks: (() => void)[] = [];
+  return {
+    release: () => callbacks[0]?.(),
+    wait: new Promise<void>((resolve) => {
+      callbacks.push(resolve);
+    }),
+  };
+}
 
 export const Basic: Story = {
   args: {
@@ -103,9 +123,12 @@ export const Populated: Story = {
   },
 };
 
-function createChatGptRuntime(state: ChatGptAuthState): PopupRuntime {
+function createChatGptRuntime(
+  state: ChatGptAuthState,
+  theme?: "light" | "dark"
+): PopupRuntime {
   const base = createStoryPopupRuntime({
-    local: { aiProvider: "chatgpt" },
+    local: { aiProvider: "chatgpt", theme },
   });
 
   function sendMessageToBackground<TRequest, TResponse>(
@@ -193,13 +216,7 @@ function providerSwitchStory(
   };
   return {
     args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
-    decorators: [
-      (StoryComponent) => (
-        <div style={{ maxInlineSize: 350 }}>
-          <StoryComponent />
-        </div>
-      ),
-    ],
+    decorators: narrow,
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
       const anthropic = canvas.getByRole("radio", {
@@ -218,7 +235,7 @@ function providerSwitchStory(
           "dummy-openai"
         );
       } else {
-        await canvas.findByText("切替先のトークンを読み込み中");
+        await canvas.findByText("Anthropic (Claude)のトークンを読み込み中");
         await expect(canvas.getByTestId("ai-token")).toHaveValue("");
         await expect(canvas.getByTestId("token-test")).toBeDisabled();
       }
@@ -236,3 +253,138 @@ export const ProviderSaveFailureLight: Story = providerSwitchStory(
   true
 );
 export const ProviderSaveFailureDark: Story = providerSwitchStory("dark", true);
+
+function retryStory(theme: "light" | "dark"): Story {
+  const base = createStoryPopupRuntime({
+    local: { openaiApiToken: "dummy-openai", theme },
+  });
+  const retry = createGate();
+  let reads = 0;
+  const runtime: PopupRuntime = {
+    ...base,
+    storageLocalGet: (keys) => {
+      if (keys.includes("aiProvider")) {
+        reads += 1;
+        if (reads === 1) {
+          return Promise.resolve(Result.fail("dummy read failure"));
+        }
+        return retry.wait.then(() => base.storageLocalGet(keys));
+      }
+      return base.storageLocalGet(keys);
+    },
+  };
+  return {
+    args: {
+      notify: { error: fn(), info: fn(), success: fn() },
+      runtime,
+      tokenFocusRequest: TOKEN_FOCUS_REQUEST,
+    },
+    decorators: narrow,
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      await canvas.findByText(LOAD_FAILURE);
+      const reload = canvas.getByRole("button", { name: "再読み込み" });
+      await userEvent.click(reload);
+      await expect(reload).toHaveFocus();
+      await expect(reload).toHaveAttribute("aria-disabled", "true");
+      retry.release();
+      await waitFor(() => expect(canvas.getByTestId("ai-token")).toHaveFocus());
+      await expect(canvas.getByTestId("ai-token")).toHaveValue("dummy-openai");
+    },
+  };
+}
+
+function keyboardSwitchStory(theme: "light" | "dark"): Story {
+  const base = createStoryPopupRuntime({ local: { theme } });
+  const save = createGate();
+  const runtime: PopupRuntime = {
+    ...base,
+    storageLocalSet: (items) =>
+      save.wait.then(() => base.storageLocalSet(items)),
+  };
+  return {
+    args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
+    decorators: narrow,
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const openai = canvas.getByRole("radio", { name: "OpenAI" });
+      const chatgpt = canvas.getByRole("radio", { name: "ChatGPT プラン" });
+      await waitFor(() => expect(openai).toBeChecked());
+      openai.focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await canvas.findByText("ChatGPT プランへの切替を保存中");
+      await expect(chatgpt).toBeChecked();
+      await expect(canvas.getByTestId("token-test")).toBeDisabled();
+      save.release();
+      await canvas.findByTestId("chatgpt-status");
+      await expect(chatgpt).toBeChecked();
+    },
+  };
+}
+
+function authFocusStory(theme: "light" | "dark", chatgpt: boolean): Story {
+  const runtime = chatgpt
+    ? createChatGptRuntime(
+        { email: null, errorMessage: null, status: "signedOut" },
+        theme
+      )
+    : createStoryPopupRuntime({ local: { theme } });
+  return {
+    args: {
+      notify: { error: fn(), info: fn(), success: fn() },
+      runtime,
+      tokenFocusRequest: TOKEN_FOCUS_REQUEST,
+    },
+    decorators: narrow,
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const target = chatgpt ? "chatgpt-sign-in" : "ai-token";
+      await waitFor(() => expect(canvas.getByTestId(target)).toHaveFocus());
+    },
+  };
+}
+
+export const ReloadFailureLight: Story = retryStory("light");
+export const ReloadFailureDark: Story = retryStory("dark");
+export const KeyboardSwitchLight: Story = keyboardSwitchStory("light");
+export const KeyboardSwitchDark: Story = keyboardSwitchStory("dark");
+export const ApiTokenFocusLight: Story = authFocusStory("light", false);
+export const ApiTokenFocusDark: Story = authFocusStory("dark", false);
+export const ChatGptAuthFocusLight: Story = authFocusStory("light", true);
+export const ChatGptAuthFocusDark: Story = authFocusStory("dark", true);
+
+export const ModelSaveFocus: Story = (() => {
+  const base = createStoryPopupRuntime();
+  const save = createGate();
+  const runtime: PopupRuntime = {
+    ...base,
+    storageLocalSet: () =>
+      save.wait.then(() => Result.fail("dummy model write failure")),
+  };
+  return {
+    args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
+    decorators: narrow,
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const model = canvas.getByTestId("ai-model");
+      await waitFor(() => expect(model).not.toBeDisabled());
+      model.focus();
+      await userEvent.keyboard("{Enter}");
+      const option = await within(canvasElement.ownerDocument.body).findByRole(
+        "option",
+        { name: OPENAI_MODELS.GPT_6_1_SOL }
+      );
+      await userEvent.click(option);
+      await canvas.findByText("モデルを保存中");
+      await expect(model).toHaveAttribute("aria-disabled", "true");
+      await expect(model).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      await expect(model).toHaveAttribute("aria-expanded", "false");
+      save.release();
+      await canvas.findByText(
+        "モデルを保存できなかったため、元の選択に戻しました。もう一度選択してください。"
+      );
+      await expect(model).toHaveFocus();
+    },
+  } satisfies Story;
+})();

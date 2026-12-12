@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AiSettings, CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { isRecord } from "@/utils/guards";
 import {
   installChatGptChrome,
@@ -279,9 +280,7 @@ describe("background: ai_requests with chatgpt", () => {
     const result = await testAiToken("anthropic", "dummy-anthropic");
 
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(Result.isFailure(result) && result.error).toContain(
-      "プロバイダーが変更されました"
-    );
+    expect(result).toEqual(Result.fail(AI_TOKEN_PROVIDER_CHANGED));
   });
 
   it("fails with a sign-in message when chatgpt is selected but signed out", async () => {

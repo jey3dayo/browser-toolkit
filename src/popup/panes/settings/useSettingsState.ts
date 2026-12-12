@@ -22,7 +22,12 @@ export type UseSettingsState = {
   settingsStatus: SettingsStatus;
   providerFailure: ProviderChange | null;
   reloadSettings: () => void;
+  settingsUnavailable: boolean;
+  reloadingSettings: boolean;
+  providerMismatch: boolean;
+  reportProviderMismatch: (value: AiProvider) => void;
   modelSaving: boolean;
+  modelSaveFailed: boolean;
   changeProvider: (value: AiProvider) => Promise<void>;
   providerSelectionDisabled: boolean;
   aiControlsDisabled: boolean;
@@ -34,7 +39,6 @@ export type UseSettingsState = {
   setCustomPrompt: (value: string) => void;
   model: string;
   theme: Theme;
-  setTheme: (value: Theme) => void;
   tokenInputId: string;
   promptInputId: string;
   saveToken: () => Promise<void>;
@@ -87,6 +91,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   });
   const [showToken, setShowToken] = useState(false);
   const [customPrompt, setCustomPrompt] = useState("");
+  const [promptDraft, setPromptDraft] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>("auto");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadResult, setLoadResult] = useState<{
@@ -103,6 +108,9 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     null
   );
   const [modelSaving, setModelSaving] = useState(false);
+  const [modelSaveFailed, setModelSaveFailed] = useState(false);
+  const [mismatchedProvider, reportProviderMismatch] =
+    useState<AiProvider | null>(null);
   const modelWrite = useRef<symbol | null>(null);
   const [providerChange, setProviderChange] = useState<ProviderChange | null>(
     null
@@ -119,15 +127,16 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const saveLocalString = async (
     key: keyof LocalStorageData,
     value: string
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const payload: Record<string, string> = {};
     payload[key] = value;
     const saved = await runtime.storageLocalSet(payload);
     if (Result.isSuccess(saved)) {
       notify.success(t("settings.success.saved"));
-      return;
+      return true;
     }
     notify.error(t("settings.errors.saveFailed"));
+    return false;
   };
 
   const clearLocalString = async (
@@ -164,11 +173,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       setProviderChange(null);
       setProviderFailure(null);
       setModelSaving(false);
+      setModelSaveFailed(false);
       if (Result.isFailure(loaded)) {
         setLoadResult({ attempt: loadAttempt, runtime, status: "loadFailed" });
         return;
       }
       const raw: Partial<LocalStorageData> = loaded.value;
+      reportProviderMismatch(null);
 
       const resolvedProvider = safeParseAiProvider(raw.aiProvider) ?? "openai";
 
@@ -214,6 +225,8 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       return;
     }
     setProviderFailure(null);
+    setModelSaveFailed(false);
+    reportProviderMismatch(null);
     if (nextProvider === provider) {
       updateProviderChange(null);
       return;
@@ -300,17 +313,33 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     if (settingsUnavailable || currentChange.current) {
       return;
     }
-    await testAiConnection(params, provider, token.trim());
+    await testAiConnection(
+      params,
+      provider,
+      token.trim(),
+      reportProviderMismatch
+    );
   };
 
   const savePrompt = async (): Promise<void> => {
-    await saveLocalString("aiCustomPrompt", customPrompt);
+    if (settingsUnavailable) {
+      return;
+    }
+    const value = promptDraft ?? customPrompt;
+    if (await saveLocalString("aiCustomPrompt", value)) {
+      setCustomPrompt(value);
+      setPromptDraft((current) => (current === promptDraft ? null : current));
+    }
   };
 
   const clearPrompt = async (): Promise<void> => {
-    await clearLocalString(["aiCustomPrompt", "openaiCustomPrompt"], () =>
-      setCustomPrompt("")
-    );
+    if (settingsUnavailable) {
+      return;
+    }
+    await clearLocalString(["aiCustomPrompt", "openaiCustomPrompt"], () => {
+      setCustomPrompt("");
+      setPromptDraft((current) => (current === promptDraft ? null : current));
+    });
   };
 
   const saveModel = async (value: string): Promise<void> => {
@@ -320,26 +349,30 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     const operation = Symbol("settings model save");
     modelWrite.current = operation;
     setModelSaving(true);
+    setModelSaveFailed(false);
     const normalized = normalizeAiModel(provider, value);
     setAiSettings((previous) => ({ ...previous, model: normalized }));
-    const saved = await runtime
-      .storageLocalSet({ aiModel: normalized })
-      .catch(() => Result.fail(undefined));
+    const saved = await Result.try({
+      catch: () => undefined,
+      try: () => runtime.storageLocalSet({ aiModel: normalized }),
+    });
     if (modelWrite.current !== operation) {
       return;
     }
     modelWrite.current = null;
     setModelSaving(false);
-    if (Result.isFailure(saved)) {
+    if (Result.isFailure(saved) || Result.isFailure(saved.value)) {
       setAiSettings((previous) => ({ ...previous, model }));
-      notify.error(t("settings.errors.saveFailed"));
+      setModelSaveFailed(true);
     }
   };
 
   const saveTheme = async (value: Theme): Promise<void> => {
-    if (!isTheme(value)) {
+    if (settingsUnavailable || !isTheme(value)) {
       return;
     }
+    setTheme(value);
+    applyTheme(value, document);
     await runtime.storageLocalSet({ theme: value });
   };
 
@@ -355,26 +388,42 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     changeProvider,
     clearPrompt,
     clearToken,
-    customPrompt,
+    customPrompt: promptDraft ?? customPrompt,
     model: providerChange
       ? PROVIDER_CONFIGS[providerChange.provider].defaultModel
       : model,
+    modelSaveFailed,
     modelSaving,
     promptInputId,
     provider: providerChange?.provider ?? provider,
     providerFailure: settingsUnavailable ? null : providerFailure,
+    providerMismatch: mismatchedProvider === provider,
     providerSelectionDisabled:
       settingsUnavailable || providerChange?.phase === "saving" || modelSaving,
-    reloadSettings: () => setLoadAttempt((attempt) => attempt + 1),
+    reloadingSettings: loadStatus === "loading" && loadAttempt > 0,
+    reloadSettings: () => {
+      if (
+        loadStatus !== "loading" &&
+        !currentChange.current &&
+        !modelWrite.current
+      ) {
+        setLoadAttempt((attempt) => attempt + 1);
+      }
+    },
+    reportProviderMismatch,
     saveModel,
     savePrompt,
     saveTheme,
     saveToken,
-    setCustomPrompt,
+    setCustomPrompt: (value) => {
+      if (!settingsUnavailable) {
+        setPromptDraft(value);
+      }
+    },
     setShowToken,
-    setTheme,
     setToken,
     settingsStatus,
+    settingsUnavailable,
     showToken,
     testToken,
     theme,

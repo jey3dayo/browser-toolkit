@@ -9,6 +9,7 @@ import {
 } from "@/constants/models";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { flush } from "../helpers/async";
 import { inputValue, selectBaseUiOption } from "../helpers/forms";
 import {
@@ -474,7 +475,12 @@ describe("popup Settings pane", () => {
     chromeStub.runtime.sendMessage.mockClear();
 
     await act(async () => anthropic.click());
-    expect(status.textContent).toContain("切替先のトークンを読み込み中");
+    expect(status.textContent).toContain(
+      "Anthropic (Claude)のトークンを読み込み中"
+    );
+    expect(status.previousElementSibling?.getAttribute("aria-busy")).toBe(
+      "false"
+    );
     expect(token.value).toBe("");
     expect(save.disabled).toBe(true);
     expect(test.disabled).toBe(true);
@@ -488,7 +494,7 @@ describe("popup Settings pane", () => {
       reads.get("zaiApiToken")?.({ zaiApiToken: "dummy-zai" })
     );
     expect(zai.checked).toBe(true);
-    expect(status.textContent).toContain("切替を保存中");
+    expect(status.textContent).toContain("z.aiへの切替を保存中");
     expect(token.value).toBe("");
     expect(save.disabled).toBe(true);
     expect(test.disabled).toBe(true);
@@ -582,11 +588,11 @@ describe("popup Settings pane", () => {
   it("restores the selected model when its write fails", async () => {
     const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
     const previousModel = model.textContent;
+    const writes: (() => void)[] = [];
+    const status = aiControl('[data-section="model"] [role="status"]');
     chromeStub.storage.local.set.mockImplementationOnce(
       (_items: unknown, callback: () => void) => {
-        chromeStub.runtime.lastError = { message: "dummy write failure" };
-        callback();
-        chromeStub.runtime.lastError = null;
+        writes.push(callback);
       }
     );
 
@@ -594,12 +600,65 @@ describe("popup Settings pane", () => {
       await selectBaseUiOption(dom.window, model, OPENAI_MODELS.GPT_6_1_SOL);
       await flush(dom.window);
     });
+    expect(status.textContent).toContain("モデルを保存中");
+    expect(model.disabled).toBe(false);
+    expect(model.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => model.click());
+    expect(model.getAttribute("aria-expanded")).toBe("false");
+
+    await act(async () => {
+      chromeStub.runtime.lastError = { message: "dummy write failure" };
+      writes[0]?.();
+      chromeStub.runtime.lastError = null;
+      await flush(dom.window);
+    });
 
     expect(model.textContent).toBe(previousModel);
     expect(model.disabled).toBe(false);
-    expect(dom.window.document.body.textContent).toContain(
-      "保存に失敗しました"
+    expect(status.textContent).toContain(
+      "元の選択に戻しました。もう一度選択してください。"
     );
+  });
+
+  it("offers reload after a provider mismatch and preserves an unsaved prompt edit", async () => {
+    const prompt = aiControl<HTMLTextAreaElement>(
+      '[data-testid="custom-prompt"]'
+    );
+    const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    const status = aiControl('[data-section="provider"] [role="status"]');
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_request: unknown, respond: (data: unknown) => void) =>
+        respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+    );
+    await act(async () => {
+      inputValue(dom.window, prompt, "編集中の追加指示");
+      test.click();
+      await flush(dom.window);
+    });
+    expect(status.textContent).toContain(
+      "別の画面で保存済みのプロバイダーが変更されました"
+    );
+    const reload = aiControl<HTMLButtonElement>(
+      '[data-section="provider"] button'
+    );
+    chromeStub.storage.local.get.mockImplementationOnce(
+      (_keys: string[], respond: (data: unknown) => void) =>
+        respond({
+          aiCustomPrompt: "保存された追加指示",
+          aiProvider: "anthropic",
+          anthropicApiToken: "dummy-current",
+        })
+    );
+    await act(async () => {
+      reload.focus();
+      reload.click();
+      await flush(dom.window);
+    });
+    const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+    expect(token.value).toBe("dummy-current");
+    expect(dom.window.document.activeElement).toBe(token);
+    expect(prompt.value).toBe("編集中の追加指示");
+    expect(status.textContent).toBe("");
   });
 
   it("orders theme options into primary and auto groups", () => {

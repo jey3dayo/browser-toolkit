@@ -14,6 +14,7 @@ import type {
   ChatGptSignInRequest,
   ChatGptSignOutRequest,
 } from "@/popup/runtime";
+import type { AiProvider } from "@/schemas/provider";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 const LOCAL_CREDENTIALS_KEY = "chatgptCredentials";
@@ -29,7 +30,9 @@ export type UseChatGptAccount = {
 };
 
 export function useChatGptAccount(
-  params: PopupPaneBaseProps
+  params: PopupPaneBaseProps & {
+    onProviderMismatch?: (provider: AiProvider) => void;
+  }
 ): UseChatGptAccount {
   const { runtime, notify } = params;
   const [auth, setAuth] = useState<ChatGptAuthState | null>(null);
@@ -145,7 +148,12 @@ export function useChatGptAccount(
   const testConnection = async (): Promise<void> => {
     setBusy(true);
     try {
-      await testAiConnection({ notify, runtime }, "chatgpt");
+      await testAiConnection(
+        { notify, runtime },
+        "chatgpt",
+        undefined,
+        params.onProviderMismatch
+      );
     } finally {
       setBusy(false);
     }

@@ -1,9 +1,12 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Fieldset } from "@/components/shared/Fieldset";
-import { Select } from "@/components/shared/Select";
+import { ProgressStatus } from "@/components/shared/ProgressStatus";
+import { Select, type SelectProps } from "@/components/shared/Select";
+import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
+import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type SettingsModelSectionProps = {
   busy: boolean;
@@ -11,6 +14,8 @@ export type SettingsModelSectionProps = {
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
   model: string;
+  saving: boolean;
+  saveFailed: boolean;
   saveModel: (value: string) => Promise<void>;
 };
 
@@ -20,26 +25,50 @@ export function SettingsModelSection({
   provider,
   providerConfigs,
   model,
+  saving,
+  saveFailed,
   saveModel,
 }: SettingsModelSectionProps): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const handleOpenChange = useCallback<
+    NonNullable<SelectProps["onOpenChange"]>
+  >(
+    (nextOpen, details) => {
+      if (nextOpen && saving) {
+        details.cancel();
+        return;
+      }
+      setOpen(nextOpen);
+    },
+    [saving]
+  );
+
   const handleValueChange = useCallback(
-    async (value: string | null) => {
+    (value: string | null) => {
       if (value === null) {
         return;
       }
-      await saveModel(value);
+      setOpen(false);
+      ignoreRejection(saveModel(value), "settings model save");
     },
     [saveModel]
   );
 
   return (
-    <SettingsPaneCard busy={busy} section="model">
-      <Fieldset legend={t("settings.model")} spacing="stack">
+    <SettingsPaneCard section="model">
+      <Fieldset
+        aria-busy={busy || saving}
+        legend={t("settings.model")}
+        spacing="stack"
+      >
         <Select
+          ariaDisabled={saving || undefined}
           ariaLabel={t("settings.model")}
           disabled={disabled}
           name="aiModel"
+          onOpenChange={handleOpenChange}
           onValueChange={handleValueChange}
+          open={open && !saving}
           options={providerConfigs[provider].models.map((option) => ({
             label: option,
             value: option,
@@ -49,6 +78,16 @@ export function SettingsModelSection({
           variant="token"
         />
       </Fieldset>
+      <div className="settings-operation-status" role="status">
+        <ProgressStatus
+          label={saving ? t("settings.progress.savingModel") : undefined}
+        />
+        {saveFailed ? (
+          <Hint className="hint--danger">
+            {t("settings.errors.modelSaveFailed")}
+          </Hint>
+        ) : null}
+      </div>
     </SettingsPaneCard>
   );
 }

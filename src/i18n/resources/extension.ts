@@ -196,6 +196,7 @@ export const popup = {
 
 export const settings = {
   apiToken: "{{provider}} API トークン",
+  apiTokenGeneric: "API トークン",
   chatgpt: {
     errors: {
       failedFallback: "サインインに失敗しました",
@@ -229,8 +230,12 @@ export const settings = {
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
     loadFailed:
       "端末に保存されたAI設定を読み込めませんでした。再読み込みしてください。",
+    modelSaveFailed:
+      "モデルを保存できなかったため、元の選択に戻しました。もう一度選択してください。",
     providerChanged:
       "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。",
+    providerMismatch:
+      "別の画面で保存済みのプロバイダーが変更されました。再読み込みしてから接続をテストしてください。",
     providerSaveFailed:
       "{{attempted}}への切替を保存できなかったため、{{restored}}に戻しました。もう一度選択してください。",
     saveFailed: "保存に失敗しました",
@@ -388,8 +393,9 @@ export const settings = {
   },
   progress: {
     loading: "AI設定を読み込み中",
-    readingToken: "切替先のトークンを読み込み中",
-    savingProvider: "切替を保存中",
+    readingToken: "{{provider}}のトークンを読み込み中",
+    savingModel: "モデルを保存中",
+    savingProvider: "{{provider}}への切替を保存中",
   },
   provider: "AIプロバイダー",
   reload: "再読み込み",
