@@ -10,6 +10,7 @@ import {
 } from "@/popup/panes/settings/useChatGptAccount";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
+import type { ChatGptCredentials } from "@/schemas/chatgpt";
 import { flush } from "../helpers/async";
 
 (
@@ -94,7 +95,9 @@ function backgroundFor(handlers: Handlers) {
       );
     }
     if (action === "testAiToken") {
-      return Result.succeed(handlers.testAiToken?.() ?? Result.succeed({}));
+      return Result.succeed(
+        (await handlers.testAiToken?.()) ?? Result.succeed({})
+      );
     }
     return Result.fail("unexpected");
   }
@@ -438,6 +441,111 @@ describe("SettingsChatGptAccountSection", () => {
     });
     expect(countStateRequests()).toBe(3);
   });
+
+  it.each(
+    ["sign-out", "account change", "token refresh"].flatMap((change) =>
+      [true, false].map((pending) => ({ change, pending }))
+    )
+  )(
+    "updates the connection result after $change (pending: $pending)",
+    async ({ change, pending }) => {
+      const listeners = new Set<StorageListener>();
+      vi.stubGlobal("chrome", {
+        storage: {
+          onChanged: {
+            addListener: (listener: StorageListener) => listeners.add(listener),
+            removeListener: (listener: StorageListener) =>
+              listeners.delete(listener),
+          },
+        },
+      });
+      const credentials: ChatGptCredentials = {
+        accessToken: "dummy-access",
+        clientId: "dummy-client",
+        email: null,
+        expiresAtMs: 0,
+        idToken: "dummy-id",
+        refreshToken: "dummy-refresh",
+        scope: "openid",
+        subject: "dummy-first-account",
+      };
+      let auth: ChatGptAuthState = { ...SIGNED_OUT, status: "signedIn" };
+      const response = Promise.withResolvers<Result.Result<object, string>>();
+      const bg = backgroundFor({
+        authState: () => Result.succeed(auth),
+        testAiToken: () => response.promise,
+      });
+      const props = buildProps(
+        buildRuntime({
+          sendMessageToBackground: bg.send,
+          storageLocalGet: async () =>
+            Result.succeed({ aiProvider: "chatgpt" }),
+        })
+      );
+      const container = await render(createElement(SettingsPane, props));
+      const status = container.querySelector(
+        '[data-section="token"] [role="status"]'
+      );
+      const successText = "ChatGPT プランの接続を確認しました。";
+      const button = query(container, "chatgpt-test");
+      act(() => {
+        button.focus();
+        button.click();
+      });
+      expect(status?.textContent).toContain("ChatGPT プランの接続を確認中");
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(document.activeElement).toBe(button);
+      await act(async () => button.click());
+      expect(
+        bg.sent.filter(
+          (message) =>
+            typeof message === "object" &&
+            message !== null &&
+            "action" in message &&
+            message.action === "testAiToken"
+        )
+      ).toHaveLength(1);
+      if (!pending) {
+        await act(async () => response.resolve(Result.succeed({})));
+        expect(status?.textContent).toBe(successText);
+      }
+
+      if (change === "sign-out") {
+        auth = SIGNED_OUT;
+      }
+      const newValue =
+        change === "sign-out"
+          ? undefined
+          : {
+              ...credentials,
+              accessToken: "dummy-replacement-access",
+              subject:
+                change === "account change"
+                  ? "dummy-other-account"
+                  : credentials.subject,
+            };
+      await act(async () => {
+        for (const listener of listeners) {
+          listener(
+            { chatgptCredentials: { newValue, oldValue: credentials } },
+            "local"
+          );
+        }
+        await flush(setTimeout);
+      });
+      if (pending) {
+        await act(async () => response.resolve(Result.succeed({})));
+      }
+
+      expect(status?.textContent).toBe(
+        change === "token refresh" ? successText : ""
+      );
+      if (change === "sign-out") {
+        expect(query(container, "chatgpt-sign-in")).toBeTruthy();
+      }
+    }
+  );
 });
 
 describe("SettingsPane switching to ChatGPT", () => {

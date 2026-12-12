@@ -102,15 +102,17 @@ function Actions({
 }): React.JSX.Element {
   const { auth, opening, busy } = account;
   const handleSignIn = runSafely(account.signIn);
+  const testUnavailable = disabled || busy || (testDisabled && !testRunning);
 
   if (auth?.status === "signedIn") {
     return (
       <ButtonRow data-testid="chatgpt-actions">
         <Button
+          aria-disabled={testRunning || undefined}
           data-testid="chatgpt-test"
-          disabled={disabled || busy || testDisabled}
-          onClick={runSafely(account.testConnection)}
-          ref={disabled || busy || testDisabled ? undefined : actionRef}
+          disabled={testUnavailable}
+          onClick={testRunning ? undefined : runSafely(account.testConnection)}
+          ref={testUnavailable ? undefined : actionRef}
           type="button"
           variant="ghost"
         >

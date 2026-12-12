@@ -317,7 +317,7 @@ describe("options surface token focus", () => {
     act(() => root.unmount());
   });
 
-  it("rejects direct model writes after a provider mismatch until settings are reloaded", async () => {
+  it("rejects direct provider and model writes after a provider mismatch", async () => {
     mountDom("chrome-extension://test/options.html#pane-settings");
     chromeStub.runtime.sendMessage
       .mockImplementationOnce(
@@ -334,6 +334,11 @@ describe("options surface token focus", () => {
 
     await act(async () => ready.testToken());
     expect(read().providerMismatch).toBe(true);
+    expect(read().providerSelectionDisabled).toBe(true);
+    chromeStub.storage.local.get.mockClear();
+    await act(async () => ready.changeProvider("anthropic"));
+    expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+    expect(read().provider).toBe("openai");
     await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
     expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
 
@@ -391,76 +396,74 @@ describe("options surface token focus", () => {
         replies[0]?.(Result.succeed({}));
         await Promise.all(actions);
       });
-      expect(read().connection.status).toBe(
-        outcome === "different provider" ? "idle" : "success"
-      );
+      expect(read().connection.status).toBe("idle");
       act(() => root.unmount());
     }
   );
 
-  it("reacts to a local provider change while a test and model check are pending", async () => {
-    mountDom("chrome-extension://test/options.html#pane-settings");
-    type StorageListener = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      area: string
-    ) => void;
-    const listeners = new Set<StorageListener>();
-    vi.stubGlobal("chrome", {
-      ...chromeStub,
-      storage: {
-        ...chromeStub.storage,
-        onChanged: {
-          addListener: (listener: StorageListener) => listeners.add(listener),
-          removeListener: (listener: StorageListener) =>
-            listeners.delete(listener),
+  it.each(["model", "provider"])(
+    "rejects a pending %s write after a local provider change",
+    async (target) => {
+      mountDom("chrome-extension://test/options.html#pane-settings");
+      type StorageListener = (
+        changes: Record<string, chrome.storage.StorageChange>,
+        area: string
+      ) => void;
+      const listeners = new Set<StorageListener>();
+      vi.stubGlobal("chrome", {
+        ...chromeStub,
+        storage: {
+          ...chromeStub.storage,
+          onChanged: {
+            addListener: (listener: StorageListener) => listeners.add(listener),
+            removeListener: (listener: StorageListener) =>
+              listeners.delete(listener),
+          },
         },
-      },
-    });
-    const replies: ((response: unknown) => void)[] = [];
-    const reads: ((response: unknown) => void)[] = [];
-    chromeStub.runtime.sendMessage.mockImplementationOnce(
-      (_request: unknown, reply: (response: unknown) => void) =>
-        replies.push(reply)
-    );
-    const { root, read } = await renderSettingsState();
-    chromeStub.storage.local.get.mockImplementationOnce(
-      (_keys: string[], reply: (response: unknown) => void) => reads.push(reply)
-    );
-    const emit = (area: string): void => {
-      for (const listener of listeners) {
-        listener(
-          { aiProvider: { newValue: "anthropic", oldValue: "openai" } },
-          area
-        );
-      }
-    };
-
-    const actions: Promise<void>[] = [];
-    act(() => {
-      actions.push(
-        read().testToken(),
-        read().saveModel(OPENAI_MODELS.GPT_6_1_SOL)
+      });
+      const reads: ((response: unknown) => void)[] = [];
+      const { root, read } = await renderSettingsState();
+      chromeStub.storage.local.get.mockImplementationOnce(
+        (_keys: string[], reply: (response: unknown) => void) =>
+          reads.push(reply)
       );
-    });
-    expect(read().modelSaving).toBe(true);
-    await act(async () => emit("sync"));
-    expect(read().providerMismatch).toBe(false);
-    await act(async () => emit("local"));
-    expect(read().providerMismatch).toBe(true);
-    expect(read().modelReloadRequired).toBe(true);
-    expect(read().connection.status).toBe("idle");
+      const emit = (area: string): void => {
+        for (const listener of listeners) {
+          listener(
+            { aiProvider: { newValue: "anthropic", oldValue: "openai" } },
+            area
+          );
+        }
+      };
 
-    await act(async () => {
-      reads[0]?.({ aiProvider: "openai" });
-      replies[0]?.(Result.succeed({}));
-      await Promise.all(actions);
-    });
-    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
-    expect(read().providerMismatch).toBe(true);
-    expect(read().modelSaving).toBe(false);
-    act(() => root.unmount());
-    expect(listeners.size).toBe(0);
-  });
+      const actions: Promise<void>[] = [];
+      act(() => {
+        actions.push(
+          target === "model"
+            ? read().saveModel(OPENAI_MODELS.GPT_6_1_SOL)
+            : read().changeProvider("anthropic")
+        );
+      });
+      expect(read().modelSaving).toBe(target === "model");
+      await act(async () => emit("sync"));
+      expect(read().providerMismatch).toBe(false);
+      await act(async () => emit("local"));
+      expect(read().providerMismatch).toBe(true);
+      expect(read().modelReloadRequired).toBe(true);
+      expect(read().providerSelectionDisabled).toBe(true);
+
+      await act(async () => {
+        reads[0]?.({ aiProvider: "openai" });
+        await Promise.all(actions);
+      });
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      expect(read().providerMismatch).toBe(true);
+      expect(read().provider).toBe("openai");
+      expect(read().modelSaving).toBe(false);
+      act(() => root.unmount());
+      expect(listeners.size).toBe(0);
+    }
+  );
 
   it.each(["signedOut", "failed"])(
     "focuses the ChatGPT action after the account state becomes %s",

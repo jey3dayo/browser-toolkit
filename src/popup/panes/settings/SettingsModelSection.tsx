@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Fieldset } from "@/components/shared/Fieldset";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Select, type SelectProps } from "@/components/shared/Select";
@@ -30,6 +30,11 @@ export function SettingsModelSection({
   saveModel,
 }: SettingsModelSectionProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (disabled) {
+      setOpen(false);
+    }
+  }, [disabled]);
   const handleOpenChange = useCallback<
     NonNullable<SelectProps["onOpenChange"]>
   >(

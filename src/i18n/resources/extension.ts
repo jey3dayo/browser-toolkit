@@ -240,9 +240,10 @@ export const settings = {
     providerChanged:
       "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。",
     providerMismatch:
-      "別の画面で保存済みのプロバイダーが変更されました。再読み込みしてから接続をテストしてください。",
+      "別の画面で保存済みのプロバイダーが変更されました。設定を再読み込みしてください。",
     providerSaveFailed:
       "{{attempted}}への切替を保存できなかったため、{{restored}}に戻しました。もう一度選択してください。",
+    reloadDiscardsToken: "再読み込みすると、入力中のトークンは破棄されます。",
     saveFailed: "保存に失敗しました",
     tokenLoadFailed:
       "{{attempted}}のトークンを読み込めなかったため、{{restored}}に戻しました。もう一度選択してください。",

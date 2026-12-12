@@ -338,11 +338,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   ]);
 
   const changeProvider = async (nextProvider: AiProvider): Promise<void> => {
+    const { modelSave, providerSync } = currentOperations.current;
     if (
       settingsUnavailable ||
       committedProvider.current !== provider ||
       currentChange.current?.phase === "saving" ||
-      currentOperations.current.modelSave.status === "saving"
+      modelSave.status === "saving" ||
+      providerSync === "mismatch"
     ) {
       return;
     }
@@ -370,6 +372,10 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     if (currentChange.current !== loading) {
       return;
     }
+    if (currentOperations.current.providerSync === "mismatch") {
+      updateProviderChange(null);
+      return;
+    }
     if (Result.isFailure(loaded)) {
       updateProviderChange(null);
       setProviderFailure(loading);
@@ -392,9 +398,6 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
         provider: nextProvider,
         token: loaded.value,
       });
-      if (currentOperations.current.providerSync === "mismatch") {
-        updateOperations({ providerSync: "reloadRequired" });
-      }
     } else {
       setProviderFailure(saving);
     }
@@ -522,7 +525,10 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       return;
     }
     const operation: ModelSave = { status: "saving" };
-    updateOperations({ modelSave: operation });
+    updateOperations({
+      connection: INITIAL_OPERATIONS.connection,
+      modelSave: operation,
+    });
     const loaded = await runtime
       .storageLocalGet(["aiProvider"])
       .catch(() => Result.fail(undefined));
@@ -601,7 +607,8 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     providerSelectionDisabled:
       settingsUnavailable ||
       providerChange?.phase === "saving" ||
-      operations.modelSave.status === "saving",
+      operations.modelSave.status === "saving" ||
+      operations.providerSync === "mismatch",
     reloadingSettings: loadStatus === "loading" && loadAttempt > 0,
     reloadSettings: () => {
       if (

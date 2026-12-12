@@ -14,6 +14,7 @@ import type {
   ChatGptSignInRequest,
   ChatGptSignOutRequest,
 } from "@/popup/runtime";
+import { safeParseChatGptCredentials } from "@/schemas/chatgpt";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 const LOCAL_CREDENTIALS_KEY = "chatgptCredentials";
@@ -37,7 +38,7 @@ export function useChatGptAccount(
     testRunning?: boolean;
   }
 ): UseChatGptAccount {
-  const { runtime, notify } = params;
+  const { runtime, notify, onAuthChange } = params;
   const [auth, setAuth] = useState<ChatGptAuthState | null>(null);
   const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,10 +79,19 @@ export function useChatGptAccount(
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string
     ): void => {
-      const relevant =
-        (areaName === "local" && LOCAL_CREDENTIALS_KEY in changes) ||
-        (areaName === "session" && SESSION_SIGN_IN_KEY in changes);
-      if (!relevant) {
+      const credentials =
+        areaName === "local" ? changes[LOCAL_CREDENTIALS_KEY] : undefined;
+      if (credentials) {
+        const before = safeParseChatGptCredentials(
+          credentials.oldValue
+        )?.subject;
+        const after = safeParseChatGptCredentials(
+          credentials.newValue
+        )?.subject;
+        if (before !== after) {
+          onAuthChange?.();
+        }
+      } else if (areaName !== "session" || !(SESSION_SIGN_IN_KEY in changes)) {
         return;
       }
       ignoreRejection(refresh(), "useChatGptAccount: keep the previous state");
@@ -91,13 +101,13 @@ export function useChatGptAccount(
     return () => {
       onChanged?.removeListener(handleStorageChange);
     };
-  }, [refresh]);
+  }, [onAuthChange, refresh]);
 
   const signIn = async (): Promise<void> => {
     if (params.settingsUnavailable) {
       return;
     }
-    params.onAuthChange?.();
+    onAuthChange?.();
     setOpening(true);
     const response = await runtime.sendMessageToBackground<
       ChatGptSignInRequest,
@@ -126,7 +136,7 @@ export function useChatGptAccount(
     if (params.settingsUnavailable || params.testRunning) {
       return;
     }
-    params.onAuthChange?.();
+    onAuthChange?.();
     setBusy(true);
     try {
       const response = await runtime.sendMessageToBackground<

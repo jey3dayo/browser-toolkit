@@ -52,6 +52,7 @@ export function SettingsTokenSection({
   clearToken,
   testToken,
 }: SettingsTokenSectionProps): React.JSX.Element {
+  const testRunning = connection.status === "running";
   const handleSaveToken = useCallback(() => {
     saveToken().catch(() => {});
   }, [saveToken]);
@@ -129,9 +130,10 @@ export function SettingsTokenSection({
             {t("common.save")}
           </Button>
           <Button
+            aria-disabled={testRunning || undefined}
             data-testid="token-test"
-            disabled={disabled || testDisabled}
-            onClick={handleTestToken}
+            disabled={disabled || (testDisabled && !testRunning)}
+            onClick={testRunning ? undefined : handleTestToken}
             type="button"
             variant="outline"
           >

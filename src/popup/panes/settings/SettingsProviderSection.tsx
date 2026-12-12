@@ -11,6 +11,7 @@ import type {
 import {
   AI_PROVIDERS,
   type AiProvider,
+  isApiKeyProvider,
   PROVIDER_CONFIGS,
   safeParseAiProvider,
 } from "@/schemas/provider";
@@ -80,9 +81,12 @@ export function SettingsProviderSection({
     }
   }, [failure, groupRef]);
 
-  const reloadMessage = providerMismatch
+  const reloadReason = providerMismatch
     ? t("settings.errors.providerMismatch")
     : t("settings.errors.modelReloadRequired");
+  const reloadMessage = isApiKeyProvider(provider)
+    ? `${reloadReason} ${t("settings.errors.reloadDiscardsToken")}`
+    : reloadReason;
   const recoveryMessage = loadFailed
     ? t("settings.errors.loadFailed")
     : [error, modelReloadRequired && !reloading ? reloadMessage : undefined]
