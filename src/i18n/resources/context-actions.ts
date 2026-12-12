@@ -60,13 +60,13 @@ export const calendarPane = {
   description:
     "選択したテキストからイベントを抽出します。ページ本文を使う場合は、AI に送信する前に確認します。",
   errors: {
-    calendarUrlMissing: "カレンダーの登録リンクが見つかりません",
     clipboardUnavailable: "この環境ではクリップボードにコピーできません",
     copyFailed: "コピーに失敗しました",
     googleCalendarUrlFailed:
-      "Google カレンダーの登録リンクを作成できませんでした",
+      "予定の日時を読み取れず、Google カレンダーの登録リンクを作成できませんでした。日時を含むテキストを選んで、もう一度抽出してください。",
     icsDownloadFailed: ".ics のダウンロードに失敗しました",
-    icsGenerationFailed: ".ics の生成に失敗しました",
+    icsGenerationFailed:
+      ".ics を作成できませんでした。予定の日時を含むテキストを選んで、もう一度抽出してください。",
     saveFailed: "保存に失敗しました",
     targetRequired: "登録先を1つ以上選択してください",
   },

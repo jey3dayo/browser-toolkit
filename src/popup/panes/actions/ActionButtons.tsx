@@ -22,17 +22,16 @@ function ActionButton({
 }: ActionButtonProps): React.JSX.Element {
   const handleClick = useCallback(
     (event: MouseEvent<HTMLElement>) => {
-      if (!busy) {
-        onRun(action.id, event.currentTarget);
-      }
+      onRun(action.id, event.currentTarget);
     },
-    [action.id, busy, onRun]
+    [action.id, onRun]
   );
 
   return (
     <Button
-      aria-disabled={busy}
       data-action-id={action.id}
+      disabled={busy}
+      focusableWhenDisabled
       onClick={handleClick}
       type="button"
       variant="ghost"

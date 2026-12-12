@@ -23,17 +23,16 @@ export function CalendarActionButtons(props: Props): React.JSX.Element {
   const { busy, onRun } = props;
   const handleRun = useCallback(
     (event: MouseEvent<HTMLElement>) => {
-      if (!busy) {
-        onRun(event.currentTarget);
-      }
+      onRun(event.currentTarget);
     },
-    [busy, onRun]
+    [onRun]
   );
   return (
     <ButtonRow>
       <Button
-        aria-disabled={busy}
         data-testid="calendar-run"
+        disabled={busy}
+        focusableWhenDisabled
         onClick={handleRun}
         type="button"
         variant="primary"

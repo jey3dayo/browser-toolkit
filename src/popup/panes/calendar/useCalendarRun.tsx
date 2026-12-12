@@ -51,10 +51,13 @@ export function useCalendarRun(params: {
       : t("calendarPane.eventOutputTitle");
   const outputText = output.status === "ready" ? output.text : "";
   const canCopyOutput = Boolean(outputText.trim());
-  const canOpenCalendar =
-    output.status === "ready" &&
-    hasGoogle &&
-    Boolean(output.calendarUrl?.trim());
+  const calendarUrl =
+    output.status === "ready" ? output.calendarUrl : undefined;
+  const canOpenCalendar = hasGoogle && Boolean(calendarUrl);
+  const calendarUrlMessage =
+    !busy && hasGoogle && output.status === "ready" && !calendarUrl
+      ? t("calendarPane.errors.googleCalendarUrlFailed")
+      : "";
   const canDownloadIcs = output.status === "ready" && hasIcs;
 
   const outputValue = useMemo(() => {
@@ -125,18 +128,8 @@ export function useCalendarRun(params: {
       return;
     }
 
-    const calendarUrl = hasGoogle
-      ? payload.calendarUrl?.trim() || undefined
-      : undefined;
-    if (hasGoogle && !calendarUrl) {
-      notify.error(
-        payload.calendarError ??
-          t("calendarPane.errors.googleCalendarUrlFailed")
-      );
-    }
-
     setOutput({
-      calendarUrl,
+      calendarUrl: payload.calendarUrl?.trim() || undefined,
       event: payload.event,
       sourceLabel: coerceSummarySourceLabel(target.source),
       status: "ready",
@@ -146,7 +139,7 @@ export function useCalendarRun(params: {
   };
 
   const runCalendar = async (trigger: HTMLElement): Promise<void> => {
-    if (!busy && ensureTargetsSelected()) {
+    if (ensureTargetsSelected()) {
       await run({ send: sendCalendar, trigger });
     }
   };
@@ -166,15 +159,9 @@ export function useCalendarRun(params: {
   };
 
   const openCalendar = (): void => {
-    if (output.status !== "ready") {
-      return;
+    if (calendarUrl) {
+      runtime.openUrl(calendarUrl);
     }
-    const calendarUrl = output.calendarUrl?.trim() ?? "";
-    if (!calendarUrl) {
-      notify.error(t("calendarPane.errors.calendarUrlMissing"));
-      return;
-    }
-    runtime.openUrl(calendarUrl);
   };
 
   const downloadIcs = (): void => {
@@ -218,6 +205,6 @@ export function useCalendarRun(params: {
     outputValue,
     progressStartedAt,
     runCalendar,
-    statusMessage,
+    statusMessage: statusMessage || calendarUrlMessage,
   };
 }
