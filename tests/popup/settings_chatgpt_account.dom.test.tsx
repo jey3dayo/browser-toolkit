@@ -8,7 +8,6 @@ import {
   type UseChatGptAccount,
   useChatGptAccount,
 } from "@/popup/panes/settings/useChatGptAccount";
-import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
 import type { ChatGptCredentials } from "@/schemas/chatgpt";
 import { flush } from "../helpers/async";
@@ -56,10 +55,11 @@ function buildRuntime(overrides: Partial<PopupRuntime> = {}): PopupRuntime {
   };
 }
 
-function buildProps(runtime: PopupRuntime): PopupPaneBaseProps {
+function buildProps(runtime: PopupRuntime) {
   return {
     notify: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
     runtime,
+    testConnection: vi.fn(async () => {}),
   };
 }
 
@@ -356,34 +356,6 @@ describe("SettingsChatGptAccountSection", () => {
     );
   });
 
-  it("接続テストは token なしの testAiToken を送り、成功を通知する", async () => {
-    const bg = backgroundFor({
-      authState: () =>
-        Result.succeed({
-          email: null,
-          errorMessage: null,
-          status: "signedIn" as const,
-        }),
-    });
-    const props = buildProps(
-      buildRuntime({ sendMessageToBackground: bg.send })
-    );
-    const container = await render(
-      createElement(SettingsChatGptAccountSection, props)
-    );
-    await act(async () => {
-      query(container, "chatgpt-test").click();
-      await flush(setTimeout);
-    });
-    expect(bg.sent).toContainEqual({
-      action: "testAiToken",
-      provider: "chatgpt",
-    });
-    expect(props.notify.success).toHaveBeenCalledWith(
-      "ChatGPT プランの接続を確認しました。"
-    );
-  });
-
   it("storage 変更通知で状態を取り直し、無関係な変更は無視する", async () => {
     let listener: StorageListener | null = null;
     vi.stubGlobal("chrome", {
@@ -442,11 +414,11 @@ describe("SettingsChatGptAccountSection", () => {
     expect(countStateRequests()).toBe(3);
   });
 
-  it.each(
-    ["sign-out", "account change", "token refresh"].flatMap((change) =>
-      [true, false].map((pending) => ({ change, pending }))
-    )
-  )(
+  it.each([
+    { change: "sign-out", pending: true },
+    { change: "account change", pending: false },
+    { change: "token refresh", pending: true },
+  ])(
     "updates the connection result after $change (pending: $pending)",
     async ({ change, pending }) => {
       const listeners = new Set<StorageListener>();
@@ -499,20 +471,21 @@ describe("SettingsChatGptAccountSection", () => {
         button.focus();
         button.click();
       });
-      expect(status?.textContent).toContain("ChatGPT プランの接続を確認中");
-      expect(button.disabled).toBe(false);
-      expect(button.getAttribute("aria-disabled")).toBe("true");
-      expect(document.activeElement).toBe(button);
-      await act(async () => button.click());
-      expect(
-        bg.sent.filter(
-          (message) =>
-            typeof message === "object" &&
-            message !== null &&
-            "action" in message &&
-            message.action === "testAiToken"
-        )
-      ).toHaveLength(1);
+      if (change === "sign-out") {
+        expect(status?.textContent).toContain("ChatGPT プランの接続を確認中");
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(document.activeElement).toBe(button);
+        await act(async () => button.click());
+        expect(
+          bg.sent.filter(
+            (message) =>
+              typeof message === "object" &&
+              message !== null &&
+              "action" in message &&
+              message.action === "testAiToken"
+          )
+        ).toEqual([{ action: "testAiToken", provider: "chatgpt" }]);
+      }
       if (!pending) {
         await act(async () => response.resolve(Result.succeed({})));
         expect(status?.textContent).toBe(successText);

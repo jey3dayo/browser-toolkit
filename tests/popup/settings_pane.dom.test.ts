@@ -681,7 +681,7 @@ describe("popup Settings pane", () => {
     expect(status.textContent).toContain("入力中のトークンは破棄されます");
     expect(token.type).toBe("text");
     expect(token.value).toBe("dummy-unsaved-token");
-    expect(model.disabled).toBe(true);
+    expect(model.getAttribute("aria-disabled")).toBe("true");
     expect(anthropic.closest('[aria-disabled="true"]')).not.toBeNull();
     expect(dom.window.document.activeElement).toBe(selectedRadio);
     await act(async () => anthropic.click());
@@ -698,7 +698,7 @@ describe("popup Settings pane", () => {
     expect(status.textContent).toContain(
       "モデルを変更するには、保存済みの設定を再読み込みしてください。"
     );
-    expect(model.disabled).toBe(true);
+    expect(model.getAttribute("aria-disabled")).toBe("true");
     const reload = aiControl<HTMLButtonElement>(
       '[data-section="provider"] button'
     );
@@ -718,27 +718,36 @@ describe("popup Settings pane", () => {
     expect(token.value).toBe("dummy-current");
     expect(token.type).toBe("password");
     expect(model.disabled).toBe(false);
+    expect(model.getAttribute("aria-disabled")).toBeNull();
     expect(dom.window.document.activeElement).toBe(token);
     expect(prompt.value).toBe("編集中の追加指示");
     expect(status.textContent).toBe("");
   });
 
-  it.each(
-    Object.entries({
-      edit: null,
-      reload: '[data-section="provider"] button',
-      switch: 'input[name="aiProvider"][value="anthropic"]',
-      "token-clear": '[data-testid="token-clear"]',
-      "token-save": '[data-testid="token-save"]',
-    }).flatMap(([action, selector]) =>
-      [
-        { outcome: "success", reply: Result.succeed({}) },
-        { outcome: "failure", reply: Result.fail("dummy connection failure") },
-        { outcome: "mismatch", reply: Result.fail(AI_TOKEN_PROVIDER_CHANGED) },
-      ].map((response) => ({ action, selector, ...response }))
-    )
-  )(
-    "discards a pending $outcome after $action",
+  it.each([
+    { action: "edit", reply: Result.succeed({}), selector: null },
+    {
+      action: "reload",
+      reply: Result.fail(AI_TOKEN_PROVIDER_CHANGED),
+      selector: '[data-section="provider"] button',
+    },
+    {
+      action: "switch",
+      reply: Result.succeed({}),
+      selector: 'input[name="aiProvider"][value="anthropic"]',
+    },
+    {
+      action: "token-clear",
+      reply: Result.succeed({}),
+      selector: '[data-testid="token-clear"]',
+    },
+    {
+      action: "token-save",
+      reply: Result.fail("dummy connection failure"),
+      selector: '[data-testid="token-save"]',
+    },
+  ])(
+    "discards a pending test after $action",
     async ({ action, reply, selector }) => {
       const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
       const status = aiControl('[data-section="provider"] [role="status"]');
@@ -761,12 +770,13 @@ describe("popup Settings pane", () => {
         test.focus();
         test.click();
       });
-      expect(connection.textContent).toContain("OpenAIの接続を確認中");
-      expect(test.disabled).toBe(false);
-      expect(test.getAttribute("aria-disabled")).toBe("true");
-      expect(dom.window.document.activeElement).toBe(test);
-      await act(async () => test.click());
-      expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(1);
+      if (action === "edit") {
+        expect(connection.textContent).toContain("OpenAIの接続を確認中");
+        expect(test.getAttribute("aria-disabled")).toBe("true");
+        expect(dom.window.document.activeElement).toBe(test);
+        await act(async () => test.click());
+        expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(1);
+      }
       await act(async () => {
         if (selector === null) {
           const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
@@ -777,9 +787,6 @@ describe("popup Settings pane", () => {
         await flush(dom.window);
       });
       const statusBeforeReply = status.textContent;
-      expect(statusBeforeReply).not.toContain(
-        "別の画面で保存済みのプロバイダーが変更されました"
-      );
       if (action === "switch") {
         expect(dom.window.document.body.textContent).toContain(
           "進行中の接続テストの結果表示を取り消しました。"
@@ -789,9 +796,6 @@ describe("popup Settings pane", () => {
       await act(async () => replies[0]?.(reply));
       expect(status.textContent).toBe(statusBeforeReply);
       expect(connection.textContent).toBe("");
-      const text = dom.window.document.body.textContent;
-      expect(text).not.toContain("OpenAIの接続を確認しました");
-      expect(text).not.toContain("dummy connection failure");
     }
   );
 

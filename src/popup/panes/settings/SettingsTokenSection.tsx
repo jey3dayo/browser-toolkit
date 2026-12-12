@@ -14,6 +14,7 @@ import {
 } from "@/popup/panes/settings/SettingsPaneLayout";
 import type { ConnectionTest } from "@/popup/panes/settings/useSettingsState";
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
+import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type SettingsTokenSectionProps = {
   busy: boolean;
@@ -55,17 +56,21 @@ export function SettingsTokenSection({
   testToken,
 }: SettingsTokenSectionProps): React.JSX.Element {
   const testRunning = connection.status === "running";
-  const handleSaveToken = useCallback(() => {
-    saveToken().catch(() => {});
-  }, [saveToken]);
-
-  const handleTestToken = useCallback(() => {
-    testToken().catch(() => {});
-  }, [testToken]);
-
-  const handleClearToken = useCallback(() => {
-    clearToken().catch(() => {});
-  }, [clearToken]);
+  const visibilityLabel = t(
+    showToken ? "settings.hideToken" : "settings.showToken"
+  );
+  const handleSaveToken = useCallback(
+    () => ignoreRejection(saveToken(), "save AI settings token"),
+    [saveToken]
+  );
+  const handleTestToken = useCallback(
+    () => ignoreRejection(testToken(), "test AI settings connection"),
+    [testToken]
+  );
+  const handleClearToken = useCallback(
+    () => ignoreRejection(clearToken(), "clear AI settings token"),
+    [clearToken]
+  );
 
   return (
     <SettingsPaneCard busy={busy} section="token">
@@ -95,16 +100,12 @@ export function SettingsTokenSection({
               />
               <Toggle
                 aria-controls={tokenInputId}
-                aria-label={
-                  showToken ? t("settings.hideToken") : t("settings.showToken")
-                }
+                aria-label={visibilityLabel}
                 data-testid="token-visible"
                 disabled={disabled}
                 onPressedChange={setShowToken}
                 pressed={showToken}
-                title={
-                  showToken ? t("settings.hideToken") : t("settings.showToken")
-                }
+                title={visibilityLabel}
                 type="button"
                 variant="icon"
               >

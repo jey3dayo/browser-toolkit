@@ -7,9 +7,11 @@ import { ButtonRow } from "@/components/shared/Layout";
 import { Textarea } from "@/components/shared/Textarea";
 import { t } from "@/i18n";
 import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
+import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type SettingsPromptSectionProps = {
   disabled: boolean;
+  writeDisabled: boolean;
   customPrompt: string;
   setCustomPrompt: (value: string) => void;
   promptInputId: string;
@@ -19,25 +21,26 @@ export type SettingsPromptSectionProps = {
 
 export function SettingsPromptSection({
   disabled,
+  writeDisabled,
   customPrompt,
   setCustomPrompt,
   promptInputId,
   savePrompt,
   clearPrompt,
 }: SettingsPromptSectionProps): React.JSX.Element {
-  const handleFormSubmit = useCallback(() => {
-    savePrompt().catch(() => {});
-  }, [savePrompt]);
-
+  const handleFormSubmit = useCallback(
+    () => ignoreRejection(savePrompt(), "save AI settings prompt"),
+    [savePrompt]
+  );
+  const handleClearPrompt = useCallback(
+    () => ignoreRejection(clearPrompt(), "clear AI settings prompt"),
+    [clearPrompt]
+  );
   const handlePromptChange = useCallback(
     (event: React.ChangeEvent<HTMLTextAreaElement>) =>
       setCustomPrompt(event.currentTarget.value),
     [setCustomPrompt]
   );
-
-  const handleClearPrompt = useCallback(() => {
-    clearPrompt().catch(() => {});
-  }, [clearPrompt]);
 
   return (
     <SettingsPaneCard section="prompt">
@@ -60,7 +63,7 @@ export function SettingsPromptSection({
         <ButtonRow>
           <Button
             data-testid="prompt-save"
-            disabled={disabled}
+            disabled={disabled || writeDisabled}
             onClick={handleFormSubmit}
             type="button"
             variant="primary"
@@ -69,7 +72,7 @@ export function SettingsPromptSection({
           </Button>
           <Button
             data-testid="prompt-clear"
-            disabled={disabled}
+            disabled={disabled || writeDisabled}
             onClick={handleClearPrompt}
             type="button"
             variant="danger"

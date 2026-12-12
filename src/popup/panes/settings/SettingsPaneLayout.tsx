@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentPropsWithoutRef } from "react";
 import { ButtonRow } from "@/components/shared/Layout";
@@ -90,13 +91,13 @@ export function SettingsConnectionStatus({
     const provider = PROVIDER_CONFIGS[connection.provider].label;
     if (connection.status === "running") {
       message = t("settings.progress.testingConnection", { provider });
-    } else if (connection.status === "success") {
+    } else if (Result.isSuccess(connection.result)) {
       message = t("settings.success.tokenOk", { provider });
-    } else if (connection.status === "failure") {
+    } else {
       message = (
         <Hint className="hint--danger">
           {t("settings.errors.tokenTestFailed", { provider })}{" "}
-          {connection.reason}
+          {connection.result.error}
         </Hint>
       );
     }

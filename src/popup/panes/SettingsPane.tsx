@@ -154,13 +154,14 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           token={state.token}
           tokenInputId={state.tokenInputId}
           tokenInputRef={tokenInputRef}
-          writeDisabled={state.providerMismatch}
+          writeDisabled={state.tokenWriteDisabled}
         />
       )}
 
       <SettingsModelSection
         busy={settingsBusy}
-        disabled={state.aiControlsDisabled || modelReloadRequired}
+        disabled={state.aiControlsDisabled}
+        locked={modelReloadRequired}
         model={state.model}
         provider={state.provider}
         providerConfigs={PROVIDER_CONFIGS}
@@ -176,6 +177,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         promptInputId={state.promptInputId}
         savePrompt={state.savePrompt}
         setCustomPrompt={state.setCustomPrompt}
+        writeDisabled={state.promptWritePending}
       />
 
       <SettingsThemeSection

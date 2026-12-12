@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Fieldset } from "@/components/shared/Fieldset";
 import { Select, type SelectProps } from "@/components/shared/Select";
 import { Hint } from "@/components/shared/Typography";
@@ -10,6 +10,7 @@ import { ignoreRejection } from "@/utils/ignore_rejection";
 export type SettingsModelSectionProps = {
   busy: boolean;
   disabled: boolean;
+  locked: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
   model: string | null;
@@ -21,6 +22,7 @@ export type SettingsModelSectionProps = {
 export function SettingsModelSection({
   busy,
   disabled,
+  locked,
   provider,
   providerConfigs,
   model,
@@ -29,31 +31,29 @@ export function SettingsModelSection({
   saveModel,
 }: SettingsModelSectionProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (disabled) {
-      setOpen(false);
-    }
-  }, [disabled]);
+  const blocked = disabled || locked || saving;
+  if (blocked && open) {
+    setOpen(false);
+  }
   const handleOpenChange = useCallback<
     NonNullable<SelectProps["onOpenChange"]>
   >(
     (nextOpen, details) => {
-      if (nextOpen && (disabled || saving)) {
+      if (nextOpen && blocked) {
         details.cancel();
-        return;
+      } else {
+        setOpen(nextOpen);
       }
-      setOpen(nextOpen);
     },
-    [disabled, saving]
+    [blocked]
   );
 
   const handleValueChange = useCallback(
-    (value: string | null) => {
-      if (value === null) {
-        return;
+    (value: string | null): void => {
+      if (value !== null) {
+        setOpen(false);
+        ignoreRejection(saveModel(value), "settings model save");
       }
-      setOpen(false);
-      ignoreRejection(saveModel(value), "settings model save");
     },
     [saveModel]
   );
@@ -66,13 +66,13 @@ export function SettingsModelSection({
         spacing="stack"
       >
         <Select
-          ariaDisabled={saving || undefined}
+          ariaDisabled={saving || locked || undefined}
           ariaLabel={t("settings.model")}
           disabled={disabled}
           name="aiModel"
           onOpenChange={handleOpenChange}
           onValueChange={handleValueChange}
-          open={open && !disabled && !saving}
+          open={open && !blocked}
           options={
             model === null
               ? [{ label: t("settings.modelUnknown"), value: null }]

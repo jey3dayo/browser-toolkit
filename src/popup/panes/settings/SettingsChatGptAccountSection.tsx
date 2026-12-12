@@ -167,7 +167,7 @@ export function SettingsChatGptAccountSection(
     disabled?: boolean;
     connection?: ConnectionTest;
     onAuthChange?: () => void;
-    testConnection?: () => Promise<void>;
+    testConnection: () => Promise<void>;
     testDisabled?: boolean;
   }
 ): React.JSX.Element {
