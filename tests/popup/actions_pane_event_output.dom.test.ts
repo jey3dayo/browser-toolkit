@@ -63,7 +63,7 @@ describe("popup Actions pane: event output", () => {
     chromeStub.tabs.query.mockImplementation(
       (_queryInfo: unknown, callback: (tabs: unknown[]) => void) => {
         chromeStub.runtime.lastError = null;
-        callback([{ id: 1 }]);
+        callback([{ id: 1, url: "https://example.com/" }]);
       }
     );
 

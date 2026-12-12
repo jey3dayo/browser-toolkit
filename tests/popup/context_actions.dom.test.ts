@@ -112,6 +112,85 @@ describe("popup context actions (React UI)", () => {
     vi.unstubAllGlobals();
   });
 
+  async function runSummary(): Promise<void> {
+    const button = dom.window.document.querySelector<HTMLButtonElement>(
+      'button[data-action-id="builtin:summarize"]'
+    );
+    expect(button).not.toBeNull();
+    await act(async () => {
+      button?.click();
+      await flush(dom.window);
+    });
+  }
+
+  function replyWithTarget(url: string, source: "page" | "selection"): void {
+    chromeStub.tabs.sendMessage.mockImplementationOnce((...args: unknown[]) => {
+      const callback = args.find((item) => typeof item === "function");
+      callback?.({ source, text: "target text", url });
+    });
+  }
+
+  it("stops the AI request when the tab replies with a different page URL", async () => {
+    replyWithTarget("https://example.com/other-article", "selection");
+    chromeStub.runtime.sendMessage.mockClear();
+
+    await runSummary();
+
+    expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(dom.window.document.body.textContent).toContain(
+      "対象ページを表示して、ポップアップを開き直してください。"
+    );
+  });
+
+  it.each([
+    { activeTabChanged: false, decision: "本文を送信" },
+    { activeTabChanged: false, decision: "キャンセル" },
+    { activeTabChanged: true, decision: "本文を送信" },
+  ])(
+    "gates page body sends ($decision, active tab changed: $activeTabChanged)",
+    async ({ activeTabChanged, decision }) => {
+      replyWithTarget("https://example.com/", "page");
+      chromeStub.runtime.sendMessage.mockClear();
+
+      await runSummary();
+
+      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+      const dialog = dom.window.document.querySelector('[role="dialog"]');
+      expect(dialog?.textContent).toContain("https://example.com/");
+      const button = Array.from(dialog?.querySelectorAll("button") ?? []).find(
+        (item) => item.textContent === decision
+      );
+      expect(button).toBeDefined();
+      if (activeTabChanged) {
+        chromeStub.tabs.query.mockImplementation(
+          (_query: unknown, callback?: (tabs: unknown[]) => void) => {
+            callback?.([{ id: 2, url: "https://example.com/" }]);
+          }
+        );
+      }
+      await act(async () => {
+        button?.click();
+        await flush(dom.window);
+      });
+
+      if (decision === "本文を送信" && !activeTabChanged) {
+        expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: "runContextAction",
+            target: {
+              source: "page",
+              text: "target text",
+              url: "https://example.com/",
+            },
+          }),
+          expect.any(Function)
+        );
+      } else {
+        expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+      }
+    }
+  );
+
   it("runs builtin:summarize and renders the result + source", async () => {
     const button = dom.window.document.querySelector<HTMLButtonElement>(
       'button[data-action-id="builtin:summarize"]'

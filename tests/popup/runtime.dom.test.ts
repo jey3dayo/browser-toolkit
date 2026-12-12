@@ -406,7 +406,7 @@ describe("createPopupRuntime", () => {
       }
     });
 
-    it("falls back to the most recently accessed web tab when the options page is active", async () => {
+    it("does not substitute another Web tab when the active page is Options", async () => {
       chromeStub.tabs.query.mockImplementation(
         (queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
           chromeStub.runtime.lastError = null;
@@ -443,16 +443,9 @@ describe("createPopupRuntime", () => {
       );
 
       const runtime = createPopupRuntime();
-      const result = await runtime.getActiveTab();
-
-      expect(Result.isSuccess(result)).toBe(true);
-      if (Result.isSuccess(result)) {
-        expect(result.value).toEqual({
-          id: 3,
-          title: "recent",
-          url: "https://example.com/recent",
-        });
-      }
+      expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
+      expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
+      expect(chromeStub.tabs.query).toHaveBeenCalledTimes(2);
     });
 
     it.each([
@@ -489,7 +482,7 @@ describe("createPopupRuntime", () => {
     );
 
     it.each(["chrome://settings", "file:///Users/test/file.html", undefined])(
-      "ignores an unsupported active page (%s) with web fallback disabled",
+      "ignores an unsupported active page (%s)",
       async (url) => {
         chromeStub.tabs.query.mockImplementation(
           (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
@@ -498,12 +491,23 @@ describe("createPopupRuntime", () => {
           }
         );
         const runtime = createPopupRuntime();
-        expect(await runtime.getActiveTab({ fallbackToWebTab: false })).toEqual(
-          Result.succeed(null)
-        );
+        expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
         expect(chromeStub.tabs.query).toHaveBeenCalledTimes(1);
       }
     );
+
+    it("refuses to reload a tab that is no longer active", async () => {
+      chromeStub.tabs.query.mockImplementation(
+        (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
+          callback?.([{ id: 2, url: "https://example.com/second" }]);
+        }
+      );
+
+      expect(Result.isFailure(await createPopupRuntime().reloadTab(1))).toBe(
+        true
+      );
+      expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
+    });
 
     it("keeps the active tab when it is already a web page", async () => {
       chromeStub.tabs.query.mockImplementation(

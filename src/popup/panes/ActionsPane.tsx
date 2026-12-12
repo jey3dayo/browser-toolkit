@@ -57,6 +57,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     outputValue,
     canCopyOutput,
     targetSourceLabel,
+    confirmation,
   } = useActionRunner({
     actionsById,
     navigate: props.navigate,
@@ -176,6 +177,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
       </Hint>
 
       <ActionButtons actions={actions} onRun={handleRunAction} />
+      {confirmation}
 
       {target ? (
         <ActionTargetAccordion

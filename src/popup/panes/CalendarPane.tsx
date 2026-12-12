@@ -33,6 +33,7 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
     canCopyOutput,
     canOpenCalendar,
     canDownloadIcs,
+    confirmation,
     runCalendar,
     copyOutput,
     openCalendar,
@@ -97,6 +98,7 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
         />
       </section>
 
+      {confirmation}
       <CalendarOutputPanel
         outputTitle={outputTitle}
         outputValue={outputValue}

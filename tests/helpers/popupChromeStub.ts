@@ -129,7 +129,7 @@ export function createPopupChromeStub(): PopupChromeStub {
             source: "selection",
             text: "stub selection",
             title: "stub title",
-            url: "https://example.com",
+            url: "https://example.com/",
           });
           return;
         }

@@ -184,8 +184,15 @@ export const popup = {
     invalidResultFormat: "結果の形式が不正です",
   },
   summaryTarget: {
-    activeTabMissing: "有効なタブが見つかりません",
-    fetchFailed: "対象テキストの取得に失敗しました",
+    activeTabMissing:
+      "対象ページを表示して、ポップアップを開き直してください。",
+    cancel: "キャンセル",
+    confirmPageDescription:
+      "選択範囲が見つかりませんでした。送信対象は {{url}} の本文です。",
+    confirmPageTitle: "ページ本文を送信しますか？",
+    fetchFailed:
+      "対象テキストを取得できませんでした。対象ページでポップアップを開き直してください。",
+    sendPage: "本文を送信",
   },
   tokenGuard: {
     loadFailed: "AI設定の読み込みに失敗しました。",

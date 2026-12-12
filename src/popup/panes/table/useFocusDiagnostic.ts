@@ -69,12 +69,12 @@ export function useFocusDiagnostic(
     }
 
     const tab = activeTab.value;
-    if (!(tab?.id && tab.url)) {
+    if (!tab?.url || tab.loading || tab.pendingUrl) {
       return buildFocusDiagnosticView({
         currentUrl: summarizeUrl(tab?.url),
         description: t("tablePane.diagnostic.descriptions.urlUnavailable"),
         kind: "unavailable",
-        tabId: tab?.id ?? null,
+        tabId: null,
       });
     }
 

@@ -15,10 +15,8 @@ import {
 } from "@/popup/token_guard";
 import { createErrorReporter } from "@/popup/utils/error_reporter";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
-import {
-  fetchSummaryTargetForTab,
-  resolveActiveTabId,
-} from "@/popup/utils/summary_target";
+import { fetchSummaryTargetForActiveTab } from "@/popup/utils/summary_target";
+import { usePageSummaryConfirmation } from "@/popup/utils/usePageSummaryConfirmation";
 import type { Notifier } from "@/ui/toast";
 import { debugLog } from "@/utils/debug_log";
 import { copyReadyOutputText } from "../copyOutputText";
@@ -39,9 +37,11 @@ export function useActionRunner(params: {
   outputValue: string;
   canCopyOutput: boolean;
   targetSourceLabel: string;
+  confirmation: React.JSX.Element;
 } {
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
   const [target, setTarget] = useState<SummaryTarget | null>(null);
+  const { confirmPage, confirmation } = usePageSummaryConfirmation();
 
   const outputTitle =
     output.status === "ready" || output.status === "running"
@@ -116,6 +116,9 @@ export function useActionRunner(params: {
   };
 
   const runAction = async (actionId: string): Promise<void> => {
+    if (output.status === "running") {
+      return;
+    }
     const action = params.actionsById.get(actionId);
     if (!action) {
       params.notify.error(t("actions.errors.notFound"));
@@ -123,31 +126,25 @@ export function useActionRunner(params: {
       return;
     }
 
+    setOutput({ status: "running", title: action.title });
     const tokenReady = await ensureTokenReady();
     if (!tokenReady) {
       setOutput({ status: "idle" });
       return;
     }
 
-    setOutput({ status: "running", title: action.title });
     setTarget(null);
 
-    const tabId = await resolveActiveTabId({
-      onError: reportError,
+    const resolved = await fetchSummaryTargetForActiveTab({
+      confirmPage,
+      onError: baseReportError,
       runtime: params.runtime,
     });
-    if (tabId === null) {
+    if (!resolved) {
+      setOutput({ status: "idle" });
       return;
     }
-
-    const summaryTarget = await fetchSummaryTargetForTab({
-      onError: reportError,
-      runtime: params.runtime,
-      tabId,
-    });
-    if (!summaryTarget) {
-      return;
-    }
+    const { tabId, target: summaryTarget } = resolved;
     setTarget(summaryTarget);
 
     const responseUnknown = await params.runtime.sendMessageToBackground<
@@ -222,6 +219,7 @@ export function useActionRunner(params: {
 
   return {
     canCopyOutput,
+    confirmation,
     copyOutput,
     output,
     outputTitle,

@@ -1,74 +1,62 @@
 import { Result } from "@praha/byethrow";
+import { safeParse } from "valibot";
 import { t } from "@/i18n";
-import type { PopupRuntime, SummaryTarget } from "@/popup/runtime";
-import { isRecord } from "@/utils/guards";
+import type {
+  ActiveTabInfo,
+  PopupRuntime,
+  SummaryTarget,
+} from "@/popup/runtime";
+import { SummaryTargetSchema } from "@/schemas/runtime_requests";
 
-type ErrorHandler = (message: string) => void;
-
-function isSummaryTarget(value: unknown): value is SummaryTarget {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const v = value as { text?: unknown; source?: unknown };
-  if (typeof v.text !== "string") {
-    return false;
-  }
-  if (v.source !== "selection" && v.source !== "page") {
-    return false;
-  }
-  return true;
-}
-
-export async function fetchSummaryTargetForTab(params: {
-  runtime: Pick<PopupRuntime, "sendMessageToTab">;
-  tabId: number;
-  onError: ErrorHandler;
-}): Promise<SummaryTarget | null> {
-  const targetResult = await params.runtime.sendMessageToTab<
-    { action: "getSummaryTargetText" },
-    SummaryTarget
-  >(params.tabId, { action: "getSummaryTargetText" });
-  if (Result.isFailure(targetResult)) {
-    params.onError(targetResult.error);
-    return null;
-  }
-  if (!isSummaryTarget(targetResult.value)) {
-    params.onError(t("popup.summaryTarget.fetchFailed"));
-    return null;
-  }
-  return targetResult.value;
-}
-
-export async function resolveActiveTabId(params: {
-  runtime: Pick<PopupRuntime, "getActiveTabId">;
-  onError: ErrorHandler;
-}): Promise<number | null> {
-  const tabIdResult = await params.runtime.getActiveTabId();
-  if (Result.isSuccess(tabIdResult) && tabIdResult.value !== null) {
-    return tabIdResult.value;
-  }
-  params.onError(
-    Result.isFailure(tabIdResult)
-      ? tabIdResult.error
-      : t("popup.summaryTarget.activeTabMissing")
-  );
-  return null;
+function isReadyTab(
+  tab: ActiveTabInfo | null
+): tab is ActiveTabInfo & { url: string } {
+  return Boolean(tab?.url && !tab.loading && !tab.pendingUrl);
 }
 
 export async function fetchSummaryTargetForActiveTab(params: {
-  runtime: Pick<PopupRuntime, "getActiveTabId" | "sendMessageToTab">;
-  onError: ErrorHandler;
-}): Promise<SummaryTarget | null> {
-  const tabId = await resolveActiveTabId({
-    onError: params.onError,
-    runtime: params.runtime,
-  });
-  if (tabId === null) {
+  runtime: Pick<PopupRuntime, "getActiveTab" | "sendMessageToTab">;
+  onError: (message: string) => void;
+  confirmPage: (url: string) => Promise<boolean>;
+}): Promise<{ tabId: number; target: SummaryTarget } | null> {
+  const active = await params.runtime.getActiveTab();
+  if (Result.isFailure(active) || !isReadyTab(active.value)) {
+    params.onError(t("popup.summaryTarget.activeTabMissing"));
     return null;
   }
-  return await fetchSummaryTargetForTab({
-    onError: params.onError,
-    runtime: params.runtime,
-    tabId,
-  });
+  const { id, url } = active.value;
+  const response = await params.runtime.sendMessageToTab<
+    { action: "getSummaryTargetText" },
+    unknown
+  >(id, { action: "getSummaryTargetText" });
+  if (Result.isFailure(response)) {
+    params.onError(t("popup.summaryTarget.activeTabMissing"));
+    return null;
+  }
+  const parsed = safeParse(SummaryTargetSchema, response.value);
+  if (!(parsed.success && parsed.output.text.trim())) {
+    params.onError(t("popup.summaryTarget.fetchFailed"));
+    return null;
+  }
+  const target = parsed.output;
+  if (target.url !== url) {
+    params.onError(t("popup.summaryTarget.activeTabMissing"));
+    return null;
+  }
+
+  if (target.source === "page" && !(await params.confirmPage(url))) {
+    return null;
+  }
+
+  const current = await params.runtime.getActiveTab();
+  if (
+    Result.isFailure(current) ||
+    !isReadyTab(current.value) ||
+    current.value.id !== id ||
+    current.value.url !== url
+  ) {
+    params.onError(t("popup.summaryTarget.activeTabMissing"));
+    return null;
+  }
+  return { tabId: id, target };
 }
