@@ -719,7 +719,33 @@ describe("content overlay (React + Shadow DOM)", () => {
     expect(sendButton).not.toBeNull();
     expect(sendButton?.disabled).toBe(false);
 
-    sendButton?.click();
+    textarea.dispatchEvent(
+      new dom.window.CompositionEvent("compositionstart", { bubbles: true })
+    );
+    for (const { isComposing, keyCode } of [
+      { isComposing: true, keyCode: 13 },
+      { isComposing: false, keyCode: 229 },
+    ]) {
+      const enter = new dom.window.KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        isComposing,
+        key: "Enter",
+      });
+      Object.defineProperty(enter, "keyCode", { value: keyCode });
+      expect(textarea.dispatchEvent(enter)).toBe(true);
+      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    }
+    textarea.dispatchEvent(
+      new dom.window.CompositionEvent("compositionend", { bubbles: true })
+    );
+    textarea.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Enter",
+      })
+    );
     await flush(dom.window, 6);
 
     const viewport = shadow?.querySelector<HTMLElement>(
@@ -771,6 +797,88 @@ describe("content overlay (React + Shadow DOM)", () => {
     expect(
       shadow?.querySelector('[data-message-id="overlay-chat-thinking"]')
     ).toBeNull();
+  });
+
+  it("restores a failed question for editing and sends only completed turns with the retry", async () => {
+    await import("@/content.ts");
+    const [listener] = listeners;
+    if (!listener) {
+      throw new Error("missing message listener");
+    }
+    const errorMessage = "一時的に接続できません";
+    chromeStub.runtime.sendMessage
+      .mockResolvedValueOnce(Result.succeed({ text: "追加回答" }))
+      .mockResolvedValueOnce(Result.fail(errorMessage))
+      .mockResolvedValueOnce(Result.succeed({ text: "再送への回答" }));
+
+    await dispatchMessage(
+      listener,
+      {
+        action: "showActionOverlay",
+        mode: "text",
+        primary: "最初の回答",
+        source: "page",
+        status: "ready",
+        title: "Test",
+      },
+      dom.window
+    );
+
+    const shadow = dom.window.document.querySelector(
+      "#browser-toolkit-overlay"
+    )?.shadowRoot;
+    const textarea = shadow?.querySelector<HTMLTextAreaElement>(
+      ".mbu-overlay-chat-input"
+    );
+    const sendButton = shadow?.querySelector<HTMLButtonElement>(
+      ".mbu-overlay-chat-input-row button"
+    );
+    if (!(shadow && textarea && sendButton)) {
+      throw new Error("chat composer controls not found");
+    }
+
+    const send = async (question: string) => {
+      inputValue(dom.window, textarea, question);
+      await flush(dom.window, 2);
+      sendButton.click();
+      await flush(dom.window, 6);
+    };
+
+    await send("最初の質問");
+    await send(" 失敗した質問\n補足 ");
+
+    const transcript = shadow.querySelector('[role="log"]');
+    const errorNotice = shadow.querySelector('[role="alert"]');
+    expect(errorNotice?.textContent ?? "").toContain(errorMessage);
+    expect(transcript?.contains(errorNotice ?? null)).toBe(false);
+    expect(transcript?.textContent).not.toContain("失敗した質問");
+    expect(textarea.value).toBe(" 失敗した質問\n補足 ");
+    expect(shadow.activeElement).toBe(textarea);
+
+    textarea.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Enter",
+        repeat: true,
+      })
+    );
+    expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(2);
+
+    await send("編集した質問");
+
+    expect(chromeStub.runtime.sendMessage).toHaveBeenLastCalledWith({
+      action: "chatFollowUp",
+      context: "最初の回答",
+      messages: [
+        { content: "最初の質問", role: "user" },
+        { content: "追加回答", role: "assistant" },
+        { content: "編集した質問", role: "user" },
+      ],
+    });
+    expect(shadow.querySelector('[role="alert"]')).toBeNull();
+    expect(transcript?.textContent).toContain("再送への回答");
+    expect(textarea.value).toBe("");
   });
 
   it("ignores a pending follow-up response after the primary text changes", async () => {

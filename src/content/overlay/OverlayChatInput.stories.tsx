@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor } from "storybook/test";
 import type { ChatMessage } from "@/background/runtime_types";
 import { ensureShadowUiBaseStyles } from "@/ui/styles";
 import { applyTheme, isTheme, type Theme } from "@/ui/theme";
@@ -16,7 +16,9 @@ const HISTORY_MESSAGES: ChatMessage[] = [
 ];
 
 type OverlayChatInputStoryArgs = {
+  chatError?: string;
   chatMessages: ChatMessage[];
+  draft?: string;
   isChatting: boolean;
   onSend: (text: string) => void;
 };
@@ -24,11 +26,16 @@ type OverlayChatInputStoryArgs = {
 function OverlayChatInputStory(
   args: OverlayChatInputStoryArgs
 ): React.JSX.Element {
+  const [draft, setDraft] = useState(args.draft ?? "");
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [mount, setMount] = useState<{
     shadow: ShadowRoot;
     root: HTMLDivElement;
   } | null>(null);
+  const handleSend = useCallback(
+    () => args.onSend(draft),
+    [args.onSend, draft]
+  );
 
   const docTheme = document.documentElement.getAttribute("data-theme");
   const resolvedTheme: Theme = isTheme(docTheme) ? docTheme : "auto";
@@ -78,9 +85,12 @@ function OverlayChatInputStory(
       {mount
         ? createPortal(
             <OverlayChatInput
+              chatError={args.chatError}
               chatMessages={args.chatMessages}
+              draft={draft}
               isChatting={args.isChatting}
-              onSend={args.onSend}
+              onDraftChange={setDraft}
+              onSend={handleSend}
             />,
             mount.root
           )
@@ -168,5 +178,51 @@ export const WithHistoryIdle: Story = {
     const itemRect = userItem.getBoundingClientRect();
     expect(bubbleRect.right).toBeCloseTo(itemRect.right, 0);
     expect(bubbleRect.left).toBeGreaterThan(itemRect.left);
+  },
+};
+
+export const FailedQuestion: Story = {
+  args: {
+    chatError: "応答の取得に失敗しました",
+    chatMessages: HISTORY_MESSAGES,
+    draft: "箇条書きにしてください",
+    isChatting: false,
+    onSend: fn(),
+  },
+  play: async ({ args, canvasElement }) => {
+    const { shadow, textarea, error } = await waitFor(() => {
+      const root = canvasElement.querySelector(
+        "#overlay-chat-input-story"
+      )?.shadowRoot;
+      const input = root?.querySelector("textarea");
+      const notice = root?.querySelector('[role="alert"]');
+      if (!(root && input && notice)) {
+        throw new Error("chat composer or error notice not found");
+      }
+      return { error: notice, shadow: root, textarea: input };
+    });
+
+    expect(textarea.getAttribute("aria-describedby")).toBe(error.id);
+    expect(error.textContent).toContain(args.chatError);
+    expect(error.closest('[role="log"]')).toBeNull();
+    const currentTheme = shadow.host.getAttribute("data-theme");
+    for (const theme of ["light", "dark"] as const) {
+      applyTheme(theme, shadow);
+      expect(getComputedStyle(error).color).not.toBe(
+        getComputedStyle(textarea).color
+      );
+    }
+    applyTheme(isTheme(currentTheme) ? currentTheme : "auto", shadow);
+
+    await userEvent.click(textarea);
+    await userEvent.keyboard("{End}{Shift>}{Enter}{/Shift}");
+    expect(textarea).toHaveValue(`${args.draft}\n`);
+    expect(args.onSend).not.toHaveBeenCalled();
+    await fireEvent.input(textarea, {
+      target: { value: `${textarea.value}3行で` },
+    });
+    await userEvent.keyboard("{Enter}");
+    expect(args.onSend).toHaveBeenCalledWith(`${args.draft}\n3行で`);
+    expect(shadow.activeElement).toBe(textarea);
   },
 };

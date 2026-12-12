@@ -1,10 +1,11 @@
 import { MessageScroller } from "@shadcn/react/message-scroller";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useRef } from "react";
 import type { ChatMessage } from "@/background/runtime_types";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Textarea } from "@/components/shared/Textarea";
 import { TextOutput } from "@/components/shared/TextOutput";
+import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { OverlayProgressStatus } from "./OverlayProgressStatus";
 import { overlayClassNames } from "./overlayClassNames";
@@ -28,29 +29,39 @@ function createKeyedChatMessages(
 }
 
 type OverlayChatInputProps = {
+  chatError?: string;
   chatMessages: ChatMessage[];
+  draft: string;
   isChatting: boolean;
-  onSend: (text: string) => void;
+  onDraftChange: (draft: string) => void;
+  onSend: () => Promise<void> | void;
 };
 
 export function OverlayChatInput(
   props: OverlayChatInputProps
 ): React.JSX.Element {
-  const [input, setInput] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const errorId = useId();
   const keyedChatMessages = createKeyedChatMessages(props.chatMessages);
+  const canSend = !props.isChatting && Boolean(props.draft.trim());
 
   const handleSend = useCallback((): void => {
-    const text = input.trim();
-    if (!text || props.isChatting) {
+    if (!canSend) {
       return;
     }
-    props.onSend(text);
-    setInput("");
-  }, [input, props.isChatting, props.onSend]);
+    textareaRef.current?.focus({ preventScroll: true });
+    props.onSend();
+  }, [canSend, props.onSend]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (
+        e.key === "Enter" &&
+        !e.shiftKey &&
+        !e.repeat &&
+        !e.nativeEvent.isComposing &&
+        e.nativeEvent.keyCode !== 229
+      ) {
         e.preventDefault();
         handleSend();
       }
@@ -60,9 +71,9 @@ export function OverlayChatInput(
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>): void => {
-      setInput(e.target.value);
+      props.onDraftChange(e.target.value);
     },
-    []
+    [props.onDraftChange]
   );
 
   return (
@@ -146,18 +157,21 @@ export function OverlayChatInput(
       ) : null}
       <div className={overlayClassNames.chatInputRow}>
         <Textarea
-          disabled={props.isChatting}
+          aria-describedby={props.chatError ? errorId : undefined}
+          aria-label={t("overlay.chat.inputLabel")}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           placeholder={t("overlay.chat.placeholder")}
+          readOnly={props.isChatting}
+          ref={textareaRef}
           rows={2}
-          value={input}
+          value={props.isChatting ? "" : props.draft}
           variant="overlayChat"
         />
         <div className={overlayClassNames.chatComposerActions}>
           <Button
             aria-label={t("overlay.chat.send")}
-            disabled={!input.trim() || props.isChatting}
+            disabled={!canSend}
             onClick={handleSend}
             title={t("overlay.chat.send")}
             type="button"
@@ -167,6 +181,11 @@ export function OverlayChatInput(
           </Button>
         </div>
       </div>
+      {props.chatError ? (
+        <Hint className="hint--danger" id={errorId} role="alert">
+          {t("content.overlay.errorPrefix", { message: props.chatError })}
+        </Hint>
+      ) : null}
     </div>
   );
 }

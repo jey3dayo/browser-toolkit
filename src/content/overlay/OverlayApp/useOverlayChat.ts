@@ -1,13 +1,22 @@
+import { Result } from "@praha/byethrow";
 import { useLayoutEffect, useRef, useState } from "react";
+import { nonEmpty, object, pipe, string } from "valibot";
 import type { ChatMessage } from "@/background/runtime_types";
 import { t } from "@/i18n";
-import { isRecord } from "@/utils/guards";
+import { isResultType } from "@/schemas/result";
+
+const ChatReplySchema = object({ text: pipe(string(), nonEmpty()) });
+const ChatErrorSchema = pipe(string(), nonEmpty());
+
+type ChatStatus = "idle" | "pending" | { error: string };
 
 export function useOverlayChat(primary: string) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [isChatting, setIsChatting] = useState(false);
+  const [chatStatus, setChatStatus] = useState<ChatStatus>("idle");
+  const [draft, setDraft] = useState("");
   const chatRequestIdRef = useRef(0);
   const [prevPrimary, setPrevPrimary] = useState(primary);
+  const isChatting = chatStatus === "pending";
 
   // Reset chat state when AI result changes to a new context. Adjusting
   // state during render (rather than in an effect) avoids an extra
@@ -15,82 +24,63 @@ export function useOverlayChat(primary: string) {
   if (primary !== prevPrimary) {
     setPrevPrimary(primary);
     setChatMessages([]);
-    setIsChatting(false);
+    setChatStatus("idle");
+    setDraft("");
   }
   useLayoutEffect(() => {
     chatRequestIdRef.current += 1;
   }, [primary]);
 
-  const handleChatSend = (text: string): void => {
-    if (!text.trim() || isChatting) {
+  const handleChatSend = async (): Promise<void> => {
+    const text = draft.trim();
+    if (!text || isChatting) {
       return;
     }
     chatRequestIdRef.current += 1;
     const requestId = chatRequestIdRef.current;
-    const userMessage: ChatMessage = { content: text.trim(), role: "user" };
+    const userMessage: ChatMessage = { content: text, role: "user" };
     const nextMessages = [...chatMessages, userMessage];
     setChatMessages(nextMessages);
-    setIsChatting(true);
+    setChatStatus("pending");
 
-    chrome.runtime
-      .sendMessage({
-        action: "chatFollowUp",
-        context: primary,
-        messages: nextMessages,
-      })
-      .then((response: unknown) => {
-        if (requestId !== chatRequestIdRef.current) {
-          return;
-        }
-        const replyText =
-          isRecord(response) &&
-          response.type === "Success" &&
-          isRecord(response.value) &&
-          typeof response.value.text === "string"
-            ? response.value.text
-            : "";
-        if (replyText) {
-          setChatMessages((prev) => [
-            ...prev,
-            { content: replyText, role: "assistant" },
-          ]);
-        } else {
-          const errorMsg =
-            isRecord(response) &&
-            response.type === "Failure" &&
-            typeof response.error === "string"
-              ? response.error
-              : t("content.overlay.chatResponseFailed");
-          setChatMessages((prev) => [
-            ...prev,
-            {
-              content: t("content.overlay.errorPrefix", { message: errorMsg }),
-              role: "assistant",
-            },
-          ]);
-        }
-      })
-      .catch(() => {
-        if (requestId !== chatRequestIdRef.current) {
-          return;
-        }
-        setChatMessages((prev) => [
-          ...prev,
-          {
-            content: t("content.overlay.errorPrefix", {
-              message: t("content.overlay.chatFailed"),
-            }),
-            role: "assistant",
-          },
-        ]);
-      })
-      .finally(() => {
-        if (requestId !== chatRequestIdRef.current) {
-          return;
-        }
-        setIsChatting(false);
-      });
+    const reply = await Result.pipe(
+      Result.try({
+        catch: () => t("content.overlay.chatFailed"),
+        try: (): Promise<unknown> =>
+          chrome.runtime.sendMessage({
+            action: "chatFollowUp",
+            context: primary,
+            messages: nextMessages,
+          }),
+      }),
+      Result.andThen((response) =>
+        isResultType(response, ChatReplySchema, ChatErrorSchema)
+          ? response
+          : Result.fail(t("content.overlay.chatResponseFailed"))
+      )
+    );
+    if (requestId !== chatRequestIdRef.current) {
+      return;
+    }
+    if (Result.isFailure(reply)) {
+      setChatMessages(chatMessages);
+      setChatStatus({ error: reply.error });
+      return;
+    }
+    setChatMessages([
+      ...nextMessages,
+      { content: reply.value.text, role: "assistant" },
+    ]);
+    setChatStatus("idle");
+    setDraft("");
   };
 
-  return { chatMessages, handleChatSend, isChatting };
+  return {
+    chatError: typeof chatStatus === "object" ? chatStatus.error : undefined,
+    chatMessages,
+    draft,
+    handleChatSend,
+    isChatting,
+    setDraft,
+  };
 }

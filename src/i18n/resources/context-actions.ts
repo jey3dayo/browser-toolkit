@@ -109,8 +109,9 @@ export const overlay = {
   },
   chat: {
     assistant: "AI",
+    inputLabel: "フォローアップの質問",
     jumpToLatest: "最新の応答へ移動",
-    placeholder: "フォローアップの質問を入力（Enter で送信）",
+    placeholder: "質問を入力（Enter で送信、Shift+Enter で改行）",
     send: "フォローアップを送信",
     thinking: "考え中…",
     transcriptLabel: "フォローアップの会話履歴",

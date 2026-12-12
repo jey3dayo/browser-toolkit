@@ -69,9 +69,14 @@ export function OverlayApp(props: Props): React.JSX.Element | null {
   const { pinned, dragging, startDrag, moveDrag, endDrag, togglePinned } =
     useOverlayPositioning({ host: props.host, panelRef, viewModel });
 
-  const { chatMessages, isChatting, handleChatSend } = useOverlayChat(
-    viewModel.primary
-  );
+  const {
+    chatError,
+    chatMessages,
+    draft,
+    handleChatSend,
+    isChatting,
+    setDraft,
+  } = useOverlayChat(viewModel.primary);
 
   const onCopyPrimary = useCallback((): void => {
     copyTextToClipboard(notify, viewModel.primary).catch(() => {});
@@ -163,8 +168,11 @@ export function OverlayApp(props: Props): React.JSX.Element | null {
 
         {showChat ? (
           <OverlayChatInput
+            chatError={chatError}
             chatMessages={chatMessages}
+            draft={draft}
             isChatting={isChatting}
+            onDraftChange={setDraft}
             onSend={handleChatSend}
           />
         ) : null}
