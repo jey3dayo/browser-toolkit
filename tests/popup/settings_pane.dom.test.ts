@@ -458,6 +458,7 @@ describe("popup Settings pane", () => {
     const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
     const save = aiControl<HTMLButtonElement>('[data-testid="token-save"]');
     const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    const status = aiControl('[data-section="provider"] [role="status"]');
     const reads = new Map<string, (items: unknown) => void>();
     const writes: (() => void)[] = [];
     chromeStub.storage.local.get.mockImplementation(
@@ -473,6 +474,7 @@ describe("popup Settings pane", () => {
     chromeStub.runtime.sendMessage.mockClear();
 
     await act(async () => anthropic.click());
+    expect(status.textContent).toContain("切替先のトークンを読み込み中");
     expect(token.value).toBe("");
     expect(save.disabled).toBe(true);
     expect(test.disabled).toBe(true);
@@ -486,6 +488,7 @@ describe("popup Settings pane", () => {
       reads.get("zaiApiToken")?.({ zaiApiToken: "dummy-zai" })
     );
     expect(zai.checked).toBe(true);
+    expect(status.textContent).toContain("切替を保存中");
     expect(token.value).toBe("");
     expect(save.disabled).toBe(true);
     expect(test.disabled).toBe(true);
@@ -497,6 +500,7 @@ describe("popup Settings pane", () => {
     );
     expect(writes).toHaveLength(1);
     expect(zai.checked).toBe(true);
+    expect(status.textContent).toBe("");
     expect(token.value).toBe("dummy-zai");
     expect(save.disabled).toBe(false);
     await act(async () => test.click());
@@ -518,6 +522,7 @@ describe("popup Settings pane", () => {
       const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
       const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
       const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+      const status = aiControl('[data-section="provider"] [role="status"]');
       const previousModel = model.textContent;
       chromeStub.storage.local.get.mockImplementation(
         (_keys: string[], callback: (items: unknown) => void) => {
@@ -547,33 +552,55 @@ describe("popup Settings pane", () => {
       expect(openai.checked).toBe(true);
       expect(model.textContent).toBe(previousModel);
       expect(token.value).toBe("sk-existing");
-      expect(dom.window.document.body.textContent).toContain(
+      expect(status.textContent).toContain(
         failure === "read"
-          ? "トークンを読み込めませんでした"
-          : "プロバイダーとモデルを保存できませんでした"
+          ? "Anthropic (Claude)のトークンを読み込めなかったため、OpenAIに戻しました。"
+          : "Anthropic (Claude)への切替を保存できなかったため、OpenAIに戻しました。"
       );
-      expect(dom.window.document.body.textContent).toContain(
+      expect(status.textContent).toContain("もう一度選択してください。");
+      expect(dom.window.document.body.textContent).not.toContain(
         `dummy ${failure} failure`
       );
       if (failure === "read") {
         expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
       }
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+      await act(async () => test.click());
+      expect(chromeStub.runtime.sendMessage).toHaveBeenLastCalledWith(
+        { action: "testAiToken", provider: "openai", token: "sk-existing" },
+        expect.any(Function)
+      );
+      expect(status.textContent).toContain("OpenAIに戻しました。");
 
       await act(async () => anthropic.click());
       expect(anthropic.checked).toBe(true);
       expect(token.value).toBe("dummy-anthropic");
-      await act(async () => test.click());
-      expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
-        {
-          action: "testAiToken",
-          provider: "anthropic",
-          token: "dummy-anthropic",
-        },
-        expect.any(Function)
-      );
+      expect(status.textContent).toBe("");
     }
   );
+
+  it("restores the selected model when its write fails", async () => {
+    const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
+    const previousModel = model.textContent;
+    chromeStub.storage.local.set.mockImplementationOnce(
+      (_items: unknown, callback: () => void) => {
+        chromeStub.runtime.lastError = { message: "dummy write failure" };
+        callback();
+        chromeStub.runtime.lastError = null;
+      }
+    );
+
+    await act(async () => {
+      await selectBaseUiOption(dom.window, model, OPENAI_MODELS.GPT_6_1_SOL);
+      await flush(dom.window);
+    });
+
+    expect(model.textContent).toBe(previousModel);
+    expect(model.disabled).toBe(false);
+    expect(dom.window.document.body.textContent).toContain(
+      "保存に失敗しました"
+    );
+  });
 
   it("orders theme options into primary and auto groups", () => {
     const primaryOptions = dom.window.document.querySelector<HTMLElement>(

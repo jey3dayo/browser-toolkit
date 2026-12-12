@@ -301,4 +301,27 @@ describe("background: ai_requests with chatgpt", () => {
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("rejects the legacy OpenAI token test for another saved provider without fetching", async () => {
+    installChatGptChrome({
+      aiProvider: "anthropic",
+      anthropicApiToken: "dummy-anthropic",
+    });
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response("{}")));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { runtimeHandlers } = await import("@/background/runtime_handlers");
+    const response = await new Promise<unknown>((resolve) => {
+      runtimeHandlers.testOpenAiToken(
+        { action: "testOpenAiToken", token: "dummy-openai" },
+        resolve
+      );
+    });
+
+    expect(response).toEqual(
+      Result.fail(
+        "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。"
+      )
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

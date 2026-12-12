@@ -227,11 +227,16 @@ export const settings = {
   errors: {
     deleteFailed: "削除に失敗しました",
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
+    loadFailed:
+      "端末に保存されたAI設定を読み込めませんでした。再読み込みしてください。",
     providerChanged:
       "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。",
-    providerSaveFailed: "プロバイダーとモデルを保存できませんでした。",
+    providerSaveFailed:
+      "{{attempted}}への切替を保存できなかったため、{{restored}}に戻しました。もう一度選択してください。",
     saveFailed: "保存に失敗しました",
-    tokenLoadFailed: "切替先のトークンを読み込めませんでした。",
+    tokenLoadFailed:
+      "{{attempted}}のトークンを読み込めなかったため、{{restored}}に戻しました。もう一度選択してください。",
+    tokenTestFailed: "{{provider}}の接続テストに失敗しました。",
   },
   hideToken: "トークンを隠す",
   model: "モデル",
@@ -381,12 +386,18 @@ export const settings = {
       page: "ページから取得",
     },
   },
+  progress: {
+    loading: "AI設定を読み込み中",
+    readingToken: "切替先のトークンを読み込み中",
+    savingProvider: "切替を保存中",
+  },
   provider: "AIプロバイダー",
+  reload: "再読み込み",
   showToken: "トークンを表示",
   success: {
     deleted: "削除しました",
     saved: "保存しました",
-    tokenOk: "トークンOK",
+    tokenOk: "{{provider}}の接続を確認しました。",
   },
   testToken: "トークン確認",
   theme: "テーマ",

@@ -23,8 +23,10 @@ function runSafely(action: () => Promise<void>): () => void {
 
 function StatusBody({
   account,
+  disabled,
 }: {
   account: UseChatGptAccount;
+  disabled?: boolean;
 }): React.JSX.Element {
   const { auth } = account;
   if (auth === null) {
@@ -51,15 +53,19 @@ function StatusBody({
           ) : null}
           <Hint>{t("settings.chatgpt.signedInHint")}</Hint>
           <Hint>
-            <a
-              aria-label={t("settings.chatgpt.manageUsageLabel")}
-              className="chatgpt-account-link"
-              href={CHATGPT_USAGE_URL}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {t("settings.chatgpt.manageUsage")}
-            </a>
+            {disabled ? (
+              t("settings.chatgpt.manageUsage")
+            ) : (
+              <a
+                aria-label={t("settings.chatgpt.manageUsageLabel")}
+                className="chatgpt-account-link"
+                href={CHATGPT_USAGE_URL}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                {t("settings.chatgpt.manageUsage")}
+              </a>
+            )}
           </Hint>
         </>
       );
@@ -83,14 +89,11 @@ function Actions({
 }: {
   account: UseChatGptAccount;
   disabled?: boolean;
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const { auth, opening, busy } = account;
-  if (auth === null) {
-    return null;
-  }
   const handleSignIn = runSafely(account.signIn);
 
-  if (auth.status === "signedIn") {
+  if (auth?.status === "signedIn") {
     return (
       <ButtonRow data-testid="chatgpt-actions">
         <Button
@@ -117,18 +120,22 @@ function Actions({
 
   let label = t("settings.chatgpt.signIn");
   let variant: "primary" | "ghost" = "primary";
-  if (auth.status === "pending") {
+  if (auth?.status === "pending") {
     label = t("settings.chatgpt.reopenSignIn");
     variant = "ghost";
-  } else if (auth.status === "failed") {
+  } else if (auth?.status === "failed") {
     label = t("settings.chatgpt.retrySignIn");
   }
 
   return (
-    <ButtonRow data-testid="chatgpt-actions">
+    <ButtonRow
+      aria-hidden={auth === null || undefined}
+      data-testid="chatgpt-actions"
+      style={auth === null ? { visibility: "hidden" } : undefined}
+    >
       <Button
         data-testid="chatgpt-sign-in"
-        disabled={disabled || opening}
+        disabled={disabled || opening || auth === null}
         onClick={handleSignIn}
         type="button"
         variant={variant}
@@ -140,12 +147,15 @@ function Actions({
 }
 
 export function SettingsChatGptAccountSection(
-  props: PopupPaneBaseProps & { disabled?: boolean }
+  props: PopupPaneBaseProps & { busy?: boolean; disabled?: boolean }
 ): React.JSX.Element {
   const account = useChatGptAccount(props);
 
   return (
-    <SettingsPaneCard section="token">
+    <SettingsPaneCard
+      busy={props.busy || account.auth === null}
+      section="token"
+    >
       <Fieldset legend={t("settings.chatgpt.legend")} spacing="stack">
         <div
           aria-live="polite"
@@ -157,7 +167,7 @@ export function SettingsChatGptAccountSection(
             data-status={account.auth?.status ?? "loading"}
             key={account.auth?.status ?? "loading"}
           >
-            <StatusBody account={account} />
+            <StatusBody account={account} disabled={props.disabled} />
           </div>
         </div>
       </Fieldset>

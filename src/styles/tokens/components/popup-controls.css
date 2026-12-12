@@ -68,8 +68,17 @@
   border-radius: var(--radius-sm);
 }
 
-.input-icon-toggle:hover {
+.input-icon-toggle:hover:not(
+  :disabled,
+  [data-disabled],
+  [aria-disabled="true"]
+) {
   background: var(--color-surface-hover);
+}
+
+.input-icon-toggle:is(:disabled, [data-disabled], [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: var(--button-disabled-opacity);
 }
 
 .input-icon-toggle svg {

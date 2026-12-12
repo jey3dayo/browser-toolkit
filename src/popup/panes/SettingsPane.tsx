@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Accordion } from "@/components/shared/Accordion";
 import { PaneCard } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
@@ -15,14 +16,50 @@ import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsPaneProps = PopupPaneBaseProps & {
-  tokenInputRef: React.RefObject<HTMLInputElement | null>;
+  tokenFocusRequest?: { target: "token" } | null;
 };
 
 export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
+  const { tokenFocusRequest } = props;
+  const tokenInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingTokenFocus = useRef(false);
   const state = useSettingsState({
     notify: props.notify,
     runtime: props.runtime,
   });
+  const { aiControlsDisabled, authProvider } = state;
+
+  useEffect(() => {
+    pendingTokenFocus.current = !!tokenFocusRequest;
+    if (!tokenFocusRequest) {
+      return;
+    }
+    const cancel = (event: FocusEvent) => {
+      if (event.target !== tokenInputRef.current) {
+        pendingTokenFocus.current = false;
+      }
+    };
+    document.addEventListener("focusin", cancel);
+    return () => document.removeEventListener("focusin", cancel);
+  }, [tokenFocusRequest]);
+
+  useEffect(() => {
+    if (
+      !(tokenFocusRequest && pendingTokenFocus.current) ||
+      aiControlsDisabled
+    ) {
+      return;
+    }
+    pendingTokenFocus.current = false;
+    if (authProvider !== "chatgpt") {
+      tokenInputRef.current?.focus();
+    }
+  }, [aiControlsDisabled, authProvider, tokenFocusRequest]);
+
+  const settingsBusy =
+    state.settingsStatus === "loading" ||
+    state.settingsStatus === "readingToken" ||
+    state.settingsStatus === "savingProvider";
 
   return (
     <PaneCard className="settings-surface settings-pane">
@@ -33,20 +70,25 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       <SettingsProviderSection
         changeProvider={state.changeProvider}
         disabled={state.providerSelectionDisabled}
+        failure={state.providerFailure}
         provider={state.provider}
+        reloadSettings={state.reloadSettings}
+        status={state.settingsStatus}
       />
 
-      {state.provider === "chatgpt" ? (
+      {authProvider === "chatgpt" ? (
         <SettingsChatGptAccountSection
+          busy={settingsBusy}
           disabled={state.aiControlsDisabled}
           notify={props.notify}
           runtime={props.runtime}
         />
       ) : (
         <SettingsTokenSection
+          busy={settingsBusy}
           clearToken={state.clearToken}
           disabled={state.aiControlsDisabled}
-          provider={state.provider}
+          provider={authProvider}
           providerConfigs={PROVIDER_CONFIGS}
           saveToken={state.saveToken}
           setShowToken={state.setShowToken}
@@ -55,12 +97,13 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           testToken={state.testToken}
           token={state.token}
           tokenInputId={state.tokenInputId}
-          tokenInputRef={props.tokenInputRef}
+          tokenInputRef={tokenInputRef}
         />
       )}
 
       <SettingsModelSection
-        disabled={state.aiControlsDisabled}
+        busy={settingsBusy || state.modelSaving}
+        disabled={state.aiControlsDisabled || state.modelSaving}
         model={state.model}
         provider={state.provider}
         providerConfigs={PROVIDER_CONFIGS}

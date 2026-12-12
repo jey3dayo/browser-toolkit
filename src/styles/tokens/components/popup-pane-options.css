@@ -403,9 +403,18 @@ input[type="checkbox"] {
 }
 
 .settings-pane-card .checkbox-inline:hover,
-.settings-pane-card .mbu-radio-label:hover {
+.settings-pane-card
+  .mbu-radio-label:hover:not(
+    [data-disabled],
+    :has([data-disabled], [aria-disabled="true"])
+  ) {
   color: var(--text);
   background: none;
+}
+
+.settings-pane-card
+  .mbu-radio-label:has([data-disabled], [aria-disabled="true"]) {
+  cursor: not-allowed;
 }
 
 .settings-pane-card .checkbox-inline:has(input:checked),

@@ -70,6 +70,109 @@ describe("options surface token focus", () => {
     });
   });
 
+  it("keeps the user's focus when settings finish loading", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings?focus=token");
+    const reads: ((data: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (data: unknown) => void) => {
+        if (keys.includes("aiProvider")) {
+          reads.push(callback);
+        } else {
+          callback({});
+        }
+      }
+    );
+    const root = await renderOptions();
+    const prompt = dom.window.document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="custom-prompt"]'
+    );
+    const token = dom.window.document.querySelector<HTMLInputElement>(
+      '[data-testid="ai-token"]'
+    );
+    expect(token?.disabled).toBe(true);
+    expect(prompt).not.toBeNull();
+    await act(async () => {
+      prompt?.focus();
+      reads[0]?.({ openaiApiToken: "dummy-openai" });
+      await flush(dom.window);
+    });
+
+    expect(token?.disabled).toBe(false);
+    expect(dom.window.document.activeElement).toBe(prompt);
+    act(() => root.unmount());
+  });
+
+  it("keeps AI controls disabled after a failed initial read until a retry succeeds", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings");
+    const reads: ((data: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (data: unknown) => void) => {
+        if (keys.includes("aiProvider")) {
+          reads.push(callback);
+        } else {
+          callback({});
+        }
+      }
+    );
+    const root = await renderOptions();
+    const page = dom.window.document;
+    const token = page.querySelector<HTMLInputElement>(
+      '[data-testid="ai-token"]'
+    );
+    const clear = page.querySelector<HTMLButtonElement>(
+      '[data-testid="token-clear"]'
+    );
+    const model = page.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-model"]'
+    );
+    const status = page.querySelector(
+      '[data-section="provider"] [role="status"]'
+    );
+    expect(status?.textContent).toContain("AI設定を読み込み中");
+
+    await act(async () => {
+      chromeStub.runtime.lastError = { message: "dummy storage error" };
+      reads[0]?.({});
+      chromeStub.runtime.lastError = null;
+      await flush(dom.window);
+    });
+    expect(status?.textContent).toContain(
+      "端末に保存されたAI設定を読み込めませんでした"
+    );
+    expect(status?.textContent).not.toContain("dummy storage error");
+    expect(token?.disabled).toBe(true);
+    expect(clear?.disabled).toBe(true);
+    expect(model?.disabled).toBe(true);
+    const radio = page.querySelector<HTMLInputElement>(
+      'input[name="aiProvider"][value="anthropic"]'
+    );
+    expect(radio?.disabled).toBe(true);
+    await act(async () => clear?.click());
+    expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
+
+    const retry = Array.from(
+      page.querySelectorAll<HTMLButtonElement>(
+        '[data-section="provider"] button'
+      )
+    ).find((button) => button.textContent === "再読み込み");
+    expect(retry).toBeDefined();
+    await act(async () => retry?.click());
+    expect(status?.textContent).toContain("AI設定を読み込み中");
+    expect(clear?.disabled).toBe(true);
+    await act(async () =>
+      reads[1]?.({
+        aiProvider: "anthropic",
+        anthropicApiToken: "dummy-restored",
+      })
+    );
+
+    expect(radio?.checked).toBe(true);
+    expect(token?.disabled).toBe(false);
+    expect(token?.value).toBe("dummy-restored");
+    expect(status?.textContent).toBe("");
+    act(() => root.unmount());
+  });
+
   it.each([
     { focus: "notion-token", selector: '[data-testid="notion-token"]' },
     { focus: "notion-forms", selector: '[data-testid="notion-forms"]' },

@@ -3,13 +3,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { getAiProviderTokenKey } from "@/ai/provider-token";
 import { DEFAULT_OPENAI_MODEL } from "@/constants/models";
 import { t } from "@/i18n";
-import { isTestAiTokenResponse } from "@/popup/panes/settings/isTestAiTokenResponse";
+import { testAiConnection } from "@/popup/panes/settings/testAiConnection";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import type {
-  PopupRuntime,
-  TestAiTokenRequest,
-  TestAiTokenResponse,
-} from "@/popup/runtime";
+import type { PopupRuntime } from "@/popup/runtime";
 import {
   type AiProvider,
   isApiKeyProvider,
@@ -19,11 +15,14 @@ import {
 } from "@/schemas/provider";
 import type { LocalStorageData } from "@/storage/types";
 import { applyTheme, isTheme, type Theme } from "@/ui/theme";
-import { debugLog } from "@/utils/debug_log";
-import { formatErrorLog } from "@/utils/errors";
 
 export type UseSettingsState = {
   provider: AiProvider;
+  authProvider: AiProvider;
+  settingsStatus: SettingsStatus;
+  providerFailure: ProviderChange | null;
+  reloadSettings: () => void;
+  modelSaving: boolean;
   changeProvider: (value: AiProvider) => Promise<void>;
   providerSelectionDisabled: boolean;
   aiControlsDisabled: boolean;
@@ -47,7 +46,14 @@ export type UseSettingsState = {
   saveTheme: (value: Theme) => Promise<void>;
 };
 
-type ProviderChange = {
+export type SettingsStatus =
+  | "loading"
+  | "loadFailed"
+  | "readingToken"
+  | "savingProvider"
+  | "ready";
+
+export type ProviderChange = {
   phase: "loading" | "saving";
   provider: AiProvider;
 };
@@ -82,10 +88,22 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const [showToken, setShowToken] = useState(false);
   const [customPrompt, setCustomPrompt] = useState("");
   const [theme, setTheme] = useState<Theme>("auto");
-  const [loadedRuntime, setLoadedRuntime] = useState<typeof runtime | null>(
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadResult, setLoadResult] = useState<{
+    runtime: PopupRuntime;
+    attempt: number;
+    status: "ready" | "loadFailed";
+  } | null>(null);
+  const loadStatus =
+    loadResult?.runtime === runtime && loadResult.attempt === loadAttempt
+      ? loadResult.status
+      : "loading";
+  const settingsUnavailable = loadStatus !== "ready";
+  const [providerFailure, setProviderFailure] = useState<ProviderChange | null>(
     null
   );
-  const loadingSettings = loadedRuntime !== runtime;
+  const [modelSaving, setModelSaving] = useState(false);
+  const modelWrite = useRef<symbol | null>(null);
   const [providerChange, setProviderChange] = useState<ProviderChange | null>(
     null
   );
@@ -140,7 +158,14 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
         "openaiModel",
         "theme",
       ]);
-      if (Result.isFailure(loaded) || cancelled) {
+      if (cancelled) {
+        return;
+      }
+      setProviderChange(null);
+      setProviderFailure(null);
+      setModelSaving(false);
+      if (Result.isFailure(loaded)) {
+        setLoadResult({ attempt: loadAttempt, runtime, status: "loadFailed" });
         return;
       }
       const raw: Partial<LocalStorageData> = loaded.value;
@@ -164,38 +189,31 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       const resolvedTheme: Theme = isTheme(raw.theme) ? raw.theme : "auto";
       setTheme(resolvedTheme);
       applyTheme(resolvedTheme, document);
+      setLoadResult({ attempt: loadAttempt, runtime, status: "ready" });
     };
 
-    const reportLoadFailure = async (error: unknown): Promise<void> => {
-      try {
-        await debugLog(
-          "SettingsPane.useEffect[props.runtime]",
-          "failed",
-          { error: formatErrorLog("", {}, error) },
-          "error"
-        );
-      } catch {}
-    };
-
-    loadSettings()
-      .catch(reportLoadFailure)
-      .finally(() => {
-        if (!cancelled) {
-          setProviderChange(null);
-          setLoadedRuntime(runtime);
-        }
-      });
+    loadSettings().catch(() => {
+      if (!cancelled) {
+        setLoadResult({ attempt: loadAttempt, runtime, status: "loadFailed" });
+      }
+    });
 
     return () => {
       cancelled = true;
       currentChange.current = null;
+      modelWrite.current = null;
     };
-  }, [runtime]);
+  }, [loadAttempt, runtime]);
 
   const changeProvider = async (nextProvider: AiProvider): Promise<void> => {
-    if (loadingSettings || currentChange.current?.phase === "saving") {
+    if (
+      settingsUnavailable ||
+      currentChange.current?.phase === "saving" ||
+      modelWrite.current
+    ) {
       return;
     }
+    setProviderFailure(null);
     if (nextProvider === provider) {
       updateProviderChange(null);
       return;
@@ -216,10 +234,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     }
     if (Result.isFailure(loaded)) {
       updateProviderChange(null);
-      notify.error({
-        description: loaded.error,
-        title: t("settings.errors.tokenLoadFailed"),
-      });
+      setProviderFailure(loading);
       return;
     }
 
@@ -239,16 +254,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
         token: loaded.value,
       });
     } else {
-      notify.error({
-        description: saved.error,
-        title: t("settings.errors.providerSaveFailed"),
-      });
+      setProviderFailure(saving);
     }
     updateProviderChange(null);
   };
 
   const setToken = (value: string): void => {
-    if (loadingSettings || currentChange.current) {
+    if (settingsUnavailable || currentChange.current) {
       return;
     }
     setAiSettings((previous) => ({ ...previous, token: value }));
@@ -256,7 +268,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
 
   const saveToken = async (): Promise<void> => {
     if (
-      loadingSettings ||
+      settingsUnavailable ||
       currentChange.current ||
       !isApiKeyProvider(provider)
     ) {
@@ -268,7 +280,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
 
   const clearToken = async (): Promise<void> => {
     if (
-      loadingSettings ||
+      settingsUnavailable ||
       currentChange.current ||
       !isApiKeyProvider(provider)
     ) {
@@ -285,37 +297,10 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const testToken = async (): Promise<void> => {
-    if (loadingSettings || currentChange.current) {
+    if (settingsUnavailable || currentChange.current) {
       return;
     }
-    const tokenOverride =
-      isApiKeyProvider(provider) && token.trim() ? token.trim() : undefined;
-    const responseUnknown = await runtime.sendMessageToBackground<
-      TestAiTokenRequest,
-      unknown
-    >({
-      action: "testAiToken",
-      provider,
-      token: tokenOverride,
-    });
-
-    if (Result.isFailure(responseUnknown)) {
-      notify.error(responseUnknown.error);
-      return;
-    }
-
-    if (!isTestAiTokenResponse(responseUnknown.value)) {
-      notify.error(t("settings.errors.invalidBackgroundResponse"));
-      return;
-    }
-
-    const response: TestAiTokenResponse = responseUnknown.value;
-    if (Result.isFailure(response)) {
-      notify.error(response.error);
-      return;
-    }
-
-    notify.success(t("settings.success.tokenOk"));
+    await testAiConnection(params, provider, token.trim());
   };
 
   const savePrompt = async (): Promise<void> => {
@@ -329,14 +314,26 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const saveModel = async (value: string): Promise<void> => {
-    if (loadingSettings || currentChange.current) {
+    if (settingsUnavailable || currentChange.current || modelWrite.current) {
       return;
     }
+    const operation = Symbol("settings model save");
+    modelWrite.current = operation;
+    setModelSaving(true);
     const normalized = normalizeAiModel(provider, value);
     setAiSettings((previous) => ({ ...previous, model: normalized }));
-    await runtime.storageLocalSet({
-      aiModel: normalized,
-    });
+    const saved = await runtime
+      .storageLocalSet({ aiModel: normalized })
+      .catch(() => Result.fail(undefined));
+    if (modelWrite.current !== operation) {
+      return;
+    }
+    modelWrite.current = null;
+    setModelSaving(false);
+    if (Result.isFailure(saved)) {
+      setAiSettings((previous) => ({ ...previous, model }));
+      notify.error(t("settings.errors.saveFailed"));
+    }
   };
 
   const saveTheme = async (value: Theme): Promise<void> => {
@@ -346,8 +343,15 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     await runtime.storageLocalSet({ theme: value });
   };
 
+  let settingsStatus: SettingsStatus = loadStatus;
+  if (loadStatus === "ready" && providerChange) {
+    settingsStatus =
+      providerChange.phase === "loading" ? "readingToken" : "savingProvider";
+  }
+
   return {
-    aiControlsDisabled: loadingSettings || providerChange !== null,
+    aiControlsDisabled: settingsUnavailable || providerChange !== null,
+    authProvider: provider,
     changeProvider,
     clearPrompt,
     clearToken,
@@ -355,10 +359,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     model: providerChange
       ? PROVIDER_CONFIGS[providerChange.provider].defaultModel
       : model,
+    modelSaving,
     promptInputId,
     provider: providerChange?.provider ?? provider,
+    providerFailure: settingsUnavailable ? null : providerFailure,
     providerSelectionDisabled:
-      loadingSettings || providerChange?.phase === "saving",
+      settingsUnavailable || providerChange?.phase === "saving" || modelSaving,
+    reloadSettings: () => setLoadAttempt((attempt) => attempt + 1),
     saveModel,
     savePrompt,
     saveTheme,
@@ -367,10 +374,11 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     setShowToken,
     setTheme,
     setToken,
+    settingsStatus,
     showToken,
     testToken,
     theme,
-    token: providerChange ? "" : token,
+    token: settingsUnavailable || providerChange ? "" : token,
     tokenInputId,
   };
 }

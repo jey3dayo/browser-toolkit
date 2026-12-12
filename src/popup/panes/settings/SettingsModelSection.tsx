@@ -6,6 +6,7 @@ import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsModelSectionProps = {
+  busy: boolean;
   disabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
@@ -14,6 +15,7 @@ export type SettingsModelSectionProps = {
 };
 
 export function SettingsModelSection({
+  busy,
   disabled,
   provider,
   providerConfigs,
@@ -21,17 +23,17 @@ export function SettingsModelSection({
   saveModel,
 }: SettingsModelSectionProps): React.JSX.Element {
   const handleValueChange = useCallback(
-    (value: string | null) => {
+    async (value: string | null) => {
       if (value === null) {
         return;
       }
-      saveModel(value).catch(() => {});
+      await saveModel(value);
     },
     [saveModel]
   );
 
   return (
-    <SettingsPaneCard section="model">
+    <SettingsPaneCard busy={busy} section="model">
       <Fieldset legend={t("settings.model")} spacing="stack">
         <Select
           ariaLabel={t("settings.model")}

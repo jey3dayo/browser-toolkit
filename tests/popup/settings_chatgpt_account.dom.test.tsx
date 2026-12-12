@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { act, createElement, createRef } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
@@ -342,7 +342,9 @@ describe("SettingsChatGptAccountSection", () => {
       action: "testAiToken",
       provider: "chatgpt",
     });
-    expect(props.notify.success).toHaveBeenCalledWith("トークンOK");
+    expect(props.notify.success).toHaveBeenCalledWith(
+      "ChatGPT プランの接続を確認しました。"
+    );
   });
 
   it("storage 変更通知で状態を取り直し、無関係な変更は無視する", async () => {
@@ -416,8 +418,14 @@ describe("SettingsPane switching to ChatGPT", () => {
   });
 
   it("ChatGPT への切替時は API トークンを隠し、保存まで接続テストを止める", async () => {
-    const storageLocalGet = vi.fn(async () =>
-      Result.succeed({ openaiApiToken: "dummy-openai" })
+    const tokenRead =
+      Promise.withResolvers<
+        Awaited<ReturnType<PopupRuntime["storageLocalGet"]>>
+      >();
+    const storageLocalGet = vi.fn<PopupRuntime["storageLocalGet"]>((keys) =>
+      keys.length === 1
+        ? tokenRead.promise
+        : Promise.resolve(Result.succeed({ openaiApiToken: "dummy-openai" }))
     );
     const save = Promise.withResolvers<Result.Result<void, string>>();
     const bg = backgroundFor({
@@ -431,12 +439,7 @@ describe("SettingsPane switching to ChatGPT", () => {
         storageLocalSet: () => save.promise,
       })
     );
-    const container = await render(
-      createElement(SettingsPane, {
-        ...props,
-        tokenInputRef: createRef<HTMLInputElement>(),
-      })
-    );
+    const container = await render(createElement(SettingsPane, props));
     const token = container.querySelector<HTMLInputElement>(
       '[data-testid="ai-token"]'
     );
@@ -450,14 +453,34 @@ describe("SettingsPane switching to ChatGPT", () => {
       radio?.click();
       await flush(setTimeout);
     });
-    expect(container.querySelector('[data-testid="ai-token"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ai-token"]')).toBe(token);
+    expect(token?.disabled).toBe(true);
+    expect(token?.value).toBe("");
     expect(storageLocalGet).not.toHaveBeenCalled();
-    expect(query(container, "chatgpt-test").disabled).toBe(true);
+    expect(
+      container.querySelector('[data-testid="chatgpt-status"]')
+    ).toBeNull();
 
     await act(async () => {
       save.resolve(Result.succeed());
       await flush(setTimeout);
     });
+    expect(container.querySelector('[data-testid="ai-token"]')).toBeNull();
+    expect(query(container, "chatgpt-test").disabled).toBe(false);
+    const usageLink = ".chatgpt-account-link";
+    expect(container.querySelector(usageLink)).not.toBeNull();
+    const openai = container.querySelector<HTMLInputElement>(
+      'input[type="radio"][value="openai"]'
+    );
+    await act(async () => openai?.click());
+    expect(
+      container.querySelector('[data-testid="chatgpt-status"]')
+    ).not.toBeNull();
+    expect(container.querySelector(usageLink)).toBeNull();
+    expect(query(container, "chatgpt-test").disabled).toBe(true);
+
+    await act(async () => tokenRead.resolve(Result.fail("dummy read failure")));
+    expect(container.querySelector(usageLink)).not.toBeNull();
     expect(query(container, "chatgpt-test").disabled).toBe(false);
   });
 });

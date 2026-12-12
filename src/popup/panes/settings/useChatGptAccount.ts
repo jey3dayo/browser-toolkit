@@ -6,14 +6,13 @@ import {
   isChatGptSignInResponse,
   isChatGptSignOutResponse,
 } from "@/popup/panes/settings/chatgptResponses";
-import { isTestAiTokenResponse } from "@/popup/panes/settings/isTestAiTokenResponse";
+import { testAiConnection } from "@/popup/panes/settings/testAiConnection";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type {
   ChatGptAuthState,
   ChatGptAuthStateRequest,
   ChatGptSignInRequest,
   ChatGptSignOutRequest,
-  TestAiTokenRequest,
 } from "@/popup/runtime";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
@@ -146,23 +145,7 @@ export function useChatGptAccount(
   const testConnection = async (): Promise<void> => {
     setBusy(true);
     try {
-      const response = await runtime.sendMessageToBackground<
-        TestAiTokenRequest,
-        unknown
-      >({ action: "testAiToken", provider: "chatgpt" });
-      if (Result.isFailure(response)) {
-        notify.error(response.error);
-        return;
-      }
-      if (!isTestAiTokenResponse(response.value)) {
-        notify.error(t("settings.errors.invalidBackgroundResponse"));
-        return;
-      }
-      if (Result.isFailure(response.value)) {
-        notify.error(response.value.error);
-        return;
-      }
-      notify.success(t("settings.success.tokenOk"));
+      await testAiConnection({ notify, runtime }, "chatgpt");
     } finally {
       setBusy(false);
     }

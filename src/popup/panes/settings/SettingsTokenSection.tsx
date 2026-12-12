@@ -14,6 +14,7 @@ import {
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsTokenSectionProps = {
+  busy: boolean;
   disabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
@@ -29,6 +30,7 @@ export type SettingsTokenSectionProps = {
 };
 
 export function SettingsTokenSection({
+  busy,
   disabled,
   provider,
   providerConfigs,
@@ -55,7 +57,7 @@ export function SettingsTokenSection({
   }, [clearToken]);
 
   return (
-    <SettingsPaneCard section="token">
+    <SettingsPaneCard busy={busy} section="token">
       <Form onFormSubmit={handleSaveToken} variant="stack">
         <Fieldset
           legend={t("settings.apiToken", {

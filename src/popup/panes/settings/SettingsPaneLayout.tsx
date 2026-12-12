@@ -11,6 +11,7 @@ type SettingsPaneCardSection =
   | "notion";
 
 export type SettingsPaneCardProps = {
+  busy?: boolean;
   children: React.ReactNode;
   section: SettingsPaneCardSection;
 };
@@ -19,11 +20,13 @@ const settingsPaneCardClassName = cva("settings-pane-card");
 const settingsPaneOverviewClassName = cva("stack-sm settings-pane-overview");
 
 export function SettingsPaneCard({
+  busy,
   children,
   section,
 }: SettingsPaneCardProps): React.JSX.Element {
   return (
     <section
+      aria-busy={busy}
       className={settingsPaneCardClassName()}
       data-section={section}
       data-testid="settings-card"

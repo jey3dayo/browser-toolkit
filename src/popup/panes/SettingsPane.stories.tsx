@@ -1,6 +1,5 @@
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useRef } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
@@ -8,29 +7,20 @@ import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
 
-function SettingsPaneStory(props: PopupPaneBaseProps): React.JSX.Element {
-  const tokenInputRef = useRef<HTMLInputElement | null>(null);
-  return (
-    <SettingsPane
-      notify={props.notify}
-      runtime={props.runtime}
-      tokenInputRef={tokenInputRef}
-    />
-  );
-}
-
 const meta = {
   argTypes: {
     notify: { control: false },
     runtime: { control: false },
   },
-  component: SettingsPaneStory,
+  component: SettingsPane,
   tags: ["test"],
   title: "Popup/Panes/Settings",
-} satisfies Meta<typeof SettingsPaneStory>;
+} satisfies Meta<typeof SettingsPane>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+const RESTORED_OPENAI = /OpenAIに戻しました/;
 
 export const Basic: Story = {
   args: {
@@ -182,3 +172,67 @@ export const ChatGptFailed: Story = chatGptStory(
   { email: null, errorMessage: "認可に失敗しました", status: "failed" },
   "認可に失敗しました"
 );
+
+function providerSwitchStory(
+  theme: "light" | "dark",
+  failSave: boolean
+): Story {
+  const base = createStoryPopupRuntime({
+    local: { openaiApiToken: "dummy-openai", theme },
+  });
+  const pending = new Promise<
+    Awaited<ReturnType<PopupRuntime["storageLocalGet"]>>
+  >(() => undefined);
+  const runtime: PopupRuntime = {
+    ...base,
+    storageLocalGet: (keys) =>
+      !failSave && keys.length === 1 && keys[0] === "anthropicApiToken"
+        ? pending
+        : base.storageLocalGet(keys),
+    storageLocalSet: async () => Result.fail("dummy write failure"),
+  };
+  return {
+    args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
+    decorators: [
+      (StoryComponent) => (
+        <div style={{ maxInlineSize: 350 }}>
+          <StoryComponent />
+        </div>
+      ),
+    ],
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const anthropic = canvas.getByRole("radio", {
+        name: "Anthropic (Claude)",
+      });
+      await waitFor(() =>
+        expect(anthropic).not.toHaveAttribute("aria-disabled", "true")
+      );
+      await userEvent.click(anthropic);
+      if (failSave) {
+        await canvas.findByText(RESTORED_OPENAI);
+        const openai = canvas.getByRole("radio", { name: "OpenAI" });
+        await expect(openai).toBeChecked();
+        await expect(openai).toHaveFocus();
+        await expect(canvas.getByTestId("ai-token")).toHaveValue(
+          "dummy-openai"
+        );
+      } else {
+        await canvas.findByText("切替先のトークンを読み込み中");
+        await expect(canvas.getByTestId("ai-token")).toHaveValue("");
+        await expect(canvas.getByTestId("token-test")).toBeDisabled();
+      }
+    },
+  };
+}
+
+export const ProviderSwitchingLight: Story = providerSwitchStory(
+  "light",
+  false
+);
+export const ProviderSwitchingDark: Story = providerSwitchStory("dark", false);
+export const ProviderSaveFailureLight: Story = providerSwitchStory(
+  "light",
+  true
+);
+export const ProviderSaveFailureDark: Story = providerSwitchStory("dark", true);
