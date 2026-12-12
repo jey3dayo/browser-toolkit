@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useReducer, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useReducer,
+  useRef,
+} from "react";
 import { is } from "valibot";
 import { PaneCard } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
@@ -49,6 +56,11 @@ import {
   type NotionForm,
 } from "@/schemas/notion";
 
+export type NotionClipNavigationGuard = (
+  proceed: () => void,
+  returnTo?: HTMLElement
+) => void;
+
 type NotionPaneProps = PopupPaneBaseProps & {
   clipIntent?: HomeFocusRequest | null;
   clipTabId?: number | null;
@@ -65,6 +77,7 @@ type NotionPaneProps = PopupPaneBaseProps & {
   ) => void;
   navigate: PaneNavigator;
   resumeTarget?: ClipTarget;
+  navigationGuard?: React.RefObject<NotionClipNavigationGuard | null>;
   surface: PaneSurface;
 };
 
@@ -118,13 +131,14 @@ export function NotionPane({
   onEditForm,
   resumeTarget,
   runtime,
+  navigationGuard,
   surface,
 }: NotionPaneProps): React.JSX.Element {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const manageRef = useRef<HTMLElement | null>(null);
   const rows = useRef(new Map<string, HTMLElement>());
-  const dirtyRef = useRef<boolean>(false);
+  const draftChangesRef = useRef(false);
   const { confirm, confirmation } = useNotionConfirmation();
   const goToOptions = useCallback(
     (
@@ -133,7 +147,7 @@ export function NotionPane({
     ) => {
       const proceed = () =>
         navigate("pane-notion", { focus, ...edited, surface: "options" });
-      if (surface === "popup" && dirtyRef.current) {
+      if (surface === "popup" && draftChangesRef.current) {
         confirm(proceed);
       } else {
         proceed();
@@ -169,7 +183,21 @@ export function NotionPane({
     initialForm,
     resumeTarget
   );
-  const { back, dirty, form, loadSelection, local, restart, view } = clip;
+  const { back, form, loadSelection, local, restart, view } = clip;
+  const { hasDraftChanges, saving } = clip;
+  useImperativeHandle(
+    navigationGuard,
+    (): NotionClipNavigationGuard => (proceed, returnTo) => {
+      if (saving) {
+        notify.info(t("notionPane.settingsWhileSaving"));
+      } else if (hasDraftChanges) {
+        confirm(proceed, undefined, returnTo);
+      } else {
+        proceed();
+      }
+    },
+    [confirm, hasDraftChanges, notify, saving]
+  );
   const { destination, destinations, destinationLoading, returnFocus } = clip;
   const card = useHeldCard(view.screen === "loading");
   const holdCard = card.hold;
@@ -204,9 +232,9 @@ export function NotionPane({
   }, []);
   const focusedHeading = useRef(0);
   useEffect(() => {
-    dirtyRef.current = dirty;
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
+    draftChangesRef.current = hasDraftChanges;
+    onDirtyChange?.(hasDraftChanges);
+  }, [hasDraftChanges, onDirtyChange]);
   useEffect(() => {
     if (initialForm) {
       requestHeadingFocus();
@@ -240,12 +268,12 @@ export function NotionPane({
   }, [requestHeadingFocus, restart]);
   const handleBack = useCallback(() => {
     const leave = onBack ?? back;
-    if (dirty) {
+    if (hasDraftChanges) {
       confirm(leave);
     } else {
       leave();
     }
-  }, [back, confirm, dirty, onBack]);
+  }, [back, confirm, hasDraftChanges, onBack]);
   const { editTarget } = clip;
   const editForm = useCallback(
     (section?: NotionEditSection) => {
@@ -257,13 +285,13 @@ export function NotionPane({
         return;
       }
       const proceed = () => onEditForm(form, editTarget(), section);
-      if (dirty) {
+      if (hasDraftChanges) {
         confirm(proceed);
       } else {
         proceed();
       }
     },
-    [confirm, dirty, editTarget, form, goToOptions, onEditForm]
+    [confirm, editTarget, form, goToOptions, hasDraftChanges, onEditForm]
   );
   const editFromHeading = useCallback(() => editForm(), [editForm]);
   const switchTo = useCallback(
@@ -278,19 +306,29 @@ export function NotionPane({
       if (selected.id === form?.id) {
         return;
       }
-      if (dirty) {
+      if (hasDraftChanges) {
         confirm(() => switchTo(selected));
       } else {
         switchTo(selected);
       }
     },
-    [confirm, dirty, form?.id, switchTo]
+    [confirm, form?.id, hasDraftChanges, switchTo]
   );
   const { reselect, retrySelection } = clip;
   const reselectTarget = useCallback(() => {
     requestHeadingFocus();
     reselect();
   }, [requestHeadingFocus, reselect]);
+  const reselectFromEditor = useCallback(
+    (returnTo: HTMLElement) => {
+      if (hasDraftChanges) {
+        confirm(reselectTarget, undefined, returnTo);
+      } else {
+        reselectTarget();
+      }
+    },
+    [confirm, hasDraftChanges, reselectTarget]
+  );
   const formId = form?.id;
   const saved = view.screen === "saved";
   const registerRow = useCallback((id: string, node: HTMLElement | null) => {
@@ -474,11 +512,11 @@ export function NotionPane({
           <NotionClipEditor
             active={shown}
             changed={clip.stale}
-            content={clip.content}
+            content={{ ...clip.content, reselect: reselectFromEditor }}
             destinationFailure={destinations.error}
             destinationState={destinationState}
             destinationUrl={destination?.url}
-            dirty={dirty}
+            dirty={clip.inputChanged}
             hasForm={Boolean(clip.latest)}
             headingId={headingId}
             isActive={isActive}

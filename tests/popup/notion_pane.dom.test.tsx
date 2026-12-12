@@ -114,7 +114,7 @@ describe("Notion form editor", () => {
       preview: true,
       version: NOTION_PROTOCOL_VERSION,
     });
-    await click("編集に戻る");
+    await click("操作を取り消す");
     expect(dom.window.document.activeElement).toBe(getButton("保存先を変更"));
   });
 
@@ -2386,7 +2386,7 @@ describe("Notion Options management", () => {
     await edit("Title", "手入力の記事");
     await edit("タイトルのリンク", "https://example.test/manual");
     await click("一覧に戻る");
-    await click("編集に戻る");
+    await click("操作を取り消す");
     expect(getInput("Title").value).toBe("手入力の記事");
     await clickSave();
     expect(pageCreates(requests)).toMatchObject([

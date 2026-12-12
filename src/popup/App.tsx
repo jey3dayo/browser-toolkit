@@ -30,7 +30,7 @@ import {
   type NotionFocusRequest,
   type PaneFocusTarget,
   type PaneId,
-  type PaneNavigator,
+  type PaneNavigateOptions,
   type PaneSurface,
   parsePaneHash,
   redirectPaneForSurface,
@@ -41,6 +41,7 @@ import { CalendarPane } from "@/popup/panes/CalendarPane";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
 import { HomePane } from "@/popup/panes/HomePane";
+import type { NotionClipNavigationGuard } from "@/popup/panes/NotionPane";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import { SearchBlocklistPane } from "@/popup/panes/SearchBlocklistPane";
 import { SearchEnginesPane } from "@/popup/panes/SearchEnginesPane";
@@ -115,6 +116,7 @@ export function PopupApp({
   const notionNavigationGuard = useRef<((proceed: () => void) => void) | null>(
     null
   );
+  const notionSettingsGuard = useRef<NotionClipNavigationGuard | null>(null);
   const [focusRequest, setFocusRequest] = useState(() =>
     initialHash.paneId === tabValue
       ? requestFocus(initialHash.focus, initialHash)
@@ -149,8 +151,8 @@ export function PopupApp({
     [tabValue]
   );
 
-  const navigate = useCallback<PaneNavigator>(
-    (paneId, options) => {
+  const navigate = useCallback(
+    (paneId: PaneId, options?: PaneNavigateOptions, returnTo?: HTMLElement) => {
       if (
         canSurfaceRender(surface, paneId) &&
         (!options?.surface || options.surface === surface)
@@ -159,29 +161,40 @@ export function PopupApp({
         return;
       }
 
-      runtime
-        .openOptionsPane(paneId, options)
-        .then((result) => {
-          if (Result.isFailure(result)) {
-            notifications.notify.error(result.error);
-            return;
-          }
-          if (surface === "popup") {
-            window.close();
-          }
-        })
-        .catch((error: unknown) => {
-          notifications.notify.error(
-            error instanceof Error ? error.message : String(error)
-          );
-        });
+      const proceed = () => {
+        runtime
+          .openOptionsPane(paneId, options)
+          .then((result) => {
+            if (Result.isFailure(result)) {
+              notifications.notify.error(result.error);
+              return;
+            }
+            if (surface === "popup") {
+              window.close();
+            }
+          })
+          .catch((error: unknown) => {
+            notifications.notify.error(
+              error instanceof Error ? error.message : String(error)
+            );
+          });
+      };
+      const guard = notionSettingsGuard.current;
+      if (paneId === "pane-settings" && guard) {
+        guard(proceed, returnTo);
+      } else {
+        proceed();
+      }
     },
     [notifications.notify, runtime, selectPane, surface]
   );
 
-  const openSettingsSurface = useCallback(() => {
-    navigate("pane-settings");
-  }, [navigate]);
+  const openSettingsSurface = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      navigate("pane-settings", undefined, event.currentTarget);
+    },
+    [navigate]
+  );
 
   const handleTabValueChange = useCallback(
     (value: string) => {
@@ -308,6 +321,7 @@ export function PopupApp({
                   navigate={navigate}
                   notify={notifications.notify}
                   runtime={runtime}
+                  settingsGuard={notionSettingsGuard}
                 />
               </TabsPanel>
             ) : null}

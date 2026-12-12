@@ -278,7 +278,7 @@ export const ReturnToSameTab: Story = {
     await userEvent.type(title, "書きかけ");
     await userEvent.click(gear);
     await userEvent.click(
-      await page.findByRole("button", { name: "破棄して移動" })
+      await page.findByRole("button", { name: "変更を破棄して続ける" })
     );
     await canvas.findByRole("heading", { name: "フォームを編集" });
     await expect(canvas.queryByRole("button", { name: TRY_CLIP })).toBeNull();
@@ -361,7 +361,7 @@ export const TryClipFromEditor: Story = {
     );
     await userEvent.click(tryClip);
     await userEvent.click(
-      await page.findByRole("button", { name: "破棄して移動" })
+      await page.findByRole("button", { name: "変更を破棄して続ける" })
     );
 
     await expect(
@@ -461,7 +461,7 @@ export const ContentLinkNarrowDarkDiscards: Story = {
       canvas.queryByRole("heading", { name: "フォームを編集" })
     ).toBeNull();
     await userEvent.click(
-      await page.findByRole("button", { name: "破棄して移動" })
+      await page.findByRole("button", { name: "変更を破棄して続ける" })
     );
 
     await expectArrivedAtContent(canvas, canvasElement);
@@ -519,6 +519,10 @@ export const FormLinkFromBookmarkClip: Story = {
     ).toBeNull();
 
     await userEvent.click(link);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await page.findByRole("button", { name: "変更を破棄して続ける" })
+    );
 
     const heading = await canvas.findByRole("heading", {
       name: "フォームを編集",

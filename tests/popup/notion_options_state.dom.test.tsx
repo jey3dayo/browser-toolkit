@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { NotionFocusRequest } from "@/popup/panes";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -416,22 +416,24 @@ describe("Notion Options pane state: leaving a dirty editor", () => {
     expect(guard.current).not.toBeNull();
 
     await click("キャンセル");
-    await click("破棄して移動");
+    await click("変更を破棄して続ける");
 
     expect(hasButton(EDIT_ARTICLES)).toBe(true);
     expect(guard.current).toBeNull();
   });
 
-  it("releases the navigation guard after the edits are discarded to try the clip", async () => {
+  it("allows leaving an untouched clip after discarding form edits to try it", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     const guard = await renderPane(runtime);
     await startEditingTitle();
 
     await click("クリップ画面で試す");
-    await click("破棄して移動");
+    await click("変更を破棄して続ける");
 
     expect(heading()).toBe("記事一覧");
-    expect(guard.current).toBeNull();
+    const leave = vi.fn();
+    act(() => guard.current?.(leave));
+    expect(leave).toHaveBeenCalledOnce();
   });
 });
 

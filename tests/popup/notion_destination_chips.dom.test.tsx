@@ -279,39 +279,51 @@ describe("Notion destination chips", () => {
 
     expect(pressedChip()).toEqual(["記事一覧"]);
     expect(dom.window.document.body.textContent).not.toContain(
-      "未保存の入力を破棄しますか？"
+      "未保存の変更を破棄しますか？"
     );
     expect(getInput("タイトルのリンク").value).toBe(
       "https://example.test/typed"
     );
   });
 
-  it("asks before dropping unsaved input, and switches only when confirmed", async () => {
-    const { runtime } = testRuntime({
-      forms: FORMS,
-      lastFormId: FORM_A,
-      resolveDestinations: resolveNames,
-    });
-    await renderDirect(runtime);
-    await edit("タイトルのリンク", "https://example.test/typed");
+  it.each(["field", "save method"])(
+    "asks before dropping an edited %s when switching",
+    async (edited) => {
+      const { runtime } = testRuntime({
+        forms: FORMS,
+        lastFormId: FORM_A,
+        resolveDestinations: resolveNames,
+      });
+      await renderDirect(runtime);
+      if (edited === "field") {
+        await edit("タイトルのリンク", "https://example.test/typed");
+      } else {
+        await chooseClipAction("Web ページ");
+      }
 
-    await chooseChip("別の保存先");
-    expect(heading()).toBe("記事一覧");
-    expect(dom.window.document.body.textContent).toContain(
-      "未保存の入力を破棄しますか？"
-    );
+      await chooseChip("別の保存先");
+      expect(heading()).toBe("記事一覧");
+      expect(dom.window.document.body.textContent).toContain(
+        "未保存の変更を破棄しますか？"
+      );
 
-    await click("編集に戻る");
-    expect(heading()).toBe("記事一覧");
-    expect(getInput("タイトルのリンク").value).toBe(
-      "https://example.test/typed"
-    );
+      await click("操作を取り消す");
+      expect(heading()).toBe("記事一覧");
+      if (edited === "field") {
+        expect(getInput("タイトルのリンク").value).toBe(
+          "https://example.test/typed"
+        );
+      } else {
+        expect(selectedClipAction()).toBe("Web ページ");
+      }
 
-    await chooseChip("別の保存先");
-    await click("破棄して移動");
-    expect(heading()).toBe("別の保存先");
-    expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
-  });
+      await chooseChip("別の保存先");
+      await click("変更を破棄して続ける");
+      expect(heading()).toBe("別の保存先");
+      expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
+      expect(selectedClipAction()).toBe("リンクのみ");
+    }
+  );
 
   it("disables the chips while a save is in progress", async () => {
     const saving = deferred<Result.Result<typeof PAGE, never>>();

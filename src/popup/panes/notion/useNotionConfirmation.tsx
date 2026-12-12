@@ -35,6 +35,7 @@ export function useNotionConfirmation() {
     confirmation: (
       <ConfirmDialog
         cancelLabel={t("notionPane.keepEditing")}
+        cancelVariant="outline"
         confirmLabel={t(
           pending?.description
             ? "settings.notion.changeDestination"

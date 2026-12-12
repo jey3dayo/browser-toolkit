@@ -10,7 +10,10 @@ import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard, Stack } from "@/components/shared/Layout";
 import { t } from "@/i18n";
 import type { NotionFocusRequest, PaneNavigator } from "@/popup/panes";
-import { NotionPane } from "@/popup/panes/NotionPane";
+import {
+  type NotionClipNavigationGuard,
+  NotionPane,
+} from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import { NotionOptionsList } from "@/popup/panes/notion/NotionOptionsList";
 import {
@@ -116,13 +119,18 @@ export function NotionOptionsPane({
     []
   );
   const { confirmation, confirm } = useNotionConfirmation();
+  const clipNavigationGuard = useRef<NotionClipNavigationGuard | null>(null);
+  const clipping = view?.type === "clip";
   const lastFocused = useRef<HTMLElement | null>(null);
   const trackFocus = useCallback((event: FocusEvent<HTMLElement>) => {
     lastFocused.current = event.target;
   }, []);
   const requestLeave = useCallback<NavigationGuard>(
     (proceed) => {
-      if (dirty) {
+      const guard = clipNavigationGuard.current;
+      if (guard) {
+        guard(proceed, lastFocused.current ?? undefined);
+      } else if (dirty) {
         confirm(proceed, undefined, lastFocused.current);
       } else {
         proceed();
@@ -132,11 +140,11 @@ export function NotionOptionsPane({
   );
 
   useEffect(() => {
-    navigationGuard.current = dirty ? requestLeave : null;
+    navigationGuard.current = clipping || dirty ? requestLeave : null;
     return () => {
       navigationGuard.current = null;
     };
-  }, [dirty, navigationGuard, requestLeave]);
+  }, [clipping, dirty, navigationGuard, requestLeave]);
 
   const newButton = useRef<HTMLButtonElement | null>(null);
   const rowButtons = useRef(new Map<string, HTMLElement>());
@@ -337,10 +345,10 @@ export function NotionOptionsPane({
       <div onFocusCapture={trackFocus}>
         <NotionPane
           initialForm={view.form}
+          navigationGuard={clipNavigationGuard}
           navigate={navigate}
           notify={notify}
           onBack={backFromClip}
-          onDirtyChange={setDirty}
           onEditForm={editFromClip}
           resumeTarget={view.resume}
           runtime={runtime}

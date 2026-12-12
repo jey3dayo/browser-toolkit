@@ -1273,7 +1273,7 @@ describe("Notion clip pane", () => {
     expect(getInput("Title").value).toBe("トークン変更前の入力");
     await click("設定を開く");
     expect(navigate).not.toHaveBeenCalled();
-    await click("破棄して移動");
+    await click("変更を破棄して続ける");
     expect(navigate).toHaveBeenCalledWith("pane-notion", {
       focus: "notion-token",
       surface: "options",

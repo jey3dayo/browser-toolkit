@@ -145,7 +145,7 @@ describe("Notion edit round trip (M7)", () => {
 
       await click(EDIT_THIS_FORM);
       expect(navigate).not.toHaveBeenCalled();
-      await click("破棄して移動");
+      await click("変更を破棄して続ける");
 
       expect(navigate).toHaveBeenCalledWith("pane-notion", {
         focus: "notion-edit-form",
@@ -239,7 +239,7 @@ describe("Notion edit round trip (M7)", () => {
 
       await click(TRY_CLIP);
       expect(editorHeading()).toBe("フォームを編集");
-      await click("破棄して移動");
+      await click("変更を破棄して続ける");
 
       expect(heading()).toBe("記事一覧");
       expect(saveButton().textContent).toBe("保存");
@@ -303,7 +303,7 @@ describe("Notion edit round trip (M7)", () => {
 
       await click(EDIT_THIS_FORM);
       expect(hasTitleInput()).toBe(true);
-      await click("破棄して移動");
+      await click("変更を破棄して続ける");
       await click("キャンセル");
 
       expect(getInput("Title").value).toBe(INITIAL_TAB.title);
