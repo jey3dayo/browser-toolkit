@@ -68,6 +68,14 @@ describe("SearchGroupsPane", () => {
     expect(input?.placeholder).toBe("新しいグループ名（例: 調べ物）");
   });
 
+  it("所属先がすべて削除されたグループにはメニューの表示条件を案内する", async () => {
+    const container = await renderSearchGroupsPane([]);
+
+    expect(container.textContent).toContain(
+      "右クリックメニューに表示するには、グループに有効な検索先が必要です。"
+    );
+  });
+
   it("無効な所属先と有効にする場所を展開前に示す", async () => {
     const [memberId] = DEFAULT_SEARCH_ENGINE_GROUPS[0].engineIds;
     const engines = DEFAULT_SEARCH_ENGINES.map((engine) => ({

@@ -6,7 +6,10 @@ import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
 import { Switch } from "@/components/shared/Switch";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import type { SearchEngineGroup } from "@/search_engine_groups";
+import {
+  resolveGroupSearchEngines,
+  type SearchEngineGroup,
+} from "@/search_engine_groups";
 import type { SearchEngine } from "@/search_engine_types";
 
 export type SearchGroupItemProps = {
@@ -292,6 +295,10 @@ export function SearchGroupItem(
           </Button>
         )}
       </ListItemRow>
+
+      {resolveGroupSearchEngines(group, engines).length === 0 && (
+        <Hint as="div">{t("searchGroups.noEnabledEngines")}</Hint>
+      )}
 
       {disabledNames.length > 0 && (
         <Hint as="div">
