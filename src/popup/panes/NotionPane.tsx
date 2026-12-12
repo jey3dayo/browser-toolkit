@@ -408,6 +408,7 @@ export function NotionPane({
         assignment={saveTarget?.assignment}
         chips={clip.chipView.chips}
         comparisons={clip.chipView.comparisons}
+        destinationIcon={shownDestination?.icon}
         destinationName={destinationName}
         details={details}
         editDisabled={view.screen === "loading"}

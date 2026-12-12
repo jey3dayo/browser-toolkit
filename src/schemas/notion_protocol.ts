@@ -38,6 +38,7 @@ import {
   ERROR_CODE,
   IdSchema,
   NotionDatabaseUrlSchema,
+  NotionDestinationIconSchema,
   NotionPageUrlSchema,
   NotionWebUrlSchema,
   UuidSchema,
@@ -209,6 +210,7 @@ export const NotionTestConnectionSuccessSchema = object({
 export const NotionDatabaseOptionSchema = object({
   ...NotionDatabaseDestinationSchema.entries,
   fetchedAt: optional(NotionTimestampSchema),
+  icon: fallback(optional(NotionDestinationIconSchema), undefined),
   label: string(),
   parentLabel: optional(string()),
   sourceName: optional(string()),

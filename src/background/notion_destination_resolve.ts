@@ -36,9 +36,14 @@ export function standaloneOptions(
     sourceCounts.set(databaseId, (sourceCounts.get(databaseId) ?? 0) + 1);
   }
   const options = new Map<string, NotionDatabaseOption>();
-  for (const { databaseId, dataSourceId, ownTitle } of sources) {
+  for (const { databaseId, dataSourceId, icon, ownTitle } of sources) {
     if (ownTitle && sourceCounts.get(databaseId) === 1) {
-      options.set(dataSourceId, { databaseId, dataSourceId, label: ownTitle });
+      options.set(dataSourceId, {
+        databaseId,
+        dataSourceId,
+        ...(icon && { icon }),
+        label: ownTitle,
+      });
     }
   }
   return options;

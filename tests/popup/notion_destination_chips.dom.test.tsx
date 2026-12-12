@@ -73,6 +73,98 @@ function resolveNames(
   return pairs.map((pair) => ({ ...pair, label: NAMES[pair.dataSourceId] }));
 }
 
+describe("Notion destination icons", () => {
+  const ICON_URL = "https://cdn.example.com/destination.png";
+  const ICON = ".notion-destination-icon";
+
+  it.each([false, true])(
+    "decorates the destination name with an emoji (chip row: %s)",
+    async (chips) => {
+      const { runtime } = testRuntime({
+        forms: chips ? [FORM, SECOND_FORM] : [FORM],
+        lastFormId: FORM_A,
+        resolveDestinations: (pairs) =>
+          resolveNames(pairs).map((option) => ({
+            ...option,
+            ...(option.dataSourceId === SOURCE_A && {
+              icon: { emoji: "📌", type: "emoji" },
+            }),
+          })),
+      });
+      await renderDirect(runtime);
+
+      const { document } = dom.window;
+      const headingElement = document.querySelector("h2");
+      const label = chips
+        ? chipGroup()?.querySelector("button")
+        : headingElement;
+      const icon = label?.querySelector(ICON);
+      expect(icon?.textContent).toBe("📌");
+      expect(icon?.getAttribute("aria-hidden")).toBe("true");
+      expect(icon).toBe(label?.firstChild);
+      if (chips) {
+        expect(label?.getAttribute("aria-label")).toContain("記事一覧");
+        expect(label?.getAttribute("aria-label")).not.toContain("📌");
+        expect(headingElement?.querySelector(ICON)).toBeNull();
+      }
+      expect(document.querySelectorAll(ICON)).toHaveLength(1);
+
+      await click(chips ? "その他" : "保存先を切り替え");
+      expect(document.querySelector(ICON)).toBeNull();
+    }
+  );
+
+  it.each([false, true])(
+    "removes a failed image and its space (chip row: %s)",
+    async (chips) => {
+      const { runtime } = testRuntime({
+        forms: chips ? [FORM, SECOND_FORM] : [FORM],
+        lastFormId: FORM_A,
+        resolveDestinations: (pairs) =>
+          resolveNames(pairs).map((option) => ({
+            ...option,
+            ...(option.dataSourceId === SOURCE_A && {
+              icon: { external: { url: ICON_URL }, type: "external" },
+            }),
+          })),
+      });
+      await renderDirect(runtime);
+
+      const { document } = dom.window;
+      const image = document.querySelector(`img${ICON}`);
+      expect(image?.getAttribute("src")).toBe(ICON_URL);
+      expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
+      expect(image?.getAttribute("alt")).toBe("");
+      expect(image?.getAttribute("aria-hidden")).toBe("true");
+      act(() => {
+        image?.dispatchEvent(new dom.window.Event("error"));
+      });
+      expect(document.querySelector(ICON)).toBeNull();
+      expect(heading()).toBe("記事一覧");
+    }
+  );
+
+  it.each(["http://cdn.example.com/icon.png", "https://10.0.0.1/icon.png"])(
+    "does not request an unsupported image URL (%s)",
+    async (url) => {
+      const { runtime } = testRuntime({
+        lastFormId: FORM_A,
+        resolveDestinations: (pairs) =>
+          resolveNames(pairs).map((option) => ({
+            ...option,
+            icon: { external: { url }, type: "external" },
+          })),
+      });
+      await renderDirect(runtime);
+
+      expect(
+        dom.window.document.querySelector(".notion-clip-heading img")
+      ).toBeNull();
+      expect(heading()).toBe("記事一覧");
+    }
+  );
+});
+
 function visit(formId: string, host = THIS_HOST) {
   return [{ formId, host, usedAt: 1 }];
 }

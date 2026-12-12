@@ -5,6 +5,7 @@ import {
   NotionApiDatabaseSchema,
   NotionApiPageTitleSchema,
   type NotionDatabaseDestination,
+  type NotionDestinationIcon,
   type NotionError,
 } from "@/schemas/notion";
 import type { RecordDiscoveryDiagnostic } from "./notion_destination_diagnostics";
@@ -32,10 +33,12 @@ export type NotionApiDatabase = InferOutput<typeof NotionApiDatabaseSchema>;
 export type NotionApiParent = NotionApiDatabase["parent"];
 export type RawNotionSource = NotionDatabaseDestination & {
   databaseParent?: NotionApiParent;
+  icon?: NotionDestinationIcon;
   ownTitle?: string;
 };
 
 export type NotionDatabaseInfo = {
+  icon?: NotionDestinationIcon;
   parentLabel: string | undefined;
   sourceNames: Map<string, string>;
   title: string;
@@ -213,6 +216,7 @@ function diagnosticParentType(type: string | undefined) {
 
 export function describeNotionDatabase({
   data_sources,
+  icon,
   title,
   url,
 }: NotionApiDatabase): Omit<NotionDatabaseInfo, "parentLabel"> {
@@ -220,7 +224,7 @@ export function describeNotionDatabase({
   for (const source of data_sources ?? []) {
     sourceNames.set(source.id, source.name?.trim() ?? "");
   }
-  return { sourceNames, title: joinPlainText(title), url };
+  return { icon, sourceNames, title: joinPlainText(title), url };
 }
 
 export function recordUnresolvedParent(

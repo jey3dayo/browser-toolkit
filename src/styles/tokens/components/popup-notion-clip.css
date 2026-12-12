@@ -31,6 +31,23 @@
   overflow-wrap: anywhere;
 }
 
+.notion-destination-icon {
+  --notion-destination-icon-size: calc(var(--notion-chip-height) / 2);
+
+  display: inline-block;
+  flex: none;
+  inline-size: var(--notion-destination-icon-size);
+  block-size: var(--notion-destination-icon-size);
+  margin-inline-end: var(--spacing-xs);
+  overflow: hidden;
+  font-size: var(--notion-destination-icon-size);
+  font-weight: 400;
+  line-height: 1;
+  vertical-align: -0.125em;
+  text-align: center;
+  object-fit: contain;
+}
+
 .notion-clip-heading-actions {
   display: flex;
   flex: none;

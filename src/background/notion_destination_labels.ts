@@ -65,10 +65,12 @@ export function composeDestinationLabels(
     }
     const sourceName =
       info.sourceNames.get(source.dataSourceId) || source.ownTitle;
+    const icon = info.icon ?? source.icon;
     return [
       {
         databaseId: source.databaseId,
         dataSourceId: source.dataSourceId,
+        ...(icon && { icon }),
         label: info.title,
         ...(info.parentLabel && { parentLabel: info.parentLabel }),
         ...(info.url && { url: info.url }),

@@ -3,6 +3,7 @@ import {
   check,
   fallback,
   type InferOutput,
+  literal,
   maxLength,
   nonEmpty,
   object,
@@ -12,6 +13,7 @@ import {
   string,
   toLowerCase,
   uuid,
+  variant,
 } from "valibot";
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
@@ -102,6 +104,17 @@ export const NotionExternalFileUrlSchema = pipe(
     return isPublicExternalHost(host);
   })
 );
+
+export const NotionDestinationIconSchema = variant("type", [
+  object({ emoji: pipe(NotionTextSchema, nonEmpty()), type: literal("emoji") }),
+  object({
+    external: object({ url: NotionExternalFileUrlSchema }),
+    type: literal("external"),
+  }),
+]);
+export type NotionDestinationIcon = InferOutput<
+  typeof NotionDestinationIconSchema
+>;
 
 export const NotionPageUrlSchema = pipe(
   string(),

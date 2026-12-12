@@ -48,10 +48,16 @@ let listeners: Array<(...args: unknown[]) => unknown>;
 let persisted: Record<string, unknown>;
 let answers: Record<string, Answer>;
 
-function database(id = DATABASE, sourceId = SOURCE, title = "Bookmarks") {
+function database(
+  id = DATABASE,
+  sourceId = SOURCE,
+  title = "Bookmarks",
+  icon?: unknown
+) {
   return () =>
     Response.json({
       data_sources: [{ id: sourceId, name: "Articles" }],
+      icon,
       id,
       object: "database",
       title: [{ plain_text: title }],
@@ -322,6 +328,61 @@ describe("Notion form editing during a rate limit", () => {
 });
 
 describe("Notion cache lifetimes", () => {
+  it.each([
+    { icon: { emoji: "📌", type: "emoji" }, kept: true },
+    {
+      icon: {
+        external: { url: "https://cdn.example.com/icon.png" },
+        type: "external",
+      },
+      kept: true,
+    },
+    {
+      icon: {
+        file: { url: "https://cdn.example.com/signed.png" },
+        type: "file",
+      },
+      kept: false,
+    },
+    { icon: null, kept: false },
+    { icon: undefined, kept: false },
+    {
+      icon: {
+        external: { url: "https://localhost/icon.png" },
+        type: "external",
+      },
+      kept: false,
+    },
+    {
+      icon: {
+        external: { url: "http://cdn.example.com/icon.png" },
+        type: "external",
+      },
+      kept: false,
+    },
+  ])(
+    "returns and caches only supported destination icons ($icon)",
+    async ({ icon, kept }) => {
+      answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", icon);
+      const result = {
+        type: "Success",
+        value: [
+          {
+            ...DESTINATION,
+            connectionId: expect.any(String),
+            ...(kept && { icon }),
+            label: "Bookmarks",
+            sourceName: "Articles",
+          },
+        ],
+      };
+
+      expect(await send(NAMES)).toStrictEqual(result);
+      expect(await send(NAMES)).toStrictEqual(result);
+      expect(sent()).toEqual([GET_DATABASE]);
+    }
+  );
+
   it("answers a schema lookup from the cache for five minutes unless a refresh is asked for", async () => {
     const first = await send(SCHEMA);
     vi.setSystemTime(START + 5 * MINUTE - 1);

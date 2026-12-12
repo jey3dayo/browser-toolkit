@@ -7,6 +7,7 @@ import {
   NotionDestinationChips,
   useDestinationChipItems,
 } from "@/popup/panes/notion/NotionDestinationChips";
+import { NotionDestinationIcon } from "@/popup/panes/notion/NotionDestinationIcon";
 import {
   awaitsRememberedTarget,
   type ClipView,
@@ -81,6 +82,7 @@ export function headingFocusTarget(heading: HTMLElement): HTMLElement {
 function NotionClipHeading({
   assignment,
   children,
+  destinationIcon,
   destinationName,
   details,
   headingId,
@@ -90,6 +92,7 @@ function NotionClipHeading({
 }: {
   assignment?: string;
   children?: React.ReactNode;
+  destinationIcon: NotionDatabaseOption["icon"];
   destinationName: string;
   details: string;
   headingId: string;
@@ -111,6 +114,9 @@ function NotionClipHeading({
           ref={headingRef}
           tabIndex={-1}
         >
+          {visuallyHidden ? null : (
+            <NotionDestinationIcon icon={destinationIcon} />
+          )}
           {destinationName}
         </PaneTitle>
         {children}
@@ -125,6 +131,7 @@ export function NotionClipDestinationBlock({
   assignment,
   chips,
   comparisons,
+  destinationIcon,
   destinationName,
   details,
   editDisabled,
@@ -143,6 +150,7 @@ export function NotionClipDestinationBlock({
   assignment?: string;
   chips: readonly NotionForm[];
   comparisons: ReadonlyMap<string, NotionFormComparison>;
+  destinationIcon?: NotionDatabaseOption["icon"];
   destinationName: string;
   details: string;
   editDisabled: boolean;
@@ -191,6 +199,7 @@ export function NotionClipDestinationBlock({
       ) : null}
       <NotionClipHeading
         assignment={assignment}
+        destinationIcon={destinationIcon}
         destinationName={destinationName}
         details={details}
         headingId={headingId}

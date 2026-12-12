@@ -26,6 +26,7 @@ import {
   IdSchema,
   NamedPropertySchema,
   NotionDatabaseUrlSchema,
+  NotionDestinationIconSchema,
   NotionPageUrlSchema,
   OptionSchema,
   StatusGroupsSchema,
@@ -61,6 +62,7 @@ export const NotionApiSearchSchema = object({
   results: array(
     object({
       database_parent: fallback(optional(NotionApiParentSchema), undefined),
+      icon: fallback(optional(NotionDestinationIconSchema), undefined),
       id: UuidSchema,
       in_trash: optional(boolean()),
       object: literal("data_source"),
@@ -82,6 +84,7 @@ export const NotionApiDatabaseSchema = object({
   data_sources: optional(
     array(object({ id: UuidSchema, name: optional(string()) }))
   ),
+  icon: fallback(optional(NotionDestinationIconSchema), undefined),
   id: UuidSchema,
   in_trash: optional(boolean()),
   object: literal("database"),

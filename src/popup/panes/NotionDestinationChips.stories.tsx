@@ -22,10 +22,12 @@ import {
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
+  type NotionDatabaseOption,
   type NotionDatabaseSchema,
   type NotionForm,
   NotionRequestSchema,
 } from "@/schemas/notion";
+import { STORY_BROKEN_IMAGE, storyImages } from "./notionClipStoryFixtures";
 
 const DATABASE = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
 const CONNECTION_ID = "a".repeat(64);
@@ -47,7 +49,16 @@ const READING_LOG_CHIP = /^読書ログ/u;
 const LONG_NAME =
   "記事を読んだあとに書き残しておく感想とメモをためておく保存先";
 
-type Destination = { id: string; label: string; parentLabel?: string };
+type Destination = { id: string } & Pick<
+  NotionDatabaseOption,
+  "icon" | "label" | "parentLabel"
+>;
+
+const ICON_SELECTOR = ".notion-destination-icon";
+const EXTERNAL_ICON = {
+  external: { url: storyImages["site-icon"] },
+  type: "external",
+} satisfies NotionDatabaseOption["icon"];
 
 const schemaGate = { delayMs: 0 };
 
@@ -125,6 +136,7 @@ function createChipRuntime({
                       {
                         ...pair,
                         connectionId: CONNECTION_ID,
+                        ...(match.icon && { icon: match.icon }),
                         label: match.label,
                         ...(match.parentLabel && {
                           parentLabel: match.parentLabel,
@@ -412,25 +424,40 @@ export const Keyboard: Story = {
   },
 };
 
+const LONG_DESTINATIONS: Destination[] = [
+  { ...destination(1, LONG_NAME), icon: { emoji: "📌", type: "emoji" } },
+  { ...destination(2, `${LONG_NAME}（予備）`), icon: EXTERNAL_ICON },
+  {
+    ...destination(3, "Web Clips"),
+    icon: { external: { url: STORY_BROKEN_IMAGE }, type: "external" },
+  },
+];
+
 export const LongNames: Story = {
   args: storyArgs(
-    createChipRuntime({
-      destinations: [
-        destination(1, LONG_NAME),
-        destination(2, `${LONG_NAME}（予備）`),
-        destination(3, "Web Clips"),
-      ],
-      lastFormIndex: 0,
-    })
+    createChipRuntime({ destinations: LONG_DESTINATIONS, lastFormIndex: 0 })
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const group = await canvas.findByRole("group", { name: CHIP_GROUP });
     const row = group.closest<HTMLElement>(".notion-destination-chips");
     const chips = within(group).getAllByRole("button");
-    await expect(chips[0]).toHaveAttribute(
-      "aria-label",
-      expect.stringContaining(LONG_NAME)
+    await expect(chips[0].querySelector(ICON_SELECTOR)).toHaveTextContent("📌");
+    await expect(chips[0]).toHaveAccessibleName(
+      `${LONG_NAME} · リンクのみ · タイトルに元 URL`
+    );
+    const image = required(
+      chips[1].querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),
+      "destination image"
+    );
+    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+    const imageRect = image.getBoundingClientRect();
+    await expect(imageRect.width).toBe(
+      chips[1].getBoundingClientRect().height / 2
+    );
+    await expect(imageRect.height).toBe(imageRect.width);
+    await waitFor(() =>
+      expect(chips[2].querySelector(ICON_SELECTOR)).not.toBeInTheDocument()
     );
     await expect(chips[0]).toHaveAttribute(
       "title",
@@ -440,6 +467,12 @@ export const LongNames: Story = {
       ".notion-destination-chip-label > span"
     );
     await expect(label?.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+    const tail = required(
+      chips[1].querySelector(".notion-destination-chip-keep > span"),
+      "destination name suffix"
+    );
+    await expect(tail).toHaveTextContent("（予備）");
+    await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth);
     const root = canvasElement.ownerDocument.documentElement;
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
     const rowRight = (row?.getBoundingClientRect().right ?? 0) + 1;
@@ -458,7 +491,26 @@ export const LongNames: Story = {
     await expect(gear.top).toBeLessThan(first.bottom);
     await expect(gear.bottom).toBeGreaterThan(first.top);
     await expect(gear.right).toBeLessThanOrEqual(rowRight);
+
+    const widths = chips.map((chip) => getComputedStyle(chip).width);
+    const tops = chips.map((chip) => chip.offsetTop);
+    await userEvent.click(chips[1]);
+    await waitFor(() =>
+      expect(chips[1]).toHaveAttribute("aria-pressed", "true")
+    );
+    await expect(chips.map((chip) => getComputedStyle(chip).width)).toEqual(
+      widths
+    );
+    await expect(chips.map((chip) => chip.offsetTop)).toEqual(tops);
   },
+};
+
+export const LongNamesDark: Story = {
+  ...LongNames,
+  args: storyArgs(
+    createChipRuntime({ destinations: LONG_DESTINATIONS, lastFormIndex: 0 })
+  ),
+  globals: { theme: "dark" },
 };
 
 export const Dark: Story = {
@@ -579,7 +631,7 @@ export const MoreFormsThanChips: Story = {
 export const SingleForm: Story = {
   args: storyArgs(
     createChipRuntime({
-      destinations: [destination(1, "Web Clips")],
+      destinations: [{ ...destination(1, "Web Clips"), icon: EXTERNAL_ICON }],
       lastFormIndex: 0,
     })
   ),
@@ -590,6 +642,12 @@ export const SingleForm: Story = {
       name: "Web Clips",
     });
     await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+    const image = required(
+      heading.querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),
+      "destination heading image"
+    );
+    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+    await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
     await expect(
       canvas.queryByRole("group", { name: CHIP_GROUP })
     ).not.toBeInTheDocument();
@@ -602,9 +660,9 @@ export const SingleForm: Story = {
     });
     await expect(switchDestination).toBeVisible();
     await userEvent.click(switchDestination);
-    await userEvent.click(
-      await canvas.findByRole("button", { name: WEB_CLIPS_ROW })
-    );
+    const row = await canvas.findByRole("button", { name: WEB_CLIPS_ROW });
+    await expect(row.querySelector(ICON_SELECTOR)).not.toBeInTheDocument();
+    await userEvent.click(row);
     const reopened = await canvas.findByRole("heading", {
       level: 1,
       name: "Web Clips",
