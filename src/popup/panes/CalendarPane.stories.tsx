@@ -82,7 +82,7 @@ export const Basic: Story = {
 };
 
 const pageUrl = `https://example.com/${"event".repeat(180)}`;
-const summarizePage = fn((_message: SummarizeEventRequest) =>
+const summarizePage = fn(async (_message: SummarizeEventRequest) =>
   Result.succeed(calendarSummary)
 );
 
@@ -121,12 +121,26 @@ export const PageConfirmation: Story = {
     await expect(url).toHaveValue(pageUrl);
     expect(url.scrollHeight).toBeGreaterThan(url.clientHeight);
     expect(url.parentElement).toHaveAttribute("data-more", "true");
+    expect(
+      dialog.getByText("スクロールして URL の続きを確認できます。")
+    ).toBeInTheDocument();
     await expect(send).toBeVisible();
     expect(summarizePage).not.toHaveBeenCalled();
     await userEvent.tab({ shift: true });
     await waitFor(() => expect(url).toHaveFocus());
 
+    let completeSummary: (() => void) | undefined;
+    summarizePage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          completeSummary = () => resolve(Result.succeed(calendarSummary));
+        })
+    );
     await userEvent.click(send);
+    const waiting = await canvas.findByText("結果を待っています。");
+    expect(waiting.closest("section")).toHaveAttribute("aria-busy", "true");
+    expect(canvas.queryByTestId("calendar-output")).toBeNull();
+    completeSummary?.();
     await waitFor(() =>
       expect(canvas.getByTestId("calendar-output")).toHaveValue(
         calendarSummary.eventText

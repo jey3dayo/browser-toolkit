@@ -77,10 +77,11 @@ async function readSummaryTab(
   return { ...tab, url };
 }
 
-async function reportMissingContentScript(
+async function reportSummaryReadError(
   runtime: SummaryTabRuntime,
   onError: TargetErrorReporter,
-  expected: WebTab
+  expected: WebTab,
+  error: "emptyText" | "fetchFailed" | "reloadPage"
 ): Promise<void> {
   const current = await readSummaryTab(runtime, onError, expected);
   if (current) {
@@ -88,52 +89,55 @@ async function reportMissingContentScript(
       t(
         current.loading
           ? "popup.summaryTarget.loading"
-          : "popup.summaryTarget.reloadPage"
+          : `popup.summaryTarget.${error}`
       )
     );
   }
 }
 
-async function verifySummaryDocument(
+async function withVerifiedSummaryDocument<T>(
   runtime: SummaryTabRuntime,
   onError: TargetErrorReporter,
   original: WebTab,
-  documentId: string
-): Promise<boolean> {
+  documentId: string,
+  proceed: () => Promise<T>
+): Promise<T | null> {
   if (!(await readSummaryTab(runtime, onError, original))) {
-    return false;
+    return null;
   }
   const response = await runtime.sendMessageToTab<
     GetSummaryDocumentIdMessage,
     unknown
   >(original.id, { action: "getSummaryDocumentId" });
   if (Result.isFailure(response)) {
-    await reportMissingContentScript(runtime, onError, original);
-    return false;
+    await reportSummaryReadError(runtime, onError, original, "reloadPage");
+    return null;
   }
   const identity = safeParse(DocumentIdentitySchema, response.value);
   if (!identity.success) {
     onError(t("popup.summaryTarget.reloadPage"));
-    return false;
+    return null;
   }
   if (
     identity.output.documentId !== documentId ||
     identity.output.url !== original.url
   ) {
     onError(t("popup.summaryTarget.targetChanged"));
-    return false;
+    return null;
   }
-  return (await readSummaryTab(runtime, onError, original)) !== null;
+  return proceed();
 }
 
-export async function fetchSummaryTargetForActiveTab(params: {
+export async function runWithSummaryTarget(params: {
   runtime: SummaryTabRuntime;
   onError: TargetErrorReporter;
   confirmPage: (url: string) => Promise<boolean>;
-}): Promise<{ tabId: number; target: SummaryTarget } | null> {
+  onRecheck: () => void;
+  send: (resolved: { tabId: number; target: SummaryTarget }) => Promise<void>;
+}): Promise<void> {
   const active = await readSummaryTab(params.runtime, params.onError);
   if (!active) {
-    return null;
+    return;
   }
   const { id, url } = active;
   const response = await params.runtime.sendMessageToTab<
@@ -141,51 +145,60 @@ export async function fetchSummaryTargetForActiveTab(params: {
     unknown
   >(id, { action: "getSummaryTargetText", includeDocumentId: true });
   if (Result.isFailure(response)) {
-    await reportMissingContentScript(params.runtime, params.onError, active);
-    return null;
+    await reportSummaryReadError(
+      params.runtime,
+      params.onError,
+      active,
+      "reloadPage"
+    );
+    return;
   }
   const parsed = safeParse(TrackedTargetSchema, response.value);
   if (!parsed.success) {
     params.onError(t("popup.summaryTarget.reloadPage"));
-    return null;
+    return;
   }
   if (!parsed.output.ok) {
-    params.onError(t("popup.summaryTarget.fetchFailed"));
-    return null;
+    await reportSummaryReadError(
+      params.runtime,
+      params.onError,
+      active,
+      "fetchFailed"
+    );
+    return;
   }
   const { target, documentId } = parsed.output;
   if (target.url !== url) {
     params.onError(t("popup.summaryTarget.targetChanged"));
-    return null;
+    return;
   }
   if (!target.text.trim()) {
-    params.onError(t("popup.summaryTarget.emptyText"));
-    return null;
-  }
-  if (target.source === "page") {
-    if (
-      !(await verifySummaryDocument(
-        params.runtime,
-        params.onError,
-        active,
-        documentId
-      ))
-    ) {
-      return null;
-    }
-    if (!(await params.confirmPage(url))) {
-      return null;
-    }
-  }
-  if (
-    !(await verifySummaryDocument(
+    await reportSummaryReadError(
       params.runtime,
       params.onError,
       active,
-      documentId
-    ))
-  ) {
-    return null;
+      "emptyText"
+    );
+    return;
   }
-  return { tabId: id, target };
+  if (target.source === "page") {
+    const confirmed = await withVerifiedSummaryDocument(
+      params.runtime,
+      params.onError,
+      active,
+      documentId,
+      () => params.confirmPage(url)
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
+  params.onRecheck();
+  await withVerifiedSummaryDocument(
+    params.runtime,
+    params.onError,
+    active,
+    documentId,
+    () => params.send({ tabId: id, target })
+  );
 }

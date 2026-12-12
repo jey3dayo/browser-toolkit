@@ -182,6 +182,11 @@ describe("popup context actions (React UI)", () => {
 
       await runSummary();
 
+      expect(
+        chromeStub.tabs.query.mock.invocationCallOrder.at(-1)
+      ).toBeLessThan(
+        chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0
+      );
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
       const dialog = dom.window.document.querySelector('[role="dialog"]');
       expect(dialog?.querySelector("textarea")?.value).toBe(
@@ -204,6 +209,14 @@ describe("popup context actions (React UI)", () => {
       });
 
       if (decision === "本文を送信" && !nextTab) {
+        const identityCheck =
+          chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0;
+        expect(
+          chromeStub.tabs.query.mock.invocationCallOrder.at(-1)
+        ).toBeLessThan(identityCheck);
+        expect(identityCheck).toBeLessThan(
+          chromeStub.runtime.sendMessage.mock.invocationCallOrder[0] ?? 0
+        );
         expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
           expect.objectContaining({
             action: "runContextAction",
@@ -320,7 +333,7 @@ describe("popup context actions (React UI)", () => {
       selector: '[data-action-id="builtin:summarize"]',
     },
   ])(
-    "rejects a document identity change after confirmation in $hash ($identity)",
+    "rejects a document identity change during the final tab query in $hash ($identity)",
     async ({ hash, selector, identity }) => {
       await act(async () => {
         dom.window.location.hash = hash;
@@ -336,10 +349,18 @@ describe("popup context actions (React UI)", () => {
         )
       ).find((button) => button.textContent === "本文を送信");
       expect(send).toBeDefined();
+      const url = "https://example.com/";
+      let currentIdentity = { documentId: "stub-document", url };
+      chromeStub.tabs.query.mockImplementationOnce(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          currentIdentity = identity;
+          callback([{ id: 1, status: "complete", url }]);
+        }
+      );
       chromeStub.tabs.sendMessage.mockImplementationOnce(
         (...args: unknown[]) => {
           const callback = args.find((item) => typeof item === "function");
-          callback?.(identity);
+          callback?.(currentIdentity);
         }
       );
 
@@ -390,15 +411,27 @@ describe("popup context actions (React UI)", () => {
     {
       guidance: "ページを再読み込みしてください。",
       response: { source: "page", text: "legacy", url: "https://example.com/" },
+      status: "complete",
     },
     {
       guidance:
         "対象テキストを読み取れませんでした。テキストを選択し直して実行してください。",
       response: { ok: false },
+      status: "complete",
+    },
+    {
+      guidance: "ページの読み込みが終わってから、もう一度実行してください。",
+      response: { ok: false },
+      status: "loading",
     },
   ])(
     "stops before confirmation when the document cannot be verified or the page read fails",
-    async ({ response, guidance }) => {
+    async ({ response, guidance, status }) => {
+      chromeStub.tabs.query.mockImplementation(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          callback([{ id: 1, status, url: "https://example.com/" }]);
+        }
+      );
       chromeStub.tabs.sendMessage.mockImplementationOnce(
         (...args: unknown[]) => {
           const callback = args.find((item) => typeof item === "function");
@@ -417,18 +450,36 @@ describe("popup context actions (React UI)", () => {
     }
   );
 
-  it("leaves selection guidance next to the action when the page body is empty", async () => {
-    replyWithTarget("https://example.com/", "page", " ");
+  it.each([
+    {
+      guidance:
+        "ページに送信できる本文がありません。テキストを選択して再試行してください。",
+      status: "complete",
+    },
+    {
+      guidance: "ページの読み込みが終わってから、もう一度実行してください。",
+      status: "loading",
+    },
+  ])(
+    "leaves $status guidance next to the action when the page body is empty",
+    async ({ status, guidance }) => {
+      chromeStub.tabs.query.mockImplementation(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          callback([{ id: 1, status, url: "https://example.com/" }]);
+        }
+      );
+      replyWithTarget("https://example.com/", "page", " ");
 
-    await runSummary();
+      await runSummary();
 
-    expect(
-      dom.window.document.querySelector(".summary-run-status")?.textContent
-    ).toContain("テキストを選択して再試行してください");
-    expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
-  });
+      expect(
+        dom.window.document.querySelector(".summary-run-status")?.textContent
+      ).toBe(guidance);
+      expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
+    }
+  );
 
-  it("shows one progress announcement while sending and keeps the last successful source after failure", async () => {
+  it("shows waiting text and clears the previous source once the next action starts sending", async () => {
     await runSummary();
     const doc = dom.window.document;
     replyWithTarget("https://example.com/", "page");
@@ -449,12 +500,11 @@ describe("popup context actions (React UI)", () => {
     });
 
     expect(
-      doc
-        .querySelector('[data-testid="action-output"]')
-        ?.closest("section")
-        ?.getAttribute("aria-busy")
-    ).toBe("true");
+      doc.querySelector('section[aria-busy="true"]')?.textContent
+    ).toContain("結果を待っています。");
+    expect(doc.querySelector('[data-testid="action-output"]')).toBeNull();
     expect(doc.querySelector('[data-testid="action-output-empty"]')).toBeNull();
+    expect(doc.body.textContent).not.toContain("選択したテキスト");
     const progress = doc.querySelector('.summary-run-status[role="status"]');
     expect(
       progress?.querySelector(".mbu-overlay-status-shimmer")?.textContent
@@ -474,8 +524,29 @@ describe("popup context actions (React UI)", () => {
       doc.querySelector<HTMLTextAreaElement>('[data-testid="action-output"]')
         ?.value
     ).toBe("送信に失敗しました");
-    expect(doc.body.textContent).toContain("選択したテキスト");
+    expect(doc.body.textContent).not.toContain("選択したテキスト");
     expect(progress?.textContent).toBe("");
+  });
+
+  it("keeps a calendar extraction error in the output area", async () => {
+    await act(async () => {
+      dom.window.location.hash = "pane-calendar";
+      await flush(dom.window);
+    });
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_message: unknown, callback: (value: unknown) => void) => {
+        callback(Result.fail("抽出に失敗しました"));
+      }
+    );
+
+    await runSummary('[data-testid="calendar-run"]');
+
+    const doc = dom.window.document;
+    expect(
+      doc.querySelector<HTMLTextAreaElement>('[data-testid="calendar-output"]')
+        ?.value
+    ).toBe("抽出に失敗しました");
+    expect(doc.querySelector('[data-testid="calendar-source"]')).toBeNull();
   });
 
   it("runs builtin:summarize and renders the result + source", async () => {

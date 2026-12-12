@@ -58,7 +58,9 @@ export function useFocusDiagnostic(
   );
 
   async function resolveFocusDiagnostic(): Promise<FocusDiagnosticView> {
-    const activeTab = await props.runtime.getActiveTab();
+    const activeTab = await props.runtime.getActiveTab({
+      fallbackToWebTab: true,
+    });
     if (Result.isFailure(activeTab)) {
       return buildFocusDiagnosticView({
         currentUrl: null,

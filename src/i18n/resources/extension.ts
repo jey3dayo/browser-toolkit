@@ -190,19 +190,22 @@ export const popup = {
     checking: "対象を確認中…",
     confirmCalendarPageDescription:
       "抽出のため、本文・タイトル・URL を設定中の AI に送信します。カレンダーへの登録は抽出後に操作できます。",
-    confirmPageDescription: "本文・タイトル・URL を設定中の AI に送信します。",
+    confirmPageDescription:
+      "本文を設定中の AI に送信します。アクションによってページのタイトルや URL も含まれます。",
     confirmPageTitle: "ページ本文を AI に送信しますか？",
     emptyText:
       "ページに送信できる本文がありません。テキストを選択して再試行してください。",
     fetchFailed:
       "対象テキストを読み取れませんでした。テキストを選択し直して実行してください。",
     loading: "ページの読み込みが終わってから、もう一度実行してください。",
+    moreUrl: "スクロールして URL の続きを確認できます。",
     pageUrl: "対象ページの URL",
     rechecking: "送信対象を再確認中…",
     reloadPage: "ページを再読み込みしてください。",
     sendPage: "本文を送信",
     targetChanged:
       "対象ページが変わりました。新しい対象で実行し直してください。",
+    waitingForResult: "結果を待っています。",
   },
   tokenGuard: {
     loadFailed: "AI設定の読み込みに失敗しました。",

@@ -38,15 +38,17 @@ export function useActionRunner(params: {
   targetSourceLabel: string;
   confirmation: React.JSX.Element;
   busy: boolean;
+  progressStartedAt: number | undefined;
   statusMessage: string;
 } {
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
   const [target, setTarget] = useState<SummaryTarget | null>(null);
-  const { busy, confirmation, run, statusMessage } = useSummaryTargetRun(
-    params.runtime,
-    t("popup.summaryTarget.confirmPageDescription"),
-    t("actions.output.running")
-  );
+  const { busy, confirmation, progressStartedAt, run, statusMessage } =
+    useSummaryTargetRun(
+      params.runtime,
+      t("popup.summaryTarget.confirmPageDescription"),
+      t("actions.output.running")
+    );
 
   const outputTitle =
     output.status === "idle" ? t("actions.output.defaultTitle") : output.title;
@@ -121,6 +123,7 @@ export function useActionRunner(params: {
     { tabId, target: summaryTarget }: { tabId: number; target: SummaryTarget }
   ): Promise<void> => {
     setOutput({ status: "running", title: action.title });
+    setTarget(null);
 
     const responseUnknown = await params.runtime.sendMessageToBackground<
       RunContextActionRequest,
@@ -217,6 +220,7 @@ export function useActionRunner(params: {
     output,
     outputTitle,
     outputValue,
+    progressStartedAt,
     runAction,
     statusMessage,
     target,

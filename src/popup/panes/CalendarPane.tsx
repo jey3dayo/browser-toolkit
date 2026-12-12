@@ -36,6 +36,7 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
     canDownloadIcs,
     confirmation,
     busy,
+    progressStartedAt,
     statusMessage,
     runCalendar,
     copyOutput,
@@ -106,7 +107,7 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
           />
           <SummaryRunStatus
             message={statusMessage}
-            sending={output.status === "running"}
+            progressStartedAt={progressStartedAt}
           />
         </div>
       </section>
@@ -115,6 +116,7 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
       <CalendarOutputPanel
         outputTitle={outputTitle}
         outputValue={outputValue}
+        running={output.status === "running"}
       />
     </PaneCard>
   );

@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupRuntime, SummaryTarget } from "@/popup/runtime";
-import { fetchSummaryTargetForActiveTab } from "@/popup/utils/summary_target";
+import { runWithSummaryTarget } from "@/popup/utils/summary_target";
 import { usePageSummaryConfirmation } from "@/popup/utils/usePageSummaryConfirmation";
 
 const RECHECK_STATUS_DELAY_MS = 300;
+const PROGRESS_DELAY_MS = 2000;
 
 type RunStatus = "idle" | "checking" | "confirming" | "rechecking" | "sending";
 
@@ -16,6 +17,7 @@ export function useSummaryTargetRun(
   const [status, setStatus] = useState<RunStatus>("idle");
   const [error, setError] = useState("");
   const [slowRecheck, setSlowRecheck] = useState(false);
+  const [progressStartedAt, setProgressStartedAt] = useState<number>();
   const inFlight = useRef<boolean>(false);
   const { confirmation, confirmPage } = usePageSummaryConfirmation(description);
   const statusMessage = {
@@ -39,37 +41,62 @@ export function useSummaryTargetRun(
     setSlowRecheck(false);
     setStatus("checking");
     let recheckTimer: number | undefined;
+    let progressTimer: number | undefined;
+    const clearTimers = () => {
+      window.clearTimeout(recheckTimer);
+      window.clearTimeout(progressTimer);
+    };
+    const scheduleProgress = () => {
+      const startedAt = performance.now();
+      progressTimer = window.setTimeout(
+        () => setProgressStartedAt(startedAt),
+        PROGRESS_DELAY_MS
+      );
+    };
     try {
+      scheduleProgress();
       if (!(await params.prepare())) {
         return;
       }
-      const target = await fetchSummaryTargetForActiveTab({
-        confirmPage: async (url) => {
+      await runWithSummaryTarget({
+        confirmPage: (url) => {
+          clearTimers();
+          setProgressStartedAt(undefined);
           setStatus("confirming");
-          const confirmed = await confirmPage(url, params.trigger);
-          if (confirmed) {
-            setStatus("rechecking");
-            recheckTimer = window.setTimeout(
-              () => setSlowRecheck(true),
-              RECHECK_STATUS_DELAY_MS
-            );
-          }
-          return confirmed;
+          return confirmPage(url, params.trigger);
         },
         onError: setError,
+        onRecheck: () => {
+          clearTimers();
+          setProgressStartedAt(undefined);
+          setStatus("rechecking");
+          recheckTimer = window.setTimeout(
+            () => setSlowRecheck(true),
+            RECHECK_STATUS_DELAY_MS
+          );
+          scheduleProgress();
+        },
         runtime,
+        send: (resolved) => {
+          clearTimers();
+          setProgressStartedAt(performance.now());
+          setStatus("sending");
+          return params.send(resolved);
+        },
       });
-      window.clearTimeout(recheckTimer);
-      if (target) {
-        setStatus("sending");
-        await params.send(target);
-      }
     } finally {
-      window.clearTimeout(recheckTimer);
+      clearTimers();
+      setProgressStartedAt(undefined);
       inFlight.current = false;
       setStatus("idle");
     }
   }
 
-  return { busy: status !== "idle", confirmation, run, statusMessage };
+  return {
+    busy: status !== "idle",
+    confirmation,
+    progressStartedAt,
+    run,
+    statusMessage,
+  };
 }

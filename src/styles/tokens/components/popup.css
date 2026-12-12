@@ -308,6 +308,20 @@
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 
+.confirm-dialog-url-more {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .confirm-dialog-url-wrap[data-more]::after {
+    content: none;
+  }
+
+  .confirm-dialog-url-more {
+    display: block;
+  }
+}
+
 .summary-run-status:not(:empty) {
   margin-top: var(--spacing-xs);
   color: var(--color-text-muted);

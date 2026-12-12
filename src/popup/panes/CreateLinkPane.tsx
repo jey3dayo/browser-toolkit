@@ -62,7 +62,7 @@ async function resolveInitialLinkState(
     };
   }
 
-  const activeTab = await runtime.getActiveTab();
+  const activeTab = await runtime.getActiveTab({ fallbackToWebTab: true });
   if (Result.isFailure(activeTab)) {
     await debugLog(
       "CreateLinkPane.resolveInitialLinkState",

@@ -31,7 +31,9 @@ export function useDomainPatterns(
   };
 
   const enableNow = async (): Promise<void> => {
-    const tabIdResult = await props.runtime.getActiveTabId();
+    const tabIdResult = await props.runtime.getActiveTabId({
+      fallbackToWebTab: true,
+    });
     if (Result.isFailure(tabIdResult)) {
       props.notify.error(tabIdResult.error);
       return;

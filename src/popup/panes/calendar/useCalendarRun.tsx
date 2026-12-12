@@ -35,6 +35,7 @@ export function useCalendarRun(params: {
   confirmation: React.JSX.Element;
   runCalendar: (trigger: HTMLElement) => Promise<void>;
   busy: boolean;
+  progressStartedAt: number | undefined;
   statusMessage: string;
   copyOutput: () => Promise<void>;
   openCalendar: () => void;
@@ -42,16 +43,17 @@ export function useCalendarRun(params: {
 } {
   const { runtime, notify, navigate, targets, hasGoogle, hasIcs } = params;
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
-  const { busy, confirmation, run, statusMessage } = useSummaryTargetRun(
-    runtime,
-    t("popup.summaryTarget.confirmCalendarPageDescription"),
-    t("calendarPane.running")
-  );
+  const { busy, confirmation, progressStartedAt, run, statusMessage } =
+    useSummaryTargetRun(
+      runtime,
+      t("popup.summaryTarget.confirmCalendarPageDescription"),
+      t("calendarPane.running")
+    );
 
   const outputTitle =
-    output.status === "ready" || output.status === "running"
-      ? t("calendarPane.eventOutputTitle")
-      : t("calendarPane.outputTitle");
+    output.status === "idle"
+      ? t("calendarPane.outputTitle")
+      : t("calendarPane.eventOutputTitle");
   const outputText = output.status === "ready" ? output.text : "";
   const canCopyOutput = Boolean(outputText.trim());
   const canOpenCalendar =
@@ -135,7 +137,7 @@ export function useCalendarRun(params: {
     } else {
       notify.error(message);
     }
-    setOutput({ status: "idle" });
+    setOutput({ message, status: "error" });
   };
 
   const ensureTargetsSelected = (): boolean => {
@@ -257,6 +259,7 @@ export function useCalendarRun(params: {
     output,
     outputTitle,
     outputValue,
+    progressStartedAt,
     runCalendar,
     statusMessage,
   };

@@ -406,7 +406,11 @@ describe("createPopupRuntime", () => {
       }
     });
 
-    it("does not substitute another Web tab when the active page is Options", async () => {
+    it.each([
+      "chrome-extension://test/options.html#pane-actions",
+      "chrome://settings",
+      undefined,
+    ])("only uses the recent Web tab when requested (%s)", async (url) => {
       chromeStub.tabs.query.mockImplementation(
         (queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
           chromeStub.runtime.lastError = null;
@@ -416,16 +420,13 @@ describe("createPopupRuntime", () => {
               {
                 id: 1,
                 title: "設定",
-                url: "chrome-extension://test/options.html#pane-actions",
+                url,
               },
             ]);
             return;
           }
           callback?.([
-            {
-              id: 1,
-              url: "chrome-extension://test/options.html#pane-actions",
-            },
+            { id: 1, url },
             {
               id: 2,
               lastAccessed: 100,
@@ -446,6 +447,18 @@ describe("createPopupRuntime", () => {
       expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
       expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
       expect(chromeStub.tabs.query).toHaveBeenCalledTimes(2);
+      expect(await runtime.getActiveTab({ fallbackToWebTab: true })).toEqual(
+        Result.succeed({
+          id: 3,
+          title: "recent",
+          url: "https://example.com/recent",
+        })
+      );
+      expect(await runtime.getActiveTabId({ fallbackToWebTab: true })).toEqual(
+        Result.succeed(3)
+      );
+      expect(Result.isFailure(await runtime.reloadTab(3))).toBe(true);
+      expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
     });
 
     it.each([

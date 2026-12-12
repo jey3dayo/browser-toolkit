@@ -2,14 +2,22 @@ import { ProgressStatus } from "@/components/shared/ProgressStatus";
 
 export function SummaryRunStatus({
   message,
-  sending,
+  progressStartedAt,
 }: {
   message: string;
-  sending: boolean;
+  progressStartedAt: number | undefined;
 }): React.JSX.Element {
   return (
     <div className="mbu-overlay-status summary-run-status" role="status">
-      {sending ? <ProgressStatus label={message} /> : message}
+      {progressStartedAt === undefined ? (
+        message
+      ) : (
+        <ProgressStatus
+          key={progressStartedAt}
+          label={message}
+          startedAt={progressStartedAt}
+        />
+      )}
     </div>
   );
 }

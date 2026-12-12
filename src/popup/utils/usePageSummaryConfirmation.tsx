@@ -7,6 +7,7 @@ import {
 } from "react";
 import { ConfirmDialog } from "@/components/shared/Dialog";
 import { Textarea } from "@/components/shared/Textarea";
+import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 
 function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
@@ -43,6 +44,11 @@ function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
         value={url}
         variant="summary"
       />
+      {more && (
+        <Hint className="confirm-dialog-url-more">
+          {t("popup.summaryTarget.moreUrl")}
+        </Hint>
+      )}
     </div>
   );
 }

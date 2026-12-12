@@ -60,6 +60,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     targetSourceLabel,
     confirmation,
     busy,
+    progressStartedAt,
     statusMessage,
   } = useActionRunner({
     actionsById,
@@ -183,12 +184,12 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         <ActionButtons actions={actions} busy={busy} onRun={handleRunAction} />
         <SummaryRunStatus
           message={statusMessage}
-          sending={output.status === "running"}
+          progressStartedAt={progressStartedAt}
         />
       </div>
       {confirmation}
 
-      {target ? (
+      {output.status === "ready" && target ? (
         <ActionTargetAccordion
           sourceLabel={targetSourceLabel}
           target={target}
@@ -199,6 +200,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         canCopy={canCopyOutput}
         onCopy={handleCopyOutput}
         running={output.status === "running"}
+        showEmpty={output.status === "idle"}
         title={outputTitle}
         value={outputValue}
       />
