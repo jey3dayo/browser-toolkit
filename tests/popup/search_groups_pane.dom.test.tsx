@@ -15,10 +15,12 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mountedRoots: Root[] = [];
 
-async function renderSearchGroupsPane(): Promise<HTMLDivElement> {
+async function renderSearchGroupsPane(
+  searchEngines = [...DEFAULT_SEARCH_ENGINES]
+): Promise<HTMLDivElement> {
   const storageStub = createSyncStorageStub({
     searchEngineGroups: [...DEFAULT_SEARCH_ENGINE_GROUPS],
-    searchEngines: [...DEFAULT_SEARCH_ENGINES],
+    searchEngines,
   });
   const runtime = createPopupRuntimeStub({
     storageSyncGet: storageStub.get,
@@ -64,6 +66,20 @@ describe("SearchGroupsPane", () => {
       '[data-testid="new-group-name"]'
     );
     expect(input?.placeholder).toBe("新しいグループ名（例: 調べ物）");
+  });
+
+  it("無効な所属先と有効にする場所を展開前に示す", async () => {
+    const [memberId] = DEFAULT_SEARCH_ENGINE_GROUPS[0].engineIds;
+    const engines = DEFAULT_SEARCH_ENGINES.map((engine) => ({
+      ...engine,
+      enabled: engine.id !== memberId,
+    }));
+    const container = await renderSearchGroupsPane(engines);
+    const member = engines.find((engine) => engine.id === memberId);
+
+    expect(container.textContent).toContain(
+      `${member?.name} は無効です。「検索エンジン」で有効にしてください。`
+    );
   });
 
   it("展開時に含める検索エンジンの見出しを表示し、名前変更ボタンのラベルが区別される", async () => {

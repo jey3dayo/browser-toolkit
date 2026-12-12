@@ -188,6 +188,10 @@ export function SearchGroupItem(
     .map((id) => enginesById.get(id))
     .filter((engine): engine is SearchEngine => engine !== undefined);
 
+  const disabledNames = groupEngines
+    .filter((engine) => !engine.enabled)
+    .map((engine) => engine.name);
+
   const handleToggleGroupEnabled = useCallback(
     (checked: boolean) => {
       toggleGroupEnabled(group.id, checked).catch(() => {});
@@ -288,6 +292,14 @@ export function SearchGroupItem(
           </Button>
         )}
       </ListItemRow>
+
+      {disabledNames.length > 0 && (
+        <Hint as="div">
+          {t("searchGroups.disabledEngines", {
+            names: disabledNames.join("、"),
+          })}
+        </Hint>
+      )}
 
       {isExpanded && (
         <GroupEngineMembershipList
