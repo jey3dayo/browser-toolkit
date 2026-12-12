@@ -670,7 +670,7 @@ describe("Notion Save Webpage clip", () => {
       }
 
       await click("対象を選び直す");
-      await click("入力を破棄して続ける");
+      await click("変更を破棄して続ける");
       expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
       expect(clipAction()).toBe(
         changed === "title" ? "Web ページ" : "リンクのみ"
@@ -721,11 +721,14 @@ describe("Notion Save Webpage clip", () => {
     });
     await click("フォームを再読み込み");
     expect(getButton("対象を選び直す").disabled).toBe(true);
+    const switchToBookmark = getButton("今回は「リンクのみ」に切り替える");
+    expect(switchToBookmark.disabled).toBe(true);
     await act(async () => {
       refreshed.complete(Result.succeed(schema()));
       await flush(dom.window);
     });
     expect(getButton("対象を選び直す").disabled).toBe(false);
+    expect(switchToBookmark.disabled).toBe(false);
   });
 
   it("discards a body that arrives after the clip moved on", async () => {

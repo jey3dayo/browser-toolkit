@@ -279,7 +279,7 @@ describe("Notion destination chips", () => {
 
     expect(pressedChip()).toEqual(["記事一覧"]);
     expect(dom.window.document.body.textContent).not.toContain(
-      "未保存の入力を破棄しますか？"
+      "未保存の変更を破棄しますか？"
     );
     expect(getInput("タイトルのリンク").value).toBe(
       "https://example.test/typed"
@@ -304,7 +304,7 @@ describe("Notion destination chips", () => {
       await chooseChip("別の保存先");
       expect(heading()).toBe("記事一覧");
       expect(dom.window.document.body.textContent).toContain(
-        "未保存の入力を破棄しますか？"
+        "未保存の変更を破棄しますか？"
       );
 
       await click("操作を取り消す");
@@ -318,7 +318,7 @@ describe("Notion destination chips", () => {
       }
 
       await chooseChip("別の保存先");
-      await click("入力を破棄して続ける");
+      await click("変更を破棄して続ける");
       expect(heading()).toBe("別の保存先");
       expect(getInput("タイトルのリンク").value).toBe(INITIAL_TAB.url);
       expect(selectedClipAction()).toBe("リンクのみ");

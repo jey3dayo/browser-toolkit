@@ -2023,11 +2023,12 @@ export const ReselectEditedClip: Story = {
     await userEvent.click(reselect);
     const dialog = await within(canvasElement.ownerDocument.body).findByRole(
       "dialog",
-      { name: "未保存の入力を破棄しますか？" }
+      { name: "未保存の変更を破棄しますか？" }
     );
     const cancel = within(dialog).getByRole("button", {
       name: "操作を取り消す",
     });
+    await expect(cancel).toHaveClass("btn-outline");
     await expect(cancel).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(reselect).toHaveFocus());

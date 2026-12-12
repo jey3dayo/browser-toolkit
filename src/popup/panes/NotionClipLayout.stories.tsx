@@ -2078,7 +2078,7 @@ export const EditLinkBookmarkFormDark: Story = {
     await expect(args.navigate).not.toHaveBeenCalled();
     const page = within(canvasElement.ownerDocument.body);
     await userEvent.click(
-      await page.findByRole("button", { name: "入力を破棄して続ける" })
+      await page.findByRole("button", { name: "変更を破棄して続ける" })
     );
     await expect(args.navigate).toHaveBeenLastCalledWith("pane-notion", {
       focus: "notion-edit-form",

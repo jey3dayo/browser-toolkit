@@ -682,7 +682,7 @@ describe("options surface token focus", () => {
     });
     dialog = dom.window.document.querySelector('[role="dialog"]');
     const discard = dialog?.querySelector("button:last-child");
-    expect(discard?.textContent).toBe("入力を破棄して続ける");
+    expect(discard?.textContent).toBe("変更を破棄して続ける");
     await act(async () => {
       discard?.click();
       await flush(dom.window);

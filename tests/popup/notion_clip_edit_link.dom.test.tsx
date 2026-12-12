@@ -280,7 +280,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       await click(EDIT_FORM);
       expect(navigate).not.toHaveBeenCalled();
-      await click("入力を破棄して続ける");
+      await click("変更を破棄して続ける");
 
       expect(navigate).toHaveBeenCalledWith("pane-notion", {
         focus: "notion-edit-form",
@@ -300,7 +300,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       await click(EDIT_CONTENT);
       expect(navigate).not.toHaveBeenCalled();
-      await click("入力を破棄して続ける");
+      await click("変更を破棄して続ける");
 
       expect(navigate).toHaveBeenCalledWith("pane-notion", {
         focus: "notion-edit-form",
@@ -401,7 +401,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       await click(EDIT_FORM);
       expect(heading()).toBe("記事一覧");
-      await click("入力を破棄して続ける");
+      await click("変更を破棄して続ける");
 
       expect(editorHeading()).toBe("フォームを編集");
       expect(dom.window.document.activeElement?.textContent).toBe(
@@ -416,7 +416,7 @@ describe("Notion clip link to the form editor (D-6)", () => {
 
       await click(EDIT_CONTENT);
       expect(heading()).toBe("記事一覧");
-      await click("入力を破棄して続ける");
+      await click("変更を破棄して続ける");
 
       expect(editorHeading()).toBe("フォームを編集");
       expect(dom.window.document.activeElement).toBe(contentSection());

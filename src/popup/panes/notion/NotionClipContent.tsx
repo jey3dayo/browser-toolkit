@@ -250,7 +250,12 @@ function NotionClipContentNotice({
                 {t("notionPane.retry")}
               </Button>
             ) : null}
-            <Button onClick={switchToBookmark} type="button" variant="outline">
+            <Button
+              disabled={disabled}
+              onClick={switchToBookmark}
+              type="button"
+              variant="outline"
+            >
               {t("notionPane.content.switchToBookmark")}
             </Button>
           </ButtonRow>

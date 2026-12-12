@@ -78,10 +78,10 @@ export const notionPane = {
   createForm: "フォームを作成",
   destinationChips: "保存先の切り替え",
   detectionEnabled: "既存ページを検出する設定",
-  discard: "入力を破棄して続ける",
+  discard: "変更を破棄して続ける",
   discardDescription:
     "この操作を続けると、保存していない Notion の入力が消えます。",
-  discardTitle: "未保存の入力を破棄しますか？",
+  discardTitle: "未保存の変更を破棄しますか？",
   draftWhenClosed: "ポップアップを閉じると、編集中の入力が消えます。",
   editThisForm: "このフォームを編集",
   empty: "保存先のフォームを作成してください。",
