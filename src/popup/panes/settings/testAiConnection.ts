@@ -12,19 +12,11 @@ import {
   isTestAiTokenResponse,
 } from "@/schemas/test-ai-token-response";
 
-type ConnectionResultHandlers = {
-  isCurrent: () => boolean;
-  onMismatch: () => void;
-  onSuccess: () => void;
-};
-
-export async function testAiConnection(
-  { runtime, notify }: PopupPaneBaseProps,
+export async function requestAiConnection(
+  runtime: PopupPaneBaseProps["runtime"],
   provider: AiProvider,
-  token?: string,
-  handlers?: ConnectionResultHandlers
-): Promise<void> {
-  const { label } = PROVIDER_CONFIGS[provider];
+  token?: string
+): Promise<TestAiTokenResponse> {
   const response = await runtime.sendMessageToBackground<
     TestAiTokenRequest,
     unknown
@@ -33,23 +25,23 @@ export async function testAiConnection(
     provider,
     ...(token && isApiKeyProvider(provider) ? { token } : {}),
   });
-  if (handlers && !handlers.isCurrent()) {
-    return;
-  }
-  let result: TestAiTokenResponse = Result.fail(
-    t("settings.errors.invalidBackgroundResponse")
-  );
   if (Result.isFailure(response)) {
-    result = response;
-  } else if (isTestAiTokenResponse(response.value)) {
-    result = response.value;
+    return response;
   }
+  if (isTestAiTokenResponse(response.value)) {
+    return response.value;
+  }
+  return Result.fail(t("settings.errors.invalidBackgroundResponse"));
+}
+
+export async function testAiConnection(
+  { runtime, notify }: PopupPaneBaseProps,
+  provider: AiProvider
+): Promise<void> {
+  const result = await requestAiConnection(runtime, provider);
+  const { label } = PROVIDER_CONFIGS[provider];
   if (Result.isFailure(result)) {
     const mismatch = result.error === AI_TOKEN_PROVIDER_CHANGED;
-    if (mismatch && handlers) {
-      handlers.onMismatch();
-      return;
-    }
     notify.error({
       description: mismatch
         ? t("settings.errors.providerChanged")
@@ -58,6 +50,5 @@ export async function testAiConnection(
     });
     return;
   }
-  handlers?.onSuccess();
   notify.success(t("settings.success.tokenOk", { provider: label }));
 }

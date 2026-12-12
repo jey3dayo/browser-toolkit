@@ -128,16 +128,19 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         <SettingsChatGptAccountSection
           actionRef={setAccountAction}
           busy={settingsBusy}
+          connection={state.connection}
           disabled={state.aiControlsDisabled}
           notify={props.notify}
+          onAuthChange={state.discardConnection}
           runtime={props.runtime}
           testConnection={state.testToken}
-          testDisabled={state.modelSaving}
+          testDisabled={state.testDisabled}
         />
       ) : (
         <SettingsTokenSection
           busy={settingsBusy}
           clearToken={state.clearToken}
+          connection={state.connection}
           disabled={state.aiControlsDisabled}
           provider={authProvider}
           providerConfigs={PROVIDER_CONFIGS}
@@ -147,7 +150,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           setToken={state.setToken}
           showToken={state.showToken}
           testToken={state.testToken}
-          testDisabled={state.modelSaving}
+          testDisabled={state.testDisabled}
           token={state.token}
           tokenInputId={state.tokenInputId}
           tokenInputRef={tokenInputRef}

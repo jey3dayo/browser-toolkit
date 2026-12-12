@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { getAiProviderTokenKey } from "@/ai/provider-token";
 import { DEFAULT_OPENAI_MODEL } from "@/constants/models";
 import { t } from "@/i18n";
-import { testAiConnection } from "@/popup/panes/settings/testAiConnection";
+import { requestAiConnection } from "@/popup/panes/settings/testAiConnection";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { PopupRuntime } from "@/popup/runtime";
 import {
@@ -13,6 +13,7 @@ import {
   PROVIDER_CONFIGS,
   safeParseAiProvider,
 } from "@/schemas/provider";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import type { LocalStorageData } from "@/storage/types";
 import { applyTheme, isTheme, type Theme } from "@/ui/theme";
 
@@ -27,6 +28,8 @@ export type UseSettingsState = {
   providerMismatch: boolean;
   modelReloadRequired: boolean;
   settingsWritePending: boolean;
+  connection: ConnectionTest;
+  testDisabled: boolean;
   modelSaving: boolean;
   modelSaveFailed: boolean;
   changeProvider: (value: AiProvider) => Promise<void>;
@@ -38,13 +41,14 @@ export type UseSettingsState = {
   setShowToken: (value: boolean) => void;
   customPrompt: string;
   setCustomPrompt: (value: string) => void;
-  model: string;
+  model: string | null;
   theme: Theme;
   tokenInputId: string;
   promptInputId: string;
   saveToken: () => Promise<void>;
   clearToken: () => Promise<void>;
   testToken: () => Promise<void>;
+  discardConnection: () => void;
   savePrompt: () => Promise<void>;
   clearPrompt: () => Promise<void>;
   saveModel: (value: string) => Promise<void>;
@@ -52,6 +56,26 @@ export type UseSettingsState = {
 };
 
 type ProviderSync = "current" | "mismatch" | "reloadRequired";
+
+export type ConnectionTest =
+  | { status: "idle" }
+  | { status: "running"; provider: AiProvider }
+  | { status: "success"; provider: AiProvider }
+  | { status: "failure"; provider: AiProvider; reason: string };
+
+type ModelSave = { status: "idle" | "saving" | "failed" };
+
+type AiOperations = {
+  connection: ConnectionTest;
+  modelSave: ModelSave;
+  providerSync: ProviderSync;
+};
+
+const INITIAL_OPERATIONS: AiOperations = {
+  connection: { status: "idle" },
+  modelSave: { status: "idle" },
+  providerSync: "current",
+};
 
 export type SettingsStatus =
   | "loading"
@@ -64,6 +88,22 @@ export type ProviderChange = {
   phase: "loading" | "saving";
   provider: AiProvider;
 };
+
+function resolveProvider(value: unknown): AiProvider {
+  return safeParseAiProvider(value) ?? "openai";
+}
+
+function readAiSettings(raw: Partial<LocalStorageData>) {
+  const provider = resolveProvider(raw.aiProvider);
+  const token = isApiKeyProvider(provider)
+    ? raw[getAiProviderTokenKey(provider)]
+    : undefined;
+  return {
+    model: normalizeAiModel(provider, raw.aiModel ?? raw.openaiModel),
+    provider,
+    token: typeof token === "string" ? token : "",
+  };
+}
 
 async function loadProviderToken(
   runtime: PopupRuntime,
@@ -83,11 +123,9 @@ async function loadProviderToken(
 
 export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const { runtime, notify } = params;
-  const [{ provider, model, token }, setAiSettings] = useState<{
-    provider: AiProvider;
-    model: string;
-    token: string;
-  }>({
+  const [{ provider, model, token }, setAiSettings] = useState<
+    ReturnType<typeof readAiSettings>
+  >({
     model: DEFAULT_OPENAI_MODEL,
     provider: "openai",
     token: "",
@@ -110,14 +148,11 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const [providerFailure, setProviderFailure] = useState<ProviderChange | null>(
     null
   );
-  const [modelSaving, setModelSaving] = useState(false);
-  const [modelSaveFailed, setModelSaveFailed] = useState(false);
-  const [providerSync, setProviderSync] = useState<ProviderSync>("current");
-  const currentProviderSync = useRef<ProviderSync>("current");
-  const currentConnectionTest = useRef<symbol | null>(null);
-  const localWrites = useRef(0);
-  const [settingsWritePending, setSettingsWritePending] = useState(false);
-  const modelWrite = useRef<symbol | null>(null);
+  const [operations, setOperations] = useState(INITIAL_OPERATIONS);
+  const currentOperations = useRef(INITIAL_OPERATIONS);
+  const committedProvider = useRef<AiProvider | null>(null);
+  const writes = useRef({ prompt: 0, token: 0 });
+  const [localWrites, setLocalWrites] = useState(writes.current);
   const [providerChange, setProviderChange] = useState<ProviderChange | null>(
     null
   );
@@ -125,34 +160,59 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const tokenInputId = useId();
   const promptInputId = useId();
 
-  const updateProviderSync = useCallback((sync: ProviderSync): void => {
-    currentProviderSync.current = sync;
-    setProviderSync(sync);
+  const updateOperations = useCallback((patch: Partial<AiOperations>): void => {
+    currentOperations.current = { ...currentOperations.current, ...patch };
+    setOperations(currentOperations.current);
   }, []);
+
+  const reportProviderMismatch = useCallback((): void => {
+    updateOperations({
+      connection: { status: "idle" },
+      providerSync: "mismatch",
+    });
+  }, [updateOperations]);
+
+  const discardConnection = useCallback((): void => {
+    if (currentOperations.current.connection.status !== "idle") {
+      updateOperations({ connection: { status: "idle" } });
+    }
+  }, [updateOperations]);
 
   const updateProviderChange = (change: ProviderChange | null): void => {
     currentChange.current = change;
     setProviderChange(change);
   };
 
-  const trackLocalWrite = async <T>(write: () => Promise<T>): Promise<T> => {
-    localWrites.current += 1;
-    setSettingsWritePending(true);
+  const trackLocalWrite = async <T>(
+    target: keyof typeof writes.current,
+    write: () => Promise<T>
+  ): Promise<T> => {
+    writes.current = {
+      ...writes.current,
+      [target]: writes.current[target] + 1,
+    };
+    setLocalWrites(writes.current);
     try {
       return await write();
     } finally {
-      localWrites.current -= 1;
-      setSettingsWritePending(localWrites.current > 0);
+      writes.current = {
+        ...writes.current,
+        [target]: writes.current[target] - 1,
+      };
+      setLocalWrites(writes.current);
     }
   };
 
   const saveLocalString = async (
     key: keyof LocalStorageData,
-    value: string
+    value: string,
+    target: keyof typeof writes.current
   ): Promise<boolean> => {
     const payload: Record<string, string> = {};
     payload[key] = value;
-    const saved = await trackLocalWrite(() => runtime.storageLocalSet(payload));
+    const saved = await trackLocalWrite(target, () =>
+      runtime.storageLocalSet(payload)
+    );
     if (Result.isSuccess(saved)) {
       notify.success(t("settings.success.saved"));
       return true;
@@ -163,9 +223,10 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
 
   const clearLocalString = async (
     keys: (keyof LocalStorageData)[] | keyof LocalStorageData,
+    target: keyof typeof writes.current,
     onCleared: () => void
   ): Promise<void> => {
-    const removed = await trackLocalWrite(() =>
+    const removed = await trackLocalWrite(target, () =>
       runtime.storageLocalRemove(keys)
     );
     if (Result.isSuccess(removed)) {
@@ -178,6 +239,40 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
 
   useEffect(() => {
     let cancelled = false;
+    let providerChangedDuringLoad: AiProvider | undefined;
+
+    const onChanged =
+      typeof chrome === "undefined" ? undefined : chrome.storage?.onChanged;
+    const handleStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string
+    ): void => {
+      if (areaName !== "local") {
+        return;
+      }
+      const { current } = committedProvider;
+      if (
+        current &&
+        isApiKeyProvider(current) &&
+        getAiProviderTokenKey(current) in changes
+      ) {
+        discardConnection();
+      }
+      if (!changes.aiProvider) {
+        return;
+      }
+      const next = resolveProvider(changes.aiProvider.newValue);
+      if (current === null) {
+        providerChangedDuringLoad = next;
+        return;
+      }
+      const change = currentChange.current;
+      const expected = change?.phase === "saving" ? change.provider : current;
+      if (next !== expected) {
+        reportProviderMismatch();
+      }
+    };
+    onChanged?.addListener(handleStorageChange);
 
     const loadSettings = async (): Promise<void> => {
       const loaded = await runtime.storageLocalGet([
@@ -196,28 +291,22 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       }
       setProviderChange(null);
       setProviderFailure(null);
-      setModelSaving(false);
-      setModelSaveFailed(false);
       if (Result.isFailure(loaded)) {
         setLoadResult({ attempt: loadAttempt, runtime, status: "loadFailed" });
         return;
       }
       const raw: Partial<LocalStorageData> = loaded.value;
-      updateProviderSync("current");
-
-      const resolvedProvider = safeParseAiProvider(raw.aiProvider) ?? "openai";
-
-      const tokenValue = isApiKeyProvider(resolvedProvider)
-        ? raw[getAiProviderTokenKey(resolvedProvider)]
-        : undefined;
-      setAiSettings({
-        model: normalizeAiModel(
-          resolvedProvider,
-          raw.aiModel ?? raw.openaiModel
-        ),
-        provider: resolvedProvider,
-        token: typeof tokenValue === "string" ? tokenValue : "",
+      const settings = readAiSettings(raw);
+      committedProvider.current = settings.provider;
+      updateOperations({
+        ...INITIAL_OPERATIONS,
+        providerSync:
+          (providerChangedDuringLoad ?? settings.provider) === settings.provider
+            ? "current"
+            : "mismatch",
       });
+
+      setAiSettings(settings);
 
       setCustomPrompt(raw.aiCustomPrompt ?? raw.openaiCustomPrompt ?? "");
 
@@ -235,30 +324,38 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
 
     return () => {
       cancelled = true;
+      onChanged?.removeListener(handleStorageChange);
       currentChange.current = null;
-      modelWrite.current = null;
-      currentConnectionTest.current = null;
+      committedProvider.current = null;
+      currentOperations.current = INITIAL_OPERATIONS;
     };
-  }, [loadAttempt, runtime, updateProviderSync]);
+  }, [
+    discardConnection,
+    loadAttempt,
+    reportProviderMismatch,
+    runtime,
+    updateOperations,
+  ]);
 
   const changeProvider = async (nextProvider: AiProvider): Promise<void> => {
     if (
       settingsUnavailable ||
+      committedProvider.current !== provider ||
       currentChange.current?.phase === "saving" ||
-      modelWrite.current
+      currentOperations.current.modelSave.status === "saving"
     ) {
       return;
     }
     setProviderFailure(null);
-    setModelSaveFailed(false);
+    updateOperations({ modelSave: { status: "idle" } });
     if (nextProvider === provider) {
       updateProviderChange(null);
       return;
     }
-    if (currentConnectionTest.current) {
-      currentConnectionTest.current = null;
+    if (currentOperations.current.connection.status === "running") {
       notify.info(t("settings.connectionTestDiscarded"));
     }
+    discardConnection();
 
     const loading: ProviderChange = {
       phase: "loading",
@@ -289,13 +386,14 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       return;
     }
     if (Result.isSuccess(saved)) {
+      committedProvider.current = nextProvider;
       setAiSettings({
         model: nextModel,
         provider: nextProvider,
         token: loaded.value,
       });
-      if (currentProviderSync.current === "mismatch") {
-        updateProviderSync("reloadRequired");
+      if (currentOperations.current.providerSync === "mismatch") {
+        updateOperations({ providerSync: "reloadRequired" });
       }
     } else {
       setProviderFailure(saving);
@@ -304,34 +402,41 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const setToken = (value: string): void => {
-    if (settingsUnavailable || currentChange.current) {
+    if (
+      settingsUnavailable ||
+      committedProvider.current !== provider ||
+      currentChange.current
+    ) {
       return;
     }
+    discardConnection();
     setAiSettings((previous) => ({ ...previous, token: value }));
   };
 
   const saveToken = async (): Promise<void> => {
     if (
       settingsUnavailable ||
+      committedProvider.current !== provider ||
       currentChange.current ||
       !isApiKeyProvider(provider)
     ) {
       return;
     }
-    const tokenKey = getAiProviderTokenKey(provider);
-    await saveLocalString(tokenKey, token);
+    discardConnection();
+    await saveLocalString(getAiProviderTokenKey(provider), token, "token");
   };
 
   const clearToken = async (): Promise<void> => {
     if (
       settingsUnavailable ||
+      committedProvider.current !== provider ||
       currentChange.current ||
       !isApiKeyProvider(provider)
     ) {
       return;
     }
-    const tokenKey = getAiProviderTokenKey(provider);
-    await clearLocalString(tokenKey, () =>
+    discardConnection();
+    await clearLocalString(getAiProviderTokenKey(provider), "token", () =>
       setAiSettings((previous) =>
         previous.provider === provider && previous.token === token
           ? { ...previous, token: "" }
@@ -341,26 +446,44 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const testToken = async (): Promise<void> => {
-    if (settingsUnavailable || currentChange.current || modelWrite.current) {
+    const { connection, modelSave } = currentOperations.current;
+    if (
+      settingsUnavailable ||
+      currentChange.current ||
+      committedProvider.current !== provider ||
+      modelSave.status === "saving" ||
+      connection.status === "running" ||
+      writes.current.token > 0
+    ) {
       return;
     }
-    const request = Symbol("settings connection test");
-    currentConnectionTest.current = request;
-    try {
-      await testAiConnection(params, provider, token.trim(), {
-        isCurrent: () => currentConnectionTest.current === request,
-        onMismatch: () => updateProviderSync("mismatch"),
-        onSuccess: () => {
-          if (currentProviderSync.current === "mismatch") {
-            updateProviderSync("reloadRequired");
-          }
-        },
-      });
-    } finally {
-      if (currentConnectionTest.current === request) {
-        currentConnectionTest.current = null;
-      }
+    const request: ConnectionTest = { provider, status: "running" };
+    updateOperations({ connection: request });
+    const result = await requestAiConnection(
+      runtime,
+      provider,
+      token.trim()
+    ).catch(() => Result.fail(t("settings.errors.invalidBackgroundResponse")));
+    if (currentOperations.current.connection !== request) {
+      return;
     }
+    if (Result.isFailure(result)) {
+      if (result.error === AI_TOKEN_PROVIDER_CHANGED) {
+        reportProviderMismatch();
+      } else {
+        updateOperations({
+          connection: { provider, reason: result.error, status: "failure" },
+        });
+      }
+      return;
+    }
+    updateOperations({
+      connection: { provider, status: "success" },
+      providerSync:
+        currentOperations.current.providerSync === "mismatch"
+          ? "reloadRequired"
+          : currentOperations.current.providerSync,
+    });
   };
 
   const savePrompt = async (): Promise<void> => {
@@ -368,7 +491,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       return;
     }
     const value = promptDraft ?? customPrompt;
-    if (await saveLocalString("aiCustomPrompt", value)) {
+    if (await saveLocalString("aiCustomPrompt", value, "prompt")) {
       setCustomPrompt(value);
       setPromptDraft((current) => (current === promptDraft ? null : current));
     }
@@ -378,39 +501,61 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     if (settingsUnavailable) {
       return;
     }
-    await clearLocalString(["aiCustomPrompt", "openaiCustomPrompt"], () => {
-      setCustomPrompt("");
-      setPromptDraft((current) => (current === promptDraft ? null : current));
-    });
+    await clearLocalString(
+      ["aiCustomPrompt", "openaiCustomPrompt"],
+      "prompt",
+      () => {
+        setCustomPrompt("");
+        setPromptDraft((current) => (current === promptDraft ? null : current));
+      }
+    );
   };
 
   const saveModel = async (value: string): Promise<void> => {
     if (
       settingsUnavailable ||
       currentChange.current ||
-      modelWrite.current ||
-      currentProviderSync.current !== "current"
+      committedProvider.current !== provider ||
+      currentOperations.current.modelSave.status === "saving" ||
+      currentOperations.current.providerSync !== "current"
     ) {
       return;
     }
-    const operation = Symbol("settings model save");
-    modelWrite.current = operation;
-    setModelSaving(true);
-    setModelSaveFailed(false);
+    const operation: ModelSave = { status: "saving" };
+    updateOperations({ modelSave: operation });
+    const loaded = await runtime
+      .storageLocalGet(["aiProvider"])
+      .catch(() => Result.fail(undefined));
+    if (currentOperations.current.modelSave !== operation) {
+      return;
+    }
+    if (currentOperations.current.providerSync !== "current") {
+      updateOperations({ modelSave: { status: "idle" } });
+      return;
+    }
+    if (Result.isFailure(loaded)) {
+      updateOperations({ modelSave: { status: "failed" } });
+      return;
+    }
+    if (resolveProvider(loaded.value.aiProvider) !== provider) {
+      reportProviderMismatch();
+      updateOperations({ modelSave: { status: "idle" } });
+      return;
+    }
     const normalized = normalizeAiModel(provider, value);
     setAiSettings((previous) => ({ ...previous, model: normalized }));
     const saved = await Result.try({
       catch: () => undefined,
       try: () => runtime.storageLocalSet({ aiModel: normalized }),
     });
-    if (modelWrite.current !== operation) {
+    if (currentOperations.current.modelSave !== operation) {
       return;
     }
-    modelWrite.current = null;
-    setModelSaving(false);
     if (Result.isFailure(saved) || Result.isFailure(saved.value)) {
       setAiSettings((previous) => ({ ...previous, model }));
-      setModelSaveFailed(true);
+      updateOperations({ modelSave: { status: "failed" } });
+    } else {
+      updateOperations({ modelSave: { status: "idle" } });
     }
   };
 
@@ -435,28 +580,38 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     changeProvider,
     clearPrompt,
     clearToken,
+    connection: settingsUnavailable
+      ? INITIAL_OPERATIONS.connection
+      : operations.connection,
     customPrompt: promptDraft ?? customPrompt,
-    model: providerChange
-      ? PROVIDER_CONFIGS[providerChange.provider].defaultModel
-      : model,
-    modelReloadRequired: providerSync !== "current",
-    modelSaveFailed,
-    modelSaving,
+    discardConnection,
+    model:
+      settingsUnavailable ||
+      providerChange ||
+      operations.providerSync !== "current"
+        ? null
+        : model,
+    modelReloadRequired: operations.providerSync !== "current",
+    modelSaveFailed: operations.modelSave.status === "failed",
+    modelSaving: operations.modelSave.status === "saving",
     promptInputId,
     provider: providerChange?.provider ?? provider,
     providerFailure: settingsUnavailable ? null : providerFailure,
-    providerMismatch: providerSync === "mismatch",
+    providerMismatch: operations.providerSync === "mismatch",
     providerSelectionDisabled:
-      settingsUnavailable || providerChange?.phase === "saving" || modelSaving,
+      settingsUnavailable ||
+      providerChange?.phase === "saving" ||
+      operations.modelSave.status === "saving",
     reloadingSettings: loadStatus === "loading" && loadAttempt > 0,
     reloadSettings: () => {
       if (
         loadStatus !== "loading" &&
         !currentChange.current &&
-        !modelWrite.current &&
-        localWrites.current === 0
+        currentOperations.current.modelSave.status !== "saving" &&
+        writes.current.token + writes.current.prompt === 0
       ) {
-        currentConnectionTest.current = null;
+        discardConnection();
+        committedProvider.current = null;
         setShowToken(false);
         setLoadAttempt((attempt) => attempt + 1);
       }
@@ -474,8 +629,12 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     setToken,
     settingsStatus,
     settingsUnavailable,
-    settingsWritePending,
+    settingsWritePending: localWrites.token + localWrites.prompt > 0,
     showToken,
+    testDisabled:
+      operations.modelSave.status === "saving" ||
+      operations.connection.status === "running" ||
+      localWrites.token > 0,
     testToken,
     theme,
     token: settingsUnavailable || providerChange ? "" : token,

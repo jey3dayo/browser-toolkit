@@ -13,7 +13,7 @@ export type SettingsModelSectionProps = {
   disabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
-  model: string;
+  model: string | null;
   saving: boolean;
   saveFailed: boolean;
   saveModel: (value: string) => Promise<void>;
@@ -34,13 +34,13 @@ export function SettingsModelSection({
     NonNullable<SelectProps["onOpenChange"]>
   >(
     (nextOpen, details) => {
-      if (nextOpen && saving) {
+      if (nextOpen && (disabled || saving)) {
         details.cancel();
         return;
       }
       setOpen(nextOpen);
     },
-    [saving]
+    [disabled, saving]
   );
 
   const handleValueChange = useCallback(
@@ -68,11 +68,15 @@ export function SettingsModelSection({
           name="aiModel"
           onOpenChange={handleOpenChange}
           onValueChange={handleValueChange}
-          open={open && !saving}
-          options={providerConfigs[provider].models.map((option) => ({
-            label: option,
-            value: option,
-          }))}
+          open={open && !disabled && !saving}
+          options={
+            model === null
+              ? [{ label: t("settings.modelUnknown"), value: null }]
+              : providerConfigs[provider].models.map((option) => ({
+                  label: option,
+                  value: option,
+                }))
+          }
           triggerTestId="ai-model"
           value={model}
           variant="token"

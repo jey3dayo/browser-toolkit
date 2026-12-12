@@ -8,15 +8,18 @@ import { Input, InputWithIcon } from "@/components/shared/Input";
 import { Toggle } from "@/components/shared/Toggle";
 import { t } from "@/i18n";
 import {
+  SettingsConnectionStatus,
   SettingsPaneCard,
   SettingsTokenActionRow,
 } from "@/popup/panes/settings/SettingsPaneLayout";
+import type { ConnectionTest } from "@/popup/panes/settings/useSettingsState";
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsTokenSectionProps = {
   busy: boolean;
   disabled: boolean;
   testDisabled: boolean;
+  connection: ConnectionTest;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
   providerKnown: boolean;
@@ -35,6 +38,7 @@ export function SettingsTokenSection({
   busy,
   disabled,
   testDisabled,
+  connection,
   provider,
   providerConfigs,
   providerKnown,
@@ -148,6 +152,7 @@ export function SettingsTokenSection({
             </Button>
           </SettingsTokenActionRow>
         </SettingsTokenActionRow>
+        <SettingsConnectionStatus connection={connection} />
       </Form>
     </SettingsPaneCard>
   );

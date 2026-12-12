@@ -351,6 +351,117 @@ describe("options surface token focus", () => {
     act(() => root.unmount());
   });
 
+  it.each(["different provider", "read failure"])(
+    "checks the stored provider before writing a model: %s",
+    async (outcome) => {
+      mountDom("chrome-extension://test/options.html#pane-settings");
+      const replies: ((response: unknown) => void)[] = [];
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_request: unknown, reply: (response: unknown) => void) => {
+          replies.push(reply);
+        }
+      );
+      const { root, read } = await renderSettingsState();
+      const actions: Promise<void>[] = [];
+      act(() => {
+        actions.push(read().testToken());
+      });
+      expect(read().connection.status).toBe("running");
+      chromeStub.storage.local.get.mockImplementationOnce(
+        (_keys: string[], reply: (data: unknown) => void) => {
+          if (outcome === "read failure") {
+            chromeStub.runtime.lastError = {
+              message: "dummy provider read error",
+            };
+          }
+          reply({ aiProvider: "anthropic" });
+          chromeStub.runtime.lastError = null;
+        }
+      );
+
+      await act(async () => read().saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+      expect(chromeStub.storage.local.get).toHaveBeenLastCalledWith(
+        ["aiProvider"],
+        expect.any(Function)
+      );
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      expect(read().providerMismatch).toBe(outcome === "different provider");
+      expect(read().modelSaveFailed).toBe(outcome === "read failure");
+      await act(async () => {
+        replies[0]?.(Result.succeed({}));
+        await Promise.all(actions);
+      });
+      expect(read().connection.status).toBe(
+        outcome === "different provider" ? "idle" : "success"
+      );
+      act(() => root.unmount());
+    }
+  );
+
+  it("reacts to a local provider change while a test and model check are pending", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings");
+    type StorageListener = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string
+    ) => void;
+    const listeners = new Set<StorageListener>();
+    vi.stubGlobal("chrome", {
+      ...chromeStub,
+      storage: {
+        ...chromeStub.storage,
+        onChanged: {
+          addListener: (listener: StorageListener) => listeners.add(listener),
+          removeListener: (listener: StorageListener) =>
+            listeners.delete(listener),
+        },
+      },
+    });
+    const replies: ((response: unknown) => void)[] = [];
+    const reads: ((response: unknown) => void)[] = [];
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_request: unknown, reply: (response: unknown) => void) =>
+        replies.push(reply)
+    );
+    const { root, read } = await renderSettingsState();
+    chromeStub.storage.local.get.mockImplementationOnce(
+      (_keys: string[], reply: (response: unknown) => void) => reads.push(reply)
+    );
+    const emit = (area: string): void => {
+      for (const listener of listeners) {
+        listener(
+          { aiProvider: { newValue: "anthropic", oldValue: "openai" } },
+          area
+        );
+      }
+    };
+
+    const actions: Promise<void>[] = [];
+    act(() => {
+      actions.push(
+        read().testToken(),
+        read().saveModel(OPENAI_MODELS.GPT_6_1_SOL)
+      );
+    });
+    expect(read().modelSaving).toBe(true);
+    await act(async () => emit("sync"));
+    expect(read().providerMismatch).toBe(false);
+    await act(async () => emit("local"));
+    expect(read().providerMismatch).toBe(true);
+    expect(read().modelReloadRequired).toBe(true);
+    expect(read().connection.status).toBe("idle");
+
+    await act(async () => {
+      reads[0]?.({ aiProvider: "openai" });
+      replies[0]?.(Result.succeed({}));
+      await Promise.all(actions);
+    });
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    expect(read().providerMismatch).toBe(true);
+    expect(read().modelSaving).toBe(false);
+    act(() => root.unmount());
+    expect(listeners.size).toBe(0);
+  });
+
   it.each(["signedOut", "failed"])(
     "focuses the ChatGPT action after the account state becomes %s",
     async (authStatus) => {

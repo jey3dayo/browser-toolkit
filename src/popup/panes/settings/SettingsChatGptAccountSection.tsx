@@ -4,11 +4,15 @@ import { Fieldset } from "@/components/shared/Fieldset";
 import { ButtonRow } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
+import {
+  SettingsConnectionStatus,
+  SettingsPaneCard,
+} from "@/popup/panes/settings/SettingsPaneLayout";
 import {
   type UseChatGptAccount,
   useChatGptAccount,
 } from "@/popup/panes/settings/useChatGptAccount";
+import type { ConnectionTest } from "@/popup/panes/settings/useSettingsState";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
@@ -88,11 +92,13 @@ function Actions({
   actionRef,
   disabled,
   testDisabled,
+  testRunning,
 }: {
   account: UseChatGptAccount;
   actionRef?: React.Ref<HTMLElement>;
   disabled?: boolean;
   testDisabled?: boolean;
+  testRunning?: boolean;
 }): React.JSX.Element {
   const { auth, opening, busy } = account;
   const handleSignIn = runSafely(account.signIn);
@@ -112,7 +118,7 @@ function Actions({
         </Button>
         <Button
           data-testid="chatgpt-sign-out"
-          disabled={disabled || busy}
+          disabled={disabled || busy || testRunning}
           onClick={runSafely(account.signOut)}
           type="button"
           variant="danger"
@@ -157,13 +163,17 @@ export function SettingsChatGptAccountSection(
     actionRef?: React.Ref<HTMLElement>;
     busy?: boolean;
     disabled?: boolean;
+    connection?: ConnectionTest;
+    onAuthChange?: () => void;
     testConnection?: () => Promise<void>;
     testDisabled?: boolean;
   }
 ): React.JSX.Element {
+  const testRunning = props.connection?.status === "running";
   const account = useChatGptAccount({
     ...props,
     settingsUnavailable: props.disabled,
+    testRunning,
   });
 
   return (
@@ -198,7 +208,11 @@ export function SettingsChatGptAccountSection(
         actionRef={props.actionRef}
         disabled={props.disabled}
         testDisabled={props.testDisabled}
+        testRunning={testRunning}
       />
+      {props.connection ? (
+        <SettingsConnectionStatus connection={props.connection} />
+      ) : null}
     </SettingsPaneCard>
   );
 }

@@ -6,6 +6,7 @@ import {
   ANTHROPIC_MODELS,
   DEFAULT_OPENAI_MODEL,
   OPENAI_MODELS,
+  ZAI_MODELS,
 } from "@/constants/models";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
@@ -459,6 +460,8 @@ describe("popup Settings pane", () => {
     const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
     const save = aiControl<HTMLButtonElement>('[data-testid="token-save"]');
     const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
+    const providerControls = anthropic.closest("[aria-busy]");
     const status = aiControl('[data-section="provider"] [role="status"]');
     const reads = new Map<string, (items: unknown) => void>();
     const writes: (() => void)[] = [];
@@ -478,10 +481,9 @@ describe("popup Settings pane", () => {
     expect(status.textContent).toContain(
       "Anthropic (Claude)のトークンを読み込み中"
     );
-    expect(status.previousElementSibling?.getAttribute("aria-busy")).toBe(
-      "false"
-    );
+    expect(providerControls?.getAttribute("aria-busy")).toBe("false");
     expect(token.value).toBe("");
+    expect(model.textContent).toContain("未確定");
     expect(save.disabled).toBe(true);
     expect(test.disabled).toBe(true);
     await act(async () => {
@@ -507,6 +509,7 @@ describe("popup Settings pane", () => {
     expect(writes).toHaveLength(1);
     expect(zai.checked).toBe(true);
     expect(status.textContent).toBe("");
+    expect(model.textContent).toContain(ZAI_MODELS.GLM_4_7);
     expect(token.value).toBe("dummy-zai");
     expect(save.disabled).toBe(false);
     await act(async () => test.click());
@@ -686,51 +689,86 @@ describe("popup Settings pane", () => {
     expect(status.textContent).toBe("");
   });
 
-  it.each(["reload", "switch"])(
-    "ignores a connection test started before a provider %s",
-    async (transition) => {
+  it.each(
+    Object.entries({
+      edit: null,
+      reload: '[data-section="provider"] button',
+      switch: 'input[name="aiProvider"][value="anthropic"]',
+      "token-clear": '[data-testid="token-clear"]',
+      "token-save": '[data-testid="token-save"]',
+    }).flatMap(([action, selector]) =>
+      [
+        { outcome: "success", reply: Result.succeed({}) },
+        { outcome: "failure", reply: Result.fail("dummy connection failure") },
+        { outcome: "mismatch", reply: Result.fail(AI_TOKEN_PROVIDER_CHANGED) },
+      ].map((response) => ({ action, selector, ...response }))
+    )
+  )(
+    "discards a pending $outcome after $action",
+    async ({ action, reply, selector }) => {
       const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
       const status = aiControl('[data-section="provider"] [role="status"]');
+      const connection = aiControl('[data-section="token"] [role="status"]');
       const replies: ((data: unknown) => void)[] = [];
-      chromeStub.runtime.sendMessage
-        .mockImplementationOnce(
+      if (action === "reload") {
+        chromeStub.runtime.sendMessage.mockImplementationOnce(
           (_request: unknown, respond: (data: unknown) => void) =>
             respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
-        )
-        .mockImplementationOnce(
-          (_request: unknown, respond: (data: unknown) => void) => {
-            replies.push(respond);
-          }
         );
+        await act(async () => test.click());
+      }
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_request: unknown, respond: (data: unknown) => void) =>
+          replies.push(respond)
+      );
 
       await act(async () => test.click());
-      await act(async () => test.click());
-      const reload = aiControl<HTMLButtonElement>(
-        '[data-section="provider"] button'
-      );
-      const anthropic = aiControl<HTMLInputElement>(
-        'input[name="aiProvider"][value="anthropic"]'
-      );
-      const destination = transition === "reload" ? reload : anthropic;
+      expect(connection.textContent).toContain("OpenAIの接続を確認中");
+      expect(test.disabled).toBe(true);
       await act(async () => {
-        destination.click();
+        if (selector === null) {
+          const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+          inputValue(dom.window, token, "dummy-edited-token");
+        } else {
+          aiControl(selector).click();
+        }
         await flush(dom.window);
       });
       const statusBeforeReply = status.textContent;
       expect(statusBeforeReply).not.toContain(
         "別の画面で保存済みのプロバイダーが変更されました"
       );
-      if (transition === "switch") {
+      if (action === "switch") {
         expect(dom.window.document.body.textContent).toContain(
           "進行中の接続テストの結果表示を取り消しました。"
         );
       }
-      await act(async () =>
-        replies[0]?.(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
-      );
+      expect(connection.textContent).toBe("");
+      await act(async () => replies[0]?.(reply));
       expect(status.textContent).toBe(statusBeforeReply);
+      expect(connection.textContent).toBe("");
+      const text = dom.window.document.body.textContent;
+      expect(text).not.toContain("OpenAIの接続を確認しました");
+      expect(text).not.toContain("dummy connection failure");
     }
   );
+
+  it("clears a completed connection result when the token changes", async () => {
+    const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+    const status = aiControl('[data-section="token"] [role="status"]');
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_request: unknown, reply: (response: unknown) => void) =>
+        reply(Result.succeed({}))
+    );
+    await act(async () => test.click());
+    expect(status.textContent).toContain("OpenAIの接続を確認しました");
+    await act(async () => inputValue(dom.window, token, "dummy-new-token"));
+    expect(status.textContent).toBe("");
+    expect(dom.window.document.body.textContent).not.toContain(
+      "OpenAIの接続を確認しました"
+    );
+  });
 
   it.each(["token-save", "token-clear", "prompt-save", "prompt-clear"])(
     "keeps reload unavailable while %s is writing",

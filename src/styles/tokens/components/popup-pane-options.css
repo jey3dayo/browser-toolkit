@@ -391,6 +391,19 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
 }
 
+.settings-provider-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-sm);
+  align-items: center;
+  min-block-size: 3lh;
+}
+
+.settings-provider-status .settings-operation-status {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .settings-pane-card[data-section="model"]
   .mbu-select-trigger[aria-disabled="true"] {
   cursor: not-allowed;

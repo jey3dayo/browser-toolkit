@@ -31,8 +31,10 @@ export type UseChatGptAccount = {
 export function useChatGptAccount(
   params: PopupPaneBaseProps & {
     settingsUnavailable?: boolean;
+    onAuthChange?: () => void;
     testConnection?: () => Promise<void>;
     testDisabled?: boolean;
+    testRunning?: boolean;
   }
 ): UseChatGptAccount {
   const { runtime, notify } = params;
@@ -95,6 +97,7 @@ export function useChatGptAccount(
     if (params.settingsUnavailable) {
       return;
     }
+    params.onAuthChange?.();
     setOpening(true);
     const response = await runtime.sendMessageToBackground<
       ChatGptSignInRequest,
@@ -120,9 +123,10 @@ export function useChatGptAccount(
   };
 
   const signOut = async (): Promise<void> => {
-    if (params.settingsUnavailable) {
+    if (params.settingsUnavailable || params.testRunning) {
       return;
     }
+    params.onAuthChange?.();
     setBusy(true);
     try {
       const response = await runtime.sendMessageToBackground<
@@ -156,13 +160,13 @@ export function useChatGptAccount(
     if (params.settingsUnavailable || params.testDisabled) {
       return;
     }
+    if (params.testConnection) {
+      await params.testConnection();
+      return;
+    }
     setBusy(true);
     try {
-      if (params.testConnection) {
-        await params.testConnection();
-      } else {
-        await testAiConnection({ notify, runtime }, "chatgpt");
-      }
+      await testAiConnection({ notify, runtime }, "chatgpt");
     } finally {
       setBusy(false);
     }

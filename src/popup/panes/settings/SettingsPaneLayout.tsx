@@ -1,6 +1,10 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentPropsWithoutRef } from "react";
 import { ButtonRow } from "@/components/shared/Layout";
+import { Hint } from "@/components/shared/Typography";
+import { t } from "@/i18n";
+import type { ConnectionTest } from "@/popup/panes/settings/useSettingsState";
+import { PROVIDER_CONFIGS } from "@/schemas/provider";
 
 type SettingsPaneCardSection =
   | "provider"
@@ -73,5 +77,33 @@ export function SettingsTokenActionRow({
       className={settingsTokenActionRowVariants({ className, tone })}
       {...props}
     />
+  );
+}
+
+export function SettingsConnectionStatus({
+  connection,
+}: {
+  connection: ConnectionTest;
+}): React.JSX.Element {
+  let message: React.ReactNode;
+  if (connection.status !== "idle") {
+    const provider = PROVIDER_CONFIGS[connection.provider].label;
+    if (connection.status === "running") {
+      message = t("settings.progress.testingConnection", { provider });
+    } else if (connection.status === "success") {
+      message = t("settings.success.tokenOk", { provider });
+    } else if (connection.status === "failure") {
+      message = (
+        <Hint className="hint--danger">
+          {t("settings.errors.tokenTestFailed", { provider })}{" "}
+          {connection.reason}
+        </Hint>
+      );
+    }
+  }
+  return (
+    <div className="settings-operation-status" role="status">
+      {message}
+    </div>
   );
 }

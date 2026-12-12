@@ -121,14 +121,14 @@ export function SettingsProviderSection({
           value={selectionKnown ? provider : ""}
         />
       </div>
-      <div className="settings-operation-status" role="status">
-        {progress ? <span>{progress}</span> : null}
-        {recoveryMessage ? (
-          <Hint className="hint--danger">{recoveryMessage}</Hint>
-        ) : null}
-      </div>
-      {loadFailed || reloading || modelReloadRequired ? (
-        <div>
+      <div className="settings-provider-status">
+        <div className="settings-operation-status" role="status">
+          {progress ? <span>{progress}</span> : null}
+          {recoveryMessage ? (
+            <Hint className="hint--danger">{recoveryMessage}</Hint>
+          ) : null}
+        </div>
+        {loadFailed || reloading || modelReloadRequired ? (
           <Button
             aria-disabled={reloadDisabled || undefined}
             onClick={reloadDisabled ? undefined : reloadSettings}
@@ -138,8 +138,8 @@ export function SettingsProviderSection({
           >
             {t("settings.reload")}
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </SettingsPaneCard>
   );
 }

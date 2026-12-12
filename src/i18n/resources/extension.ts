@@ -250,6 +250,7 @@ export const settings = {
   },
   hideToken: "トークンを隠す",
   model: "モデル",
+  modelUnknown: "未確定",
   notion: {
     addBlock: "ブロックを追加",
     addField: "フィールドを追加",
@@ -401,6 +402,7 @@ export const settings = {
     readingToken: "{{provider}}のトークンを読み込み中",
     savingModel: "モデルを保存中",
     savingProvider: "{{provider}}への切替を保存中",
+    testingConnection: "{{provider}}の接続を確認中",
     waitingForAuth: "設定を更新中",
   },
   provider: "AIプロバイダー",
