@@ -125,6 +125,7 @@ export const notionPane = {
   existing: {
     backToEdit: "入力に戻る",
     found: "重複しています。上書きしますか？",
+    foundBodyKept: "重複しています。本文を残して上書きしますか？",
     lastEdited: "上書きするのは、最後に編集した 1 件です。",
     more: "ほかに一致するページがあります。",
     open: "既存ページを開く",
@@ -199,8 +200,11 @@ export const notionPane = {
   openSettings: "設定を開く",
   originMapping: "元 URL → {{name}}",
   otherDestinations: "その他",
+  overwriteNoChanges: "更新する項目がありませんでした",
+  overwriteUpdateUnknown: "更新内容は不明です",
   overwritten: "上書きしました",
   overwrittenBodyKept: "上書きしました（本文はそのまま）",
+  overwrittenCover: "表紙のみ更新しました",
   refusal: {
     lead: "今回は再送できませんでした。",
     rateLimitedWorkspace:

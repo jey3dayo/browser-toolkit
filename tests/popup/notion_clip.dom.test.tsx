@@ -2403,6 +2403,7 @@ describe("Notion existing page detection", () => {
     url: "https://www.notion.so/existing",
   };
   const FOUND = { existing: [EXISTING_PAGE], more: false };
+  const OVERWRITTEN_PAGE = { ...PAGE, update: "properties" };
   const LOOKUP_FAILED = "既存ページを確認できなかったため、保存していません。";
 
   type CreateRequest = Extract<NotionRequest, { action: "notionCreatePage" }>;
@@ -2414,7 +2415,7 @@ describe("Notion existing page detection", () => {
   async function openDetectingClip(
     create: (request: CreateRequest) => unknown,
     overwrite: (request: OverwriteRequest) => unknown = () =>
-      Result.succeed(PAGE),
+      Result.succeed(OVERWRITTEN_PAGE),
     options: Pick<
       Parameters<typeof testRuntime>[0] & object,
       "forms" | "readArticle" | "readContent" | "resolveDestinations"
@@ -2527,10 +2528,33 @@ describe("Notion existing page detection", () => {
     expect(pageOverwrites(requests)[0]).not.toHaveProperty("blocks");
   });
 
-  it("says the body is kept when the form saves the page body", async () => {
+  it.each([
+    {
+      result: { ...PAGE, update: "none" },
+      title: "更新する項目がありませんでした",
+    },
+    { result: { ...PAGE, update: "cover" }, title: "表紙のみ更新しました" },
+    { result: PAGE, title: "更新内容は不明です" },
+  ])(
+    "shows $title and can open the existing page",
+    async ({ result, title }) => {
+      const { runtime } = await openDetectingClip(
+        () => Result.succeed(FOUND),
+        () => Result.succeed(result)
+      );
+      await clickSave();
+      await click("上書きする");
+
+      expect(heading()).toBe(title);
+      await click("Notion で開く");
+      expect(runtime.openUrl).toHaveBeenCalledWith(result.url);
+    }
+  );
+
+  it("says the body is kept before overwriting a Web page", async () => {
     const { requests } = await openDetectingClip(
       () => Result.succeed(FOUND),
-      () => Result.succeed(PAGE),
+      () => Result.succeed(OVERWRITTEN_PAGE),
       {
         forms: [{ ...DETECTING_FORM, clipAction: "webpage-content" }],
         readArticle: async () => Result.succeed({ images: {} }),
@@ -2550,6 +2574,10 @@ describe("Notion existing page detection", () => {
     );
     await clickSave();
 
+    expect(dom.window.document.activeElement?.textContent).toBe(
+      "重複しています。本文を残して上書きしますか？"
+    );
+    expect(pageOverwrites(requests)).toHaveLength(0);
     await click("上書きする");
 
     expect(heading()).toBe("上書きしました（本文はそのまま）");
@@ -2588,7 +2616,7 @@ describe("Notion existing page detection", () => {
     expect(pageOverwrites(requests)).toHaveLength(1);
 
     await act(async () => {
-      release(Result.succeed(PAGE));
+      release(Result.succeed(OVERWRITTEN_PAGE));
       await flush(dom.window);
     });
 

@@ -1530,6 +1530,9 @@ export const ExistingPageOverwriteKeepsBody: Story = {
     await selectForm(canvas);
     await bodyRead(canvas);
     await userEvent.click(canvas.getByRole("button", { name: SAVE_ARTICLES }));
+    await expect(
+      await canvas.findByText("重複しています。本文を残して上書きしますか？")
+    ).toHaveFocus();
     await userEvent.click(
       await canvas.findByRole("button", { name: OVERWRITE })
     );

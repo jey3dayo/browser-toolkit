@@ -14,9 +14,9 @@ import {
 } from "@/popup/panes/notion/notionClipState";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
-  NotionCreatedPage,
   NotionCreatePageResult,
   NotionError,
+  NotionOverwritePageResult,
 } from "@/schemas/notion";
 
 export type TokenGuard = () => Promise<
@@ -44,19 +44,20 @@ export async function restoreSchemaAfterFailure(
 }
 
 export async function resolveClipOverwrite(
-  result: Result.Result<NotionCreatedPage, NotionError>,
+  result: Result.Result<NotionOverwritePageResult, NotionError>,
   view: EditingClip,
   bodyKept: boolean,
   recoverSchema: (error: NotionError) => Promise<NotionClipDraft>,
   recoveryError?: NotionError
 ): Promise<{ restarts: boolean; view: ClipView }> {
   if (Result.isSuccess(result)) {
+    const { update, ...page } = result.value;
     return {
       restarts: false,
       view: {
         form: view.draft.form,
-        overwritten: { bodyKept },
-        page: result.value,
+        overwritten: { bodyKept, update },
+        page,
         screen: "saved",
         truncated: false,
       },

@@ -158,9 +158,10 @@ function overwritePageResult(
   scenario: Scenario,
   { createdPage, overwriteError, overwriteSequence }: StoryExtras
 ) {
+  const page = { ...(createdPage ?? savedPage), update: "properties" };
   if (overwriteSequence) {
     const next = failureFromSequence(overwriteSequence);
-    return next ? Result.fail(next) : Result.succeed(createdPage ?? savedPage);
+    return next ? Result.fail(next) : Result.succeed(page);
   }
   if (overwriteError) {
     return Result.fail(overwriteError);
@@ -171,7 +172,7 @@ function overwritePageResult(
     case "unknown":
       return Result.fail({ kind: "unknown-outcome" });
     default:
-      return Result.succeed(createdPage ?? savedPage);
+      return Result.succeed(page);
   }
 }
 

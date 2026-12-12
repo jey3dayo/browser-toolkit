@@ -3,16 +3,26 @@ import { Button } from "@/components/shared/Button";
 import { ButtonRow, PaneCard } from "@/components/shared/Layout";
 import { Hint, PaneTitle } from "@/components/shared/Typography";
 import { type TranslationKey, t } from "@/i18n";
+import type { ClipOverwrite } from "@/popup/panes/notion/notionClipState";
 import type { NotionCreatedPage } from "@/schemas/notion";
 
 function savedTitle(
   page: NotionCreatedPage,
-  overwritten: { bodyKept: boolean } | undefined
+  overwritten: ClipOverwrite | undefined
 ): TranslationKey {
   if (overwritten) {
-    return overwritten.bodyKept
-      ? "notionPane.overwrittenBodyKept"
-      : "notionPane.overwritten";
+    switch (overwritten.update) {
+      case "none":
+        return "notionPane.overwriteNoChanges";
+      case "cover":
+        return "notionPane.overwrittenCover";
+      case "properties":
+        return overwritten.bodyKept
+          ? "notionPane.overwrittenBodyKept"
+          : "notionPane.overwritten";
+      default:
+        return "notionPane.overwriteUpdateUnknown";
+    }
   }
   switch (page.content?.error?.kind) {
     case undefined:
@@ -41,7 +51,7 @@ export function NotionSavedPage({
   headingLevel: 1 | 2;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   openPage: (page: NotionCreatedPage) => void;
-  overwritten?: { bodyKept: boolean };
+  overwritten?: ClipOverwrite;
   page: NotionCreatedPage;
   truncated: boolean;
 }): React.JSX.Element {

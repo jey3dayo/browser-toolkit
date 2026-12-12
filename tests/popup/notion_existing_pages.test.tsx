@@ -41,6 +41,7 @@ function notice(contentReason: NotionContentReason | undefined): string {
   return renderToStaticMarkup(
     <NotionExistingPagesNotice
       blocked
+      bodyKept={false}
       busy={undefined}
       contentReason={contentReason}
       destinationUrl={undefined}
