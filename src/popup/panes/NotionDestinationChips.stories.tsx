@@ -478,10 +478,12 @@ export const LongNames: Story = {
       "title",
       expect.stringContaining(LONG_NAME)
     );
-    const label = chips[0].querySelector(
-      ".notion-destination-chip-label > span"
+    const label = required(
+      chips[0].querySelector(".notion-destination-chip-label > span"),
+      "destination chip label"
     );
-    await expect(label?.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    await expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
     const tail = required(
       chips[1].querySelector(".notion-destination-chip-keep > span"),
       "destination name suffix"
@@ -768,6 +770,7 @@ export const SingleForm: Story = {
       expect(visible.getBoundingClientRect().width).toBeGreaterThan(1);
       return visible;
     });
+    await expect(heading).toBeVisible();
     const image = await waitFor(() =>
       required(
         heading.querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),

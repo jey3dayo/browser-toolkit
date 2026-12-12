@@ -150,6 +150,7 @@ export const ManyProperties: Story = {
       level: 1,
       name: "Web Clips",
     });
+    await expect(heading).toBeVisible();
     await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
     await expect(canvas.getAllByRole("heading", { level: 1 })).toEqual([
       heading,

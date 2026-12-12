@@ -394,6 +394,24 @@ body:not(.is-options) .content-body .notion-editor-footer {
   min-width: 0;
 }
 
+.notion-file-preview {
+  display: flex;
+  flex: 1 0 var(--notion-image-url-thumb-width);
+  gap: var(--spacing-sm);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.notion-file-preview-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
 .notion-image-url > .btn,
 .notion-image-url-edit > .btn {
   flex: none;
@@ -492,8 +510,17 @@ body:not(.is-options) .content-body .notion-editor-footer {
   outline-offset: var(--focus-ring-offset);
 }
 
-.notion-clip-focus-ring:focus-visible:not(:disabled) {
+.notion-clip-focus-ring:focus-visible:not(:disabled),
+.notion-fields-card
+  :is(input, textarea, .notion-select-trigger):focus-visible:not(:disabled) {
   outline-color: var(--color-primary);
+}
+
+.notion-fields-card
+  .mbu-choice-select-chips:has(.mbu-choice-select-chips-input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-color: var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .notion-editor-inputs .form-control[aria-invalid="true"],

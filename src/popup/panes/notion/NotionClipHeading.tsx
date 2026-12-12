@@ -54,7 +54,7 @@ function NotionClipHeadingActions({
       <Tooltip content={editLabel}>
         <Button
           aria-label={editLabel}
-          className="notion-clip-edit"
+          className="notion-clip-edit notion-clip-focus-ring"
           disabled={disabled || editDisabled}
           onClick={onEdit}
           size="small"
