@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect } from "react";
 import { Button } from "@/components/shared/Button";
-import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
@@ -23,6 +22,7 @@ export type SettingsProviderSectionProps = {
   failure: ProviderChange | null;
   groupRef: React.RefObject<HTMLDivElement | null>;
   providerMismatch: boolean;
+  modelReloadRequired: boolean;
   reloadButtonRef: React.RefObject<HTMLElement | null>;
   reloadDisabled: boolean;
   reloading: boolean;
@@ -44,6 +44,7 @@ export function SettingsProviderSection({
   failure,
   groupRef,
   providerMismatch,
+  modelReloadRequired,
   reloadButtonRef,
   reloadDisabled,
   reloading,
@@ -79,13 +80,14 @@ export function SettingsProviderSection({
     }
   }, [failure, groupRef]);
 
-  const providerMessage =
-    providerMismatch && !reloading
-      ? t("settings.errors.providerMismatch")
-      : error;
+  const reloadMessage = providerMismatch
+    ? t("settings.errors.providerMismatch")
+    : t("settings.errors.modelReloadRequired");
   const recoveryMessage = loadFailed
     ? t("settings.errors.loadFailed")
-    : providerMessage;
+    : [error, modelReloadRequired && !reloading ? reloadMessage : undefined]
+        .filter(Boolean)
+        .join(" ");
 
   const handleValueChange = useCallback(
     (value: string) => {
@@ -120,12 +122,12 @@ export function SettingsProviderSection({
         />
       </div>
       <div className="settings-operation-status" role="status">
-        <ProgressStatus key={progress} label={progress} />
+        {progress ? <span>{progress}</span> : null}
         {recoveryMessage ? (
           <Hint className="hint--danger">{recoveryMessage}</Hint>
         ) : null}
       </div>
-      {loadFailed || reloading || providerMismatch ? (
+      {loadFailed || reloading || modelReloadRequired ? (
         <div>
           <Button
             aria-disabled={reloadDisabled || undefined}

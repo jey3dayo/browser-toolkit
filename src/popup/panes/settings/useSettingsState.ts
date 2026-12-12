@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { getAiProviderTokenKey } from "@/ai/provider-token";
 import { DEFAULT_OPENAI_MODEL } from "@/constants/models";
 import { t } from "@/i18n";
@@ -25,7 +25,8 @@ export type UseSettingsState = {
   settingsUnavailable: boolean;
   reloadingSettings: boolean;
   providerMismatch: boolean;
-  reportProviderMismatch: (value: AiProvider) => void;
+  modelReloadRequired: boolean;
+  settingsWritePending: boolean;
   modelSaving: boolean;
   modelSaveFailed: boolean;
   changeProvider: (value: AiProvider) => Promise<void>;
@@ -49,6 +50,8 @@ export type UseSettingsState = {
   saveModel: (value: string) => Promise<void>;
   saveTheme: (value: Theme) => Promise<void>;
 };
+
+type ProviderSync = "current" | "mismatch" | "reloadRequired";
 
 export type SettingsStatus =
   | "loading"
@@ -109,8 +112,11 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   );
   const [modelSaving, setModelSaving] = useState(false);
   const [modelSaveFailed, setModelSaveFailed] = useState(false);
-  const [mismatchedProvider, reportProviderMismatch] =
-    useState<AiProvider | null>(null);
+  const [providerSync, setProviderSync] = useState<ProviderSync>("current");
+  const currentProviderSync = useRef<ProviderSync>("current");
+  const currentConnectionTest = useRef<symbol | null>(null);
+  const localWrites = useRef(0);
+  const [settingsWritePending, setSettingsWritePending] = useState(false);
   const modelWrite = useRef<symbol | null>(null);
   const [providerChange, setProviderChange] = useState<ProviderChange | null>(
     null
@@ -119,9 +125,25 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const tokenInputId = useId();
   const promptInputId = useId();
 
+  const updateProviderSync = useCallback((sync: ProviderSync): void => {
+    currentProviderSync.current = sync;
+    setProviderSync(sync);
+  }, []);
+
   const updateProviderChange = (change: ProviderChange | null): void => {
     currentChange.current = change;
     setProviderChange(change);
+  };
+
+  const trackLocalWrite = async <T>(write: () => Promise<T>): Promise<T> => {
+    localWrites.current += 1;
+    setSettingsWritePending(true);
+    try {
+      return await write();
+    } finally {
+      localWrites.current -= 1;
+      setSettingsWritePending(localWrites.current > 0);
+    }
   };
 
   const saveLocalString = async (
@@ -130,7 +152,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   ): Promise<boolean> => {
     const payload: Record<string, string> = {};
     payload[key] = value;
-    const saved = await runtime.storageLocalSet(payload);
+    const saved = await trackLocalWrite(() => runtime.storageLocalSet(payload));
     if (Result.isSuccess(saved)) {
       notify.success(t("settings.success.saved"));
       return true;
@@ -143,7 +165,9 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     keys: (keyof LocalStorageData)[] | keyof LocalStorageData,
     onCleared: () => void
   ): Promise<void> => {
-    const removed = await runtime.storageLocalRemove(keys);
+    const removed = await trackLocalWrite(() =>
+      runtime.storageLocalRemove(keys)
+    );
     if (Result.isSuccess(removed)) {
       onCleared();
       notify.success(t("settings.success.deleted"));
@@ -179,7 +203,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
         return;
       }
       const raw: Partial<LocalStorageData> = loaded.value;
-      reportProviderMismatch(null);
+      updateProviderSync("current");
 
       const resolvedProvider = safeParseAiProvider(raw.aiProvider) ?? "openai";
 
@@ -213,8 +237,9 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       cancelled = true;
       currentChange.current = null;
       modelWrite.current = null;
+      currentConnectionTest.current = null;
     };
-  }, [loadAttempt, runtime]);
+  }, [loadAttempt, runtime, updateProviderSync]);
 
   const changeProvider = async (nextProvider: AiProvider): Promise<void> => {
     if (
@@ -226,10 +251,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     }
     setProviderFailure(null);
     setModelSaveFailed(false);
-    reportProviderMismatch(null);
     if (nextProvider === provider) {
       updateProviderChange(null);
       return;
+    }
+    if (currentConnectionTest.current) {
+      currentConnectionTest.current = null;
+      notify.info(t("settings.connectionTestDiscarded"));
     }
 
     const loading: ProviderChange = {
@@ -266,6 +294,9 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
         provider: nextProvider,
         token: loaded.value,
       });
+      if (currentProviderSync.current === "mismatch") {
+        updateProviderSync("reloadRequired");
+      }
     } else {
       setProviderFailure(saving);
     }
@@ -310,15 +341,26 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const testToken = async (): Promise<void> => {
-    if (settingsUnavailable || currentChange.current) {
+    if (settingsUnavailable || currentChange.current || modelWrite.current) {
       return;
     }
-    await testAiConnection(
-      params,
-      provider,
-      token.trim(),
-      reportProviderMismatch
-    );
+    const request = Symbol("settings connection test");
+    currentConnectionTest.current = request;
+    try {
+      await testAiConnection(params, provider, token.trim(), {
+        isCurrent: () => currentConnectionTest.current === request,
+        onMismatch: () => updateProviderSync("mismatch"),
+        onSuccess: () => {
+          if (currentProviderSync.current === "mismatch") {
+            updateProviderSync("reloadRequired");
+          }
+        },
+      });
+    } finally {
+      if (currentConnectionTest.current === request) {
+        currentConnectionTest.current = null;
+      }
+    }
   };
 
   const savePrompt = async (): Promise<void> => {
@@ -343,7 +385,12 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const saveModel = async (value: string): Promise<void> => {
-    if (settingsUnavailable || currentChange.current || modelWrite.current) {
+    if (
+      settingsUnavailable ||
+      currentChange.current ||
+      modelWrite.current ||
+      currentProviderSync.current !== "current"
+    ) {
       return;
     }
     const operation = Symbol("settings model save");
@@ -392,12 +439,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     model: providerChange
       ? PROVIDER_CONFIGS[providerChange.provider].defaultModel
       : model,
+    modelReloadRequired: providerSync !== "current",
     modelSaveFailed,
     modelSaving,
     promptInputId,
     provider: providerChange?.provider ?? provider,
     providerFailure: settingsUnavailable ? null : providerFailure,
-    providerMismatch: mismatchedProvider === provider,
+    providerMismatch: providerSync === "mismatch",
     providerSelectionDisabled:
       settingsUnavailable || providerChange?.phase === "saving" || modelSaving,
     reloadingSettings: loadStatus === "loading" && loadAttempt > 0,
@@ -405,12 +453,14 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       if (
         loadStatus !== "loading" &&
         !currentChange.current &&
-        !modelWrite.current
+        !modelWrite.current &&
+        localWrites.current === 0
       ) {
+        currentConnectionTest.current = null;
+        setShowToken(false);
         setLoadAttempt((attempt) => attempt + 1);
       }
     },
-    reportProviderMismatch,
     saveModel,
     savePrompt,
     saveTheme,
@@ -424,6 +474,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     setToken,
     settingsStatus,
     settingsUnavailable,
+    settingsWritePending,
     showToken,
     testToken,
     theme,

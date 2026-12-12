@@ -4,6 +4,7 @@ import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OPENAI_MODELS } from "@/constants/models";
 import { PopupApp } from "@/popup/App";
 import {
   type UseSettingsState,
@@ -12,6 +13,7 @@ import {
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { createPopupRuntime } from "@/popup/runtime";
 import { NotionRequestSchema } from "@/schemas/notion";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { flush } from "../helpers/async";
 import { inputValue } from "../helpers/forms";
 import {
@@ -60,6 +62,38 @@ describe("options surface token focus", () => {
       await flush(dom.window);
     });
     return root;
+  };
+
+  const renderSettingsState = async () => {
+    const runtime = createPopupRuntime();
+    const rootElement = dom.window.document.getElementById("root");
+    if (!rootElement) {
+      throw new Error("missing #root");
+    }
+    const root = createRoot(rootElement);
+    const states: UseSettingsState[] = [];
+    const observe = (snapshot: UseSettingsState) => {
+      states.push(snapshot);
+    };
+    await act(async () =>
+      root.render(
+        <SettingsProbe
+          notify={{ error: vi.fn(), info: vi.fn(), success: vi.fn() }}
+          observe={observe}
+          runtime={runtime}
+        />
+      )
+    );
+    return {
+      read: () => {
+        const state = states.at(-1);
+        if (!state) {
+          throw new Error("missing settings state");
+        }
+        return state;
+      },
+      root,
+    };
   };
 
   beforeEach(() => {
@@ -210,8 +244,8 @@ describe("options surface token focus", () => {
       )
     ).find((button) => button.textContent === "再読み込み");
     expect(retry).toBeDefined();
+    expect(page.activeElement).toBe(retry);
     await act(async () => {
-      retry?.focus();
       retry?.click();
       await flush(dom.window);
     });
@@ -258,35 +292,14 @@ describe("options surface token focus", () => {
     chromeStub.storage.local.get.mockImplementation(
       (_keys, callback: (data: unknown) => void) => reads.push(callback)
     );
-    const runtime = createPopupRuntime();
-    const rootElement = dom.window.document.getElementById("root");
-    if (!rootElement) {
-      throw new Error("missing #root");
-    }
-    const root = createRoot(rootElement);
-    const states: UseSettingsState[] = [];
-    const observe = (snapshot: UseSettingsState) => {
-      states.push(snapshot);
-    };
-    await act(async () =>
-      root.render(
-        <SettingsProbe
-          notify={{ error: vi.fn(), info: vi.fn(), success: vi.fn() }}
-          observe={observe}
-          runtime={runtime}
-        />
-      )
-    );
+    const { root, read } = await renderSettingsState();
     await act(async () => {
       chromeStub.runtime.lastError = { message: "dummy read failure" };
       reads[0]?.({});
       chromeStub.runtime.lastError = null;
       await flush(dom.window);
     });
-    const state = states.at(-1);
-    if (!state) {
-      throw new Error("missing settings state");
-    }
+    const state = read();
     expect(state.settingsStatus).toBe("loadFailed");
     await act(async () => {
       state.setCustomPrompt("dummy edit");
@@ -297,10 +310,44 @@ describe("options surface token focus", () => {
       await state.clearToken();
       await state.testToken();
     });
-    expect(states.at(-1)?.customPrompt).toBe("");
+    expect(read().customPrompt).toBe("");
     expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
     expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
     expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("rejects direct model writes after a provider mismatch until settings are reloaded", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings");
+    chromeStub.runtime.sendMessage
+      .mockImplementationOnce(
+        (_request: unknown, respond: (data: unknown) => void) =>
+          respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+      )
+      .mockImplementationOnce(
+        (_request: unknown, respond: (data: unknown) => void) =>
+          respond(Result.succeed({}))
+      );
+    const { root, read } = await renderSettingsState();
+    const ready = read();
+    expect(ready.settingsStatus).toBe("ready");
+
+    await act(async () => ready.testToken());
+    expect(read().providerMismatch).toBe(true);
+    await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+
+    await act(async () => read().testToken());
+    expect(read().providerMismatch).toBe(false);
+    await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+
+    await act(async () => read().reloadSettings());
+    await act(async () => read().saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    expect(chromeStub.storage.local.set).toHaveBeenCalledWith(
+      { aiModel: OPENAI_MODELS.GPT_6_1_SOL },
+      expect.any(Function)
+    );
     act(() => root.unmount());
   });
 

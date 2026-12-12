@@ -30,8 +30,13 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
     notify: props.notify,
     runtime: props.runtime,
   });
-  const { aiControlsDisabled, authProvider, providerMismatch, reloadSettings } =
-    state;
+  const {
+    aiControlsDisabled,
+    authProvider,
+    modelReloadRequired,
+    reloadSettings,
+    settingsStatus,
+  } = state;
 
   useEffect(() => {
     pendingFocus.current = tokenFocusRequest ? "auth" : null;
@@ -52,13 +57,20 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
 
   const handleReload = useCallback(() => {
     if (document.activeElement === reloadButtonRef.current) {
-      pendingFocus.current ??= providerMismatch ? "auth" : "provider";
+      pendingFocus.current ??= modelReloadRequired ? "auth" : "provider";
     }
     reloadSettings();
-  }, [providerMismatch, reloadSettings]);
+  }, [modelReloadRequired, reloadSettings]);
 
   useEffect(() => {
-    if (!pendingFocus.current || aiControlsDisabled) {
+    if (!pendingFocus.current) {
+      return;
+    }
+    if (settingsStatus === "loadFailed") {
+      reloadButtonRef.current?.focus();
+      return;
+    }
+    if (aiControlsDisabled) {
       return;
     }
     const authAction =
@@ -75,7 +87,13 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         pendingFocus.current = null;
       }
     }
-  }, [accountAction, aiControlsDisabled, authProvider, tokenFocusRequest]);
+  }, [
+    accountAction,
+    aiControlsDisabled,
+    authProvider,
+    settingsStatus,
+    tokenFocusRequest,
+  ]);
 
   const settingsBusy =
     state.settingsStatus === "loading" ||
@@ -93,10 +111,13 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         disabled={state.providerSelectionDisabled}
         failure={state.providerFailure}
         groupRef={providerGroupRef}
+        modelReloadRequired={modelReloadRequired}
         provider={state.provider}
-        providerMismatch={providerMismatch}
+        providerMismatch={state.providerMismatch}
         reloadButtonRef={reloadButtonRef}
-        reloadDisabled={settingsBusy || state.modelSaving}
+        reloadDisabled={
+          settingsBusy || state.modelSaving || state.settingsWritePending
+        }
         reloadSettings={handleReload}
         reloading={state.reloadingSettings}
         selectionKnown={!state.settingsUnavailable}
@@ -109,8 +130,9 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           busy={settingsBusy}
           disabled={state.aiControlsDisabled}
           notify={props.notify}
-          onProviderMismatch={state.reportProviderMismatch}
           runtime={props.runtime}
+          testConnection={state.testToken}
+          testDisabled={state.modelSaving}
         />
       ) : (
         <SettingsTokenSection
@@ -119,12 +141,13 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           disabled={state.aiControlsDisabled}
           provider={authProvider}
           providerConfigs={PROVIDER_CONFIGS}
-          providerKnown={!state.settingsUnavailable}
+          providerKnown={!(state.settingsUnavailable || settingsBusy)}
           saveToken={state.saveToken}
           setShowToken={state.setShowToken}
           setToken={state.setToken}
           showToken={state.showToken}
           testToken={state.testToken}
+          testDisabled={state.modelSaving}
           token={state.token}
           tokenInputId={state.tokenInputId}
           tokenInputRef={tokenInputRef}
@@ -133,7 +156,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
 
       <SettingsModelSection
         busy={settingsBusy}
-        disabled={state.aiControlsDisabled}
+        disabled={state.aiControlsDisabled || modelReloadRequired}
         model={state.model}
         provider={state.provider}
         providerConfigs={PROVIDER_CONFIGS}

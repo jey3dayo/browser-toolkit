@@ -1,9 +1,13 @@
 import { Result } from "@praha/byethrow";
-import { act, createElement } from "react";
+import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";
+import {
+  type UseChatGptAccount,
+  useChatGptAccount,
+} from "@/popup/panes/settings/useChatGptAccount";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
 import { flush } from "../helpers/async";
@@ -137,6 +141,36 @@ describe("SettingsChatGptAccountSection", () => {
     });
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
+  });
+
+  it("rejects direct account actions while settings are unavailable", async () => {
+    const bg = backgroundFor({ authState: () => Result.succeed(SIGNED_OUT) });
+    const props = buildProps(
+      buildRuntime({ sendMessageToBackground: bg.send })
+    );
+    const accounts: UseChatGptAccount[] = [];
+    function AccountProbe(): null {
+      const account = useChatGptAccount({
+        ...props,
+        settingsUnavailable: true,
+      });
+      useEffect(() => {
+        accounts.push(account);
+      }, [account]);
+      return null;
+    }
+    await render(createElement(AccountProbe));
+    const account = accounts.at(-1);
+    if (!account) {
+      throw new Error("missing ChatGPT account state");
+    }
+    await act(async () => {
+      await account.signIn();
+      await account.signOut();
+      await account.testConnection();
+    });
+
+    expect(bg.sent).toEqual([{ action: "chatgptAuthState" }]);
   });
 
   it("signedOut: 説明と primary ボタンだけを描画し、legend と同じ見出しを重ねない", async () => {

@@ -68,12 +68,14 @@
   border-radius: var(--radius-sm);
 }
 
-.input-icon-toggle:hover:not(
-  :disabled,
-  [data-disabled],
-  [aria-disabled="true"]
-) {
-  background: var(--color-surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .input-icon-toggle:hover:not(
+    :disabled,
+    [data-disabled],
+    [aria-disabled="true"]
+  ) {
+    background: var(--color-surface-hover);
+  }
 }
 
 .input-icon-toggle:is(:disabled, [data-disabled], [aria-disabled="true"]) {

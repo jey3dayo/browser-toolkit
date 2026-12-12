@@ -16,6 +16,7 @@ import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
 export type SettingsTokenSectionProps = {
   busy: boolean;
   disabled: boolean;
+  testDisabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
   providerKnown: boolean;
@@ -33,6 +34,7 @@ export type SettingsTokenSectionProps = {
 export function SettingsTokenSection({
   busy,
   disabled,
+  testDisabled,
   provider,
   providerConfigs,
   providerKnown,
@@ -124,7 +126,7 @@ export function SettingsTokenSection({
           </Button>
           <Button
             data-testid="token-test"
-            disabled={disabled}
+            disabled={disabled || testDisabled}
             onClick={handleTestToken}
             type="button"
             variant="outline"

@@ -12,11 +12,17 @@ import {
   isTestAiTokenResponse,
 } from "@/schemas/test-ai-token-response";
 
+type ConnectionResultHandlers = {
+  isCurrent: () => boolean;
+  onMismatch: () => void;
+  onSuccess: () => void;
+};
+
 export async function testAiConnection(
   { runtime, notify }: PopupPaneBaseProps,
   provider: AiProvider,
   token?: string,
-  onProviderMismatch?: (provider: AiProvider) => void
+  handlers?: ConnectionResultHandlers
 ): Promise<void> {
   const { label } = PROVIDER_CONFIGS[provider];
   const response = await runtime.sendMessageToBackground<
@@ -27,6 +33,9 @@ export async function testAiConnection(
     provider,
     ...(token && isApiKeyProvider(provider) ? { token } : {}),
   });
+  if (handlers && !handlers.isCurrent()) {
+    return;
+  }
   let result: TestAiTokenResponse = Result.fail(
     t("settings.errors.invalidBackgroundResponse")
   );
@@ -37,8 +46,8 @@ export async function testAiConnection(
   }
   if (Result.isFailure(result)) {
     const mismatch = result.error === AI_TOKEN_PROVIDER_CHANGED;
-    if (mismatch && onProviderMismatch) {
-      onProviderMismatch(provider);
+    if (mismatch && handlers) {
+      handlers.onMismatch();
       return;
     }
     notify.error({
@@ -49,5 +58,6 @@ export async function testAiConnection(
     });
     return;
   }
+  handlers?.onSuccess();
   notify.success(t("settings.success.tokenOk", { provider: label }));
 }

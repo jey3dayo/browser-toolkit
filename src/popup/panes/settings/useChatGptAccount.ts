@@ -14,7 +14,6 @@ import type {
   ChatGptSignInRequest,
   ChatGptSignOutRequest,
 } from "@/popup/runtime";
-import type { AiProvider } from "@/schemas/provider";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 const LOCAL_CREDENTIALS_KEY = "chatgptCredentials";
@@ -31,7 +30,9 @@ export type UseChatGptAccount = {
 
 export function useChatGptAccount(
   params: PopupPaneBaseProps & {
-    onProviderMismatch?: (provider: AiProvider) => void;
+    settingsUnavailable?: boolean;
+    testConnection?: () => Promise<void>;
+    testDisabled?: boolean;
   }
 ): UseChatGptAccount {
   const { runtime, notify } = params;
@@ -91,6 +92,9 @@ export function useChatGptAccount(
   }, [refresh]);
 
   const signIn = async (): Promise<void> => {
+    if (params.settingsUnavailable) {
+      return;
+    }
     setOpening(true);
     const response = await runtime.sendMessageToBackground<
       ChatGptSignInRequest,
@@ -116,6 +120,9 @@ export function useChatGptAccount(
   };
 
   const signOut = async (): Promise<void> => {
+    if (params.settingsUnavailable) {
+      return;
+    }
     setBusy(true);
     try {
       const response = await runtime.sendMessageToBackground<
@@ -146,14 +153,16 @@ export function useChatGptAccount(
   };
 
   const testConnection = async (): Promise<void> => {
+    if (params.settingsUnavailable || params.testDisabled) {
+      return;
+    }
     setBusy(true);
     try {
-      await testAiConnection(
-        { notify, runtime },
-        "chatgpt",
-        undefined,
-        params.onProviderMismatch
-      );
+      if (params.testConnection) {
+        await params.testConnection();
+      } else {
+        await testAiConnection({ notify, runtime }, "chatgpt");
+      }
     } finally {
       setBusy(false);
     }

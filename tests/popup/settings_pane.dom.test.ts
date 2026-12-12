@@ -587,6 +587,7 @@ describe("popup Settings pane", () => {
 
   it("restores the selected model when its write fails", async () => {
     const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
+    const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
     const previousModel = model.textContent;
     const writes: (() => void)[] = [];
     const status = aiControl('[data-section="model"] [role="status"]');
@@ -603,6 +604,7 @@ describe("popup Settings pane", () => {
     expect(status.textContent).toContain("モデルを保存中");
     expect(model.disabled).toBe(false);
     expect(model.getAttribute("aria-disabled")).toBe("true");
+    expect(test.disabled).toBe(true);
     await act(async () => model.click());
     expect(model.getAttribute("aria-expanded")).toBe("false");
 
@@ -615,6 +617,7 @@ describe("popup Settings pane", () => {
 
     expect(model.textContent).toBe(previousModel);
     expect(model.disabled).toBe(false);
+    expect(test.disabled).toBe(false);
     expect(status.textContent).toContain(
       "元の選択に戻しました。もう一度選択してください。"
     );
@@ -625,6 +628,11 @@ describe("popup Settings pane", () => {
       '[data-testid="custom-prompt"]'
     );
     const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
+    const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+    const showToken = aiControl<HTMLButtonElement>(
+      '[data-testid="token-visible"]'
+    );
     const status = aiControl('[data-section="provider"] [role="status"]');
     chromeStub.runtime.sendMessage.mockImplementationOnce(
       (_request: unknown, respond: (data: unknown) => void) =>
@@ -632,12 +640,28 @@ describe("popup Settings pane", () => {
     );
     await act(async () => {
       inputValue(dom.window, prompt, "編集中の追加指示");
+      showToken.click();
       test.click();
       await flush(dom.window);
     });
     expect(status.textContent).toContain(
       "別の画面で保存済みのプロバイダーが変更されました"
     );
+    expect(token.type).toBe("text");
+    expect(model.disabled).toBe(true);
+
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_request: unknown, respond: (data: unknown) => void) =>
+        respond(Result.succeed({}))
+    );
+    await act(async () => test.click());
+    expect(status.textContent).not.toContain(
+      "別の画面で保存済みのプロバイダーが変更されました"
+    );
+    expect(status.textContent).toContain(
+      "モデルを変更するには、保存済みの設定を再読み込みしてください。"
+    );
+    expect(model.disabled).toBe(true);
     const reload = aiControl<HTMLButtonElement>(
       '[data-section="provider"] button'
     );
@@ -654,12 +678,91 @@ describe("popup Settings pane", () => {
       reload.click();
       await flush(dom.window);
     });
-    const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
     expect(token.value).toBe("dummy-current");
+    expect(token.type).toBe("password");
+    expect(model.disabled).toBe(false);
     expect(dom.window.document.activeElement).toBe(token);
     expect(prompt.value).toBe("編集中の追加指示");
     expect(status.textContent).toBe("");
   });
+
+  it.each(["reload", "switch"])(
+    "ignores a connection test started before a provider %s",
+    async (transition) => {
+      const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+      const status = aiControl('[data-section="provider"] [role="status"]');
+      const replies: ((data: unknown) => void)[] = [];
+      chromeStub.runtime.sendMessage
+        .mockImplementationOnce(
+          (_request: unknown, respond: (data: unknown) => void) =>
+            respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+        )
+        .mockImplementationOnce(
+          (_request: unknown, respond: (data: unknown) => void) => {
+            replies.push(respond);
+          }
+        );
+
+      await act(async () => test.click());
+      await act(async () => test.click());
+      const reload = aiControl<HTMLButtonElement>(
+        '[data-section="provider"] button'
+      );
+      const anthropic = aiControl<HTMLInputElement>(
+        'input[name="aiProvider"][value="anthropic"]'
+      );
+      const destination = transition === "reload" ? reload : anthropic;
+      await act(async () => {
+        destination.click();
+        await flush(dom.window);
+      });
+      const statusBeforeReply = status.textContent;
+      expect(statusBeforeReply).not.toContain(
+        "別の画面で保存済みのプロバイダーが変更されました"
+      );
+      if (transition === "switch") {
+        expect(dom.window.document.body.textContent).toContain(
+          "進行中の接続テストの結果表示を取り消しました。"
+        );
+      }
+      await act(async () =>
+        replies[0]?.(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+      );
+      expect(status.textContent).toBe(statusBeforeReply);
+    }
+  );
+
+  it.each(["token-save", "token-clear", "prompt-save", "prompt-clear"])(
+    "keeps reload unavailable while %s is writing",
+    async (action) => {
+      const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_request: unknown, respond: (data: unknown) => void) =>
+          respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+      );
+      await act(async () => test.click());
+      const reload = aiControl<HTMLButtonElement>(
+        '[data-section="provider"] button'
+      );
+      const writes: (() => void)[] = [];
+      const holdWrite = (_items: unknown, complete: () => void) => {
+        writes.push(complete);
+      };
+      chromeStub.storage.local.set.mockImplementationOnce(holdWrite);
+      chromeStub.storage.local.remove.mockImplementationOnce(holdWrite);
+      chromeStub.storage.local.get.mockClear();
+
+      await act(async () =>
+        aiControl<HTMLButtonElement>(`[data-testid="${action}"]`).click()
+      );
+      expect(reload.getAttribute("aria-disabled")).toBe("true");
+      await act(async () => reload.click());
+      expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+
+      await act(async () => writes[0]?.());
+      expect(reload.getAttribute("aria-disabled")).toBeNull();
+    }
+  );
 
   it("orders theme options into primary and auto groups", () => {
     const primaryOptions = dom.window.document.querySelector<HTMLElement>(

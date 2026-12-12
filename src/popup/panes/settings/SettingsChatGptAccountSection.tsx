@@ -10,7 +10,6 @@ import {
   useChatGptAccount,
 } from "@/popup/panes/settings/useChatGptAccount";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import type { AiProvider } from "@/schemas/provider";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 function runSafely(action: () => Promise<void>): () => void {
@@ -88,10 +87,12 @@ function Actions({
   account,
   actionRef,
   disabled,
+  testDisabled,
 }: {
   account: UseChatGptAccount;
   actionRef?: React.Ref<HTMLElement>;
   disabled?: boolean;
+  testDisabled?: boolean;
 }): React.JSX.Element {
   const { auth, opening, busy } = account;
   const handleSignIn = runSafely(account.signIn);
@@ -101,9 +102,9 @@ function Actions({
       <ButtonRow data-testid="chatgpt-actions">
         <Button
           data-testid="chatgpt-test"
-          disabled={disabled || busy}
+          disabled={disabled || busy || testDisabled}
           onClick={runSafely(account.testConnection)}
-          ref={disabled || busy ? undefined : actionRef}
+          ref={disabled || busy || testDisabled ? undefined : actionRef}
           type="button"
           variant="ghost"
         >
@@ -156,17 +157,24 @@ export function SettingsChatGptAccountSection(
     actionRef?: React.Ref<HTMLElement>;
     busy?: boolean;
     disabled?: boolean;
-    onProviderMismatch?: (provider: AiProvider) => void;
+    testConnection?: () => Promise<void>;
+    testDisabled?: boolean;
   }
 ): React.JSX.Element {
-  const account = useChatGptAccount(props);
+  const account = useChatGptAccount({
+    ...props,
+    settingsUnavailable: props.disabled,
+  });
 
   return (
     <SettingsPaneCard
       busy={props.busy || account.auth === null}
       section="token"
     >
-      <Fieldset legend={t("settings.chatgpt.legend")} spacing="stack">
+      <Fieldset
+        legend={t(props.busy ? "settings.auth" : "settings.chatgpt.legend")}
+        spacing="stack"
+      >
         <div
           aria-live="polite"
           className="chatgpt-account-status"
@@ -177,7 +185,11 @@ export function SettingsChatGptAccountSection(
             data-status={account.auth?.status ?? "loading"}
             key={account.auth?.status ?? "loading"}
           >
-            <StatusBody account={account} disabled={props.disabled} />
+            {props.busy ? (
+              <Hint>{t("settings.progress.waitingForAuth")}</Hint>
+            ) : (
+              <StatusBody account={account} disabled={props.disabled} />
+            )}
           </div>
         </div>
       </Fieldset>
@@ -185,6 +197,7 @@ export function SettingsChatGptAccountSection(
         account={account}
         actionRef={props.actionRef}
         disabled={props.disabled}
+        testDisabled={props.testDisabled}
       />
     </SettingsPaneCard>
   );
