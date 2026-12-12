@@ -18,7 +18,7 @@ import {
   PopupShell,
 } from "@/popup/components/PopupLayout";
 import { Sidebar } from "@/popup/components/Sidebar";
-import { handleCopyTitleLinkFailureOnPopupOpen } from "@/popup/copy-title-link-failure";
+import type { CopyTitleLinkRecovery } from "@/popup/copy-title-link-failure";
 import { replaceHashSafely } from "@/popup/hash";
 import { getNavigationItems } from "@/popup/navigation-items";
 import {
@@ -52,15 +52,6 @@ import { TemplatesPane } from "@/popup/panes/TemplatesPane";
 import { createPopupRuntime } from "@/popup/runtime";
 import { ToastHost } from "@/ui/toast";
 import { createNotifications } from "@/ui/toast-manager";
-import type { LinkFormat } from "@/utils/link_format";
-
-type CreateLinkInitialState = {
-  link: {
-    title: string;
-    url: string;
-  };
-  format: LinkFormat;
-} | null;
 
 type FocusRequest = { target: "token" } | NotionFocusRequest | HomeFocusRequest;
 
@@ -95,18 +86,23 @@ function notionFocusRequest(
 
 export type PopupAppProps = {
   clipTabId?: number | null;
+  copyTitleLinkRecovery?: CopyTitleLinkRecovery | null;
   surface?: PaneSurface;
 };
 
 export function PopupApp({
   clipTabId = null,
+  copyTitleLinkRecovery = null,
   surface = "popup",
 }: PopupAppProps): React.JSX.Element {
   const { t } = useTranslation(undefined, { i18n });
 
   const initialHash = useMemo(() => parsePaneHash(window.location.hash), []);
   const [tabValue, setTabValue] = useState<PaneId>(() =>
-    resolvePaneIdForSurface(initialHash.paneId, surface)
+    resolvePaneIdForSurface(
+      copyTitleLinkRecovery ? "pane-create-link" : initialHash.paneId,
+      surface
+    )
   );
   const isHomeActive = tabValue === "pane-home";
   const [hasOpenedHome, setHasOpenedHome] = useState(isHomeActive);
@@ -125,9 +121,6 @@ export function PopupApp({
 
   const runtime = useMemo(() => createPopupRuntime(), []);
   const notifications = useMemo(() => createNotifications(), []);
-
-  const [createLinkInitial, setCreateLinkInitial] =
-    useState<CreateLinkInitialState>(null);
 
   const selectPane = useCallback(
     (
@@ -258,16 +251,10 @@ export function PopupApp({
   }, [currentPaneLabel, surface]);
 
   useEffect(() => {
-    if (surface !== "popup") {
-      return;
+    if (copyTitleLinkRecovery) {
+      notifications.notify.error(copyTitleLinkRecovery.message);
     }
-    handleCopyTitleLinkFailureOnPopupOpen({
-      navigateToCreateLink: () => setTabValue("pane-create-link"),
-      notify: notifications.notify,
-      runtime,
-      setCreateLinkInitial: (value) => setCreateLinkInitial(value),
-    }).catch(() => {});
-  }, [notifications.notify, runtime, surface]);
+  }, [copyTitleLinkRecovery, notifications.notify]);
 
   return (
     <TabsRoot onValueChange={handleTabValueChange} value={tabValue}>
@@ -304,8 +291,8 @@ export function PopupApp({
             </TabsPanel>
             <TabsPanel value="pane-create-link">
               <CreateLinkPane
-                initialFormat={createLinkInitial?.format}
-                initialLink={createLinkInitial?.link}
+                initialFormat={copyTitleLinkRecovery?.format}
+                initialLink={copyTitleLinkRecovery?.link}
                 notify={notifications.notify}
                 runtime={runtime}
               />

@@ -1,10 +1,15 @@
 import { Result } from "@praha/byethrow";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { PopupApp } from "@/popup/App";
+import { PopupApp, type PopupAppProps } from "@/popup/App";
+import { takeCopyTitleLinkRecovery } from "@/popup/copy-title-link-failure";
 import { replaceHashSafely } from "@/popup/hash";
 import { takeNotionClipLaunch } from "@/popup/notion_clip_launch";
-import { NOTION_CLIP_INTENT_HASH, type PaneSurface } from "@/popup/panes";
+import {
+  NOTION_CLIP_INTENT_HASH,
+  type PaneSurface,
+  parsePaneHash,
+} from "@/popup/panes";
 import { createPopupRuntime } from "@/popup/runtime";
 import { ensurePopupUiBaseStyles } from "@/ui/styles";
 import { applyTheme, isTheme } from "@/ui/theme";
@@ -24,16 +29,28 @@ async function initTheme(): Promise<void> {
   applyTheme(isTheme(theme) ? theme : "auto", document);
 }
 
-async function takeClipTabId(surface: PaneSurface): Promise<number | null> {
+async function resolveLaunchProps(
+  surface: PaneSurface
+): Promise<PopupAppProps> {
   if (surface !== "popup" || window.location.protocol !== "chrome-extension:") {
-    return null;
+    return { surface };
   }
   const launch = await takeNotionClipLaunch();
   if (Result.isFailure(launch)) {
     console.error("Failed to read the Notion clip launch", launch.error);
-    return null;
+  } else if (launch.value !== null) {
+    return { clipTabId: launch.value, surface };
   }
-  return launch.value;
+
+  const { paneId } = parsePaneHash(window.location.hash);
+  if (paneId && paneId !== "pane-create-link") {
+    return { surface };
+  }
+
+  const copyTitleLinkRecovery = await takeCopyTitleLinkRecovery(
+    createPopupRuntime()
+  );
+  return { copyTitleLinkRecovery, surface };
 }
 
 function applySurfaceBodyClass(surface: PaneSurface): void {
@@ -94,16 +111,16 @@ export function bootstrapSurface(surface: PaneSurface): void {
       throw new Error("Missing #root element in the surface document");
     }
 
-    takeClipTabId(surface)
-      .then((clipTabId) => {
+    resolveLaunchProps(surface)
+      .then((props) => {
         if (unmounted) {
           return;
         }
-        if (clipTabId !== null) {
+        if (typeof props.clipTabId === "number") {
           replaceHashSafely(window, NOTION_CLIP_INTENT_HASH);
         }
         root = createRoot(rootEl);
-        root.render(createElement(PopupApp, { clipTabId, surface }));
+        root.render(createElement(PopupApp, props));
       })
       .catch((error: unknown) => {
         console.error("Failed to render the surface", error);
