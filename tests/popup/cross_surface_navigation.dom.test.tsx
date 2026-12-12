@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PopupApp } from "@/popup/App";
 import { NotionRequestSchema } from "@/schemas/notion";
 import { flush } from "../helpers/async";
+import { inputValue } from "../helpers/forms";
 import {
   createPopupChromeStub,
   type PopupChromeStub,
@@ -52,6 +53,169 @@ describe("popup cross-surface navigation", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     mocks.openOptionsPane.mockReset();
+  });
+
+  function stubNotionClip() {
+    const saves: ((response: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation((_keys, respond) => {
+      respond({ notionApiToken: "ntn_example_for_test" });
+    });
+    chromeStub.runtime.sendMessage.mockImplementation((message, respond) => {
+      const parsed = safeParse(NotionRequestSchema, message);
+      if (!parsed.success) {
+        respond({ ok: true });
+        return;
+      }
+      const request = parsed.output;
+      switch (request.action) {
+        case "notionReadForms":
+          respond(Result.succeed([FORM]));
+          return;
+        case "notionResolveDestinations":
+          respond(
+            Result.succeed(
+              request.destinations.map((destination) => ({
+                ...destination,
+                connectionId: CONNECTION_ID,
+                label: "記事一覧",
+              }))
+            )
+          );
+          return;
+        case "notionGetDatabaseSchema":
+          respond(Result.succeed(schema()));
+          return;
+        case "notionCreatePage":
+          saves.push(respond);
+          return;
+        default:
+          respond(Result.fail({ kind: "invalid-request" }));
+      }
+    });
+    return saves;
+  }
+
+  async function click(button: HTMLButtonElement | null) {
+    if (!button) {
+      throw new Error("Button not found");
+    }
+    await act(async () => {
+      button.click();
+      await flush(dom.window);
+    });
+  }
+
+  it.each(["home", "table"])(
+    "keeps the Notion draft on cancel from the %s pane and opens settings on discard",
+    async (pane) => {
+      const close = vi.spyOn(dom.window, "close").mockImplementation(() => {});
+      stubNotionClip();
+      const rootEl = dom.window.document.getElementById("root");
+      if (!rootEl) {
+        throw new Error("missing #root");
+      }
+      dom.window.location.hash = "#pane-home";
+      const root = createRoot(rootEl);
+      const query = <T extends Element>(selector: string) =>
+        dom.window.document.querySelector<T>(selector);
+      try {
+        await act(async () => {
+          root.render(<PopupApp />);
+          await flush(dom.window);
+        });
+        const title = query<HTMLInputElement>(".notion-editor-inputs input");
+        if (!title) {
+          throw new Error("Missing Notion title field");
+        }
+        await act(async () => {
+          inputValue(dom.window, title, "編集中のタイトル");
+          await flush(dom.window);
+        });
+        if (pane === "table") {
+          await click(query('button[data-value="pane-table"]'));
+        }
+        const settings = query<HTMLButtonElement>(
+          '[data-value="open-options"]'
+        );
+        const body = query<HTMLElement>(".content-body");
+        if (!body) {
+          throw new Error("Missing scroll container");
+        }
+        body.scrollTop = 80;
+        await click(settings);
+        expect(mocks.openOptionsPane).not.toHaveBeenCalled();
+        expect(close).not.toHaveBeenCalled();
+        const cancel = query<HTMLButtonElement>(
+          '[role="dialog"] button:first-child'
+        );
+        expect(cancel?.textContent).toBe("編集に戻る");
+        await click(cancel);
+        expect(dom.window.location.hash).toBe(`#pane-${pane}`);
+        expect(dom.window.document.activeElement).toBe(settings);
+        expect(body.scrollTop).toBe(80);
+        expect(mocks.openOptionsPane).not.toHaveBeenCalled();
+        if (pane === "table") {
+          await click(query('button[data-value="pane-home"]'));
+        }
+        expect(query(".notion-editor-inputs input")).toBe(title);
+        expect(title.value).toBe("編集中のタイトル");
+        await click(settings);
+        await click(query('[role="dialog"] button:last-child'));
+        expect(mocks.openOptionsPane).toHaveBeenCalledExactlyOnceWith(
+          "pane-settings",
+          undefined
+        );
+        expect(close).toHaveBeenCalledOnce();
+      } finally {
+        act(() => root.unmount());
+      }
+    }
+  );
+
+  it("shows a pending Notion save from another pane before allowing settings to open", async () => {
+    const close = vi.spyOn(dom.window, "close").mockImplementation(() => {});
+    const saves = stubNotionClip();
+    const rootEl = dom.window.document.getElementById("root");
+    if (!rootEl) {
+      throw new Error("missing #root");
+    }
+    dom.window.location.hash = "#pane-home";
+    const root = createRoot(rootEl);
+    const button = (selector: string) =>
+      dom.window.document.querySelector<HTMLButtonElement>(selector);
+    try {
+      await act(async () => {
+        root.render(<PopupApp />);
+        await flush(dom.window);
+      });
+      await click(button(".notion-save-button"));
+      expect(saves).toHaveLength(1);
+      await click(button('button[data-value="pane-table"]'));
+      const settings = button('[data-value="open-options"]');
+      await click(settings);
+      expect(dom.window.location.hash).toBe("#pane-home");
+      expect(button(".notion-save-button")?.textContent).toBe("保存中");
+      expect(mocks.openOptionsPane).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      await act(async () => {
+        saves[0](
+          Result.succeed({
+            pageId: "74b37ecf-37f5-4ac2-8d7e-6a7ab89efe31",
+            url: "https://www.notion.so/saved",
+          })
+        );
+        await flush(dom.window);
+      });
+      expect(dom.window.document.body.textContent).toContain(
+        "Notion に保存しました"
+      );
+      expect(mocks.openOptionsPane).not.toHaveBeenCalled();
+      await click(settings);
+      expect(mocks.openOptionsPane).toHaveBeenCalledOnce();
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      act(() => root.unmount());
+    }
   });
 
   it("opens the options page and closes the popup from the settings rail item", async () => {

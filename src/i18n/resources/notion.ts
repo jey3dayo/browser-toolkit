@@ -218,6 +218,7 @@ export const notionPane = {
   savedDestination: "保存先 {{name}}",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
+  settingsWhileSaving: "保存結果を確認してから、設定を開いてください。",
   source: {
     "at-save": "保存時に選択する",
     author: "著者",

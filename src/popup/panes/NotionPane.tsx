@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useReducer, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useReducer,
+  useRef,
+} from "react";
 import { is } from "valibot";
 import { PaneCard } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
@@ -49,6 +56,11 @@ import {
   type NotionForm,
 } from "@/schemas/notion";
 
+export type NotionSettingsGuard = (
+  proceed: () => void,
+  returnTo: HTMLButtonElement
+) => void;
+
 type NotionPaneProps = PopupPaneBaseProps & {
   clipIntent?: HomeFocusRequest | null;
   clipTabId?: number | null;
@@ -65,6 +77,7 @@ type NotionPaneProps = PopupPaneBaseProps & {
   ) => void;
   navigate: PaneNavigator;
   resumeTarget?: ClipTarget;
+  settingsGuard?: React.RefObject<NotionSettingsGuard | null>;
   surface: PaneSurface;
 };
 
@@ -118,6 +131,7 @@ export function NotionPane({
   onEditForm,
   resumeTarget,
   runtime,
+  settingsGuard,
   surface,
 }: NotionPaneProps): React.JSX.Element {
   const headingId = useId();
@@ -170,6 +184,21 @@ export function NotionPane({
     resumeTarget
   );
   const { back, dirty, form, loadSelection, local, restart, view } = clip;
+  const { hasDraftChanges, saving } = clip;
+  useImperativeHandle(
+    settingsGuard,
+    (): NotionSettingsGuard => (proceed, returnTo) => {
+      if (saving) {
+        navigate("pane-home");
+        notify.info(t("notionPane.settingsWhileSaving"));
+      } else if (hasDraftChanges) {
+        confirm(proceed, undefined, returnTo);
+      } else {
+        proceed();
+      }
+    },
+    [confirm, hasDraftChanges, navigate, notify, saving]
+  );
   const { destination, destinations, destinationLoading, returnFocus } = clip;
   const card = useHeldCard(view.screen === "loading");
   const holdCard = card.hold;
@@ -291,6 +320,16 @@ export function NotionPane({
     requestHeadingFocus();
     reselect();
   }, [requestHeadingFocus, reselect]);
+  const reselectFromEditor = useCallback(
+    (returnTo: HTMLElement) => {
+      if (hasDraftChanges) {
+        confirm(reselectTarget, undefined, returnTo);
+      } else {
+        reselectTarget();
+      }
+    },
+    [confirm, hasDraftChanges, reselectTarget]
+  );
   const formId = form?.id;
   const saved = view.screen === "saved";
   const registerRow = useCallback((id: string, node: HTMLElement | null) => {
@@ -474,7 +513,7 @@ export function NotionPane({
           <NotionClipEditor
             active={shown}
             changed={clip.stale}
-            content={clip.content}
+            content={{ ...clip.content, reselect: reselectFromEditor }}
             destinationFailure={destinations.error}
             destinationState={destinationState}
             destinationUrl={destination?.url}

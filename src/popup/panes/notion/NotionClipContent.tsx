@@ -184,6 +184,11 @@ function NotionClipContentNotice({
   const { action, plan, reselect, retry, state } = content;
   const { label, section } = contentEditLink(formAction);
   const edit = useCallback(() => onEdit(section), [onEdit, section]);
+  const reselectTarget = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) =>
+      reselect(event.currentTarget),
+    [reselect]
+  );
   if (action === "bookmark") {
     return null;
   }
@@ -231,7 +236,7 @@ function NotionClipContentNotice({
           </p>
           <ButtonRow>
             {state.reason === "tab-changed" ? (
-              <Button onClick={reselect} type="button" variant="outline">
+              <Button onClick={reselectTarget} type="button" variant="outline">
                 {t("notionPane.reselectTab")}
               </Button>
             ) : null}

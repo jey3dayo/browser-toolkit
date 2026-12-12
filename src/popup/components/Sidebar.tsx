@@ -12,7 +12,7 @@ import type { PaneSurface } from "@/popup/panes";
 
 export type SidebarProps = {
   surface: PaneSurface;
-  onOpenOptions: () => void;
+  onOpenOptions: React.MouseEventHandler<HTMLButtonElement>;
 };
 
 export function Sidebar({

@@ -2004,6 +2004,35 @@ function createdPages(requests: RequestLog) {
   );
 }
 
+export const ReselectEditedClip: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: webpageRuntime(webpageForm, {
+      readContent: async () => Result.fail("tab-changed"),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
+    await userEvent.clear(title);
+    await userEvent.type(title, "編集中のタイトル");
+    const reselect = await canvas.findByRole("button", {
+      name: "対象を選び直す",
+    });
+    await userEvent.click(reselect);
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole(
+      "dialog",
+      { name: "未保存の入力を破棄しますか？" }
+    );
+    const cancel = within(dialog).getByRole("button", { name: "編集に戻る" });
+    await expect(cancel).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(reselect).toHaveFocus());
+    await expect(title).toHaveValue("編集中のタイトル");
+  },
+};
+
 export const SaveWebpageReady: Story = {
   args: {
     ...storyArgs("success"),

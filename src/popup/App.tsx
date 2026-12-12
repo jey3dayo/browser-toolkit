@@ -41,6 +41,7 @@ import { CalendarPane } from "@/popup/panes/CalendarPane";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
 import { HomePane } from "@/popup/panes/HomePane";
+import type { NotionSettingsGuard } from "@/popup/panes/NotionPane";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import { SearchBlocklistPane } from "@/popup/panes/SearchBlocklistPane";
 import { SearchEnginesPane } from "@/popup/panes/SearchEnginesPane";
@@ -116,6 +117,7 @@ export function PopupApp({
   const notionNavigationGuard = useRef<((proceed: () => void) => void) | null>(
     null
   );
+  const notionSettingsGuard = useRef<NotionSettingsGuard | null>(null);
   const [focusRequest, setFocusRequest] = useState(() =>
     initialHash.paneId === tabValue
       ? requestFocus(initialHash.focus, initialHash)
@@ -180,9 +182,18 @@ export function PopupApp({
     [notifications.notify, runtime, selectPane, surface]
   );
 
-  const openSettingsSurface = useCallback(() => {
-    navigate("pane-settings");
-  }, [navigate]);
+  const openSettingsSurface = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      const proceed = () => navigate("pane-settings");
+      const guard = notionSettingsGuard.current;
+      if (guard) {
+        guard(proceed, event.currentTarget);
+      } else {
+        proceed();
+      }
+    },
+    [navigate]
+  );
 
   const handleTabValueChange = useCallback(
     (value: string) => {
@@ -320,6 +331,7 @@ export function PopupApp({
                   navigate={navigate}
                   notify={notifications.notify}
                   runtime={runtime}
+                  settingsGuard={notionSettingsGuard}
                 />
               </TabsPanel>
             ) : null}

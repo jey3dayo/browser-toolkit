@@ -39,7 +39,7 @@ export type NotionClipContentView = {
   action: NotionClipAction;
   changeAction: (action: NotionClipAction) => void;
   plan: NotionContentPlan;
-  reselect: () => void;
+  reselect: (returnTo: HTMLElement) => void;
   retry: () => void;
   state: NotionContentState;
 };

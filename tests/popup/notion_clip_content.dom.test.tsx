@@ -628,9 +628,63 @@ describe("Notion Save Webpage clip", () => {
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
     await click("対象を選び直す");
+    expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
     await clickSave();
     expect(savedBlocks(requests)).toEqual([[imageBlock, ...BODY.blocks]]);
   });
+
+  it.each(["title", "clip action"])(
+    "confirms reselection after changing only the %s",
+    async (changed) => {
+      const read = vi
+        .fn<PopupRuntime["readNotionArticleContent"]>()
+        .mockResolvedValueOnce(Result.fail("tab-changed"))
+        .mockResolvedValue(Result.succeed(BODY));
+      const { runtime } = clipRuntime(
+        changed === "title" ? WEBPAGE_FORM : FORM,
+        read
+      );
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      if (changed === "title") {
+        await edit("Title", "編集中のタイトル");
+      } else {
+        await chooseClipAction("Web ページ");
+      }
+
+      const reselect = getButton("対象を選び直す");
+      await click("対象を選び直す");
+      expect(read).toHaveBeenCalledOnce();
+      await click("編集に戻る");
+      expect(dom.window.document.activeElement).toBe(reselect);
+      expect(getButton("対象を選び直す")).toBe(reselect);
+      expect(read).toHaveBeenCalledOnce();
+      expect(clipAction()).toBe("Web ページ");
+      if (changed === "title") {
+        expect(bodyText()).not.toContain("本文を読み込みました。");
+        expect(
+          dom.window.document.querySelector<HTMLInputElement>(
+            ".notion-editor-inputs input"
+          )?.value
+        ).toBe("編集中のタイトル");
+      }
+
+      await click("対象を選び直す");
+      await click("破棄して移動");
+      expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
+      expect(clipAction()).toBe(
+        changed === "title" ? "Web ページ" : "リンクのみ"
+      );
+      if (changed === "title") {
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(
+          dom.window.document.querySelector<HTMLInputElement>(
+            ".notion-editor-inputs input"
+          )?.value
+        ).not.toBe("編集中のタイトル");
+      }
+    }
+  );
 
   it("treats a clip without a readable tab as unavailable for body reading", async () => {
     const { requests, runtime } = testRuntime({

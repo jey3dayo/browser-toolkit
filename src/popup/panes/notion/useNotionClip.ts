@@ -225,11 +225,6 @@ export function useNotionClip(
     }
   }, [form, latest, loadSelection]);
 
-  const contentView = useMemo(
-    () => ({ ...contentState, reselect }),
-    [contentState, reselect]
-  );
-
   const retrySelection = useCallback(() => {
     if (view.screen === "load-error" || view.screen === "target-lost") {
       loadSelection(latest ?? view.form, {
@@ -261,17 +256,16 @@ export function useNotionClip(
     view,
   });
 
+  const editor = view.screen === "editing" ? view : undefined;
   const saveConnection =
     !stale &&
     destination &&
     local.status === "ready" &&
-    (view.screen !== "editing" || canUseNotionUrlColumn(view.draft))
+    (!editor || canUseNotionUrlColumn(editor.draft))
       ? { ...local, connectionId: destination.connectionId }
       : undefined;
   const recoveryError =
-    view.screen === "editing" && view.error?.kind === "unknown-outcome"
-      ? view.error
-      : undefined;
+    editor?.error?.kind === "unknown-outcome" ? editor.error : undefined;
   const submit = useCallback(async () => {
     if (
       busy.current ||
@@ -445,6 +439,13 @@ export function useNotionClip(
     view,
   ]);
 
+  const dirty = editor
+    ? !sameNotionInput(editor.initialInput, editor.draft.input)
+    : false;
+  const hasDraftChanges = editor
+    ? dirty || contentState.action !== editor.draft.form.clipAction
+    : false;
+
   return {
     back,
     canSave: Boolean(saveConnection),
@@ -452,7 +453,7 @@ export function useNotionClip(
     chipView,
     comparisonFailed,
     comparisons,
-    content: contentView,
+    content: contentState,
     createOption,
     deciding:
       deciding &&
@@ -461,12 +462,11 @@ export function useNotionClip(
     destination,
     destinationLoading,
     destinations,
-    dirty:
-      view.screen === "editing" &&
-      !sameNotionInput(view.initialInput, view.draft.input),
+    dirty,
     dismissExisting,
     editTarget,
     form,
+    hasDraftChanges,
     latest,
     loadSelection,
     local,
@@ -479,6 +479,7 @@ export function useNotionClip(
     retrySelection,
     returnFocus,
     save,
+    saving: editor?.busy?.kind === "save",
     stale,
     view,
   };
