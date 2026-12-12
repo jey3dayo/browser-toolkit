@@ -751,11 +751,15 @@ export const SingleForm: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const heading = await canvas.findByRole("heading", {
+    const headingQuery = {
       level: 1,
       name: "Web Clips",
+    };
+    const heading = await waitFor(() => {
+      const visible = canvas.getByRole("heading", headingQuery);
+      expect(visible.getBoundingClientRect().width).toBeGreaterThan(1);
+      return visible;
     });
-    await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
     const image = required(
       heading.querySelector<HTMLImageElement>(`${ICON_SELECTOR} img`),
       "destination heading image"
@@ -777,10 +781,8 @@ export const SingleForm: Story = {
     const row = await canvas.findByRole("button", { name: WEB_CLIPS_ROW });
     await expect(row.querySelector(ICON_SELECTOR)).not.toBeInTheDocument();
     await userEvent.click(row);
-    const reopened = await canvas.findByRole("heading", {
-      level: 1,
-      name: "Web Clips",
-    });
-    await waitFor(() => expect(reopened).toHaveFocus());
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", headingQuery)).toHaveFocus()
+    );
   },
 };
