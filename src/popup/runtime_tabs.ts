@@ -164,7 +164,10 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     if (Result.isFailure(activeTab)) {
       return activeTab;
     }
-    return Result.succeed(activeTab.value?.url ? activeTab.value.id : null);
+    const tab = activeTab.value;
+    return tab?.pendingUrl
+      ? Result.fail(t("popup.summaryTarget.loading"))
+      : Result.succeed(tab?.url ? tab.id : null);
   };
 
   const getSearchResultTabId: PopupRuntime["getSearchResultTabId"] =

@@ -141,7 +141,8 @@ export function useFocusPatterns(
     const activeTab = await props.runtime
       .getActiveTab()
       .catch(() => Result.succeed(null));
-    const url = Result.isSuccess(activeTab) ? activeTab.value?.url : undefined;
+    const tab = Result.isSuccess(activeTab) ? activeTab.value : null;
+    const url = tab?.pendingUrl ? undefined : tab?.url;
     props.notify.success(
       t(
         url && props.runtime.matchesFocusOverridePatterns([raw], url)

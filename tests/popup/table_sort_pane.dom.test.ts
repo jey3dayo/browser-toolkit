@@ -20,6 +20,7 @@ import {
 type SetupOptions = {
   activeTab?: {
     id?: number;
+    pendingUrl?: string;
     title?: string;
     url?: string;
   } | null;
@@ -403,6 +404,50 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
       doc.querySelector('[data-testid="focus-diagnostic-status"]')?.textContent
     ).toBe("要リロード");
     expect(doc.body.textContent).not.toContain("Tab lookup failed");
+  });
+
+  it("offers sorting and diagnosis only after the new page has committed", async () => {
+    const next = "https://pocket.shonenmagazine.com/title/124";
+    const { dom, chromeStub } = await setupTablePane({
+      activeTab: {
+        id: 10,
+        pendingUrl: next,
+        url: "https://pocket.shonenmagazine.com/title/123",
+      },
+    });
+    const doc = dom.window.document;
+    const header = doc.querySelector(".table-pane-heading");
+    const refresh = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="focus-diagnostic-refresh"]'
+    );
+    expect(header?.textContent).toContain(
+      "ページの読み込みが終わってから、もう一度実行してください。"
+    );
+    expect(header?.textContent).toContain("再診断");
+    expect(refresh).not.toBeNull();
+    expect(doc.querySelector('[data-testid="enable-table-sort"]')).toBeNull();
+    expect(
+      doc.querySelector('[data-testid="focus-diagnostic-reload"]')
+    ).toBeNull();
+    expect(chromeStub.scripting.executeScript).not.toHaveBeenCalled();
+
+    chromeStub.tabs.query.mockImplementation(
+      (_query: unknown, callback: (tabs: unknown[]) => void) => {
+        callback([{ id: 10, url: next }]);
+      }
+    );
+    await act(async () => {
+      refresh?.click();
+      await flush(dom.window);
+    });
+
+    expect(chromeStub.scripting.executeScript).toHaveBeenCalledTimes(1);
+    expect(
+      doc.querySelector('[data-testid="focus-diagnostic-summary"]')?.textContent
+    ).toContain("/title/124");
+    expect(
+      doc.querySelector('[data-testid="enable-table-sort"]')
+    ).not.toBeNull();
   });
 
   it("offers manual sorting while scripting diagnostics are pending", async () => {

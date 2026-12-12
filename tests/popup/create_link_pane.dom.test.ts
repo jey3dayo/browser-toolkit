@@ -160,12 +160,14 @@ describe("popup create link pane", () => {
   });
 
   it.each([
-    { edited: "Edited title", field: "title" },
-    { edited: "https://edited.example/", field: "url" },
-    { edited: "", field: null },
+    { edited: "Edited title", field: "title", when: "before" },
+    { edited: "https://edited.example/", field: "url", when: "before" },
+    { edited: "Edited title", field: "title", when: "during" },
+    { edited: "https://edited.example/", field: "url", when: "during" },
+    { edited: "", field: null, when: "none" },
   ])(
-    "fills only untouched link fields after retry ($field edited)",
-    async ({ field, edited }) => {
+    "fills only untouched link fields ($field edited $when retry)",
+    async ({ field, edited, when }) => {
       let reply: ((tabs: unknown[]) => void) | undefined;
       chromeStub.tabs.query
         .mockImplementationOnce(
@@ -199,6 +201,9 @@ describe("popup create link pane", () => {
         "現在のタブの情報を取得できませんでした。"
       );
       await act(async () => {
+        if (field && when === "before") {
+          inputValue(dom.window, field === "title" ? title : url, edited);
+        }
         retry.click();
         await flush(dom.window);
       });
@@ -207,7 +212,7 @@ describe("popup create link pane", () => {
       );
       expect(reply).toBeDefined();
       await act(async () => {
-        if (field) {
+        if (field && when === "during") {
           inputValue(dom.window, field === "title" ? title : url, edited);
         }
         reply?.([{ id: 1, title: "Tab title", url: "https://tab.example/" }]);
@@ -219,6 +224,57 @@ describe("popup create link pane", () => {
       expect(doc.querySelector('[data-testid="create-link-retry"]')).toBeNull();
     }
   );
+
+  it("waits for a committed page and focuses the link form when retry succeeds", async () => {
+    let reply: ((tabs: unknown[]) => void) | undefined;
+    chromeStub.tabs.query
+      .mockImplementationOnce(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          callback([
+            {
+              id: 1,
+              pendingUrl: "https://next.example/",
+              title: "Previous page",
+              url: "https://previous.example/",
+            },
+          ]);
+        }
+      )
+      .mockImplementationOnce(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          reply = callback;
+        }
+      );
+    await mountPopup();
+
+    const doc = dom.window.document;
+    const titleSelector = '[data-testid="create-link-title"]';
+    expect(doc.querySelector(titleSelector)).toBeNull();
+    expect(doc.body.textContent).toContain(
+      "ページの読み込みが終わってから、もう一度実行してください。"
+    );
+    const retry = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="create-link-retry"]'
+    );
+    expect(retry).not.toBeNull();
+    await act(async () => {
+      retry?.focus();
+      retry?.click();
+      await flush(dom.window);
+    });
+    expect(doc.querySelector(titleSelector)).toBeNull();
+    expect(doc.activeElement).toBe(retry);
+    expect(reply).toBeDefined();
+
+    await act(async () => {
+      reply?.([{ id: 1, title: "Next page", url: "https://next.example/" }]);
+      await flush(dom.window);
+    });
+
+    const title = doc.querySelector<HTMLInputElement>(titleSelector);
+    expect(title?.value).toBe("Next page");
+    expect(doc.activeElement).toBe(title);
+  });
 
   it("keeps the chosen link format when an older setting arrives", async () => {
     let reply: ((settings: unknown) => void) | undefined;
@@ -300,11 +356,14 @@ describe("popup create link pane", () => {
 
       await mountPopup();
 
-      expect(
-        dom.window.document.querySelector<HTMLInputElement>(
-          '[data-testid="create-link-url"]'
-        )?.value
-      ).toBe("https://example.com/path?q=1");
+      const urlInput = dom.window.document.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-url"]'
+      );
+      if (pendingUrl) {
+        expect(urlInput).toBeNull();
+      } else {
+        expect(urlInput?.value).toBe("https://example.com/path?q=1");
+      }
       expect(dom.window.document.body.textContent).not.toContain(
         "自動コピーできませんでした"
       );

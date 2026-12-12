@@ -540,7 +540,7 @@ describe("createPopupRuntime", () => {
       expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
     });
 
-    it("keeps the current tab ID for non-AI operations during navigation", async () => {
+    it("blocks actions that require a committed tab during navigation", async () => {
       chromeStub.tabs.query.mockImplementation(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
           callback?.([
@@ -553,9 +553,13 @@ describe("createPopupRuntime", () => {
         }
       );
 
-      expect(await createPopupRuntime().getActiveTabId()).toEqual(
-        Result.succeed(7)
+      const runtime = createPopupRuntime();
+      const wait = Result.fail(
+        "ページの読み込みが終わってから、もう一度実行してください。"
       );
+      expect(await runtime.getActiveTabId()).toEqual(wait);
+      expect(await runtime.reloadTab(7)).toEqual(wait);
+      expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
     });
 
     it("keeps the active tab when it is already a web page", async () => {

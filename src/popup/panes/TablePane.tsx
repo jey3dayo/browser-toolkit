@@ -103,6 +103,10 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     t("tablePane.status.focus", { count: focusPatterns.length }),
     focusDiagnostic?.label ?? t("tablePane.diagnostic.pending"),
   ].join(" · ");
+  const sortHint =
+    focusDiagnosticRunning || !focusDiagnostic
+      ? t("popup.currentTabReading")
+      : focusDiagnostic.description;
 
   const handleEnableNow = useCallback(() => {
     enableNow().catch(() => {});
@@ -123,8 +127,8 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
   return (
     <PaneCard className="table-pane">
       <TablePaneHeader>
-        {hasTarget && (
-          <TablePaneHeading>
+        <TablePaneHeading>
+          {hasTarget ? (
             <Button
               data-testid="enable-table-sort"
               onClick={handleEnableNow}
@@ -133,8 +137,15 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
             >
               {t("tablePane.enableCurrentTab")}
             </Button>
-          </TablePaneHeading>
-        )}
+          ) : (
+            <Hint role="status">
+              {sortHint}
+              {focusDiagnostic?.retryable &&
+                !focusDiagnosticRunning &&
+                ` ${t("tablePane.retrySort")}`}
+            </Hint>
+          )}
+        </TablePaneHeading>
 
         <TablePaneStatus>{statusLabel}</TablePaneStatus>
       </TablePaneHeader>

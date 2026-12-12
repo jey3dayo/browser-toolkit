@@ -74,9 +74,9 @@ export function useFocusDiagnostic(
     }
 
     const tab = activeTab.value;
-    if (!tab?.url) {
+    if (tab?.pendingUrl || !tab?.url) {
       return buildFocusDiagnosticView({
-        currentUrl: summarizeUrl(tab?.url),
+        currentUrl: null,
         description: t(
           tab?.pendingUrl
             ? "popup.summaryTarget.loading"
@@ -187,9 +187,8 @@ export function useFocusDiagnostic(
       if (focusDiagnosticRequestIdRef.current !== requestId) {
         return;
       }
-      setHasTarget(
-        Result.isSuccess(activeTab) && Boolean(activeTab.value?.url)
-      );
+      const tab = Result.isSuccess(activeTab) ? activeTab.value : null;
+      setHasTarget(Boolean(tab?.url && !tab.pendingUrl));
       nextView = await resolveFocusDiagnostic(activeTab);
     } catch {
       nextView = buildFocusDiagnosticView({

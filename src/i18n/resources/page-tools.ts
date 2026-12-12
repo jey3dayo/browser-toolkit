@@ -60,6 +60,7 @@ export const tablePane = {
   info: {
     duplicate: "すでに追加されています",
   },
+  retrySort: "下の「再診断」から確認できます。",
   rowFilter: {
     aria: "{{pattern}}の行フィルタリング",
     tooltip: "0円・ハイフン・空白・N/A の行を非表示にします",
