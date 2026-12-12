@@ -112,6 +112,28 @@ function signInLabel(account: UseChatGptAccount): string {
   }
 }
 
+function attachActionRef(
+  ref: React.Ref<HTMLElement> | undefined,
+  button: HTMLElement
+): (() => void) | undefined {
+  if (typeof ref === "function") {
+    const cleanup = ref(button);
+    return (
+      cleanup ??
+      (() => {
+        ref(null);
+      })
+    );
+  }
+  if (ref) {
+    ref.current = button;
+    return () => {
+      ref.current = null;
+    };
+  }
+  return undefined;
+}
+
 function Actions({
   account,
   actionRef,
@@ -124,7 +146,7 @@ function Actions({
   account: UseChatGptAccount;
   actionRef?: React.Ref<HTMLElement>;
   disabled?: boolean;
-  retryButtonRef: React.Ref<HTMLButtonElement>;
+  retryButtonRef: React.Ref<HTMLElement>;
   retrying: boolean;
   testDisabled?: boolean;
   testRunning?: boolean;
@@ -165,6 +187,7 @@ function Actions({
   const hidden = auth === null && !readFailed;
   const unavailable = disabled || opening || hidden;
   const action = readFailed ? account.retryAuth : account.signIn;
+  const signInRef = unavailable ? undefined : actionRef;
 
   return (
     <ButtonRow
@@ -178,10 +201,7 @@ function Actions({
         disabled={unavailable}
         key={actionId}
         onClick={retrying ? undefined : runSafely(action)}
-        ref={unavailable ? undefined : actionRef}
-        render={
-          readFailed ? <button ref={retryButtonRef} type="button" /> : undefined
-        }
+        ref={readFailed ? retryButtonRef : signInRef}
         type="button"
         variant={auth?.status === "pending" ? "ghost" : "primary"}
       >
@@ -203,27 +223,39 @@ export function SettingsChatGptAccountSection(
   }
 ): React.JSX.Element {
   const statusRef = useRef<HTMLDivElement>(null);
-  const retryButtonRef = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) {
-      return;
-    }
-    return () => {
-      const document = button.ownerDocument;
-      if (document.activeElement === button) {
-        queueMicrotask(() => {
-          if (!button.isConnected && document.activeElement === document.body) {
-            statusRef.current?.focus();
-          }
-        });
-      }
-    };
-  }, []);
   const testRunning = props.connection?.status === "running";
   const account = useChatGptAccount({
     ...props,
     settingsUnavailable: props.disabled,
     testRunning,
   });
+  const retryActionRef =
+    props.disabled || account.opening || account.checkingAuth
+      ? undefined
+      : props.actionRef;
+  const retryButtonRef = useCallback(
+    (button: HTMLElement | null) => {
+      if (!button) {
+        return;
+      }
+      const detachAction = attachActionRef(retryActionRef, button);
+      return () => {
+        detachAction?.();
+        const document = button.ownerDocument;
+        if (document.activeElement === button) {
+          queueMicrotask(() => {
+            if (
+              !button.isConnected &&
+              document.activeElement === document.body
+            ) {
+              statusRef.current?.focus();
+            }
+          });
+        }
+      };
+    },
+    [retryActionRef]
+  );
   const retrying = account.checkingAuth && account.authReadError !== null;
   const accountStatus = account.checkingAuth
     ? "loading"
