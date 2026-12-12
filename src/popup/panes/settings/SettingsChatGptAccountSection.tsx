@@ -94,6 +94,23 @@ function StatusBody({
   }
 }
 
+function signInLabel(account: UseChatGptAccount): string {
+  if (account.opening) {
+    return t("settings.chatgpt.openingBrowser");
+  }
+  if (account.authReadError !== null) {
+    return t("settings.chatgpt.retryAuth");
+  }
+  switch (account.auth?.status) {
+    case "pending":
+      return t("settings.chatgpt.reopenSignIn");
+    case "failed":
+      return t("settings.chatgpt.retrySignIn");
+    default:
+      return t("settings.chatgpt.signIn");
+  }
+}
+
 function Actions({
   account,
   actionRef,
@@ -117,6 +134,7 @@ function Actions({
           aria-disabled={testRunning || undefined}
           data-testid="chatgpt-test"
           disabled={testUnavailable}
+          key="account-action"
           onClick={testRunning ? undefined : runSafely(account.testConnection)}
           ref={testUnavailable ? undefined : actionRef}
           type="button"
@@ -138,18 +156,10 @@ function Actions({
   }
 
   const readFailed = authReadError !== null;
+  const retrying = readFailed && account.checkingAuth;
   const hidden = auth === null && !readFailed;
   const unavailable = disabled || opening || hidden;
-  let label = t(
-    readFailed ? "settings.chatgpt.retryAuth" : "settings.chatgpt.signIn"
-  );
-  let variant: "primary" | "ghost" = "primary";
-  if (auth?.status === "pending") {
-    label = t("settings.chatgpt.reopenSignIn");
-    variant = "ghost";
-  } else if (auth?.status === "failed") {
-    label = t("settings.chatgpt.retrySignIn");
-  }
+  const action = readFailed ? account.retryAuth : account.signIn;
 
   return (
     <ButtonRow
@@ -158,14 +168,16 @@ function Actions({
       style={hidden ? { visibility: "hidden" } : undefined}
     >
       <Button
+        aria-disabled={retrying || undefined}
         data-testid={readFailed ? "chatgpt-retry-auth" : "chatgpt-sign-in"}
         disabled={unavailable}
-        onClick={runSafely(readFailed ? account.retryAuth : account.signIn)}
+        key="account-action"
+        onClick={retrying ? undefined : runSafely(action)}
         ref={unavailable ? undefined : actionRef}
         type="button"
-        variant={variant}
+        variant={auth?.status === "pending" ? "ghost" : "primary"}
       >
-        {opening ? t("settings.chatgpt.openingBrowser") : label}
+        {signInLabel(account)}
       </Button>
     </ButtonRow>
   );
@@ -222,8 +234,11 @@ export function SettingsChatGptAccountSection(
       </Fieldset>
       <Actions
         account={account}
-        actionRef={props.actionRef}
-        disabled={props.disabled || account.checkingAuth}
+        actionRef={account.checkingAuth ? undefined : props.actionRef}
+        disabled={
+          props.disabled ||
+          (account.checkingAuth && account.authReadError === null)
+        }
         testDisabled={props.testDisabled}
         testRunning={testRunning}
       />

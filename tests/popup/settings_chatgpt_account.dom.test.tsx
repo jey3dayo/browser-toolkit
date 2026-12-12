@@ -208,6 +208,61 @@ describe("SettingsChatGptAccountSection", () => {
     expect(bg.sent).toContainEqual({ action: "chatgptSignIn" });
   });
 
+  it.each([
+    { moveFocus: false, nextAction: "chatgpt-sign-in", status: "signedOut" },
+    { moveFocus: false, nextAction: "chatgpt-test", status: "signedIn" },
+    { moveFocus: true, nextAction: "chatgpt-test", status: "signedIn" },
+    {
+      moveFocus: false,
+      nextAction: "chatgpt-retry-auth",
+      status: "readFailed",
+    },
+  ])(
+    "keeps retry focus through $status (focus moved: $moveFocus)",
+    async ({ status, nextAction, moveFocus }) => {
+      const response =
+        Promise.withResolvers<Result.Result<ChatGptAuthState, string>>();
+      const authState = vi
+        .fn(() => response.promise)
+        .mockResolvedValueOnce(Result.fail("dummy state read failure"));
+      const bg = backgroundFor({ authState });
+      const container = await mountSection(
+        buildRuntime({ sendMessageToBackground: bg.send })
+      );
+      const retry = query(container, "chatgpt-retry-auth");
+      act(() => {
+        retry.focus();
+        retry.click();
+      });
+
+      expect(retry.getAttribute("aria-disabled")).toBe("true");
+      expect(retry.disabled).toBe(false);
+      expect(document.activeElement).toBe(retry);
+      act(() => retry.click());
+      expect(authState).toHaveBeenCalledTimes(2);
+
+      const outside = document.createElement("button");
+      if (moveFocus) {
+        document.body.append(outside);
+        outside.focus();
+      }
+      await act(async () => {
+        response.resolve(
+          status === "signedIn" || status === "signedOut"
+            ? Result.succeed({ ...SIGNED_OUT, status })
+            : Result.fail("dummy repeated read failure")
+        );
+        await flush(setTimeout);
+      });
+
+      const next = query(container, nextAction);
+      expect(next.disabled).toBe(false);
+      expect(next.getAttribute("aria-disabled")).not.toBe("true");
+      expect(document.activeElement).toBe(moveFocus ? outside : next);
+      expect(bg.sent).not.toContainEqual({ action: "chatgptSignIn" });
+    }
+  );
+
   it("signedIn: email・補足・外部リンク・操作ボタンを描画し、email が null なら省略する", async () => {
     const bg = backgroundFor({
       authState: () =>
