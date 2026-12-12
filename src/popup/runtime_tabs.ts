@@ -110,7 +110,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             resolve(tabInfo(tab, id));
             return;
           }
-          resolve(isWebPageUrl(pendingUrl) ? { id, pendingUrl } : null);
+          resolve({ id, ...(isWebPageUrl(pendingUrl) && { pendingUrl }) });
         }
       );
     }, "タブ情報の取得に失敗しました");

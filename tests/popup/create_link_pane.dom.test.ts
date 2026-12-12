@@ -1,5 +1,6 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
+import QRCode from "qrcode";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,8 @@ import {
 (
   globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("qrcode", () => ({ default: { toCanvas: vi.fn(async () => {}) } }));
 
 describe("popup create link pane", () => {
   let dom: JSDOM;
@@ -126,7 +129,7 @@ describe("popup create link pane", () => {
     expect(refreshButton).toBeNull();
   });
 
-  it("does not show links or copy actions on an unsupported page", async () => {
+  it("creates a link and QR code from manual input on an unsupported page", async () => {
     chromeStub.tabs.query.mockImplementation(
       (
         queryInfo: { active?: boolean },
@@ -149,14 +152,47 @@ describe("popup create link pane", () => {
     await mountPopup();
 
     const doc = dom.window.document;
+    const title = doc.querySelector<HTMLInputElement>(
+      '[data-testid="create-link-title"]'
+    );
+    const url = doc.querySelector<HTMLInputElement>(
+      '[data-testid="create-link-url"]'
+    );
+    const copy = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="create-link-copy"]'
+    );
+    const qr = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="create-link-qr"]'
+    );
+    if (!(title && url && copy && qr)) {
+      throw new Error("Missing the link form");
+    }
     expect(doc.body.textContent).toContain(
-      "対象ページを開いて、ポップアップを開き直してください。"
+      "このタブはリンク情報の自動取得に対応していません。"
     );
     expect(
-      doc.querySelector(
-        '[data-testid="create-link-url"], [data-testid="create-link-copy"], [data-testid="create-link-qr"]'
-      )
-    ).toBeNull();
+      doc.querySelector('[data-testid="create-link-retry"]')
+    ).not.toBeNull();
+    expect(title.value).toBe("");
+    expect(url.value).toBe("");
+    await act(async () => {
+      inputValue(dom.window, title, "Manual link");
+      inputValue(dom.window, url, "https://manual.example/");
+      await flush(dom.window);
+    });
+    await act(async () => {
+      copy.click();
+      qr.click();
+      await flush(dom.window);
+    });
+    expect(dom.window.navigator.clipboard.writeText).toHaveBeenCalledWith(
+      "[Manual link](<https://manual.example/>)"
+    );
+    expect(QRCode.toCanvas).toHaveBeenCalledWith(
+      doc.querySelector("canvas"),
+      "https://manual.example/",
+      expect.any(Object)
+    );
   });
 
   it.each([
@@ -293,56 +329,66 @@ describe("popup create link pane", () => {
     }
   );
 
-  it("waits for a committed page and focuses the link form when retry succeeds", async () => {
-    let reply: ((tabs: unknown[]) => void) | undefined;
-    chromeStub.tabs.query
-      .mockImplementationOnce(
-        (_query: unknown, callback: (tabs: unknown[]) => void) => {
-          callback([
-            {
-              id: 1,
-              pendingUrl: "https://next.example/",
-              title: "Previous page",
-              url: "https://previous.example/",
-            },
-          ]);
-        }
-      )
-      .mockImplementationOnce(
-        (_query: unknown, callback: (tabs: unknown[]) => void) => {
-          reply = callback;
-        }
+  it.each([true, false])(
+    "waits for a committed page and preserves focus when retry succeeds (button focused: %s)",
+    async (keepRetryFocused) => {
+      let reply: ((tabs: unknown[]) => void) | undefined;
+      chromeStub.tabs.query
+        .mockImplementationOnce(
+          (_query: unknown, callback: (tabs: unknown[]) => void) => {
+            callback([
+              {
+                id: 1,
+                pendingUrl: "https://next.example/",
+                title: "Previous page",
+                url: "https://previous.example/",
+              },
+            ]);
+          }
+        )
+        .mockImplementationOnce(
+          (_query: unknown, callback: (tabs: unknown[]) => void) => {
+            reply = callback;
+          }
+        );
+      await mountPopup();
+
+      const doc = dom.window.document;
+      const titleSelector = '[data-testid="create-link-title"]';
+      expect(doc.querySelector<HTMLInputElement>(titleSelector)?.value).toBe(
+        ""
       );
-    await mountPopup();
+      expect(doc.body.textContent).toContain(
+        "ページの読み込みが終わってから、もう一度実行してください。"
+      );
+      const retry = doc.querySelector<HTMLButtonElement>(
+        '[data-testid="create-link-retry"]'
+      );
+      expect(retry).not.toBeNull();
+      await act(async () => {
+        retry?.focus();
+        retry?.click();
+        await flush(dom.window);
+      });
+      expect(doc.querySelector<HTMLInputElement>(titleSelector)?.value).toBe(
+        ""
+      );
+      expect(doc.activeElement).toBe(retry);
+      expect(reply).toBeDefined();
+      await act(async () => {
+        if (!keepRetryFocused) {
+          retry?.blur();
+        }
+        reply?.([{ id: 1, title: "Next page", url: "https://next.example/" }]);
+        await flush(dom.window);
+      });
 
-    const doc = dom.window.document;
-    const titleSelector = '[data-testid="create-link-title"]';
-    expect(doc.querySelector(titleSelector)).toBeNull();
-    expect(doc.body.textContent).toContain(
-      "ページの読み込みが終わってから、もう一度実行してください。"
-    );
-    const retry = doc.querySelector<HTMLButtonElement>(
-      '[data-testid="create-link-retry"]'
-    );
-    expect(retry).not.toBeNull();
-    await act(async () => {
-      retry?.focus();
-      retry?.click();
-      await flush(dom.window);
-    });
-    expect(doc.querySelector(titleSelector)).toBeNull();
-    expect(doc.activeElement).toBe(retry);
-    expect(reply).toBeDefined();
-
-    await act(async () => {
-      reply?.([{ id: 1, title: "Next page", url: "https://next.example/" }]);
-      await flush(dom.window);
-    });
-
-    const title = doc.querySelector<HTMLInputElement>(titleSelector);
-    expect(title?.value).toBe("Next page");
-    expect(doc.activeElement).toBe(title);
-  });
+      const title = doc.querySelector<HTMLInputElement>(titleSelector);
+      expect(title?.value).toBe("Next page");
+      expect(doc.querySelector('[data-testid="create-link-retry"]')).toBeNull();
+      expect(doc.activeElement).toBe(keepRetryFocused ? title : doc.body);
+    }
+  );
 
   it("keeps the chosen link format when an older setting arrives", async () => {
     let reply: ((settings: unknown) => void) | undefined;
@@ -385,23 +431,32 @@ describe("popup create link pane", () => {
   });
 
   it.each([
-    { pageUrl: "https://example.com/previous", pendingUrl: undefined },
     {
+      expectedUrl: "https://example.com/path?q=1",
+      pageUrl: "https://example.com/previous",
+      url: "https://example.com/path?q=1",
+    },
+    {
+      expectedUrl: "",
       pageUrl: "https://example.com/path?q=1",
       pendingUrl: "https://example.com/next",
+      url: "https://example.com/path?q=1",
+    },
+    {
+      expectedUrl: "",
+      pageUrl: "https://example.com/path?q=1",
+      url: "about:blank",
     },
   ])(
-    "clears a copy failure that no longer applies to the current tab ($pendingUrl)",
-    async ({ pageUrl, pendingUrl }) => {
+    "clears a copy failure that no longer applies to the current tab ($url, pending: $pendingUrl)",
+    async ({ pageUrl, pendingUrl, url, expectedUrl }) => {
       const setBadgeText = vi.fn();
       Object.assign(chromeStub, {
         action: { setBadgeText, setTitle: vi.fn() },
       });
       chromeStub.tabs.query.mockImplementation(
         (_query: unknown, callback: (tabs: unknown[]) => void) => {
-          callback([
-            { id: 1, pendingUrl, url: "https://example.com/path?q=1" },
-          ]);
+          callback([{ id: 1, pendingUrl, url }]);
         }
       );
       chromeStub.storage.local.get.mockImplementation(
@@ -424,22 +479,18 @@ describe("popup create link pane", () => {
 
       await mountPopup();
 
-      const urlInput = dom.window.document.querySelector<HTMLInputElement>(
-        '[data-testid="create-link-url"]'
-      );
-      if (pendingUrl) {
-        expect(urlInput).toBeNull();
-      } else {
-        expect(urlInput?.value).toBe("https://example.com/path?q=1");
-      }
-      expect(dom.window.document.body.textContent).not.toContain(
-        "自動コピーできませんでした"
-      );
       expect(chromeStub.storage.local.remove).toHaveBeenCalledWith(
         "lastCopyTitleLinkFailure",
         expect.any(Function)
       );
       expect(setBadgeText).toHaveBeenCalledWith({ tabId: 1, text: "" });
+      const urlInput = dom.window.document.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-url"]'
+      );
+      expect(urlInput?.value).toBe(expectedUrl);
+      expect(dom.window.document.body.textContent).not.toContain(
+        "自動コピーできませんでした"
+      );
     }
   );
 

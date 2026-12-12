@@ -47,7 +47,7 @@ type InitialLinkState =
   | { status: "available"; title: string; url: string }
   | { status: "error" | "navigating" | "unavailable" };
 
-type LinkReadStatus = InitialLinkState["status"] | "loading" | "retrying";
+type LinkReadStatus = InitialLinkState["status"] | "loading";
 
 const LINK_FORMAT_LABEL_KEYS: Record<LinkFormat, TranslationKey> = {
   bbcode: "linkFormat.bbcode",
@@ -63,8 +63,7 @@ const LINK_STATUS_LABEL_KEYS = {
   error: "popup.currentTabReadFailed",
   loading: "popup.currentTabReading",
   navigating: "popup.summaryTarget.loading",
-  retrying: "popup.currentTabReading",
-  unavailable: "popup.currentTabUnavailable",
+  unavailable: "createLink.tabUnavailable",
 } satisfies Record<LinkReadStatus, TranslationKey | null>;
 
 async function resolveInitialLinkState(
@@ -205,15 +204,10 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   );
   const linkRequest = useRef({ focusAfterRetry: false, id: 0 });
   const formatEdited = useRef(false);
+  const retryButtonRef = useRef<HTMLElement>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const { value: title } = titleField;
   const { value: url } = urlField;
-  const hasDraft = titleField.edited || urlField.edited;
-  const showForm =
-    hasDraft ||
-    linkStatus === "available" ||
-    linkStatus === "error" ||
-    linkStatus === "retrying";
 
   const output = useMemo(
     () => formatLink({ title, url }, format),
@@ -221,39 +215,34 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   );
   const canCopy = Boolean(output.trim());
 
-  const readLink = useCallback(
-    (retryButton?: HTMLElement) => {
-      linkRequest.current.id += 1;
-      const requestId = linkRequest.current.id;
-      resolveInitialLinkState(runtime, initialLink).then(
-        (linkState) => {
-          if (requestId !== linkRequest.current.id) {
-            return;
-          }
-          if (linkState.status === "available") {
-            setTitleField((field) =>
-              field.edited ? field : { ...field, value: linkState.title }
-            );
-            setUrlField((field) =>
-              field.edited ? field : { ...field, value: linkState.url }
-            );
-            linkRequest.current.focusAfterRetry = Boolean(
-              retryButton &&
-                (document.activeElement === retryButton ||
-                  document.activeElement === document.body)
-            );
-          }
-          setLinkStatus(linkState.status);
-        },
-        () => {
-          if (requestId === linkRequest.current.id) {
-            setLinkStatus("error");
-          }
+  const readLink = useCallback(() => {
+    linkRequest.current.id += 1;
+    const requestId = linkRequest.current.id;
+    resolveInitialLinkState(runtime, initialLink).then(
+      (linkState) => {
+        if (requestId !== linkRequest.current.id) {
+          return;
         }
-      );
-    },
-    [initialLink, runtime]
-  );
+        if (linkState.status === "available") {
+          setTitleField((field) =>
+            field.edited ? field : { ...field, value: linkState.title }
+          );
+          setUrlField((field) =>
+            field.edited ? field : { ...field, value: linkState.url }
+          );
+          linkRequest.current.focusAfterRetry =
+            retryButtonRef.current !== null &&
+            document.activeElement === retryButtonRef.current;
+        }
+        setLinkStatus(linkState.status);
+      },
+      () => {
+        if (requestId === linkRequest.current.id) {
+          setLinkStatus("error");
+        }
+      }
+    );
+  }, [initialLink, runtime]);
 
   useEffect(() => {
     readLink();
@@ -265,7 +254,9 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   useLayoutEffect(() => {
     if (linkStatus === "available" && linkRequest.current.focusAfterRetry) {
       linkRequest.current.focusAfterRetry = false;
-      titleInputRef.current?.focus();
+      if (document.activeElement === document.body) {
+        titleInputRef.current?.focus();
+      }
     }
   }, [linkStatus]);
 
@@ -283,13 +274,10 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     };
   }, [initialFormat, runtime]);
 
-  const retryLinkRead = useCallback(
-    (event: React.MouseEvent<HTMLElement>) => {
-      setLinkStatus(showForm ? "retrying" : "loading");
-      readLink(event.currentTarget);
-    },
-    [readLink, showForm]
-  );
+  const retryLinkRead = useCallback(() => {
+    setLinkStatus("loading");
+    readLink();
+  }, [readLink]);
 
   const handleTitleChange = useCallback((value: string) => {
     setTitleField({ edited: true, value });
@@ -384,36 +372,26 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     [handleFormatChange]
   );
 
-  const statusLabel =
-    linkStatus === "unavailable" && hasDraft
-      ? "createLink.tabUnavailable"
-      : LINK_STATUS_LABEL_KEYS[linkStatus];
-  const statusNotice = statusLabel && (
-    <RowBetween>
-      <Hint role="status">{t(statusLabel)}</Hint>
-      {(linkStatus !== "unavailable" || hasDraft) && (
-        <Button
-          data-testid="create-link-retry"
-          disabled={linkStatus === "loading" || linkStatus === "retrying"}
-          focusableWhenDisabled
-          onClick={retryLinkRead}
-          size="small"
-          type="button"
-          variant="outline"
-        >
-          {t("popup.retryTabRead")}
-        </Button>
-      )}
-    </RowBetween>
-  );
-
-  if (!showForm) {
-    return <PaneCard>{statusNotice}</PaneCard>;
-  }
-
+  const statusLabel = LINK_STATUS_LABEL_KEYS[linkStatus];
   return (
     <PaneCard>
-      {statusNotice}
+      {statusLabel && (
+        <RowBetween>
+          <Hint role="status">{t(statusLabel)}</Hint>
+          <Button
+            data-testid="create-link-retry"
+            disabled={linkStatus === "loading"}
+            focusableWhenDisabled
+            onClick={retryLinkRead}
+            ref={retryButtonRef}
+            size="small"
+            type="button"
+            variant="outline"
+          >
+            {t("popup.retryTabRead")}
+          </Button>
+        </RowBetween>
+      )}
       <ButtonRow>
         <Button
           data-testid="create-link-qr"

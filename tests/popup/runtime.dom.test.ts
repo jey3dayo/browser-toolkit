@@ -450,7 +450,7 @@ describe("createPopupRuntime", () => {
         );
 
         const runtime = createPopupRuntime();
-        expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
+        expect(await runtime.getActiveTab()).toEqual(Result.succeed({ id: 1 }));
         expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
         expect(Result.isFailure(await runtime.reloadTab(3))).toBe(true);
         expect(chromeStub.tabs.query).toHaveBeenCalledTimes(3);
@@ -496,7 +496,7 @@ describe("createPopupRuntime", () => {
     );
 
     it.each(["chrome://settings", undefined])(
-      "ignores an unsupported active page (%s)",
+      "keeps only the active tab ID when page metadata is unavailable (%s)",
       async (url) => {
         chromeStub.tabs.query.mockImplementation(
           (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
@@ -505,7 +505,7 @@ describe("createPopupRuntime", () => {
           }
         );
         const runtime = createPopupRuntime();
-        expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
+        expect(await runtime.getActiveTab()).toEqual(Result.succeed({ id: 1 }));
         expect(chromeStub.tabs.query).toHaveBeenCalledTimes(1);
       }
     );
@@ -645,7 +645,7 @@ describe("createPopupRuntime", () => {
       );
     });
 
-    it("returns null when the options page is active and no web tab is open", async () => {
+    it("keeps the options tab ID when no Web page is active", async () => {
       chromeStub.tabs.query.mockImplementation(
         (queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
           chromeStub.runtime.lastError = null;
@@ -664,12 +664,8 @@ describe("createPopupRuntime", () => {
       );
 
       const runtime = createPopupRuntime();
-      const result = await runtime.getActiveTab();
-
-      expect(Result.isSuccess(result)).toBe(true);
-      if (Result.isSuccess(result)) {
-        expect(result.value).toBeNull();
-      }
+      expect(await runtime.getActiveTab()).toEqual(Result.succeed({ id: 1 }));
+      expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
     });
 
     it("returns a failure when Chrome storage set reports lastError", async () => {

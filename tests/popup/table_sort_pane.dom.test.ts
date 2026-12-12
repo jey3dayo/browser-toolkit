@@ -459,6 +459,47 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
     ).not.toBeNull();
   });
 
+  it.each([true, false])(
+    "preserves focus when a completed diagnosis removes refresh (button focused: %s)",
+    async (keepRefreshFocused) => {
+      const { dom, chromeStub } = await setupTablePane();
+      const doc = dom.window.document;
+      const refresh = doc.querySelector<HTMLButtonElement>(
+        '[data-testid="focus-diagnostic-refresh"]'
+      );
+      const input = doc.querySelector<HTMLInputElement>(
+        '[data-testid="focus-pattern-input"]'
+      );
+      let reply: ((tabs: unknown[]) => void) | undefined;
+      chromeStub.tabs.query.mockImplementation(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          reply = callback;
+        }
+      );
+      await act(async () => {
+        refresh?.focus();
+        refresh?.click();
+        await flush(dom.window);
+      });
+      expect(doc.activeElement).toBe(refresh);
+      await act(async () => {
+        if (!keepRefreshFocused) {
+          input?.focus();
+        }
+        reply?.([{ id: 10, url: "about:blank" }]);
+        await flush(dom.window);
+      });
+      const description = doc.querySelector(".focus-diagnostic-description");
+      expect(description?.textContent).toContain(
+        "ポップアップを開き直してください"
+      );
+      expect(
+        doc.querySelector('[data-testid="focus-diagnostic-refresh"]')
+      ).toBeNull();
+      expect(doc.activeElement).toBe(keepRefreshFocused ? description : input);
+    }
+  );
+
   it("offers manual sorting while scripting diagnostics are pending", async () => {
     const { dom, chromeStub } = await setupTablePane({
       focusDiagnosisPending: new Promise(() => {}),
