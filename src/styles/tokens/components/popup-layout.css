@@ -99,7 +99,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mbu-radio-root:hover {
+  .mbu-radio-root:hover:not([data-disabled], [aria-disabled="true"]) {
     background: var(--color-surface-hover);
   }
 }

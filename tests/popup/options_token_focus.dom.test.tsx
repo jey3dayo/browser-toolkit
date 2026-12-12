@@ -1,11 +1,19 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OPENAI_MODELS } from "@/constants/models";
 import { PopupApp } from "@/popup/App";
+import {
+  type UseSettingsState,
+  useSettingsState,
+} from "@/popup/panes/settings/useSettingsState";
+import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import { createPopupRuntime } from "@/popup/runtime";
 import { NotionRequestSchema } from "@/schemas/notion";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { flush } from "../helpers/async";
 import { inputValue } from "../helpers/forms";
 import {
@@ -17,6 +25,15 @@ import { createPopupDom } from "../helpers/popupDom";
 (
   globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+function SettingsProbe(
+  props: PopupPaneBaseProps & { observe: (state: UseSettingsState) => void }
+): null {
+  const state = useSettingsState(props);
+  const { observe } = props;
+  useEffect(() => observe(state), [observe, state]);
+  return null;
+}
 
 describe("options surface token focus", () => {
   let dom: JSDOM;
@@ -47,6 +64,38 @@ describe("options surface token focus", () => {
     return root;
   };
 
+  const renderSettingsState = async () => {
+    const runtime = createPopupRuntime();
+    const rootElement = dom.window.document.getElementById("root");
+    if (!rootElement) {
+      throw new Error("missing #root");
+    }
+    const root = createRoot(rootElement);
+    const states: UseSettingsState[] = [];
+    const observe = (snapshot: UseSettingsState) => {
+      states.push(snapshot);
+    };
+    await act(async () =>
+      root.render(
+        <SettingsProbe
+          notify={{ error: vi.fn(), info: vi.fn(), success: vi.fn() }}
+          observe={observe}
+          runtime={runtime}
+        />
+      )
+    );
+    return {
+      read: () => {
+        const state = states.at(-1);
+        if (!state) {
+          throw new Error("missing settings state");
+        }
+        return state;
+      },
+      root,
+    };
+  };
+
   beforeEach(() => {
     vi.resetModules();
   });
@@ -69,6 +118,412 @@ describe("options surface token focus", () => {
       root.unmount();
     });
   });
+
+  it("keeps the user's focus when settings finish loading", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings?focus=token");
+    const reads: ((data: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (data: unknown) => void) => {
+        if (keys.includes("aiProvider")) {
+          reads.push(callback);
+        } else {
+          callback({});
+        }
+      }
+    );
+    const root = await renderOptions();
+    const debug = dom.window.document.querySelector<HTMLButtonElement>(
+      ".settings-pane .mbu-accordion-trigger"
+    );
+    const token = dom.window.document.querySelector<HTMLInputElement>(
+      '[data-testid="ai-token"]'
+    );
+    expect(token?.disabled).toBe(true);
+    expect(debug).not.toBeNull();
+    await act(async () => {
+      debug?.focus();
+      reads[0]?.({ openaiApiToken: "dummy-openai" });
+      await flush(dom.window);
+    });
+
+    expect(token?.disabled).toBe(false);
+    expect(dom.window.document.activeElement).toBe(debug);
+    act(() => root.unmount());
+  });
+
+  it("keeps AI controls disabled after a failed initial read until a retry succeeds", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings?focus=token");
+    const reads: ((data: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (data: unknown) => void) => {
+        if (keys.includes("aiProvider")) {
+          reads.push(callback);
+        } else {
+          callback({});
+        }
+      }
+    );
+    const root = await renderOptions();
+    const page = dom.window.document;
+    const token = page.querySelector<HTMLInputElement>(
+      '[data-testid="ai-token"]'
+    );
+    const clear = page.querySelector<HTMLButtonElement>(
+      '[data-testid="token-clear"]'
+    );
+    const model = page.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-model"]'
+    );
+    const status = page.querySelector(
+      '[data-section="provider"] [role="status"]'
+    );
+    const prompt = page.querySelector<HTMLTextAreaElement>(
+      '[data-testid="custom-prompt"]'
+    );
+    const savePrompt = page.querySelector<HTMLButtonElement>(
+      '[data-testid="prompt-save"]'
+    );
+    const clearPrompt = page.querySelector<HTMLButtonElement>(
+      '[data-testid="prompt-clear"]'
+    );
+    const dark = page.querySelector<HTMLInputElement>(
+      'input[name="theme"][value="dark"]'
+    );
+    expect(status?.textContent).toContain("AI設定を読み込み中");
+
+    await act(async () => {
+      chromeStub.runtime.lastError = { message: "dummy storage error" };
+      reads[0]?.({});
+      chromeStub.runtime.lastError = null;
+      await flush(dom.window);
+    });
+    expect(status?.textContent).toContain(
+      "端末に保存されたAI設定を読み込めませんでした"
+    );
+    expect(status?.textContent).not.toContain("dummy storage error");
+    expect(token?.disabled).toBe(true);
+    expect(clear?.disabled).toBe(true);
+    expect(
+      page.querySelector<HTMLButtonElement>('[data-testid="token-save"]')
+        ?.disabled
+    ).toBe(true);
+    expect(
+      page.querySelector<HTMLButtonElement>('[data-testid="token-test"]')
+        ?.disabled
+    ).toBe(true);
+    expect(
+      page.querySelector('[data-section="token"] .mbu-fieldset-legend')
+        ?.textContent
+    ).toBe("API トークン");
+    expect(page.querySelector('input[name="aiProvider"]:checked')).toBeNull();
+    expect(model?.disabled).toBe(true);
+    expect(prompt?.disabled).toBe(true);
+    expect(savePrompt?.disabled).toBe(true);
+    expect(clearPrompt?.disabled).toBe(true);
+    expect(dark?.disabled).toBe(true);
+    const radio = page.querySelector<HTMLInputElement>(
+      'input[name="aiProvider"][value="anthropic"]'
+    );
+    expect(radio?.disabled).toBe(true);
+    await act(async () => {
+      clear?.click();
+      savePrompt?.click();
+      clearPrompt?.click();
+      dark?.click();
+      prompt?.form?.dispatchEvent(
+        new dom.window.Event("submit", { bubbles: true, cancelable: true })
+      );
+      await flush(dom.window);
+    });
+    expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+
+    const retry = Array.from(
+      page.querySelectorAll<HTMLButtonElement>(
+        '[data-section="provider"] button'
+      )
+    ).find((button) => button.textContent === "再読み込み");
+    expect(retry).toBeDefined();
+    expect(page.activeElement).toBe(retry);
+    await act(async () => {
+      retry?.click();
+      await flush(dom.window);
+    });
+    expect(status?.textContent).toContain("AI設定を読み込み中");
+    expect(page.activeElement).toBe(retry);
+    expect(retry?.getAttribute("aria-disabled")).toBe("true");
+    expect(clear?.disabled).toBe(true);
+    await act(async () => {
+      chromeStub.runtime.lastError = { message: "dummy second failure" };
+      reads[1]?.({});
+      chromeStub.runtime.lastError = null;
+      await flush(dom.window);
+    });
+    expect(status?.textContent).toContain(
+      "端末に保存されたAI設定を読み込めませんでした"
+    );
+    expect(page.activeElement).toBe(retry);
+    expect(retry?.getAttribute("aria-disabled")).toBeNull();
+    expect(prompt?.disabled).toBe(true);
+    await act(async () => retry?.click());
+    await act(async () =>
+      reads[2]?.({
+        aiCustomPrompt: "保存済みの追加指示",
+        aiProvider: "anthropic",
+        anthropicApiToken: "dummy-restored",
+        theme: "dark",
+      })
+    );
+
+    expect(radio?.checked).toBe(true);
+    expect(token?.disabled).toBe(false);
+    expect(token?.value).toBe("dummy-restored");
+    expect(page.activeElement).toBe(token);
+    expect(prompt?.disabled).toBe(false);
+    expect(prompt?.value).toBe("保存済みの追加指示");
+    expect(dark?.checked).toBe(true);
+    expect(status?.textContent).toBe("");
+    act(() => root.unmount());
+  });
+
+  it("rejects direct settings writes in the hook until the first read succeeds", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings");
+    const reads: ((data: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (_keys, callback: (data: unknown) => void) => reads.push(callback)
+    );
+    const { root, read } = await renderSettingsState();
+    await act(async () => {
+      chromeStub.runtime.lastError = { message: "dummy read failure" };
+      reads[0]?.({});
+      chromeStub.runtime.lastError = null;
+      await flush(dom.window);
+    });
+    const state = read();
+    expect(state.settingsStatus).toBe("loadFailed");
+    await act(async () => {
+      state.setCustomPrompt("dummy edit");
+      await state.savePrompt();
+      await state.clearPrompt();
+      await state.saveTheme("dark");
+      await state.saveToken();
+      await state.clearToken();
+      await state.testToken();
+    });
+    expect(read().customPrompt).toBe("");
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
+    expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("rejects direct provider, model, and token writes after a provider mismatch", async () => {
+    mountDom("chrome-extension://test/options.html#pane-settings");
+    chromeStub.runtime.sendMessage
+      .mockImplementationOnce(
+        (_request: unknown, respond: (data: unknown) => void) =>
+          respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+      )
+      .mockImplementationOnce(
+        (_request: unknown, respond: (data: unknown) => void) =>
+          respond(Result.succeed({}))
+      );
+    const { root, read } = await renderSettingsState();
+    const ready = read();
+    expect(ready.settingsStatus).toBe("ready");
+
+    await act(async () => ready.testToken());
+    expect(read().providerMismatch).toBe(true);
+    chromeStub.storage.local.get.mockClear();
+    await act(async () => ready.changeProvider("anthropic"));
+    expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+    expect(read().provider).toBe("openai");
+    await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    await act(async () => {
+      await ready.saveToken();
+      await ready.clearToken();
+    });
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
+
+    await act(async () => read().testToken());
+    expect(read().providerMismatch).toBe(false);
+    await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+
+    await act(async () => read().changeProvider("anthropic"));
+    expect(read().provider).toBe("anthropic");
+    expect(read().model).toBeTruthy();
+    expect(read().modelReloadRequired).toBe(false);
+
+    await act(async () => read().reloadSettings());
+    await act(async () => read().saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    expect(chromeStub.storage.local.set).toHaveBeenCalledWith(
+      { aiModel: OPENAI_MODELS.GPT_6_1_SOL },
+      expect.any(Function)
+    );
+    act(() => root.unmount());
+  });
+
+  it.each(["different provider", "read failure"])(
+    "checks the stored provider before writing a model: %s",
+    async (outcome) => {
+      mountDom("chrome-extension://test/options.html#pane-settings");
+      const replies: ((response: unknown) => void)[] = [];
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_request: unknown, reply: (response: unknown) => void) => {
+          replies.push(reply);
+        }
+      );
+      const { root, read } = await renderSettingsState();
+      const actions: Promise<void>[] = [];
+      act(() => {
+        actions.push(read().testToken());
+      });
+      expect(read().connection.status).toBe("running");
+      chromeStub.storage.local.get.mockImplementationOnce(
+        (_keys: string[], reply: (data: unknown) => void) => {
+          if (outcome === "read failure") {
+            chromeStub.runtime.lastError = {
+              message: "dummy provider read error",
+            };
+          }
+          reply({ aiProvider: "anthropic" });
+          chromeStub.runtime.lastError = null;
+        }
+      );
+
+      await act(async () => read().saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+      expect(chromeStub.storage.local.get).toHaveBeenLastCalledWith(
+        ["aiProvider"],
+        expect.any(Function)
+      );
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      expect(read().providerMismatch).toBe(outcome === "different provider");
+      expect(read().modelSaveFailed).toBe(outcome === "read failure");
+      await act(async () => {
+        replies[0]?.(Result.succeed({}));
+        await Promise.all(actions);
+      });
+      expect(read().connection.status).toBe("idle");
+      act(() => root.unmount());
+    }
+  );
+
+  it.each(["model", "provider"])(
+    "rejects a pending %s write after a local provider change",
+    async (target) => {
+      mountDom("chrome-extension://test/options.html#pane-settings");
+      type StorageListener = (
+        changes: Record<string, chrome.storage.StorageChange>,
+        area: string
+      ) => void;
+      const listeners = new Set<StorageListener>();
+      vi.stubGlobal("chrome", {
+        ...chromeStub,
+        storage: {
+          ...chromeStub.storage,
+          onChanged: {
+            addListener: (listener: StorageListener) => listeners.add(listener),
+            removeListener: (listener: StorageListener) =>
+              listeners.delete(listener),
+          },
+        },
+      });
+      const reads: ((response: unknown) => void)[] = [];
+      const { root, read } = await renderSettingsState();
+      chromeStub.storage.local.get.mockImplementationOnce(
+        (_keys: string[], reply: (response: unknown) => void) =>
+          reads.push(reply)
+      );
+      const emit = (area: string): void => {
+        for (const listener of listeners) {
+          listener(
+            { aiProvider: { newValue: "anthropic", oldValue: "openai" } },
+            area
+          );
+        }
+      };
+
+      const actions: Promise<void>[] = [];
+      act(() => {
+        actions.push(
+          target === "model"
+            ? read().saveModel(OPENAI_MODELS.GPT_6_1_SOL)
+            : read().changeProvider("anthropic")
+        );
+      });
+      expect(read().modelSaving).toBe(target === "model");
+      await act(async () => emit("sync"));
+      expect(read().providerMismatch).toBe(false);
+      await act(async () => emit("local"));
+      expect(read().providerMismatch).toBe(true);
+      expect(read().modelReloadRequired).toBe(true);
+
+      await act(async () => {
+        reads[0]?.({ aiProvider: "openai" });
+        await Promise.all(actions);
+      });
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      expect(read().providerMismatch).toBe(true);
+      expect(read().provider).toBe("openai");
+      expect(read().modelSaving).toBe(false);
+      act(() => root.unmount());
+      expect(listeners.size).toBe(0);
+    }
+  );
+
+  it.each(["signedOut", "failed"])(
+    "focuses the ChatGPT action after the account state becomes %s",
+    async (authStatus) => {
+      mountDom(
+        "chrome-extension://test/options.html#pane-settings?focus=token"
+      );
+      const authReads: ((response: unknown) => void)[] = [];
+      chromeStub.storage.local.get.mockImplementation(
+        (keys: string[], callback: (data: unknown) => void) => {
+          callback(
+            keys.includes("aiProvider") ? { aiProvider: "chatgpt" } : {}
+          );
+        }
+      );
+      chromeStub.runtime.sendMessage.mockImplementation(
+        (request: unknown, callback: (response: unknown) => void) => {
+          if (
+            typeof request === "object" &&
+            request !== null &&
+            "action" in request &&
+            request.action === "chatgptAuthState"
+          ) {
+            authReads.push(callback);
+          } else {
+            callback({});
+          }
+        }
+      );
+      const root = await renderOptions();
+      const page = dom.window.document;
+      const signIn = page.querySelector<HTMLButtonElement>(
+        '[data-testid="chatgpt-sign-in"]'
+      );
+      expect(signIn?.disabled).toBe(true);
+      expect(page.activeElement).not.toBe(signIn);
+
+      await act(async () =>
+        authReads[0]?.(
+          Result.succeed({
+            email: null,
+            errorMessage: null,
+            status: authStatus,
+          })
+        )
+      );
+
+      expect(signIn?.disabled).toBe(false);
+      expect(page.activeElement).toBe(signIn);
+      act(() => root.unmount());
+    }
+  );
 
   it.each([
     { focus: "notion-token", selector: '[data-testid="notion-token"]' },

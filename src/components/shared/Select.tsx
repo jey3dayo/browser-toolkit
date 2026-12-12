@@ -43,6 +43,7 @@ export type SelectProps = Omit<
 > &
   VariantProps<typeof selectTriggerVariants> & {
     ariaDescribedBy?: string;
+    ariaDisabled?: boolean;
     ariaInvalid?: boolean;
     ariaLabel?: string;
     ariaLabelledBy?: string;
@@ -118,6 +119,7 @@ function SelectEntries({
 
 export function Select({
   ariaDescribedBy,
+  ariaDisabled,
   ariaInvalid,
   ariaLabel,
   ariaLabelledBy,
@@ -141,6 +143,7 @@ export function Select({
     >
       <BaseSelect.Trigger
         aria-describedby={ariaDescribedBy}
+        aria-disabled={ariaDisabled}
         aria-invalid={ariaInvalid}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}

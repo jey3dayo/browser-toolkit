@@ -8,14 +8,24 @@ import { Input, InputWithIcon } from "@/components/shared/Input";
 import { Toggle } from "@/components/shared/Toggle";
 import { t } from "@/i18n";
 import {
+  SettingsConnectionStatus,
   SettingsPaneCard,
   SettingsTokenActionRow,
 } from "@/popup/panes/settings/SettingsPaneLayout";
+import type { ConnectionTest } from "@/popup/panes/settings/useSettingsState";
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
+import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type SettingsTokenSectionProps = {
+  busy: boolean;
+  disabled: boolean;
+  testDisabled: boolean;
+  writeDisabled: boolean;
+  writePending: boolean;
+  connection: ConnectionTest;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
+  providerKnown: boolean;
   token: string;
   setToken: (value: string) => void;
   showToken: boolean;
@@ -28,8 +38,15 @@ export type SettingsTokenSectionProps = {
 };
 
 export function SettingsTokenSection({
+  busy,
+  disabled,
+  testDisabled,
+  writeDisabled,
+  writePending,
+  connection,
   provider,
   providerConfigs,
+  providerKnown,
   token,
   setToken,
   showToken,
@@ -40,31 +57,41 @@ export function SettingsTokenSection({
   clearToken,
   testToken,
 }: SettingsTokenSectionProps): React.JSX.Element {
-  const handleSaveToken = useCallback(() => {
-    saveToken().catch(() => {});
-  }, [saveToken]);
-
-  const handleTestToken = useCallback(() => {
-    testToken().catch(() => {});
-  }, [testToken]);
-
-  const handleClearToken = useCallback(() => {
-    clearToken().catch(() => {});
-  }, [clearToken]);
+  const testRunning = connection.status === "running";
+  const visibilityLabel = t(
+    showToken ? "settings.hideToken" : "settings.showToken"
+  );
+  const handleSaveToken = useCallback(
+    () => ignoreRejection(saveToken(), "save AI settings token"),
+    [saveToken]
+  );
+  const handleTestToken = useCallback(
+    () => ignoreRejection(testToken(), "test AI settings connection"),
+    [testToken]
+  );
+  const handleClearToken = useCallback(
+    () => ignoreRejection(clearToken(), "clear AI settings token"),
+    [clearToken]
+  );
 
   return (
-    <SettingsPaneCard section="token">
+    <SettingsPaneCard busy={busy} section="token">
       <Form onFormSubmit={handleSaveToken} variant="stack">
         <Fieldset
-          legend={t("settings.apiToken", {
-            provider: providerConfigs[provider].label,
-          })}
+          legend={
+            providerKnown
+              ? t("settings.apiToken", {
+                  provider: providerConfigs[provider].label,
+                })
+              : t("settings.apiTokenGeneric")
+          }
           spacing="stack"
         >
           <Field htmlFor={tokenInputId} label={t("settings.token")}>
             <InputWithIcon>
               <Input
                 data-testid="ai-token"
+                disabled={disabled}
                 id={tokenInputId}
                 onValueChange={setToken}
                 ref={tokenInputRef}
@@ -75,15 +102,12 @@ export function SettingsTokenSection({
               />
               <Toggle
                 aria-controls={tokenInputId}
-                aria-label={
-                  showToken ? t("settings.hideToken") : t("settings.showToken")
-                }
+                aria-label={visibilityLabel}
                 data-testid="token-visible"
+                disabled={disabled}
                 onPressedChange={setShowToken}
                 pressed={showToken}
-                title={
-                  showToken ? t("settings.hideToken") : t("settings.showToken")
-                }
+                title={visibilityLabel}
                 type="button"
                 variant="icon"
               >
@@ -102,16 +126,20 @@ export function SettingsTokenSection({
           tone="primary"
         >
           <Button
+            aria-disabled={writePending || undefined}
             data-testid="token-save"
-            onClick={handleSaveToken}
+            disabled={disabled || writeDisabled}
+            onClick={writePending ? undefined : handleSaveToken}
             type="button"
             variant="primary"
           >
             {t("common.save")}
           </Button>
           <Button
+            aria-disabled={testRunning || undefined}
             data-testid="token-test"
-            onClick={handleTestToken}
+            disabled={disabled || (testDisabled && !testRunning)}
+            onClick={testRunning ? undefined : handleTestToken}
             type="button"
             variant="outline"
           >
@@ -122,8 +150,10 @@ export function SettingsTokenSection({
             tone="danger"
           >
             <Button
+              aria-disabled={writePending || undefined}
               data-testid="token-clear"
-              onClick={handleClearToken}
+              disabled={disabled || writeDisabled}
+              onClick={writePending ? undefined : handleClearToken}
               type="button"
               variant="danger"
             >
@@ -131,6 +161,7 @@ export function SettingsTokenSection({
             </Button>
           </SettingsTokenActionRow>
         </SettingsTokenActionRow>
+        <SettingsConnectionStatus connection={connection} />
       </Form>
     </SettingsPaneCard>
   );

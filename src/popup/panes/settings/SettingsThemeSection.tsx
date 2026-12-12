@@ -2,17 +2,17 @@ import { useCallback } from "react";
 import { RadioFieldset } from "@/components/shared/RadioFieldset";
 import { t } from "@/i18n";
 import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
-import { applyTheme, isTheme, type Theme } from "@/ui/theme";
+import { isTheme, type Theme } from "@/ui/theme";
 
 export type SettingsThemeSectionProps = {
   theme: Theme;
-  setTheme: (value: Theme) => void;
+  disabled: boolean;
   saveTheme: (value: Theme) => Promise<void>;
 };
 
 export function SettingsThemeSection({
   theme,
-  setTheme,
+  disabled,
   saveTheme,
 }: SettingsThemeSectionProps): React.JSX.Element {
   const handleValueChange = useCallback(
@@ -20,16 +20,15 @@ export function SettingsThemeSection({
       if (!isTheme(value)) {
         return;
       }
-      setTheme(value);
-      applyTheme(value, document);
       saveTheme(value).catch(() => {});
     },
-    [setTheme, saveTheme]
+    [saveTheme]
   );
 
   return (
     <SettingsPaneCard section="theme">
       <RadioFieldset
+        disabled={disabled}
         groups={[
           {
             options: [

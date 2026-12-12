@@ -276,8 +276,8 @@ const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
     { action: "summarizeEvent", target: CONTENT_SCRIPT_PAGE_TARGET },
   ],
   testAiToken: [
-    { action: "testAiToken" },
-    { action: "testAiToken", token: "dummy-token" },
+    { action: "testAiToken", provider: "chatgpt" },
+    { action: "testAiToken", provider: "anthropic", token: "dummy-token" },
   ],
   testOpenAiToken: [
     { action: "testOpenAiToken" },
@@ -352,8 +352,10 @@ const INVALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
     { action: "summarizeEvent", extra: true, target: PAGE_TARGET },
   ],
   testAiToken: [
-    { action: "testAiToken", token: 1 },
-    { action: "testAiToken", extra: true },
+    { action: "testAiToken", token: "dummy-token" },
+    { action: "testAiToken", provider: "unknown" },
+    { action: "testAiToken", provider: "openai", token: 1 },
+    { action: "testAiToken", extra: true, provider: "openai" },
   ],
   testOpenAiToken: [
     { action: "testOpenAiToken", token: {} },

@@ -380,6 +380,40 @@ input[type="checkbox"] {
   line-height: 1.55;
 }
 
+.settings-pane-card .hint.hint--danger {
+  color: var(--color-danger);
+}
+
+.settings-operation-status {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  min-block-size: 1.55em;
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.settings-provider-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-sm);
+  align-items: center;
+  min-block-size: 3lh;
+}
+
+.settings-provider-status .settings-operation-status {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.settings-pane-card[data-section="model"]
+  .mbu-select-trigger[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: var(--button-disabled-opacity);
+}
+
 .settings-pane-card .button-row {
   flex-wrap: wrap;
   gap: 8px;
@@ -403,9 +437,20 @@ input[type="checkbox"] {
 }
 
 .settings-pane-card .checkbox-inline:hover,
-.settings-pane-card .mbu-radio-label:hover {
+.settings-pane-card
+  .mbu-radio-label:hover:not(
+    [data-disabled],
+    [aria-disabled="true"] *,
+    :has([data-disabled], [aria-disabled="true"])
+  ) {
   color: var(--text);
   background: none;
+}
+
+.settings-pane-card [aria-disabled="true"] .mbu-radio-label,
+.settings-pane-card
+  .mbu-radio-label:has([data-disabled], [aria-disabled="true"]) {
+  cursor: not-allowed;
 }
 
 .settings-pane-card .checkbox-inline:has(input:checked),

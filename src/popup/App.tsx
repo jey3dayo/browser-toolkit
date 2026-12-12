@@ -112,7 +112,6 @@ export function PopupApp({
   if (isHomeActive && !hasOpenedHome) {
     setHasOpenedHome(true);
   }
-  const tokenInputRef = useRef<HTMLInputElement | null>(null);
   const notionNavigationGuard = useRef<((proceed: () => void) => void) | null>(
     null
   );
@@ -232,17 +231,6 @@ export function PopupApp({
   useEffect(() => {
     replaceHashSafely(window, `#${tabValue}`);
   }, [tabValue]);
-
-  useEffect(() => {
-    if (
-      surface !== "options" ||
-      tabValue !== "pane-settings" ||
-      focusRequest?.target !== "token"
-    ) {
-      return;
-    }
-    tokenInputRef.current?.focus();
-  }, [focusRequest, surface, tabValue]);
 
   const currentNavigationItem = getNavigationItems(surface).find(
     (navigationItem) => navigationItem.id === tabValue
@@ -368,7 +356,12 @@ export function PopupApp({
                   <SettingsPane
                     notify={notifications.notify}
                     runtime={runtime}
-                    tokenInputRef={tokenInputRef}
+                    tokenFocusRequest={
+                      tabValue === "pane-settings" &&
+                      focusRequest?.target === "token"
+                        ? focusRequest
+                        : null
+                    }
                   />
                 </TabsPanel>
               </>
