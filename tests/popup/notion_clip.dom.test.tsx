@@ -2601,6 +2601,66 @@ describe("Notion existing page detection", () => {
   });
 
   it.each([
+    { beforeSwitch: true, timing: "before leaving" },
+    { beforeSwitch: false, timing: "while away" },
+  ])(
+    "focuses only the existing-page button on return when the overwrite outcome became unknown $timing",
+    async ({ beforeSwitch }) => {
+      const pending = deferred<unknown>();
+      const { runtime } = await openDetectingClip(
+        () => Result.succeed(FOUND),
+        () => pending.promise
+      );
+      const setPaneActive = async (isActive: boolean) => {
+        await act(async () => {
+          root.render(
+            <NotionPane
+              isActive={isActive}
+              navigate={navigate}
+              notify={notify}
+              runtime={runtime}
+              surface="popup"
+            />
+          );
+          await flush(dom.window);
+        });
+      };
+      const finishOverwrite = async () => {
+        await act(async () => {
+          pending.complete(Result.fail({ kind: "unknown-outcome" }));
+          await flush(dom.window);
+        });
+      };
+      await clickSave();
+      await click("上書きする");
+      if (beforeSwitch) {
+        await finishOverwrite();
+      }
+      await setPaneActive(false);
+      const search = focusSearchStandIn();
+      if (!beforeSwitch) {
+        await finishOverwrite();
+      }
+      expect(pageText()).toContain(UNKNOWN_OVERWRITE);
+      expect(dom.window.document.activeElement).toBe(search);
+
+      const focusTargets: (EventTarget | null)[] = [];
+      const recordFocus = (event: FocusEvent) =>
+        focusTargets.push(event.target);
+      dom.window.document.addEventListener("focusin", recordFocus);
+      try {
+        await setPaneActive(true);
+      } finally {
+        dom.window.document.removeEventListener("focusin", recordFocus);
+        search.remove();
+      }
+      const open = getButton("既存ページを開く");
+      expect(dom.window.document.activeElement).toBe(open);
+      expect(focusTargets).toEqual([open]);
+    }
+  );
+
+  it.each([
     {
       error: { kind: "update-forbidden", status: 403 },
       message:

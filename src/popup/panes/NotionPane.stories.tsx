@@ -516,15 +516,17 @@ export const ImageSourceFields: Story = {
   },
 };
 
-async function expectClipFocusRing(control: HTMLElement) {
+async function expectClipFocusRing(
+  control: HTMLElement,
+  ring: HTMLElement = control
+) {
   await expect(control).toHaveFocus();
   await expect(control.matches(":focus-visible")).toBe(true);
-  const { outlineStyle, outlineWidth, outlineOffset } =
-    getComputedStyle(control);
+  const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(ring);
   await expect(outlineStyle).toBe("solid");
   await expect(outlineWidth).toBe("2px");
   await expect(outlineOffset).toBe("2px");
-  await expect(outlineContrast(control)).toBeGreaterThanOrEqual(3);
+  await expect(outlineContrast(ring)).toBeGreaterThanOrEqual(3);
 }
 
 export const ClipFieldFocus: Story = {
@@ -597,6 +599,7 @@ export const ImageSourceFieldLoadFailed: Story = {
     const file = within(row).getByText(NO_FILE_PREVIEW);
     await expect(file).toBeVisible();
     await expect(file).toHaveAttribute("title", STORY_BROKEN_IMAGE);
+    const { offsetLeft, offsetTop } = change;
     await expect(change).toHaveAccessibleDescription(IMAGE_LOAD_FAILED);
     await userEvent.click(change);
     const input = canvas.getByRole("textbox", { name: "アイコン" });
@@ -612,6 +615,9 @@ export const ImageSourceFieldLoadFailed: Story = {
       ).toHaveAccessibleDescription("画像を表示しています。");
     });
     await expect(within(row).queryByText(NO_FILE_PREVIEW)).toBeNull();
+    const loadedChange = canvas.getByRole("button", { name: "アイコンを変更" });
+    await expect(loadedChange.offsetLeft).toBe(offsetLeft);
+    await expect(loadedChange.offsetTop).toBe(offsetTop);
   },
 };
 
@@ -737,6 +743,33 @@ const choiceForm: NotionForm = {
     { propertyId: "status", source: "none", type: "status" },
     { propertyId: "pinned", source: "none", type: "checkbox" },
   ],
+};
+
+export const MultiSelectClipFocus: Story = {
+  args: {
+    ...storyArgs("success"),
+    runtime: createNotionStoryRuntime("success", choiceSchema, choiceForm),
+  },
+  globals: { theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await selectForm(canvas);
+    const title = canvas.getByRole("textbox", { name: TITLE_COLUMN });
+    await tabTo(title);
+    await expectClipFocusRing(title);
+    const tags = canvas.getByRole("combobox", { name: "Tags" });
+    await tabTo(tags);
+    const frame = required(
+      tags.closest<HTMLElement>(".mbu-choice-select-chips"),
+      "multi-select frame"
+    );
+    await expectClipFocusRing(tags, frame);
+  },
+};
+
+export const MultiSelectClipFocusDark: Story = {
+  ...MultiSelectClipFocus,
+  globals: { theme: "dark" },
 };
 
 export const SearchableTags: Story = {

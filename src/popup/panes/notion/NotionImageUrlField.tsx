@@ -194,41 +194,47 @@ function ImageUrlPreview({
   value: string;
 }): React.JSX.Element {
   const watchImage = useImageEvents(onFail, onLoad);
-  const fileName = kind === "files" && fallback ? filePreviewName(value) : "";
+  const thumbnail = (
+    <Button
+      aria-hidden="true"
+      className="notion-image-url-thumb notion-clip-focus-ring"
+      data-kind={kind}
+      data-state={fallback ? "empty" : "image"}
+      disabled={disabled}
+      onClick={onOpen}
+      onMouseDown={keepFocus}
+      tabIndex={-1}
+      title={fallback?.reason}
+      type="button"
+    >
+      {fallback ? (
+        fallback.text
+      ) : (
+        <img
+          alt=""
+          data-loaded={loaded ? "" : undefined}
+          height={THUMB_HEIGHT}
+          ref={watchImage}
+          referrerPolicy="no-referrer"
+          src={source}
+          width={THUMB_WIDTH}
+        />
+      )}
+    </Button>
+  );
+  if (kind === "cover") {
+    return thumbnail;
+  }
+  const fileName = fallback ? filePreviewName(value) : "";
   return (
-    <>
-      <Button
-        aria-hidden="true"
-        className="notion-image-url-thumb notion-clip-focus-ring"
-        data-kind={kind}
-        data-state={fallback ? "empty" : "image"}
-        disabled={disabled}
-        onClick={onOpen}
-        onMouseDown={keepFocus}
-        tabIndex={-1}
-        title={fallback?.reason}
-        type="button"
-      >
-        {fallback ? (
-          fallback.text
-        ) : (
-          <img
-            alt=""
-            data-loaded={loaded ? "" : undefined}
-            height={THUMB_HEIGHT}
-            ref={watchImage}
-            referrerPolicy="no-referrer"
-            src={source}
-            width={THUMB_WIDTH}
-          />
-        )}
-      </Button>
+    <div className="notion-file-preview">
+      {thumbnail}
       {fileName ? (
         <span className="notion-file-preview-name" title={value}>
           {t("notionPane.imageUrl.noFilePreview", { name: fileName })}
         </span>
       ) : null}
-    </>
+    </div>
   );
 }
 
