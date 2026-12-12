@@ -21,6 +21,7 @@ import { useActions } from "@/popup/panes/actions/useActions";
 import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import { SyncListPane } from "@/popup/panes/SyncListPane";
 import type { PopupRuntime } from "@/popup/runtime";
+import { persistWithRollback } from "@/popup/utils/persist";
 import type { Notifier } from "@/ui/toast";
 
 export type ActionsPaneProps = {
@@ -93,13 +94,16 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
 
   const handleReorder = useCallback(
     async (reorderedActions: ContextAction[]): Promise<void> => {
-      await persistActionsUpdate(
-        reorderedActions,
-        t("actions.reorder.saved"),
-        t("actions.reorder.saveFailed")
-      );
+      await persistWithRollback({
+        applyNext: () => setActions(reorderedActions),
+        onFailure: () => props.notify.error(t("actions.reorder.saveFailed")),
+        onSuccess: () => props.notify.success(t("actions.reorder.saved")),
+        persist: () =>
+          props.runtime.storageSyncSet({ contextActions: reorderedActions }),
+        rollback: () => setActions(actions),
+      });
     },
-    [persistActionsUpdate]
+    [actions, props.notify, props.runtime, setActions]
   );
 
   const handleRunAction = useCallback(

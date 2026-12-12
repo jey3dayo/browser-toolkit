@@ -318,7 +318,7 @@ describe("popup templates state inventory (characterization)", () => {
     });
   });
 
-  it("rolls back the view and notifies failure when the save fails", async () => {
+  it("keeps a failed new template draft and adds it once on retry", async () => {
     const initial = createInitialTemplates();
     const storageStub = createSyncStorageStub({
       textTemplates: initial,
@@ -328,7 +328,9 @@ describe("popup templates state inventory (characterization)", () => {
       dom,
       notify,
       storageStub,
-      storageSyncSet: async () => Result.fail("save failed"),
+      storageSyncSet: vi
+        .fn(storageStub.set)
+        .mockResolvedValueOnce(Result.fail("save failed")),
     });
 
     await act(async () => {
@@ -346,6 +348,20 @@ describe("popup templates state inventory (characterization)", () => {
     expect(notify.success).not.toHaveBeenCalled();
     expect(storageStub.store.textTemplates).toEqual(initial);
     expect(output.current?.templates).toEqual(initial);
+    expect(output.current?.editingId).toBe("new");
+    expect(output.current?.titleInput).toBe("added");
+    expect(output.current?.contentInput).toBe("added body");
+
+    await act(async () => {
+      await output.current?.saveEdit();
+      await flush(dom.window);
+    });
+
+    const expected = [...initial, template("added")];
+    expect(storageStub.store.textTemplates).toEqual(expected);
+    expect(output.current?.templates).toEqual(expected);
+    expect(output.current?.editingId).toBeNull();
+    expect(notify.success).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await root.unmount();

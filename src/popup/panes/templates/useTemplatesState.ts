@@ -240,13 +240,13 @@ export function useTemplatesState(params: {
       return {
         applyNext: () => {
           setTemplates(next);
-          cancelEdit();
         },
         next,
         onFailure: () => {
           notify.error(t("templatesPane.errors.saveFailed"));
         },
         onSuccess: () => {
+          cancelEdit();
           notify.success(nextResult.value.successMessage);
         },
       };

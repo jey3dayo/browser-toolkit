@@ -1,8 +1,8 @@
+import { Result } from "@praha/byethrow";
 import { useCallback, useState } from "react";
 import type { ContextAction, ContextActionKind } from "@/context_actions";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
-import { persistWithRollback } from "@/popup/utils/persist";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import type { Notifier } from "@/ui/toast";
 
@@ -101,32 +101,25 @@ export function useActionEditor(params: {
       title,
     };
 
-    const previous = params.actions;
     const nextActions = editor.id
       ? params.actions.map((action) =>
           action.id === editor.id ? next : action
         )
       : [...params.actions, next];
 
-    await persistWithRollback({
-      applyNext: () => {
-        params.setActions(nextActions);
-        setEditor((current) => ({ ...current, id: nextId }));
-      },
-      onFailure: () => {
-        params.notify.error(t("actions.errors.saveFailed"));
-      },
-      onSuccess: () => {
-        params.notify.success(t("actions.success.saved"));
-      },
-      persist: () =>
-        params.runtime.storageSyncSet({
-          contextActions: nextActions,
-        }),
-      rollback: () => {
-        params.setActions(previous);
-      },
+    const result = await params.runtime.storageSyncSet({
+      contextActions: nextActions,
     });
+    if (Result.isFailure(result)) {
+      params.notify.error(t("actions.errors.saveFailed"));
+      return;
+    }
+
+    params.setActions(nextActions);
+    setEditor((current) =>
+      current.id === editor.id ? { ...current, id: nextId } : current
+    );
+    params.notify.success(t("actions.success.saved"));
   }, [
     editor,
     params.actions,
