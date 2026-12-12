@@ -104,7 +104,12 @@ export function NotionTextField({
       {hint ? <Hint id={hintId}>{hint}</Hint> : null}
       {supplement}
       {error ? (
-        <Hint className="hint--danger" id={errorId} role="alert">
+        <Hint
+          className="hint--danger"
+          data-notion-save-target={id}
+          id={errorId}
+          role="alert"
+        >
           {error}
         </Hint>
       ) : null}
@@ -152,6 +157,7 @@ export function AdditionalNotionField({
   const validation = {
     "aria-describedby": errorId,
     "aria-invalid": error ? true : undefined,
+    "data-notion-save-target": error ? id : undefined,
   };
 
   const changeText = useCallback(

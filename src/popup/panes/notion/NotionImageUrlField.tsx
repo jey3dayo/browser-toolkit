@@ -238,6 +238,10 @@ function ImageUrlPreview({
   );
 }
 
+function imageControlId(id: string, editing: boolean): string {
+  return `${id}-${editing ? "input" : "change"}`;
+}
+
 export function NotionImageUrlField({
   disabled,
   error,
@@ -285,6 +289,7 @@ export function NotionImageUrlField({
 
   const errorId = `${id}-error`;
   const reasonId = `${id}-reason`;
+  const controlId = imageControlId(id, editing);
   const source = thumbnailSource(value);
   const fallback = previewFallback(kind, value, source, failed, missing);
   const buttonNames = imageFieldButtonNames(kind, label);
@@ -303,7 +308,7 @@ export function NotionImageUrlField({
 
   return (
     <Field
-      htmlFor={editing ? `${id}-input` : undefined}
+      htmlFor={editing ? controlId : undefined}
       label={<NotionFieldLabel icon={icon} marked={required} name={label} />}
     >
       {editing ? (
@@ -314,7 +319,7 @@ export function NotionImageUrlField({
               aria-invalid={error ? true : undefined}
               className="notion-clip-focus-ring"
               disabled={disabled}
-              id={`${id}-input`}
+              id={controlId}
               maxLength={NOTION_TEXT_LIMIT}
               onKeyDown={onEscape}
               onValueChange={change}
@@ -356,9 +361,11 @@ export function NotionImageUrlField({
           />
           <Button
             aria-describedby={described || undefined}
+            aria-invalid={Boolean(error)}
             aria-label={buttonNames.change}
             className="notion-clip-focus-ring"
             disabled={disabled}
+            id={controlId}
             onClick={open}
             ref={trigger}
             size="small"
@@ -376,7 +383,12 @@ export function NotionImageUrlField({
       )}
       {supplement}
       {error ? (
-        <Hint className="hint--danger" id={errorId} role="alert">
+        <Hint
+          className="hint--danger"
+          data-notion-save-target={controlId}
+          id={errorId}
+          role="alert"
+        >
           {error}
         </Hint>
       ) : null}

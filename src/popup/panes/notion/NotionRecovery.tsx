@@ -10,6 +10,7 @@ import { awaitsRememberedTarget, type ClipView } from "./notionClipState";
 
 type RecoveryProps = {
   error: NotionError;
+  id?: string;
   manageForms: () => void;
   openTokenSettings: () => void;
   retry?: () => void;
@@ -18,6 +19,7 @@ type RecoveryProps = {
 
 export function NotionRecovery({
   error,
+  id,
   manageForms,
   openTokenSettings,
   retry,
@@ -30,7 +32,7 @@ export function NotionRecovery({
     error.kind === "not-found" ||
     error.kind === "unavailable-destination";
   return (
-    <Stack spacing="small">
+    <Stack id={id} spacing="small" tabIndex={id ? -1 : undefined}>
       <NotionErrorNotice error={error} />
       <ButtonRow>
         {settings ? (

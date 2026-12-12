@@ -15,6 +15,7 @@ import {
   NotionTextField,
 } from "@/popup/panes/notion/NotionPropertyInputs";
 import type { NotionClipDraft } from "@/popup/panes/notion/notionClipInput";
+import type { EditingClip } from "@/popup/panes/notion/notionClipState";
 import type { NotionPropertyErrors } from "@/popup/panes/notion/notionPropertyValues";
 import type {
   NotionCreatePageInput,
@@ -42,7 +43,7 @@ type NotionPropertyFieldsProps = {
   urlPropertyId?: string;
   input: NotionCreatePageInput;
   onChange: (input: NotionCreatePageInput) => void;
-  errors?: NotionPropertyErrors;
+  errors?: EditingClip["fields"];
   disabled?: boolean;
   onCreateOption?: AdditionalFieldProps["onCreateOption"];
   required?: boolean;
@@ -50,7 +51,7 @@ type NotionPropertyFieldsProps = {
 };
 
 type AdditionalSection = {
-  expanded: boolean;
+  expanded: boolean | NotionPropertyErrors;
   key: string;
   revealedIds: ReadonlySet<string>;
 };
@@ -212,6 +213,15 @@ function NotionAdditionalFields({
     key: sectionKey,
     revealedIds: new Set(mustShowIds),
   }));
+  const collapsed = additional.filter(
+    ({ id: propertyId }) =>
+      !(assignedIds.has(propertyId) || messages.has(propertyId))
+  );
+  const revealCollapsed =
+    errors?.submitted &&
+    section.expanded !== true &&
+    section.expanded !== errors &&
+    collapsed.some((property) => errors.properties.has(property.id));
   if (section.key !== sectionKey) {
     setSection({
       expanded: false,
@@ -219,10 +229,12 @@ function NotionAdditionalFields({
       revealedIds: new Set(mustShowIds),
     });
   } else if (
+    revealCollapsed ||
     mustShowIds.some((propertyId) => !section.revealedIds.has(propertyId))
   ) {
     setSection({
       ...section,
+      expanded: revealCollapsed || section.expanded,
       revealedIds: new Set([...section.revealedIds, ...mustShowIds]),
     });
   }
@@ -233,18 +245,14 @@ function NotionAdditionalFields({
           section.revealedIds.has(propertyId))) ||
       (!assignedIds.has(propertyId) && messages.has(propertyId))
   );
-  const collapsed = additional.filter(
-    ({ id: propertyId }) =>
-      !(assignedIds.has(propertyId) || messages.has(propertyId))
-  );
-  const collapsedHasError = collapsed.some((property) =>
-    errors?.properties.has(property.id)
-  );
-  const showCollapsed = section.expanded || collapsedHasError;
+  const showCollapsed = section.expanded === true;
   const toggleCollapsed = useCallback(
     () =>
-      setSection((current) => ({ ...current, expanded: !current.expanded })),
-    []
+      setSection((current) => ({
+        ...current,
+        expanded: current.expanded === true ? (errors ?? false) : true,
+      })),
+    [errors]
   );
   const changeAdditional = useCallback(
     (next: NotionPropertyValue) =>

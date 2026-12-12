@@ -39,6 +39,12 @@ export function useNotionClipRefresh({
       return false;
     }
     const { draft } = view;
+    const fail = (error: NotionError) =>
+      setView(
+        !view.existing && view.error?.kind === "conflict"
+          ? { ...view, rejection: error }
+          : { ...view, error }
+      );
     const request = serial.current;
     busy.current = true;
     setView({
@@ -52,10 +58,7 @@ export function useNotionClipRefresh({
       }
       const selected = currentForm({ formId: draft.form.id, local: stored });
       if (!selected) {
-        const error: NotionError = {
-          kind: stored.status === "error" ? "storage" : "stale-form",
-        };
-        setView({ ...view, draft, error });
+        fail({ kind: stored.status === "error" ? "storage" : "stale-form" });
         return false;
       }
       const schema = await readNotionClipSchema(runtime, selected, true);
@@ -63,7 +66,7 @@ export function useNotionClipRefresh({
         return false;
       }
       if (Result.isFailure(schema)) {
-        setView({ ...view, draft, error: schema.error });
+        fail(schema.error);
         if (schema.error.kind === "token-missing") {
           guardToken();
         }

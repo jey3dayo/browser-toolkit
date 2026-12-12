@@ -328,6 +328,40 @@ describe("Notion clip pane", () => {
       expect(extraLabels()).toEqual(["項目A", "項目B", "項目D"]);
     });
 
+    it("keeps an automatically opened field focused after its error clears", async () => {
+      const { runtime } = runtimeFor(FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("さらに5件のフィールド");
+      await edit("項目A", "invalid");
+      await click("フィールドを閉じる");
+      await clickSave();
+      const input = getInput("項目A");
+
+      await edit("項目A", "https://example.test/corrected");
+
+      expect(dom.window.document.activeElement).toBe(input);
+      expect(input.value).toBe("https://example.test/corrected");
+      await click("フィールドを閉じる");
+      expect(extraLabels()).toEqual([]);
+    });
+
+    it("lets the user close an invalid extra field and reopens it on another save", async () => {
+      const { runtime } = runtimeFor(FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("さらに5件のフィールド");
+      await edit("項目A", "invalid");
+      await click("フィールドを閉じる");
+      await clickSave();
+      await click("フィールドを閉じる");
+
+      expect(extraLabels()).toEqual([]);
+      await clickSave();
+      expect(dom.window.document.activeElement).toBe(getInput("項目A"));
+      expect(getInput("項目A").value).toBe("invalid");
+    });
+
     it("blocks saving until a required column has a value, then saves it", async () => {
       const { requests, runtime } = runtimeFor({
         ...FORM,
@@ -1312,6 +1346,118 @@ describe("Notion clip pane", () => {
     ]);
   });
 
+  it("reloads after a new save conflicts and keeps the inputs that still fit", async () => {
+    const form: NotionForm = {
+      ...FORM,
+      fieldSources: [
+        { propertyId: "reference", source: "none", type: "url" },
+        { propertyId: "removed", source: "none", type: "url" },
+      ],
+    };
+    const columns: NotionDatabaseSchema["properties"] = [
+      { id: "reference", name: "出典", type: "url" },
+      { id: "removed", name: "旧リンク", type: "url" },
+    ];
+    let conflicted = false;
+    const { requests, runtime } = testRuntime({
+      forms: [form],
+      respond: (request) => {
+        if (request.action === "notionGetDatabaseSchema") {
+          return Result.succeed(
+            schema(
+              request.dataSourceId,
+              conflicted
+                ? columns.filter(({ id }) => id !== "removed")
+                : columns
+            )
+          );
+        }
+        conflicted = true;
+        return Result.fail({ kind: "conflict", status: 409 });
+      },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "保存前の編集");
+    await edit("出典", "https://example.test/reference");
+    await edit("旧リンク", "https://example.test/old");
+    await clickSave();
+    await click("フォームを再読み込み");
+
+    expect(getInput("Title").value).toBe("保存前の編集");
+    expect(getInput("出典").value).toBe("https://example.test/reference");
+    const review = [...dom.window.document.querySelectorAll('[role="status"]')]
+      .map((notice) => notice.textContent)
+      .filter((message) =>
+        message?.includes("フォームで割当を見直してください。")
+      );
+    expect(review).toEqual([expect.stringContaining("旧リンク")]);
+    expect(dom.window.document.activeElement?.textContent).toBe(
+      "保存先の項目が変更されました。入力内容を見直してください。"
+    );
+    expect(pageCreates(requests)).toHaveLength(1);
+  });
+
+  it("returns focus to the reload button when reloading after a conflict fails", async () => {
+    const { requests, runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionGetDatabaseSchema") {
+          return Result.fail({ kind: "conflict", status: 409 });
+        }
+        return request.refresh
+          ? Result.fail({ kind: "network" })
+          : Result.succeed(schema(request.dataSourceId));
+      },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "残す入力");
+    await clickSave();
+    await click("フォームを再読み込み");
+
+    expect(dom.window.document.activeElement).toBe(
+      getButton("フォームを再読み込み")
+    );
+    expect(dom.window.document.body.textContent).toContain(
+      "Notion に接続できませんでした。"
+    );
+    expect(getInput("Title").value).toBe("残す入力");
+    expect(pageCreates(requests)).toHaveLength(1);
+  });
+
+  it("ignores focus from a save blocked during form reload", async () => {
+    const pending = deferred<unknown>();
+    const { requests, runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionGetDatabaseSchema") {
+          return Result.fail({ kind: "conflict", status: 409 });
+        }
+        return request.refresh
+          ? pending.promise
+          : Result.succeed(schema(request.dataSourceId));
+      },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await clickSave();
+    await click("フォームを再読み込み");
+    const save = saveButton();
+    save.focus();
+    await act(async () => {
+      save.form?.requestSubmit();
+      await flush(dom.window);
+    });
+    const search = focusSearchStandIn();
+    await act(async () => {
+      pending.complete(Result.fail({ kind: "network" }));
+      await flush(dom.window);
+    });
+
+    expect(dom.window.document.activeElement).toBe(search);
+    expect(pageCreates(requests)).toHaveLength(1);
+    search.remove();
+  });
+
   it("blocks a save when the form's URL column no longer exists", async () => {
     const { runtime, requests } = testRuntime({
       forms: [{ ...FORM, urlPropertyId: "removed" }],
@@ -1605,15 +1751,14 @@ describe("Notion clip pane", () => {
       expect(fileThumbnail("アイコン").querySelector("img")).toBeNull();
       await clickSave();
       expect(pageCreates(requests)).toHaveLength(0);
-      const change = getButton("アイコンを変更");
+      const input = getInput("アイコン");
       const descriptions =
-        change.getAttribute("aria-describedby")?.split(" ") ?? [];
+        input.getAttribute("aria-describedby")?.split(" ") ?? [];
       expect(
         descriptions.map(
           (id) => dom.window.document.getElementById(id)?.textContent
         )
       ).toContain("公開 HTTPS の URL を2,000文字以内で入力してください。");
-      await click("アイコンを変更");
       await edit("アイコン", "https://cdn.example.com/other.ico");
       await click("完了（アイコン）");
       await clickSave();

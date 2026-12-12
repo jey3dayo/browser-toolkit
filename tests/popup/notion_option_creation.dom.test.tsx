@@ -94,7 +94,8 @@ describe("Notion option creation", () => {
         optionId: NEW_OPTION_ID,
         properties: withNewOption(request.propertyId, request.name),
       }),
-    form: NotionForm = optionsForm
+    form: NotionForm = optionsForm,
+    properties: NotionDatabaseSchema["properties"] = baseColumns
   ) {
     return testRuntime({
       forms: [form],
@@ -104,7 +105,7 @@ describe("Notion option creation", () => {
             return Result.succeed({
               databaseId: DATABASE,
               dataSourceId: request.dataSourceId,
-              properties: baseColumns,
+              properties,
             });
           case "notionCreateOption":
             return onCreate(request);
@@ -221,6 +222,27 @@ describe("Notion option creation", () => {
         ]),
       },
     ]);
+  });
+
+  it("focuses the field that blocks saving when an earlier option name is invalid", async () => {
+    const { requests, runtime } = optionRuntime(
+      undefined,
+      {
+        ...optionsForm,
+        fieldSources: [
+          { propertyId: "reference", source: "none", type: "url" },
+        ],
+      },
+      [...baseColumns, { id: "reference", name: "出典", type: "url" }]
+    );
+    await openClipEditor(runtime);
+    await requestCreation("タグ", "新,タグ");
+    expect(bodyText()).toContain("選択肢の名前に「,」は使えません。");
+    await edit("出典", "invalid");
+    await clickSave();
+
+    expect(dom.window.document.activeElement).toBe(getInput("出典"));
+    expect(pageCreates(requests)).toHaveLength(0);
   });
 
   it("selects the created option of a select field", async () => {
