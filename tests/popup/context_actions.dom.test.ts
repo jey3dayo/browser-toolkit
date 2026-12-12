@@ -764,6 +764,61 @@ describe("popup context actions (React UI)", () => {
     expect(chromeStub.runtime.sendMessage).toHaveBeenCalled();
   });
 
+  it.each(["get", "set"])(
+    "履歴の %s に失敗しても要約を残して通知する",
+    async (operation) => {
+      const { local } = chromeStub.storage;
+      const previous = {
+        actionTitle: "要約",
+        createdAt: 1,
+        id: "old",
+        text: "前回",
+      };
+      local.get.mockImplementation(
+        (keys: string[], callback: (items: unknown) => void) => {
+          if (keys.includes("actionHistory")) {
+            chromeStub.runtime.lastError =
+              operation === "get" ? { message: "read failed" } : null;
+            callback(operation === "get" ? {} : { actionHistory: [previous] });
+            chromeStub.runtime.lastError = null;
+            return;
+          }
+          callback({ openaiApiToken: "sk-test" });
+        }
+      );
+      local.set.mockImplementation((_items: unknown, callback: () => void) => {
+        chromeStub.runtime.lastError = { message: "write failed" };
+        callback();
+        chromeStub.runtime.lastError = null;
+      });
+
+      await runSummary();
+
+      if (operation === "get") {
+        expect(local.set).not.toHaveBeenCalledWith(
+          expect.objectContaining({ actionHistory: expect.anything() }),
+          expect.any(Function)
+        );
+      } else {
+        expect(local.set).toHaveBeenCalledWith(
+          {
+            actionHistory: [
+              expect.objectContaining({ text: "summary" }),
+              previous,
+            ],
+          },
+          expect.any(Function)
+        );
+      }
+      const doc = dom.window.document;
+      expect(
+        doc.querySelector<HTMLTextAreaElement>('[data-testid="action-output"]')
+          ?.value
+      ).toBe("summary");
+      expect(doc.body.textContent).toContain("履歴の保存に失敗しました");
+    }
+  );
+
   it("renders template variable hints", () => {
     const hints = dom.window.document.querySelector(
       '[data-testid="template-vars"]'

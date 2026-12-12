@@ -97,7 +97,11 @@ export function HistoryPane(props: PopupPaneBaseProps): React.JSX.Element {
 
   const clearHistory = useCallback(async (): Promise<void> => {
     try {
-      await props.runtime.storageLocalSet({ actionHistory: [] });
+      const result = await props.runtime.storageLocalSet({ actionHistory: [] });
+      if (Result.isFailure(result)) {
+        props.notify.error(t("history.errors.clearFailed"));
+        return;
+      }
       setHistory([]);
       props.notify.success(t("history.success.cleared"));
     } catch {

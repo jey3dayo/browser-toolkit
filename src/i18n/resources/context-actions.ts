@@ -92,6 +92,7 @@ export const history = {
   errors: {
     clearFailed: "履歴の削除に失敗しました",
     copyFailed: "コピーに失敗しました",
+    saveFailed: "履歴の保存に失敗しました",
   },
   success: {
     cleared: "履歴を削除しました",

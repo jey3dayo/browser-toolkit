@@ -11,11 +11,22 @@ import type {
 import { createErrorReporter } from "@/popup/utils/error_reporter";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
 import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
+import type { ActionHistoryEntry } from "@/storage/types";
 import type { Notifier } from "@/ui/toast";
-import { debugLog } from "@/utils/debug_log";
 import { copyReadyOutputText } from "../copyOutputText";
 import type { OutputState } from "./types";
 import { parseRunContextActionResponseToOutput } from "./types";
+
+async function appendHistory(runtime: PopupRuntime, entry: ActionHistoryEntry) {
+  const result = await runtime.storageLocalGet(["actionHistory"]);
+  if (Result.isFailure(result)) {
+    return result;
+  }
+  const existing = result.value.actionHistory ?? [];
+  return runtime.storageLocalSet({
+    actionHistory: [entry, ...existing].slice(0, 20),
+  });
+}
 
 export function useActionRunner(params: {
   actionsById: Map<string, ContextAction>;
@@ -115,25 +126,15 @@ export function useActionRunner(params: {
         id: crypto.randomUUID(),
         text: parsed.value.text,
       };
-      params.runtime
-        .storageLocalGet(["actionHistory"])
+      const notifySaveFailure = () =>
+        params.notify.error(t("history.errors.saveFailed"));
+      appendHistory(params.runtime, newEntry)
         .then((result) => {
-          const existing = Result.isSuccess(result)
-            ? (result.value.actionHistory ?? [])
-            : [];
-          const updated = [newEntry, ...existing].slice(0, 20);
-          return params.runtime.storageLocalSet({ actionHistory: updated });
+          if (Result.isFailure(result)) {
+            notifySaveFailure();
+          }
         })
-        .catch(async (error) => {
-          try {
-            await debugLog(
-              "useActionRunner.runAction",
-              "Failed to save action history",
-              { error },
-              "error"
-            );
-          } catch {}
-        });
+        .catch(notifySaveFailure);
     }
   };
 
