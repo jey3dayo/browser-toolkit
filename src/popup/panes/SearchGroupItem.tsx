@@ -6,7 +6,10 @@ import { ListItemRow, ListItemRowText } from "@/components/shared/ListItemRow";
 import { Switch } from "@/components/shared/Switch";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
-import type { SearchEngineGroup } from "@/search_engine_groups";
+import {
+  resolveGroupSearchEngines,
+  type SearchEngineGroup,
+} from "@/search_engine_groups";
 import type { SearchEngine } from "@/search_engine_types";
 
 export type SearchGroupItemProps = {
@@ -188,6 +191,10 @@ export function SearchGroupItem(
     .map((id) => enginesById.get(id))
     .filter((engine): engine is SearchEngine => engine !== undefined);
 
+  const disabledNames = groupEngines
+    .filter((engine) => !engine.enabled)
+    .map((engine) => engine.name);
+
   const handleToggleGroupEnabled = useCallback(
     (checked: boolean) => {
       toggleGroupEnabled(group.id, checked).catch(() => {});
@@ -288,6 +295,18 @@ export function SearchGroupItem(
           </Button>
         )}
       </ListItemRow>
+
+      {resolveGroupSearchEngines(group, engines).length === 0 && (
+        <Hint as="div">{t("searchGroups.noEnabledEngines")}</Hint>
+      )}
+
+      {disabledNames.length > 0 && (
+        <Hint as="div">
+          {t("searchGroups.disabledEngines", {
+            names: disabledNames.join("、"),
+          })}
+        </Hint>
+      )}
 
       {isExpanded && (
         <GroupEngineMembershipList

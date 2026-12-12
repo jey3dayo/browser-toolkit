@@ -1,13 +1,16 @@
+import { Result } from "@praha/byethrow";
 import {
   ensureSearchEngineGroupsInitialized,
   ensureSearchEnginesInitialized,
   ensureTextTemplatesInitialized,
 } from "@/background/context_menu_storage";
+import { t } from "@/i18n";
 import { resolveGroupSearchEngines } from "@/search_engine_groups";
 import { buildEngineSearchUrl } from "@/search_engines";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 import { ignoreRejection } from "@/utils/ignore_rejection";
+import { showNotification } from "@/utils/notifications";
 
 export async function handleSearchEngineClick(
   engineId: string,
@@ -72,39 +75,30 @@ export async function handleBatchSearchClick(
 
   const enabledEngines = resolveGroupSearchEngines(group, engines);
 
-  if (enabledEngines.length === 0) {
-    return;
-  }
-
-  const results = await Promise.allSettled(
-    enabledEngines.map((engine) => {
-      const searchUrl = buildEngineSearchUrl(engine, {
-        query: selectionText,
-        title: tab?.title,
-        url: tab?.url ?? info.pageUrl,
-      });
-      return chrome.tabs.create({ url: searchUrl });
-    })
-  );
-
-  const failures = results.filter(
-    (r): r is PromiseRejectedResult => r.status === "rejected"
-  );
-  if (failures.length > 0) {
-    ignoreRejection(
-      debugLog(
-        "handleBatchSearchClick",
-        "Some tabs failed to open",
-        {
-          failures: failures.map((f) => formatErrorLog("", {}, f.reason)),
-          groupId,
-          selectionText,
-          totalEngines: enabledEngines.length,
+  const results = await Promise.all(
+    enabledEngines.map((engine) =>
+      Result.try({
+        catch: () => engine.name,
+        try: async () => {
+          const url = buildEngineSearchUrl(engine, {
+            query: selectionText,
+            title: tab?.title,
+            url: tab?.url ?? info.pageUrl,
+          });
+          await chrome.tabs.create({ url });
         },
-        "error"
-      ),
-      "context_menu_handlers: batch search failures"
-    );
+      })
+    )
+  );
+
+  const failedNames = results
+    .filter(Result.isFailure)
+    .map((result) => result.error);
+  if (failedNames.length > 0) {
+    await showNotification({
+      message: failedNames.join("、"),
+      title: t("searchGroups.openFailed"),
+    });
   }
 }
 
@@ -113,7 +107,7 @@ export async function handleTemplateClick(
   templateId: string
 ): Promise<void> {
   const templates = await ensureTextTemplatesInitialized();
-  const template = templates.find((t) => t.id === templateId);
+  const template = templates.find((item) => item.id === templateId);
   if (!template) {
     return;
   }

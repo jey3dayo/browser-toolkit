@@ -87,6 +87,8 @@ export const searchGroups = {
   collapseAria: "{{name}}の検索エンジンを隠す",
   description:
     "複数の検索エンジンをグループにまとめ、右クリックメニューから一度に検索できます。",
+  disabledEngines:
+    "{{names}} は無効です。「検索エンジン」で有効にしてください。",
   editAria: "{{name}}の名前を変更",
   empty: "グループが登録されていません",
   enableAria: "{{name}}を有効化",
@@ -109,6 +111,9 @@ export const searchGroups = {
     duplicate: "同じ名前のグループがすでにあります",
   },
   namePlaceholder: "新しいグループ名（例: 調べ物）",
+  noEnabledEngines:
+    "右クリックメニューに表示するには、グループに有効な検索先が必要です。",
+  openFailed: "開けなかった検索先",
   saveName: "保存",
   success: {
     added: "追加しました",

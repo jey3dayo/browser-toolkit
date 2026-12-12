@@ -49,6 +49,7 @@ import { launchNotionClip } from "@/background/notion_clip_launch";
 import type { ContextAction } from "@/context_actions";
 import { t } from "@/i18n";
 import { getPaneSurfacePage } from "@/popup/panes";
+import { resolveGroupSearchEngines } from "@/search_engine_groups";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 import { debugLogSilently, ignoreRejection } from "@/utils/ignore_rejection";
@@ -319,7 +320,11 @@ async function updateContextMenus(
       }
 
       const groups = await ensureSearchEngineGroupsInitialized();
-      const enabledGroups = groups.filter((group) => group.enabled);
+      const enabledGroups = groups.filter(
+        (group) =>
+          group.enabled &&
+          resolveGroupSearchEngines(group, searchEngines).length > 0
+      );
 
       if (enabledGroups.length > 0) {
         desired.push({

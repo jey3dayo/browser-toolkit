@@ -258,6 +258,27 @@ describe("context menu registry reconciliation", () => {
     vi.restoreAllMocks();
   });
 
+  it("hides a group with only disabled members until a member is enabled", async () => {
+    const engines = setCustomSettings(state);
+    const { refreshContextMenus } = await import(
+      "@/background/context_menu_registry"
+    );
+    state.syncValues.searchEngines = engines.map((engine) => ({
+      ...engine,
+      enabled: engine.id !== "engine:alpha",
+    }));
+
+    await refreshContextMenus();
+    expect(state.menus.has(CONTEXT_MENU_SEARCH_PARENT_ID)).toBe(true);
+    expect(state.menus.has(CONTEXT_MENU_BATCH_SEARCH_PARENT_ID)).toBe(false);
+
+    state.syncValues.searchEngines = engines;
+    await refreshContextMenus();
+    expect(menuIds(state, CONTEXT_MENU_BATCH_SEARCH_PARENT_ID)).toEqual([
+      `${CONTEXT_MENU_BATCH_SEARCH_PREFIX}group:custom`,
+    ]);
+  });
+
   it("does not save defaults when sync storage cannot be read", async () => {
     const storage = await import("@/background/context_menu_storage");
     state.chrome.storage.sync.get.mockImplementationOnce((_keys, callback) => {

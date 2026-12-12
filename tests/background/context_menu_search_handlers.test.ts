@@ -49,6 +49,10 @@ vi.mock("@/utils/debug_log", () => ({
   debugLog: vi.fn(async () => {}),
 }));
 
+vi.mock("@/utils/notifications", () => ({
+  showNotification: vi.fn(async () => {}),
+}));
+
 describe("background: search context menu handlers", () => {
   const tabsCreate = vi.fn(async (_properties: { url: string }) => ({}));
 
@@ -155,6 +159,31 @@ describe("background: search context menu handlers", () => {
       "https://s.test/?q=%82%A0",
       `https://a.test/?q=${encodeURIComponent("あ")}&t=&u=${encodeURIComponent("https://p.test/")}`,
     ]);
+  });
+
+  it("reports only failed destinations without reopening successful tabs", async () => {
+    const { handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    const { showNotification } = await import("@/utils/notifications");
+    tabsCreate
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("failed"));
+
+    await handleBatchSearchClick("group:mixed", {
+      editable: false,
+      menuItemId: "x",
+      selectionText: "private",
+    });
+
+    expect(createdUrls()).toEqual([
+      "https://s.test/?q=%70%72%69%76%61%74%65",
+      "https://a.test/?q=private&t=&u=",
+    ]);
+    expect(showNotification).toHaveBeenCalledWith({
+      message: "Alpha",
+      title: "開けなかった検索先",
+    });
   });
 
   it("does not open a disabled group", async () => {
