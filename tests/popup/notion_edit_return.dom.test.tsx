@@ -238,6 +238,32 @@ describe("Notion edit round trip (M7)", () => {
       await click("一覧に戻る");
       expect(dom.window.document.activeElement).toBe(getButton(EDIT_ARTICLES));
     });
+
+    it.each(["initial load", "refresh"])(
+      "opens the clip trial while the editor's schema is pending during %s",
+      async (phase) => {
+        const pending = deferred<unknown>();
+        const readSchema = vi.fn<() => unknown>(() => Result.succeed(schema()));
+        const { runtime } = optionsRuntime(
+          async () => Result.succeed(null),
+          readSchema
+        );
+        if (phase === "initial load") {
+          readSchema.mockReturnValueOnce(pending.promise);
+        }
+        await renderOptionsWith(runtime, request);
+        if (phase === "refresh") {
+          await click("保存先を変更");
+          readSchema.mockReturnValueOnce(pending.promise);
+          await click("再取得");
+        }
+        expect(getButton("フォームを保存").disabled).toBe(true);
+
+        await click(TRY_CLIP);
+
+        expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+      }
+    );
   });
 
   describe("from the Options list", () => {

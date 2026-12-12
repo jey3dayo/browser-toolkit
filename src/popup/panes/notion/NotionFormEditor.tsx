@@ -80,7 +80,6 @@ export function NotionFormEditor(
     reviewId: `${id}-url-property-review`,
     selector: urlSelector,
   });
-  const destinationBusy = pending || schema.status === "loading";
 
   return (
     <Form
@@ -95,7 +94,7 @@ export function NotionFormEditor(
         headingId={headingId}
         headingRef={headingRef}
         onTryClip={props.onTryClip}
-        tryClipDisabled={destinationBusy || Boolean(props.tryClipDisabled)}
+        tryClipDisabled={pending || Boolean(props.tryClipDisabled)}
       />
       {reloadError ? (
         <Stack spacing="small">

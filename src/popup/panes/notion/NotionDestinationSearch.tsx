@@ -212,6 +212,7 @@ export function NotionDestinationSearch({
     query
   );
   const onRefresh = useCallback(() => {
+    input.current?.focus();
     refresh();
     onRefreshCurrent();
   }, [refresh, onRefreshCurrent]);

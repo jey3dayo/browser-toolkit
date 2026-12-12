@@ -83,17 +83,12 @@ describe("Notion form editor", () => {
   });
 
   it("lets a new form find a database shared after opening the candidate list", async () => {
+    const refreshed = deferred<ReturnType<typeof searchResult>>();
     const { runtime } = testRuntime({
       forms: [],
       respond: (request) =>
         request.action === "notionListDatabases" && request.refresh
-          ? searchResult([
-              {
-                databaseId: DATABASE,
-                dataSourceId: SOURCE_A,
-                label: "記事一覧",
-              },
-            ])
+          ? refreshed.promise
           : searchResult([]),
     });
     await renderOptions(runtime, true);
@@ -101,7 +96,20 @@ describe("Notion form editor", () => {
       "右上の「•••」から連携を追加"
     );
 
+    const refresh = getButton("再取得");
+    refresh.focus();
     await click("再取得");
+    expect(dom.window.document.activeElement).toBe(getInput("保存先を検索"));
+    expect(refresh.disabled).toBe(true);
+
+    await act(async () => {
+      refreshed.complete(
+        searchResult([
+          { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+        ])
+      );
+      await flush(dom.window);
+    });
 
     expect(
       dom.window.document.querySelector('[role="option"]')?.textContent
