@@ -1,9 +1,10 @@
 import { useCallback } from "react";
 import { SortableList } from "@/components/SortableList";
 import { Button } from "@/components/shared/Button";
-import { ButtonRow, PaneCard, Stack } from "@/components/shared/Layout";
+import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { EmptyMessage, Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
+import { SyncListPane } from "@/popup/panes/SyncListPane";
 import { SearchEngineAddForm } from "@/popup/panes/search-engines/SearchEngineAddForm";
 import { SearchEngineListItem } from "@/popup/panes/search-engines/SearchEngineListItem";
 import { useSearchEnginesController } from "@/popup/panes/search-engines/useSearchEnginesController";
@@ -29,7 +30,7 @@ export function SearchEnginesPane(
   );
 
   return (
-    <PaneCard>
+    <SyncListPane loadState={controller.loadState}>
       <ButtonRow>
         <Button
           data-testid="reset-search-engines"
@@ -72,6 +73,6 @@ export function SearchEnginesPane(
           <EmptyMessage>{t("searchEngines.empty")}</EmptyMessage>
         )}
       </Stack>
-    </PaneCard>
+    </SyncListPane>
   );
 }

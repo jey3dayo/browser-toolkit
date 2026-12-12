@@ -1,6 +1,7 @@
-import { Result } from "@praha/byethrow";
-import { useEffect, useState } from "react";
+import type { Result } from "@praha/byethrow";
+import { useState } from "react";
 import { t } from "@/i18n";
+import { type ListLoadState, useSyncList } from "@/popup/panes/SyncListPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { persistWithRollback } from "@/popup/utils/persist";
 import { requireTrimmedString } from "@/popup/utils/required-input";
@@ -11,10 +12,9 @@ import {
   MAX_SEARCH_ENGINES,
   normalizeSearchEngines,
 } from "@/search_engines";
-import { debugLog } from "@/utils/debug_log";
-import { formatErrorLog } from "@/utils/errors";
 
 export type SearchEnginesController = {
+  loadState: ListLoadState;
   engines: SearchEngine[];
   nameInput: string;
   setNameInput: (value: string) => void;
@@ -32,49 +32,20 @@ export type SearchEnginesController = {
 export function useSearchEnginesController(
   props: PopupPaneBaseProps
 ): SearchEnginesController {
-  const [engines, setEngines] = useState<SearchEngine[]>([]);
+  const {
+    items: engines,
+    setItems: setEngines,
+    loadState,
+  } = useSyncList(
+    props.runtime,
+    "searchEngines",
+    DEFAULT_SEARCH_ENGINES,
+    normalizeSearchEngines
+  );
   const [nameInput, setNameInput] = useState("");
   const [urlInput, setUrlInput] = useState("");
   const [encodingInput, setEncodingInput] =
     useState<SearchEngineEncoding>("utf-8");
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadEngines = async (): Promise<void> => {
-      const data = await props.runtime.storageSyncGet(["searchEngines"]);
-      if (cancelled) {
-        return;
-      }
-
-      if (Result.isFailure(data)) {
-        setEngines(DEFAULT_SEARCH_ENGINES);
-        return;
-      }
-
-      const existing = normalizeSearchEngines(data.value.searchEngines);
-      const enginesResult =
-        existing.length > 0 ? existing : DEFAULT_SEARCH_ENGINES;
-      setEngines(enginesResult);
-    };
-
-    const reportLoadFailure = async (error: unknown): Promise<void> => {
-      try {
-        await debugLog(
-          "SearchEnginesPane.useEffect[props.runtime]",
-          "failed",
-          { error: formatErrorLog("", {}, error) },
-          "error"
-        );
-      } catch {}
-    };
-
-    loadEngines().catch(reportLoadFailure);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [props.runtime]);
 
   const saveEngines = async (
     nextEngines: SearchEngine[]
@@ -233,6 +204,7 @@ export function useSearchEnginesController(
     encodingInput,
     engines,
     handleReorder,
+    loadState,
     nameInput,
     removeEngine,
     resetToDefaults,
