@@ -247,7 +247,10 @@ function NotionAdditionalFields({
     []
   );
   const changeAdditional = useCallback(
-    (next: NotionPropertyValue) =>
+    (next: NotionPropertyValue) => {
+      if (collapsedHasError && !section.expanded) {
+        setSection({ ...section, expanded: true });
+      }
       onChange({
         ...input,
         values: [
@@ -258,8 +261,9 @@ function NotionAdditionalFields({
             ? []
             : [next]),
         ],
-      }),
-    [input, onChange]
+      });
+    },
+    [collapsedHasError, input, onChange, section]
   );
   return (
     <>

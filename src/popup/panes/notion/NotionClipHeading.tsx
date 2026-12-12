@@ -68,7 +68,15 @@ function NotionClipHeadingActions({
   );
 }
 
-export function headingFocusTarget(heading: HTMLElement): HTMLElement {
+export function headingFocusTarget(
+  heading: HTMLElement,
+  review: boolean
+): HTMLElement {
+  const notice =
+    review && heading.ownerDocument.getElementById(`${heading.id}-review`);
+  if (notice) {
+    return notice;
+  }
   if (!heading.classList.contains("mbu-visually-hidden")) {
     return heading;
   }

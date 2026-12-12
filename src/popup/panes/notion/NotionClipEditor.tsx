@@ -48,7 +48,7 @@ type NotionClipEditorProps = {
   overwrite: () => void;
   openTokenSettings: () => void;
   refreshForm: () => void;
-  save: () => void;
+  save: (onAccepted: () => void) => void;
 };
 
 function editorIssue(
@@ -83,20 +83,29 @@ function editorIssue(
 }
 
 function useNotionSaveFocus(
-  save: () => void,
-  busy: boolean,
-  fields: EditingClip["fields"],
-  hasError: boolean,
-  isActive: boolean
+  save: NotionClipEditorProps["save"],
+  {
+    active,
+    error,
+    headingId,
+    isActive,
+  }: Pick<NotionClipEditorProps, "active" | "headingId" | "isActive"> & {
+    error?: NotionError;
+  }
 ) {
   const activeFocus = useRef<HTMLElement | null>(null);
   const saveButton = useRef<HTMLElement | null>(null);
-  const submit = useCallback(() => {
-    const { activeElement } = document;
-    activeFocus.current =
-      activeElement instanceof window.HTMLElement ? activeElement : null;
-    save();
-  }, [save]);
+  const submit = useCallback(
+    () =>
+      save(() => {
+        const { activeElement } = document;
+        activeFocus.current =
+          activeElement instanceof window.HTMLElement ? activeElement : null;
+      }),
+    [save]
+  );
+  const { busy, fields } = active;
+  const issueKind = error?.kind;
 
   useEffect(() => {
     if (!isActive || busy || !activeFocus.current) {
@@ -109,17 +118,27 @@ function useNotionSaveFocus(
           ?.closest("form")
           ?.querySelector<HTMLElement>('[aria-invalid="true"]')
       : undefined;
-    if (invalid) {
-      invalid.scrollIntoView?.({ behavior: "instant", block: "nearest" });
-      if (invalid.matches(".notion-image-url button")) {
-        invalid.click();
+    const recovery =
+      issueKind === "conflict"
+        ? saveButton.current?.ownerDocument.getElementById(
+            `${headingId}-conflict`
+          )
+        : undefined;
+    const target = invalid ?? recovery?.querySelector("button");
+    if (target) {
+      (invalid ?? recovery)?.scrollIntoView?.({
+        behavior: "instant",
+        block: "nearest",
+      });
+      if (target.matches(".notion-image-url button")) {
+        target.click();
       } else {
-        invalid.focus({ preventScroll: true });
+        target.focus({ preventScroll: true });
       }
-    } else if (hasError) {
+    } else if (issueKind) {
       (previous.isConnected ? previous : saveButton.current)?.focus();
     }
-  }, [busy, fields, hasError, isActive]);
+  }, [busy, fields, headingId, isActive, issueKind]);
 
   return { saveButton, submit };
 }
@@ -195,13 +214,12 @@ export function NotionClipEditor({
     ? retryDestination
     : refreshForm;
 
-  const { saveButton, submit } = useNotionSaveFocus(
-    save,
-    Boolean(busy),
-    active.fields,
-    Boolean(error),
-    isActive
-  );
+  const { saveButton, submit } = useNotionSaveFocus(save, {
+    active,
+    error,
+    headingId,
+    isActive,
+  });
 
   if (active.existing) {
     return (

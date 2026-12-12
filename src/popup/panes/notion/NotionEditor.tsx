@@ -149,6 +149,18 @@ export function NotionEditor({
 }): React.JSX.Element {
   const { busy, draft } = active;
   const saving = busy?.kind === "save";
+  const conflict = error?.kind === "conflict";
+  const recovery =
+    error && !busy ? (
+      <NotionRecovery
+        error={error}
+        id={conflict ? `${headingId}-conflict` : undefined}
+        manageForms={manageForms}
+        openTokenSettings={openTokenSettings}
+        retry={retry}
+        retryLabel={retryLabel}
+      />
+    ) : null;
 
   return (
     <Stack className="notion-clip-editor">
@@ -192,6 +204,7 @@ export function NotionEditor({
         </div>
         <NotionUnavailableFields draft={draft} />
         {clipAction}
+        {conflict ? recovery : null}
         <div className="notion-editor-footer">
           <NotionEditorStatus
             busy={busy}
@@ -214,20 +227,14 @@ export function NotionEditor({
         </div>
       </Form>
       {draft.review.size > 0 && !busy ? (
-        <Hint role="status">{t("notionPane.reviewProperties")}</Hint>
+        <Hint id={`${headingId}-review`} role="status" tabIndex={-1}>
+          {t("notionPane.reviewProperties")}
+        </Hint>
       ) : null}
       {destinationState === "loading" && !busy ? (
         <Hint role="status">{t("notionPane.loading")}</Hint>
       ) : null}
-      {error && !busy ? (
-        <NotionRecovery
-          error={error}
-          manageForms={manageForms}
-          openTokenSettings={openTokenSettings}
-          retry={retry}
-          retryLabel={retryLabel}
-        />
-      ) : null}
+      {conflict ? null : recovery}
     </Stack>
   );
 }

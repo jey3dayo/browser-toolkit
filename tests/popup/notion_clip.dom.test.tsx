@@ -328,6 +328,24 @@ describe("Notion clip pane", () => {
       expect(extraLabels()).toEqual(["項目A", "項目B", "項目D"]);
     });
 
+    it("keeps an automatically opened field focused after its error clears", async () => {
+      const { runtime } = runtimeFor(FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("さらに5件のフィールド");
+      await edit("項目A", "invalid");
+      await click("フィールドを閉じる");
+      await clickSave();
+      const input = getInput("項目A");
+
+      await edit("項目A", "https://example.test/corrected");
+
+      expect(dom.window.document.activeElement).toBe(input);
+      expect(input.value).toBe("https://example.test/corrected");
+      await click("フィールドを閉じる");
+      expect(extraLabels()).toEqual([]);
+    });
+
     it("blocks saving until a required column has a value, then saves it", async () => {
       const { requests, runtime } = runtimeFor({
         ...FORM,
@@ -1358,7 +1376,43 @@ describe("Notion clip pane", () => {
         message?.includes("フォームで割当を見直してください。")
       );
     expect(review).toEqual([expect.stringContaining("旧リンク")]);
+    expect(dom.window.document.activeElement?.textContent).toBe(
+      "保存先の項目が変更されました。入力内容を見直してください。"
+    );
     expect(pageCreates(requests)).toHaveLength(1);
+  });
+
+  it("ignores focus from a save blocked during form reload", async () => {
+    const pending = deferred<unknown>();
+    const { requests, runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionGetDatabaseSchema") {
+          return Result.fail({ kind: "conflict", status: 409 });
+        }
+        return request.refresh
+          ? pending.promise
+          : Result.succeed(schema(request.dataSourceId));
+      },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await clickSave();
+    await click("フォームを再読み込み");
+    const save = saveButton();
+    save.focus();
+    await act(async () => {
+      save.form?.requestSubmit();
+      await flush(dom.window);
+    });
+    const search = focusSearchStandIn();
+    await act(async () => {
+      pending.complete(Result.fail({ kind: "network" }));
+      await flush(dom.window);
+    });
+
+    expect(dom.window.document.activeElement).toBe(search);
+    expect(pageCreates(requests)).toHaveLength(1);
+    search.remove();
   });
 
   it("blocks a save when the form's URL column no longer exists", async () => {

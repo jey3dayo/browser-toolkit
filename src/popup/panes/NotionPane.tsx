@@ -86,34 +86,43 @@ function useRefocusAfterRefresh({
   refresh,
   requestHeadingFocus,
   shown,
-  titleFocusPending,
+  editorFocusPending,
 }: {
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   shown: ClipView;
   refresh: () => Promise<boolean>;
-  requestHeadingFocus: () => void;
-  titleFocusPending: React.RefObject<boolean>;
+  requestHeadingFocus: (target?: "review") => void;
+  editorFocusPending: React.RefObject<boolean | "review">;
 }) {
   const leavesExisting = shown.screen === "editing" && Boolean(shown.existing);
+  const reloadsConflict =
+    shown.screen === "editing" &&
+    !shown.existing &&
+    shown.error?.kind === "conflict";
   return useCallback(async () => {
     const headingHidden =
       headingRef.current?.classList.contains("mbu-visually-hidden") ?? false;
     const focusTitle = leavesExisting && headingHidden;
     if (focusTitle) {
-      titleFocusPending.current = true;
+      editorFocusPending.current = true;
     }
     const refreshed = await refresh();
     if (!refreshed) {
-      titleFocusPending.current &&= !focusTitle;
+      if (focusTitle) {
+        editorFocusPending.current = false;
+      }
+    } else if (reloadsConflict) {
+      requestHeadingFocus("review");
     } else if (leavesExisting && !focusTitle) {
       requestHeadingFocus();
     }
   }, [
+    editorFocusPending,
     headingRef,
     leavesExisting,
     refresh,
+    reloadsConflict,
     requestHeadingFocus,
-    titleFocusPending,
   ]);
 }
 
@@ -221,15 +230,18 @@ export function NotionPane({
     clip.comparisons
   );
   const titleRef = useRef<HTMLInputElement | null>(null);
-  const titleFocusPending = useRef(direct);
+  const editorFocusPending = useRef<boolean | "review">(direct);
   const [headingFocus, bumpHeadingFocus] = useReducer(
     (count: number) => count + 1,
     0
   );
-  const requestHeadingFocus = useCallback(() => {
-    titleFocusPending.current = false;
-    bumpHeadingFocus();
-  }, []);
+  const requestHeadingFocus = useCallback(
+    (target: false | "review" = false) => {
+      editorFocusPending.current = target;
+      bumpHeadingFocus();
+    },
+    []
+  );
   const focusedHeading = useRef(0);
   useEffect(() => {
     draftChangesRef.current = hasDraftChanges;
@@ -243,7 +255,7 @@ export function NotionPane({
   }, [initialForm, loadSelection, requestHeadingFocus]);
   useEffect(() => {
     if (clipIntent) {
-      titleFocusPending.current = true;
+      editorFocusPending.current = true;
     }
   }, [clipIntent]);
   const chooseForm = useCallback(
@@ -352,11 +364,11 @@ export function NotionPane({
     refreshForm: refreshClipForm,
   } = clip;
   const refreshForm = useRefocusAfterRefresh({
+    editorFocusPending,
     headingRef,
     refresh: refreshClipForm,
     requestHeadingFocus,
     shown,
-    titleFocusPending,
   });
   const overwrite = useCallback(async () => {
     if (await overwriteExisting()) {
@@ -379,15 +391,18 @@ export function NotionPane({
     const heading = headingRef.current;
     if (isActive && heading && focusedHeading.current !== headingFocus) {
       focusedHeading.current = headingFocus;
-      headingFocusTarget(heading).focus();
+      headingFocusTarget(
+        heading,
+        editorFocusPending.current === "review"
+      ).focus();
     }
   }, [deciding, headingFocus, isActive, local, screen]);
   useEffect(() => {
     const title = titleRef.current;
-    if (!(isActive && titleFocusPending.current && title)) {
+    if (!(isActive && editorFocusPending.current === true && title)) {
       return;
     }
-    titleFocusPending.current = false;
+    editorFocusPending.current = false;
     title.focus();
     title.setSelectionRange(title.value.length, title.value.length);
   }, [clipIntent, isActive, view]);

@@ -1833,6 +1833,39 @@ export const SaveFocusesFirstCollapsedInvalidField: Story = {
   },
 };
 
+export const SaveConflictRevealsRecovery: Story = {
+  args: paneArgs(
+    createNotionStoryRuntime("success", manyFieldsSchema, manyFieldsForm, {
+      createSequence: { errors: [{ kind: "conflict", status: 409 }], sent: 0 },
+    })
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await loaded(canvas);
+    const save = canvas.getByRole("button", { name: SAVE_ARTICLES });
+    const footer = required(save.closest(".notion-editor-footer"), "footer");
+    await userEvent.click(save);
+    const recovery = await canvas.findByRole("button", {
+      name: "フォームを再読み込み",
+    });
+    const alert = canvas.getByRole("alert");
+    await expect(recovery).toHaveFocus();
+    await expect(alert).toHaveTextContent("変更が競合しました");
+    await expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      scrollerOf(recovery).getBoundingClientRect().top
+    );
+    await expect(recovery.getBoundingClientRect().bottom).toBeLessThan(
+      footer.getBoundingClientRect().top
+    );
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("heading", { name: "記事データベース" })
+      ).toHaveFocus()
+    );
+  },
+};
+
 const SCROLLABLE_OVERFLOW = /auto|scroll/;
 
 function scrollerOf(element: HTMLElement): Element {
