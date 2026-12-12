@@ -38,14 +38,36 @@ const LAUNCHED_TAB = {
   url: "https://example.test/launched",
 };
 
+async function mountPopup(dom: JSDOM): Promise<void> {
+  await act(async () => {
+    bootstrapSurface("popup");
+    await flush(dom.window);
+  });
+}
+
 describe("popup bootstrap with a Notion clip launch", () => {
   let dom: JSDOM;
   let chromeStub: PopupChromeStub;
 
-  const stubNotion = (): void => {
+  const stubNotion = (copyFailure?: {
+    pageUrl: string;
+    tabId: number;
+  }): void => {
     chromeStub.storage.local.get.mockImplementation(
       (_keys: string[], respond: (data: unknown) => void) =>
-        respond({ notionApiToken: "ntn_dummy", notionForms: [FORM] })
+        respond({
+          ...(copyFailure && {
+            lastCopyTitleLinkFailure: {
+              ...copyFailure,
+              error: "Permission denied",
+              occurredAt: Date.now(),
+              pageTitle: "コピーできなかった記事",
+              text: "コピーできなかった記事",
+            },
+          }),
+          notionApiToken: "ntn_dummy",
+          notionForms: [FORM],
+        })
     );
     chromeStub.runtime.sendMessage.mockImplementation(
       (message: unknown, respond: (data: unknown) => void) => {
@@ -97,10 +119,7 @@ describe("popup bootstrap with a Notion clip launch", () => {
         url: LAUNCHED_TAB.url,
       },
     });
-    await act(async () => {
-      bootstrapSurface("popup");
-      await flush(dom.window);
-    });
+    await mountPopup(dom);
   };
 
   const homeElement = (selector: string): Element | null | undefined =>
@@ -126,7 +145,8 @@ describe("popup bootstrap with a Notion clip launch", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens the clip of the launched tab with focus on its title field", async () => {
+  it("opens and focuses the explicitly launched clip despite a pending copy failure", async () => {
+    stubNotion({ pageUrl: LAUNCHED_TAB.url, tabId: LAUNCHED_TAB.id });
     await bootstrapWithLaunch(Date.now());
 
     expect(homeElement("h1")?.textContent).toBe("記事一覧");
@@ -143,6 +163,39 @@ describe("popup bootstrap with a Notion clip launch", () => {
       NOTION_CLIP_LAUNCH_KEY
     );
     expect(dom.window.location.hash).toBe("#pane-home");
+  });
+
+  it("opens link creation with the failed copy on the same tab and URL", async () => {
+    stubNotion({ pageUrl: LAUNCHED_TAB.url, tabId: LAUNCHED_TAB.id });
+    await mountPopup(dom);
+
+    const doc = dom.window.document;
+    expect(
+      doc.querySelector<HTMLInputElement>('[data-testid="create-link-title"]')
+        ?.value
+    ).toBe("コピーできなかった記事");
+    expect(doc.body.textContent).toContain("自動コピーできませんでした");
+  });
+
+  it.each([
+    { pageUrl: "https://example.test/previous", tabId: LAUNCHED_TAB.id },
+    { pageUrl: LAUNCHED_TAB.url, tabId: LAUNCHED_TAB.id + 1 },
+  ])(
+    "keeps the usual home for a copy failure from $pageUrl on tab $tabId",
+    async (failure) => {
+      stubNotion(failure);
+      await mountPopup(dom);
+
+      expect(dom.window.location.hash).toBe("#pane-home");
+    }
+  );
+
+  it("keeps the requested pane when a matching copy failure exists", async () => {
+    dom.window.history.replaceState(null, "", "#pane-table");
+    stubNotion({ pageUrl: LAUNCHED_TAB.url, tabId: LAUNCHED_TAB.id });
+    await mountPopup(dom);
+
+    expect(dom.window.location.hash).toBe("#pane-table");
   });
 
   it("opens the usual home when the launch has expired", async () => {

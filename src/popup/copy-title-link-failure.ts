@@ -5,7 +5,6 @@ import {
 } from "@/popup/chrome-action-utils";
 import type { createPopupRuntime } from "@/popup/runtime";
 import type { CopyTitleLinkFailure } from "@/storage/types";
-import type { createNotifications } from "@/ui/toast-manager";
 import { coerceLinkFormat, type LinkFormat } from "@/utils/link_format";
 
 export function coerceCopyTitleLinkFailure(
@@ -77,64 +76,60 @@ export async function loadCopyTitleLinkFailure(runtime: {
   );
 }
 
-export async function handleCopyTitleLinkFailureOnPopupOpen(params: {
-  runtime: ReturnType<typeof createPopupRuntime>;
-  notify: ReturnType<typeof createNotifications>["notify"];
-  setCreateLinkInitial: (value: {
-    link: { title: string; url: string };
-    format: LinkFormat;
-  }) => void;
-  navigateToCreateLink: () => void;
-}): Promise<void> {
+export type CopyTitleLinkRecovery = {
+  format: LinkFormat;
+  link: { title: string; url: string };
+  message: string;
+};
+
+export async function takeCopyTitleLinkRecovery(
+  runtime: ReturnType<typeof createPopupRuntime>
+): Promise<CopyTitleLinkRecovery | null> {
   const MAX_AGE_MS = 2 * 60 * 1000;
 
-  const failureLoaded = await loadCopyTitleLinkFailure(params.runtime);
+  const failureLoaded = await loadCopyTitleLinkFailure(runtime);
   if (Result.isFailure(failureLoaded)) {
     if (failureLoaded.error === "invalid") {
-      await params.runtime.storageLocalRemove("lastCopyTitleLinkFailure");
+      await runtime.storageLocalRemove("lastCopyTitleLinkFailure");
     }
-    return;
+    return null;
   }
 
   const failure = failureLoaded.value;
-  const actionAvailable = canUseChromeAction(params.runtime);
+  const actionAvailable = canUseChromeAction(runtime);
 
   const clearFailure = async (): Promise<void> => {
-    await params.runtime.storageLocalRemove("lastCopyTitleLinkFailure");
+    await runtime.storageLocalRemove("lastCopyTitleLinkFailure");
     if (actionAvailable) {
       clearActionBadgeForTab(failure.tabId);
     }
   };
   if (Date.now() - failure.occurredAt > MAX_AGE_MS) {
     await clearFailure();
-    return;
+    return null;
   }
 
-  const activeTab = await params.runtime.getActiveTab();
+  const activeTab = await runtime.getActiveTab();
   if (Result.isFailure(activeTab)) {
-    return;
+    return null;
   }
   const tab = activeTab.value;
   if (tab?.id !== failure.tabId) {
-    return;
+    return null;
   }
 
   await clearFailure();
   if (tab.url !== failure.pageUrl || tab.pendingUrl) {
-    return;
+    return null;
   }
 
-  params.setCreateLinkInitial({
+  return {
     format: failure.format ?? "text",
     link: {
       title: failure.pageTitle,
       url: failure.pageUrl,
     },
-  });
-  params.navigateToCreateLink();
-
-  params.notify.error(
-    [
+    message: [
       "このページでは自動コピーできませんでした。",
       failure.pageTitle ? `タイトル: ${failure.pageTitle}` : null,
       failure.pageUrl ? `URL: ${failure.pageUrl}` : null,
@@ -142,6 +137,6 @@ export async function handleCopyTitleLinkFailureOnPopupOpen(params: {
       "このポップアップ「リンク作成」からコピーできます。",
     ]
       .filter(Boolean)
-      .join("\n")
-  );
+      .join("\n"),
+  };
 }
