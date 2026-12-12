@@ -617,14 +617,6 @@ describe("options surface token focus", () => {
     expect(heading?.textContent).toBe("新規フォーム");
     expect(dom.window.document.activeElement).toBe(heading);
 
-    const picker = [...(pane?.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent === "既存 DB を接続"
-    );
-    expect(picker).toBeDefined();
-    await act(async () => {
-      picker?.click();
-      await flush(dom.window);
-    });
     const candidate = pane?.querySelector<HTMLElement>('[role="option"]');
     expect(candidate?.textContent).toBe("記事一覧");
     await act(async () => {

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, Stack } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
@@ -23,6 +30,8 @@ import {
 } from "@/schemas/notion";
 
 type EditForm = (section?: NotionEditSection) => void;
+
+export const ShowNotionClipSource = createContext(false);
 
 const FAILURE_MESSAGE: Record<NotionContentFailure, TranslationKey> = {
   empty: "notionPane.content.empty",
@@ -63,7 +72,8 @@ export function NotionClipActionControl({
   reasonId: string;
 }): React.JSX.Element {
   const labelId = useId();
-  const { action, changeAction } = content;
+  const { action, changeAction, tab } = content;
+  const showSource = use(ShowNotionClipSource);
   const container = useRef<HTMLDivElement>(null);
   const focusSelectedRequested = useRef(false);
   const change = useCallback(
@@ -89,6 +99,16 @@ export function NotionClipActionControl({
   }, [action]);
   return (
     <div className="notion-clip-action" ref={container}>
+      {showSource && tab?.url ? (
+        <Hint className="notion-clip-source">
+          {tab.title
+            ? t("settings.notion.clipSource", {
+                title: tab.title,
+                url: tab.url,
+              })
+            : t("settings.notion.clipSourceWithoutTitle", { url: tab.url })}
+        </Hint>
+      ) : null}
       <div className="notion-clip-action-row">
         <span className="notion-clip-action-label" id={labelId}>
           {t("settings.notion.clipAction")}

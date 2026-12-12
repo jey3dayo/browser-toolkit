@@ -2,8 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Fieldset } from "@/components/shared/Fieldset";
-import { ButtonRow, Stack } from "@/components/shared/Layout";
-import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import { displayDestinationLabel } from "@/popup/panes/notion/destinationLabel";
 import { NotionDestinationSearch } from "@/popup/panes/notion/NotionDestinationSearch";
@@ -26,8 +24,6 @@ type DestinationPickerProps = {
   savedToken: string | null;
 };
 
-type DestinationPickerView = "closed" | "search";
-
 export function NotionDestinationPicker({
   current,
   disabled,
@@ -41,55 +37,48 @@ export function NotionDestinationPicker({
   const id = useId();
   const trigger = useRef<HTMLElement | null>(null);
   const restoreFocus = useRef(false);
-  const [view, setView] = useState<DestinationPickerView>("closed");
+  const [changing, setChanging] = useState(false);
+  const searching = !current || changing;
   const close = useCallback(() => {
-    restoreFocus.current = true;
-    setView("closed");
+    setChanging(false);
+    trigger.current?.focus();
   }, []);
   const choose = useCallback(
     (option: NotionDatabaseOption) => {
-      trigger.current?.focus();
       restoreFocus.current = !current;
-      setView("closed");
+      close();
       onChoose(option);
     },
-    [current, onChoose]
+    [close, current, onChoose]
   );
-  const openSearch = useCallback(() => setView("search"), []);
   const toggleSearch = useCallback(() => {
-    if (view === "search") {
+    if (changing) {
       close();
     } else {
-      openSearch();
+      setChanging(true);
     }
-  }, [close, openSearch, view]);
+  }, [changing, close]);
 
   useEffect(() => {
-    if (view === "closed" && restoreFocus.current) {
+    if (!searching && restoreFocus.current) {
       restoreFocus.current = false;
       trigger.current?.focus();
     }
-  }, [view]);
+  }, [searching]);
 
   const labelId = `${id}-label`;
-  let body: React.ReactNode;
-  if (!current && view !== "search") {
-    body = (
-      <NotionCreationMethod
-        connectRef={trigger}
-        disabled={disabled || !savedToken}
-        onConnect={openSearch}
-      />
-    );
-  } else {
-    body = (
-      <>
+  return (
+    <Fieldset aria-labelledby={labelId} className="notion-setting-row">
+      <span className="notion-setting-label" id={labelId}>
+        {t("settings.notion.destination")}
+      </span>
+      <div className="notion-setting-control">
         {current ? (
           <CurrentNotionDestination
             changeAction={
               <Button
-                aria-controls={view === "search" ? id : undefined}
-                aria-expanded={view === "search"}
+                aria-controls={searching ? id : undefined}
+                aria-expanded={searching}
                 disabled={disabled}
                 onClick={toggleSearch}
                 ref={trigger}
@@ -103,16 +92,11 @@ export function NotionDestinationPicker({
             current={current}
           />
         ) : null}
-        {view === "search" ? (
+        {searching ? (
           <NotionDestinationSearch
-            cancelLabel={t(
-              current
-                ? "notionPane.keepEditing"
-                : "settings.notion.returnToCreation"
-            )}
             disabled={disabled || !savedToken}
             id={id}
-            onCancel={close}
+            onCancel={current ? close : undefined}
             onChoose={choose}
             onOpenTokenSettings={onOpenTokenSettings}
             onRefreshCurrent={onRefreshCurrent}
@@ -121,47 +105,9 @@ export function NotionDestinationPicker({
             showStaleReason={!current}
           />
         ) : null}
-      </>
-    );
-  }
-
-  return (
-    <Fieldset aria-labelledby={labelId} className="notion-setting-row">
-      <span className="notion-setting-label" id={labelId}>
-        {t("settings.notion.destination")}
-      </span>
-      <div className="notion-setting-control">
-        {body}
         {notices}
       </div>
     </Fieldset>
-  );
-}
-
-function NotionCreationMethod({
-  connectRef,
-  disabled,
-  onConnect,
-}: {
-  connectRef: React.Ref<HTMLElement>;
-  disabled: boolean;
-  onConnect: () => void;
-}): React.JSX.Element {
-  return (
-    <Stack spacing="small">
-      <ButtonRow className="notion-setting-primary">
-        <Button
-          disabled={disabled}
-          onClick={onConnect}
-          ref={connectRef}
-          type="button"
-          variant="primary"
-        >
-          {t("settings.notion.connectExistingDatabase")}
-        </Button>
-      </ButtonRow>
-      <Hint>{t("settings.notion.duplicateTemplateInstructions")}</Hint>
-    </Stack>
   );
 }
 

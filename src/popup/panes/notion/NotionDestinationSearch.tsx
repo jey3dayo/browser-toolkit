@@ -177,7 +177,6 @@ function useDestinationLookup(
 }
 
 export function NotionDestinationSearch({
-  cancelLabel,
   disabled,
   id,
   onCancel,
@@ -188,10 +187,9 @@ export function NotionDestinationSearch({
   savedToken,
   showStaleReason,
 }: {
-  cancelLabel: string;
   disabled: boolean;
   id: string;
-  onCancel: () => void;
+  onCancel?: () => void;
   onChoose: (destination: NotionDatabaseOption) => void;
   onOpenTokenSettings: () => void;
   onRefreshCurrent: () => void;
@@ -245,7 +243,11 @@ export function NotionDestinationSearch({
   }, []);
   const cancelOnEscape = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
-      if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+      if (
+        onCancel &&
+        event.key === "Escape" &&
+        !event.nativeEvent.isComposing
+      ) {
         event.preventDefault();
         event.stopPropagation();
         onCancel();
@@ -254,8 +256,10 @@ export function NotionDestinationSearch({
     [onCancel]
   );
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    if (onCancel) {
+      input.current?.focus();
+    }
+  }, [onCancel]);
   const searchId = `${id}-search`;
 
   return (
@@ -323,9 +327,11 @@ export function NotionDestinationSearch({
             )}
           </Button>
         )}
-        <Button onClick={onCancel} type="button" variant="outline">
-          {cancelLabel}
-        </Button>
+        {onCancel ? (
+          <Button onClick={onCancel} type="button" variant="outline">
+            {t("notionPane.keepEditing")}
+          </Button>
+        ) : null}
         {query ? (
           <Button onClick={clearQuery} type="button" variant="ghost">
             {t("settings.notion.clearDestinationSearch")}

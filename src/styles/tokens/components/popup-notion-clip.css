@@ -184,6 +184,11 @@ body:not(.is-options) .content-body .notion-editor-footer {
   container-type: inline-size;
 }
 
+.notion-clip-source {
+  margin-block-end: var(--spacing-sm);
+  overflow-wrap: anywhere;
+}
+
 .notion-clip-action-row {
   display: grid;
   grid-template-columns: var(--notion-field-label-width) minmax(0, 1fr);

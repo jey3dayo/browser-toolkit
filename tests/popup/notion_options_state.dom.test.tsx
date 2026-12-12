@@ -16,6 +16,7 @@ import {
   FORM,
   FORM_A,
   getButton,
+  getInput,
   heading,
   navigate,
   notify,
@@ -344,13 +345,11 @@ describe("Notion Options pane state: token panel", () => {
           : Result.succeed(schema()),
     });
     await renderPane(runtime, { target: "notion-new-form" });
-    await click("既存 DB を接続");
     expect(tokenInput()).toBeNull();
 
     await click(RETURN_TO_TOKEN_SETTINGS);
 
     expect(formsSection()).not.toBeNull();
-    expect(hasButton("既存 DB を接続")).toBe(false);
     expect(toggleExpanded()).toBe("true");
     expect(active()).toBe(tokenInput());
   });
@@ -467,21 +466,13 @@ describe("Notion Options pane state: focus request while the pane is busy", () =
   });
 
   it("restarts the new-form editor for a repeated new-form request", async () => {
-    const { runtime } = testRuntime({
-      forms: [FORM],
-      respond: (request) =>
-        request.action === "notionListDatabases"
-          ? Result.fail({ kind: "unauthorized" })
-          : Result.succeed(schema()),
-    });
+    const { runtime } = testRuntime({ forms: [FORM] });
     const guard = await renderPane(runtime, { target: "notion-new-form" });
-    await click("既存 DB を接続");
-    expect(hasButton("作成方法に戻る")).toBe(true);
+    await edit("保存先を検索", "変更した検索語");
 
     await renderPane(runtime, { target: "notion-new-form" }, guard);
 
-    expect(hasButton("作成方法に戻る")).toBe(false);
-    expect(hasButton("既存 DB を接続")).toBe(true);
+    expect(getInput("保存先を検索").value).toBe("");
   });
 
   it("closes an open deletion confirmation", async () => {

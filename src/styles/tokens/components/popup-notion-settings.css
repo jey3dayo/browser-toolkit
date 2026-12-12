@@ -145,8 +145,7 @@
   white-space: nowrap;
 }
 
-.notion-destination-actions .btn,
-.notion-setting-primary .btn {
+.notion-destination-actions .btn {
   display: inline-flex;
   align-items: center;
   height: var(--notion-row-button-size);

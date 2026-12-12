@@ -102,8 +102,9 @@ export function useNotionClipContent(
       plan,
       retry,
       state: content.state,
+      tab,
     }),
-    [changeAction, content, plan, retry]
+    [changeAction, content, plan, retry, tab]
   );
 
   return {

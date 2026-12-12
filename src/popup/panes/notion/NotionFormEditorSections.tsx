@@ -94,6 +94,9 @@ export function NotionFormSettings({
           </div>
         ) : null}
       </div>
+      {newForm && showOptions && !disabled ? (
+        <Hint>{t("settings.notion.completeNewForm")}</Hint>
+      ) : null}
     </Fieldset>
   );
 }

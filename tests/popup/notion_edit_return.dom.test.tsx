@@ -216,12 +216,23 @@ describe("Notion edit round trip (M7)", () => {
     });
 
     it("tries the saved form on the clip screen and comes back to the list", async () => {
-      const { runtime } = optionsRuntime(async () => Result.succeed(null));
+      const { runtime, requests } = optionsRuntime(async () =>
+        Result.succeed(null)
+      );
       await renderOptionsWith(runtime, request);
 
+      expect(bodyText()).toContain("最後に表示した Web タブ");
       await click(TRY_CLIP);
       expect(heading()).toBe("記事一覧");
       expect(getInput("Title").value).toBe(INITIAL_TAB.title);
+      expect(bodyText()).toContain(
+        `「${INITIAL_TAB.title}」（${INITIAL_TAB.url}）`
+      );
+      expect(
+        requests.mock.calls.some(
+          ([message]) => message.action === "notionCreatePage"
+        )
+      ).toBe(false);
       expect(runtime.getRecentWebTab).toHaveBeenCalledTimes(1);
 
       await click("一覧に戻る");
