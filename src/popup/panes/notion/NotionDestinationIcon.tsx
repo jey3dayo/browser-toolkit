@@ -1,34 +1,37 @@
-import { useCallback } from "react";
+import type { SyntheticEvent } from "react";
 import type { NotionDestinationIcon as DestinationIcon } from "@/schemas/notion";
+
+function hideFailedImage({ currentTarget }: SyntheticEvent<HTMLImageElement>) {
+  currentTarget.dataset.failed = "";
+}
 
 export function NotionDestinationIcon({
   icon,
-  image,
 }: {
   icon: DestinationIcon | undefined;
-  image?: HTMLImageElement;
 }): React.JSX.Element | null {
-  const mountImage = useCallback(
-    (host: HTMLSpanElement | null) => {
-      if (host && image) {
-        host.append(image);
-        return () => image.remove();
-      }
-    },
-    [image]
-  );
-  if (icon?.type === "emoji") {
+  if (!icon) {
+    return null;
+  }
+  if (icon.type === "emoji") {
     return (
       <span aria-hidden="true" className="notion-destination-icon">
         {icon.emoji}
       </span>
     );
   }
-  return image ? (
-    <span
+  const { url } = icon.external;
+  return (
+    <img
+      alt=""
       aria-hidden="true"
       className="notion-destination-icon"
-      ref={mountImage}
+      height={15}
+      key={url}
+      onError={hideFailedImage}
+      referrerPolicy="no-referrer"
+      src={url}
+      width={15}
     />
-  ) : null;
+  );
 }

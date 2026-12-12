@@ -35,6 +35,10 @@ import { useNotionChips } from "@/popup/panes/notion/useNotionChips";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
 import { useNotionClipEdits } from "@/popup/panes/notion/useNotionClipEdits";
 import { useNotionClipRefresh } from "@/popup/panes/notion/useNotionClipRefresh";
+import {
+  useNotionDestinationImages,
+  withReadyDestinationIcon,
+} from "@/popup/panes/notion/useNotionDestinationImages";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -124,6 +128,33 @@ export function useNotionClip(
   const destination = form
     ? destinations.options?.get(notionDestinationId(form))
     : undefined;
+  const { chips, options: chipOptions } = chipView;
+  const showsDestinations = view.screen !== "list" && view.screen !== "saved";
+  const iconSources = useMemo(() => {
+    if (!showsDestinations) {
+      return [];
+    }
+    const sources = chips.flatMap(
+      (chip) => chipOptions?.get(notionDestinationId(chip)) ?? []
+    );
+    return destination ? [...sources, destination] : sources;
+  }, [chipOptions, chips, destination, showsDestinations]);
+  const readyIcons = useNotionDestinationImages(
+    iconSources,
+    form?.id,
+    destinations.attempt
+  );
+  const displayOptions = useMemo(
+    () =>
+      chipOptions &&
+      new Map(
+        [...chipOptions].map(([id, option]) => [
+          id,
+          withReadyDestinationIcon(option, readyIcons),
+        ])
+      ),
+    [chipOptions, readyIcons]
+  );
   const destinationLoading = local.status === "loading" || destinations.loading;
   const latest = currentForm({ formId: form?.id, local });
   const stale = Boolean(
@@ -164,6 +195,7 @@ export function useNotionClip(
       if (pickAgain) {
         remembered.current = undefined;
       }
+      const target = pickAgain ? undefined : (remembered.current ?? held);
       const resumed = Boolean(remembered.current);
       serial.current += 1;
       const request = serial.current;
@@ -176,7 +208,7 @@ export function useNotionClip(
         selected,
         clipTabId,
         isCurrent,
-        remembered.current ?? (pickAgain ? undefined : held)
+        target
       );
       if (!(isCurrent() && result)) {
         return;
@@ -449,7 +481,7 @@ export function useNotionClip(
     back,
     canSave: Boolean(saveConnection),
     changeInput,
-    chipView,
+    chipView: { ...chipView, options: displayOptions },
     comparisonFailed,
     comparisons,
     content: contentView,
@@ -458,7 +490,8 @@ export function useNotionClip(
       deciding &&
       local.status === "ready" &&
       (step === "clip" || (step === "wait" && !destinations.error)),
-    destination,
+    destination:
+      destination && withReadyDestinationIcon(destination, readyIcons),
     destinationLoading,
     destinations,
     dirty:

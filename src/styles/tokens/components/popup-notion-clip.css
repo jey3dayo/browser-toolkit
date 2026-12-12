@@ -45,13 +45,11 @@
   line-height: 1;
   vertical-align: -0.125em;
   text-align: center;
+  object-fit: contain;
 }
 
-.notion-destination-icon img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
+.notion-destination-icon[data-failed] {
+  visibility: hidden;
 }
 
 .notion-clip-heading-actions {

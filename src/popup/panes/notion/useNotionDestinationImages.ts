@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { is } from "valibot";
 import {
-  type NotionDestinationIcon,
   NotionExternalFileUrlSchema,
+  type NotionResolvedDestination,
 } from "@/schemas/notion";
 
 const IMAGE_TIMEOUT_MS = 1000;
-type DestinationImage = HTMLImageElement | undefined;
 
-function loadImage(url: string): Promise<DestinationImage> {
+function preloadImage(url: string, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
-    const image = new Image(15, 15);
-    const finish = (loaded?: HTMLImageElement) => {
+    const image = new Image();
+    const finish = (loaded: boolean) => {
       clearTimeout(timeout);
+      signal.removeEventListener("abort", fail);
       image.onload = null;
       image.onerror = null;
       if (!loaded) {
@@ -20,80 +20,80 @@ function loadImage(url: string): Promise<DestinationImage> {
       }
       resolve(loaded);
     };
-    const timeout = setTimeout(finish, IMAGE_TIMEOUT_MS);
-    image.alt = "";
+    const fail = () => finish(false);
+    const timeout = setTimeout(fail, IMAGE_TIMEOUT_MS);
+    signal.addEventListener("abort", fail, { once: true });
     image.setAttribute("referrerpolicy", "no-referrer");
-    image.onload = () => finish(image);
-    image.onerror = () => finish();
+    image.onload = () => finish(true);
+    image.onerror = fail;
     image.src = url;
   });
 }
 
-export function destinationImageUrl(
-  icon: NotionDestinationIcon | undefined
-): string | undefined {
-  return icon?.type === "external" &&
-    is(NotionExternalFileUrlSchema, icon.external.url)
-    ? icon.external.url
-    : undefined;
-}
-
-function imageKey(id: string, url: string): string {
-  return JSON.stringify([id, url]);
-}
-
 export function useNotionDestinationImages(
-  sources: ReadonlyMap<string, string>
-) {
-  const requests = useRef(new Map<string, Promise<DestinationImage>>());
-  const failed = useRef(new Set<string>());
-  const [settled, setSettled] = useState<ReadonlyMap<string, DestinationImage>>(
-    () => new Map()
+  destinations: readonly NotionResolvedDestination[],
+  selectedId: string | undefined,
+  lookupAttempt: number
+): ReadonlySet<string> {
+  const successful = useRef(new Set<string>());
+  const batch = useRef<{ controller: AbortController; key: string } | null>(
+    null
   );
-  const pending = [...sources].some(
-    ([id, url]) => !settled.has(imageKey(id, url))
+  const [ready, setReady] = useState<ReadonlySet<string>>(() => new Set());
+
+  useEffect(
+    () => () => {
+      batch.current?.controller.abort();
+      batch.current = null;
+    },
+    []
   );
+
   useEffect(() => {
-    if (!pending) {
+    const urls = new Set<string>();
+    for (const { icon } of destinations) {
+      if (
+        icon?.type === "external" &&
+        is(NotionExternalFileUrlSchema, icon.external.url)
+      ) {
+        urls.add(icon.external.url);
+      }
+    }
+    const key = JSON.stringify([selectedId, lookupAttempt, [...urls].sort()]);
+    if (batch.current?.key === key) {
       return;
     }
-    let active = true;
+    batch.current?.controller.abort();
+    const controller = new AbortController();
+    batch.current = { controller, key };
+    const { signal } = controller;
+    const pending = [...urls].filter((url) => !successful.current.has(url));
+    if (pending.length === 0) {
+      return;
+    }
     Promise.all(
-      [...sources].map(async ([id, url]) => {
-        const key = imageKey(id, url);
-        const request =
-          requests.current.get(key) ??
-          (failed.current.has(url)
-            ? Promise.resolve(undefined)
-            : loadImage(url));
-        requests.current.set(key, request);
-        const image = await request;
-        if (!image) {
-          failed.current.add(url);
-        }
-        return { image, key };
-      })
-    ).then((images) => {
-      if (active) {
-        setSettled((previous) => {
-          const next = new Map(previous);
-          for (const { image, key } of images) {
-            next.set(key, image);
-          }
-          return next;
-        });
+      pending.map(async (url) =>
+        (await preloadImage(url, signal)) ? [url] : []
+      )
+    ).then((results) => {
+      const loaded = results.flat();
+      if (!signal.aborted && loaded.length > 0) {
+        const next = new Set([...successful.current, ...loaded]);
+        successful.current = next;
+        setReady(next);
       }
     });
-    return () => {
-      active = false;
-    };
-  }, [pending, sources]);
-  const imageFor = useCallback(
-    (id: string) => {
-      const url = sources.get(id);
-      return url ? settled.get(imageKey(id, url)) : undefined;
-    },
-    [settled, sources]
-  );
-  return { imageFor, pending };
+  }, [destinations, lookupAttempt, selectedId]);
+
+  return ready;
+}
+
+export function withReadyDestinationIcon(
+  option: NotionResolvedDestination,
+  ready: ReadonlySet<string>
+): NotionResolvedDestination {
+  return option.icon?.type === "external" &&
+    !ready.has(option.icon.external.url)
+    ? { ...option, icon: undefined }
+    : option;
 }

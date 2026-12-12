@@ -77,16 +77,18 @@ describe("Notion destination icons", () => {
   const ICON_URL = "https://cdn.example.com/destination.png";
   const ICON = ".notion-destination-icon";
 
-  function mockImages(outcome: "error" | "load") {
+  function mockImages(outcome?: "error" | "load") {
     const images: HTMLImageElement[] = [];
     vi.stubGlobal(
       "Image",
       function DestinationImage(width: number, height: number) {
         const image = new dom.window.Image(width, height);
         images.push(image);
-        queueMicrotask(() =>
-          image.dispatchEvent(new dom.window.Event(outcome))
-        );
+        if (outcome) {
+          queueMicrotask(() =>
+            image.dispatchEvent(new dom.window.Event(outcome))
+          );
+        }
         return image;
       }
     );
@@ -154,8 +156,8 @@ describe("Notion destination icons", () => {
     }
   );
 
-  it("displays the same image that loaded, with no referrer or accessible label", async () => {
-    const images = mockImages("load");
+  it("displays a verified image with no referrer and keeps its space if the rendered image fails", async () => {
+    const images = mockImages();
     const { runtime } = testRuntime({
       lastFormId: FORM_A,
       resolveDestinations: (pairs) =>
@@ -167,12 +169,24 @@ describe("Notion destination icons", () => {
     await renderDirect(runtime);
 
     expect(images).toHaveLength(1);
-    const image = dom.window.document.querySelector(`${ICON} img`);
-    expect(image).toBe(images[0]);
+    const title = getInput("Title");
+    expect(dom.window.document.activeElement).toBe(title);
+    expect(dom.window.document.querySelector(ICON)).toBeNull();
+    await act(async () => {
+      images[0].dispatchEvent(new dom.window.Event("load"));
+      await flush(dom.window);
+    });
+    expect(dom.window.document.activeElement).toBe(title);
+    const image = dom.window.document.querySelector(`img${ICON}`);
+    expect(images[0].getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(image?.getAttribute("src")).toBe(ICON_URL);
     expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(image?.getAttribute("alt")).toBe("");
-    expect(image?.parentElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(image?.getAttribute("aria-hidden")).toBe("true");
+    image?.dispatchEvent(new dom.window.Event("error"));
+    expect(dom.window.document.querySelector(`img${ICON}[data-failed]`)).toBe(
+      image
+    );
   });
 
   it.each(["http://cdn.example.com/icon.png", "https://10.0.0.1/icon.png"])(
@@ -194,6 +208,35 @@ describe("Notion destination icons", () => {
       expect(heading()).toBe("記事一覧");
     }
   );
+
+  it("retries a failed URL on a later lookup and cancels a preload when leaving the clip", async () => {
+    const images = mockImages();
+    const { runtime } = testRuntime({
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        resolveNames(pairs).map((option) => ({
+          ...option,
+          icon: { external: { url: ICON_URL }, type: "external" },
+        })),
+    });
+    await renderDirect(runtime);
+    expect(images[0]?.onload).toBeTypeOf("function");
+    await act(async () => {
+      images[0].dispatchEvent(new dom.window.Event("error"));
+      await flush(dom.window);
+    });
+
+    await click("保存先を切り替え");
+    await click(CHOOSE_ARTICLES);
+    expect(images).toHaveLength(2);
+    expect(images[1].onload).toBeTypeOf("function");
+    expect(dom.window.document.querySelector(ICON)).toBeNull();
+
+    await click("保存先を切り替え");
+    expect(images[1].onload).toBeNull();
+    expect(images[1].onerror).toBeNull();
+    expect(images[1].getAttribute("src")).toBeNull();
+  });
 });
 
 function visit(formId: string, host = THIS_HOST) {
