@@ -337,13 +337,16 @@ export function NotionPane({
   }, [requestHeadingFocus, saved]);
   const { deciding } = clip;
   const { screen } = view;
-  useEffect(() => {
+  const focusRequestedHeading = useCallback(() => {
     const heading = headingRef.current;
     if (isActive && heading && focusedHeading.current !== headingFocus) {
       focusedHeading.current = headingFocus;
       headingFocusTarget(heading).focus();
     }
-  }, [deciding, headingFocus, isActive, local, screen]);
+  }, [headingFocus, isActive]);
+  useEffect(() => {
+    focusRequestedHeading();
+  }, [deciding, focusRequestedHeading, local, screen]);
   useEffect(() => {
     const title = titleRef.current;
     if (!(isActive && titleFocusPending.current && title)) {
@@ -418,6 +421,7 @@ export function NotionPane({
         headingRef={headingRef}
         onEdit={editFromHeading}
         onOther={handleBack}
+        onReady={focusRequestedHeading}
         onSelect={selectChip}
         options={clip.chipView.options}
         selectedId={form?.id}

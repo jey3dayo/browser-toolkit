@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
 import { Tooltip } from "@/components/shared/Tooltip";
@@ -12,6 +13,10 @@ import {
   awaitsRememberedTarget,
   type ClipView,
 } from "@/popup/panes/notion/notionClipState";
+import {
+  destinationImageUrl,
+  useNotionDestinationImages,
+} from "@/popup/panes/notion/useNotionDestinationImages";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
 
@@ -83,6 +88,7 @@ function NotionClipHeading({
   assignment,
   children,
   destinationIcon,
+  destinationImage,
   destinationName,
   details,
   headingId,
@@ -93,6 +99,7 @@ function NotionClipHeading({
   assignment?: string;
   children?: React.ReactNode;
   destinationIcon: NotionDatabaseOption["icon"];
+  destinationImage: HTMLImageElement | undefined;
   destinationName: string;
   details: string;
   headingId: string;
@@ -115,7 +122,10 @@ function NotionClipHeading({
           tabIndex={-1}
         >
           {visuallyHidden ? null : (
-            <NotionDestinationIcon icon={destinationIcon} />
+            <NotionDestinationIcon
+              icon={destinationIcon}
+              image={destinationImage}
+            />
           )}
           {destinationName}
         </PaneTitle>
@@ -141,6 +151,7 @@ export function NotionClipDestinationBlock({
   headingRef,
   onEdit,
   onOther,
+  onReady,
   onSelect,
   options,
   selectedId,
@@ -160,6 +171,7 @@ export function NotionClipDestinationBlock({
   headingRef: React.Ref<HTMLHeadingElement>;
   onEdit: () => void;
   onOther: () => void;
+  onReady?: () => void;
   onSelect: (form: NotionForm) => void;
   options: ReadonlyMap<string, NotionDatabaseOption> | undefined;
   selectedId: string | undefined;
@@ -173,6 +185,54 @@ export function NotionClipDestinationBlock({
     items.some(({ form }) => form.id === selectedId) ||
     !forms?.some(({ id }) => id === selectedId);
   const chipRow = items.length > 0 && !awaiting && selectedNamed;
+  const sources = useMemo(() => {
+    const visible = chipRow
+      ? items.map(({ form, icon }) => ({ icon, id: form.id }))
+      : [{ icon: destinationIcon, id: headingId }];
+    const urls = new Map<string, string>();
+    for (const { icon, id } of visible) {
+      const url = destinationImageUrl(icon);
+      if (url) {
+        urls.set(id, url);
+      }
+    }
+    return urls;
+  }, [chipRow, destinationIcon, headingId, items]);
+  const { imageFor, pending } = useNotionDestinationImages(sources);
+  const layout = useMemo(
+    () => ({
+      chipRow,
+      destinationIcon,
+      destinationName,
+      details,
+      imageFor,
+      items,
+    }),
+    [chipRow, destinationIcon, destinationName, details, imageFor, items]
+  );
+  const [lastLayout, setLastLayout] = useState<typeof layout>();
+  useLayoutEffect(() => {
+    if (!pending) {
+      setLastLayout(layout);
+    }
+  }, [layout, pending]);
+  useEffect(() => {
+    if (!pending) {
+      onReady?.();
+    }
+  }, [onReady, pending]);
+  const shown = pending ? lastLayout : layout;
+  if (!shown) {
+    return (
+      <PaneTitle
+        className="mbu-visually-hidden"
+        id={headingId}
+        level={headingLevel}
+      >
+        {destinationName}
+      </PaneTitle>
+    );
+  }
   const disabled = view.screen === "editing" && Boolean(view.busy);
   const actions = awaiting ? null : (
     <NotionClipHeadingActions
@@ -180,16 +240,17 @@ export function NotionClipDestinationBlock({
       editDisabled={editDisabled}
       onEdit={onEdit}
       onSwitch={onOther}
-      switchHidden={chipRow}
+      switchHidden={shown.chipRow}
       toOptionsList={toOptionsList}
     />
   );
   return (
     <>
-      {chipRow ? (
+      {shown.chipRow ? (
         <NotionDestinationChips
           disabled={disabled}
-          items={items}
+          imageFor={shown.imageFor}
+          items={shown.items}
           onOther={onOther}
           onSelect={onSelect}
           selectedId={selectedId}
@@ -199,15 +260,16 @@ export function NotionClipDestinationBlock({
       ) : null}
       <NotionClipHeading
         assignment={assignment}
-        destinationIcon={destinationIcon}
-        destinationName={destinationName}
-        details={details}
+        destinationIcon={shown.destinationIcon}
+        destinationImage={shown.imageFor(headingId)}
+        destinationName={shown.destinationName}
+        details={shown.details}
         headingId={headingId}
         headingLevel={headingLevel}
         headingRef={headingRef}
-        visuallyHidden={chipRow}
+        visuallyHidden={shown.chipRow}
       >
-        {chipRow ? null : actions}
+        {shown.chipRow ? null : actions}
       </NotionClipHeading>
     </>
   );

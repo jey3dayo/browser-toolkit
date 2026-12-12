@@ -12,6 +12,7 @@ import {
   PopupShell,
 } from "@/popup/components/PopupLayout";
 import { HomePane } from "@/popup/panes/HomePane";
+import { NotionClipDestinationBlock } from "@/popup/panes/notion/NotionClipHeading";
 import {
   CONTRAST_AA,
   contrast,
@@ -27,7 +28,12 @@ import {
   type NotionForm,
   NotionRequestSchema,
 } from "@/schemas/notion";
-import { STORY_BROKEN_IMAGE, storyImages } from "./notionClipStoryFixtures";
+import { notionDestinationId } from "@/utils/notion_destination";
+import {
+  holdStoryImage,
+  STORY_BROKEN_IMAGE,
+  storyImages,
+} from "./notionClipStoryFixtures";
 
 const DATABASE = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
 const CONNECTION_ID = "a".repeat(64);
@@ -38,6 +44,7 @@ const OTHER = "その他";
 const WEB_CLIPS_CHIP = /^Web Clips/u;
 const WEB_CLIPS_ROW = /^「Web Clips/u;
 const INBOX_LABEL = /^Inbox/u;
+const FAILURE_BUTTONS = /^(Web Clips|読書ログ|その他)/u;
 const HELD_BODY = ".notion-clip-body[data-held]";
 
 function opacityOf(element: Element): number {
@@ -447,7 +454,7 @@ export const LongNames: Story = {
       `${LONG_NAME} · リンクのみ · タイトルに元 URL`
     );
     const image = required(
-      chips[1].querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),
+      chips[1].querySelector<HTMLImageElement>(`${ICON_SELECTOR} img`),
       "destination image"
     );
     await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
@@ -513,6 +520,110 @@ export const LongNamesDark: Story = {
   globals: { theme: "dark" },
 };
 
+function destinationGeometry(element: HTMLElement) {
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(required(element.lastChild, "destination label"));
+  const { left, top } = range.getBoundingClientRect();
+  return { left, top, width: element.offsetWidth };
+}
+
+function delayedDestinationIcon(chips: boolean, timeout = false): Story {
+  const url = `https://images.example.com/held-${chips ? "chips" : "heading"}-${timeout}.png`;
+  const first = {
+    ...destination(1, "Web Clips"),
+    icon: { external: { url }, type: "external" },
+  } satisfies Destination;
+  const destinations = chips ? [first, destination(2, "読書ログ")] : [first];
+  const forms = destinations.map(formFor);
+  const options = new Map(
+    destinations.map(({ id, ...destinationOption }) => {
+      const option = {
+        ...destinationOption,
+        databaseId: DATABASE,
+        dataSourceId: id,
+      };
+      return [notionDestinationId(option), option];
+    })
+  );
+  return {
+    args: storyArgs(createChipRuntime({ destinations, lastFormIndex: 0 })),
+    play: async ({ canvasElement, mount }) => {
+      const held = holdStoryImage(url);
+      try {
+        const canvas = await mount(
+          <PopupShell>
+            <PopupContent>
+              <PopupContentBody>
+                <div style={{ inlineSize: "286px" }}>
+                  <NotionClipDestinationBlock
+                    chips={chips ? forms : []}
+                    comparisons={new Map()}
+                    destinationIcon={first.icon}
+                    destinationName={first.label}
+                    details=""
+                    editDisabled={false}
+                    forms={forms}
+                    headingId="delayed-icon-heading"
+                    headingLevel={1}
+                    headingRef={null}
+                    onEdit={fn()}
+                    onOther={fn()}
+                    onSelect={fn()}
+                    options={options}
+                    selectedId={forms[0].id}
+                    toOptionsList={false}
+                    view={{ screen: "list" }}
+                  />
+                </div>
+              </PopupContentBody>
+            </PopupContent>
+          </PopupShell>
+        );
+        const image = await held.image;
+        const visible = () =>
+          (chips
+            ? [
+                ...canvas.queryAllByRole("button", {
+                  name: FAILURE_BUTTONS,
+                }),
+              ]
+            : canvas.queryAllByRole("heading", { level: 1, name: "Web Clips" })
+          ).filter((element) => element.offsetWidth > 1);
+        const before = visible().map(destinationGeometry);
+
+        if (!timeout) {
+          image.dispatchEvent(new Event("error"));
+        }
+        await waitFor(
+          () => {
+            expect(canvasElement.querySelector(ICON_SELECTOR)).toBeNull();
+            expect(visible()).toHaveLength(chips ? 3 : 1);
+          },
+          { timeout: 2000 }
+        );
+        const after = visible().map(destinationGeometry);
+        if (before.length > 0) {
+          await expect(after).toEqual(before);
+        }
+        if (timeout) {
+          image.dispatchEvent(new Event("load"));
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve())
+          );
+          await expect(canvasElement.querySelector(ICON_SELECTOR)).toBeNull();
+          await expect(visible().map(destinationGeometry)).toEqual(after);
+        }
+      } finally {
+        held.release();
+      }
+    },
+  };
+}
+
+export const DelayedChipIconFailure = delayedDestinationIcon(true);
+export const DelayedHeadingIconFailure = delayedDestinationIcon(false);
+export const HeadingIconTimeout = delayedDestinationIcon(false, true);
+
 export const Dark: Story = {
   args: storyArgs(
     createChipRuntime({
@@ -567,11 +678,14 @@ export const SameNames: Story = {
       expect.stringMatching(INBOX_LABEL)
     );
     await expect(chips[2]).not.toHaveAttribute("title");
-    const label = chips[0]?.querySelector(".notion-destination-chip-label");
-    const keep = chips[0]?.querySelector(".notion-destination-chip-keep");
-    if (!(label && keep)) {
-      throw new Error("chip parts missing");
-    }
+    const label = required(
+      chips[0]?.querySelector(".notion-destination-chip-label"),
+      "chip label"
+    );
+    const keep = required(
+      chips[0]?.querySelector(".notion-destination-chip-keep"),
+      "chip suffix"
+    );
     await expect(
       Math.abs(
         keep.getBoundingClientRect().left - label.getBoundingClientRect().right
@@ -643,7 +757,7 @@ export const SingleForm: Story = {
     });
     await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
     const image = required(
-      heading.querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),
+      heading.querySelector<HTMLImageElement>(`${ICON_SELECTOR} img`),
       "destination heading image"
     );
     await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));

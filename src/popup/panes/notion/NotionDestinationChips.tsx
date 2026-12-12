@@ -56,10 +56,12 @@ function useIsTruncated(ref: React.RefObject<HTMLElement | null>): boolean {
 }
 
 function DestinationToggle({
+  image,
   item: { form, icon, keep, main, name, title },
   onFocus,
   tabStop,
 }: {
+  image: HTMLImageElement | undefined;
   item: DestinationChip;
   onFocus: (id: string) => void;
   tabStop: boolean;
@@ -76,7 +78,7 @@ function DestinationToggle({
       title={title ?? (truncated ? name : undefined)}
       value={form.id}
     >
-      <NotionDestinationIcon icon={icon} />
+      <NotionDestinationIcon icon={icon} image={image} />
       <span className="notion-destination-chip-label" data-chip-label={main}>
         <span ref={mainRef}>{main}</span>
       </span>
@@ -92,6 +94,7 @@ function DestinationToggle({
 export function NotionDestinationChips({
   children,
   disabled,
+  imageFor,
   items,
   onOther,
   onSelect,
@@ -99,6 +102,7 @@ export function NotionDestinationChips({
 }: {
   children?: React.ReactNode;
   disabled: boolean;
+  imageFor: (id: string) => HTMLImageElement | undefined;
   items: readonly DestinationChip[];
   onOther: () => void;
   onSelect: (form: NotionForm) => void;
@@ -135,6 +139,7 @@ export function NotionDestinationChips({
         >
           {items.map((item) => (
             <DestinationToggle
+              image={imageFor(item.form.id)}
               item={item}
               key={item.form.id}
               onFocus={setFocused}

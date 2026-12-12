@@ -77,6 +77,22 @@ describe("Notion destination icons", () => {
   const ICON_URL = "https://cdn.example.com/destination.png";
   const ICON = ".notion-destination-icon";
 
+  function mockImages(outcome: "error" | "load") {
+    const images: HTMLImageElement[] = [];
+    vi.stubGlobal(
+      "Image",
+      function DestinationImage(width: number, height: number) {
+        const image = new dom.window.Image(width, height);
+        images.push(image);
+        queueMicrotask(() =>
+          image.dispatchEvent(new dom.window.Event(outcome))
+        );
+        return image;
+      }
+    );
+    return images;
+  }
+
   it.each([false, true])(
     "decorates the destination name with an emoji (chip row: %s)",
     async (chips) => {
@@ -115,8 +131,9 @@ describe("Notion destination icons", () => {
   );
 
   it.each([false, true])(
-    "removes a failed image and its space (chip row: %s)",
+    "keeps a failed image out of the visible layout (chip row: %s)",
     async (chips) => {
+      const images = mockImages("error");
       const { runtime } = testRuntime({
         forms: chips ? [FORM, SECOND_FORM] : [FORM],
         lastFormId: FORM_A,
@@ -130,19 +147,33 @@ describe("Notion destination icons", () => {
       });
       await renderDirect(runtime);
 
-      const { document } = dom.window;
-      const image = document.querySelector(`img${ICON}`);
-      expect(image?.getAttribute("src")).toBe(ICON_URL);
-      expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
-      expect(image?.getAttribute("alt")).toBe("");
-      expect(image?.getAttribute("aria-hidden")).toBe("true");
-      act(() => {
-        image?.dispatchEvent(new dom.window.Event("error"));
-      });
-      expect(document.querySelector(ICON)).toBeNull();
+      expect(images).toHaveLength(1);
+      expect(dom.window.document.querySelector(ICON)).toBeNull();
       expect(heading()).toBe("記事一覧");
+      expect(Boolean(chipGroup())).toBe(chips);
     }
   );
+
+  it("displays the same image that loaded, with no referrer or accessible label", async () => {
+    const images = mockImages("load");
+    const { runtime } = testRuntime({
+      lastFormId: FORM_A,
+      resolveDestinations: (pairs) =>
+        resolveNames(pairs).map((option) => ({
+          ...option,
+          icon: { external: { url: ICON_URL }, type: "external" },
+        })),
+    });
+    await renderDirect(runtime);
+
+    expect(images).toHaveLength(1);
+    const image = dom.window.document.querySelector(`${ICON} img`);
+    expect(image).toBe(images[0]);
+    expect(image?.getAttribute("src")).toBe(ICON_URL);
+    expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(image?.getAttribute("alt")).toBe("");
+    expect(image?.parentElement?.getAttribute("aria-hidden")).toBe("true");
+  });
 
   it.each(["http://cdn.example.com/icon.png", "https://10.0.0.1/icon.png"])(
     "does not request an unsupported image URL (%s)",
