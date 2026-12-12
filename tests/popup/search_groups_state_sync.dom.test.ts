@@ -93,6 +93,41 @@ describe("popup search groups state across two instances (onChanged rehydration)
     dom.window.close();
   });
 
+  it("keeps the last deletion across sync and reopening until reset", async () => {
+    const [group] = DEFAULT_SEARCH_ENGINE_GROUPS;
+    const storageStub = createSyncStorageStub({ searchEngineGroups: [group] });
+    vi.stubGlobal("chrome", { storage: { onChanged: storageStub.onChanged } });
+    const first = await mountHook({ dom, storageStub });
+    const second = await mountHook({ dom, storageStub });
+
+    await act(async () => first.output.current?.removeGroup(group.id));
+    expect(first.output.current?.groups).toEqual([]);
+    expect(second.output.current?.groups).toEqual([]);
+    await unmountHook({ dom, root: first.root });
+    await unmountHook({ dom, root: second.root });
+
+    const { output, root } = await mountHook({ dom, storageStub });
+    expect(output.current?.groups).toEqual([]);
+    await act(async () => output.current?.setNewGroupNameInput("追加"));
+    await act(async () => output.current?.addNewGroup());
+    expect(storageStub.store.searchEngineGroups).toEqual([
+      expect.objectContaining({ name: "追加" }),
+    ]);
+    await act(async () => output.current?.resetToDefaults());
+    expect(storageStub.store.searchEngineGroups).toEqual(
+      DEFAULT_SEARCH_ENGINE_GROUPS
+    );
+    await unmountHook({ dom, root });
+  });
+
+  it("uses default groups for a missing key but respects empty engines", async () => {
+    const storageStub = createSyncStorageStub({ searchEngines: [] });
+    const { output, root } = await mountHook({ dom, storageStub });
+    expect(output.current?.groups).toEqual(DEFAULT_SEARCH_ENGINE_GROUPS);
+    expect(output.current?.engines).toEqual([]);
+    await unmountHook({ dom, root });
+  });
+
   it("propagates one instance's save into the other without silent revert", async () => {
     const storageStub = createDefaultStorageStub();
     vi.stubGlobal("chrome", { storage: { onChanged: storageStub.onChanged } });

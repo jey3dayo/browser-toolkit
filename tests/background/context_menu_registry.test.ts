@@ -258,6 +258,38 @@ describe("context menu registry reconciliation", () => {
     vi.restoreAllMocks();
   });
 
+  it("does not save defaults when sync storage cannot be read", async () => {
+    const storage = await import("@/background/context_menu_storage");
+    state.chrome.storage.sync.get.mockImplementationOnce((_keys, callback) => {
+      state.chrome.runtime.lastError = { message: "read failed" };
+      callback?.({});
+      state.chrome.runtime.lastError = null;
+    });
+
+    await storage.ensureSearchEngineGroupsInitialized();
+    expect(state.chrome.storage.sync.set).not.toHaveBeenCalled();
+  });
+
+  it("keeps saved empty lists when rebuilding the menus", async () => {
+    const registry = await import("@/background/context_menu_registry");
+    await registry.refreshContextMenus();
+    const empty = {
+      contextActions: [],
+      searchEngineGroups: [],
+      searchEngines: [],
+    };
+    Object.assign(state.syncValues, empty);
+
+    await expect(registry.refreshContextMenus()).resolves.toBe(true);
+
+    expect(state.syncValues).toMatchObject(empty);
+    expect(
+      state.menus.has(`${CONTEXT_MENU_ACTION_PREFIX}builtin:summarize`)
+    ).toBe(false);
+    expect(menuIds(state, CONTEXT_MENU_SEARCH_PARENT_ID)).toEqual([]);
+    expect(menuIds(state, CONTEXT_MENU_BATCH_SEARCH_PARENT_ID)).toEqual([]);
+  });
+
   it("cold-starts with defaults, then reuses the session snapshot after restart", async () => {
     const registry = await import("@/background/context_menu_registry");
     await expect(registry.refreshContextMenus()).resolves.toBe(true);
