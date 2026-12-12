@@ -91,7 +91,7 @@ description = "ローカル確認（lint + test + Storybook）"
 run = [{ task = "lint" }, { task = "test" }, { task = "test:storybook" }]
 
 [tasks.ci]
-description = "ローカルCI確認"
+description = "ローカルCI確認（自動整形あり）"
 run = [
   { task = "format" },
   { task = "lint:actions" },
