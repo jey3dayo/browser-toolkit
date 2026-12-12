@@ -13,11 +13,19 @@ import {
 import type {
   ActionOverlayRequest,
   ContentRequest,
+  GetSummaryTargetTextMessage,
   SearchBlocklistDiagnosticsResponse,
   SummaryTarget,
+  TrackedSummaryTargetResponse,
 } from "@/content-script-messages";
 import { t } from "@/i18n";
 import { copyToClipboard } from "@/utils/clipboard";
+
+const summaryDocumentId =
+  crypto.randomUUID?.() ??
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
 
 export type MessageHandlerDeps = {
   enableTableSort: () => void;
@@ -147,23 +155,30 @@ function handlePasteTemplate(
 }
 
 function handleGetSummaryTargetText(
-  ignoreSelection: boolean | undefined,
-  sendResponse: (response: SummaryTarget) => void
-): boolean {
-  (async () => {
-    try {
-      const target = await getSummaryTargetText({ ignoreSelection });
-      sendResponse(target);
-    } catch {
-      sendResponse({
-        source: "page",
-        text: "",
-        title: document.title ?? "",
-        url: window.location.href,
-      } satisfies SummaryTarget);
+  request: GetSummaryTargetTextMessage,
+  sendResponse: (response: SummaryTarget | TrackedSummaryTargetResponse) => void
+): void {
+  let target: SummaryTarget;
+  try {
+    target = getSummaryTargetText({ ignoreSelection: request.ignoreSelection });
+  } catch {
+    if (request.includeDocumentId) {
+      sendResponse({ ok: false });
+      return;
     }
-  })().catch(() => {});
-  return true;
+    sendResponse({
+      source: "page",
+      text: "",
+      title: document.title,
+      url: window.location.href,
+    });
+    return;
+  }
+  sendResponse(
+    request.includeDocumentId
+      ? { documentId: summaryDocumentId, ok: true, target }
+      : target
+  );
 }
 
 function handleShowActionOverlay(
@@ -209,10 +224,15 @@ export function createMessageListener(deps: MessageHandlerDeps) {
         return handlePasteTemplate(deps, request.content, sendResponse);
       }
       case "getSummaryTargetText": {
-        return handleGetSummaryTargetText(
-          request.ignoreSelection,
-          sendResponse
-        );
+        handleGetSummaryTargetText(request, sendResponse);
+        return;
+      }
+      case "getSummaryDocumentId": {
+        sendResponse({
+          documentId: summaryDocumentId,
+          url: window.location.href,
+        });
+        return;
       }
       case "showActionOverlay": {
         handleShowActionOverlay(deps, request, sendResponse);

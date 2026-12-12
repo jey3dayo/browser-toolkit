@@ -120,6 +120,7 @@ export const PageConfirmation: Story = {
     await waitFor(() => expect(cancel).toHaveFocus());
     await expect(url).toHaveValue(pageUrl);
     expect(url.scrollHeight).toBeGreaterThan(url.clientHeight);
+    expect(url.parentElement).toHaveAttribute("data-more", "true");
     await expect(send).toBeVisible();
     expect(summarizePage).not.toHaveBeenCalled();
     await userEvent.tab({ shift: true });
@@ -151,6 +152,14 @@ export const PageConfirmation: Story = {
     await expect(canvas.getByTestId("calendar-copy")).toBeEnabled();
     await expect(canvas.getByTestId("calendar-open-google")).toBeEnabled();
     await expect(canvas.getByTestId("calendar-download-ics")).toBeEnabled();
+    expect(summarizePage).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(trigger);
+    const cancelled = within(await page.findByRole("dialog"));
+    await userEvent.click(
+      cancelled.getByRole("button", { name: "キャンセル" })
+    );
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
     expect(summarizePage).toHaveBeenCalledTimes(1);
   },
 };

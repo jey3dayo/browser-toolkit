@@ -117,19 +117,32 @@ export function createPopupChromeStub(): PopupChromeStub {
       ),
       sendMessage: vi.fn((...args: unknown[]) => {
         clearError();
-        const callback = args.find((item) => typeof item === "function") as
-          | ((resp: unknown) => void)
-          | undefined;
+        const callback = args.find((item) => typeof item === "function");
         if (!callback) {
           return;
         }
-        const message = args[1] as { action?: unknown } | undefined;
+        const [, message] = args;
+        if (!(typeof message === "object" && message && "action" in message)) {
+          callback({ ok: true });
+          return;
+        }
+        if (message.action === "getSummaryDocumentId") {
+          callback({
+            documentId: "stub-document",
+            url: "https://example.com/",
+          });
+          return;
+        }
         if (message?.action === "getSummaryTargetText") {
           callback({
-            source: "selection",
-            text: "stub selection",
-            title: "stub title",
-            url: "https://example.com/",
+            documentId: "stub-document",
+            ok: true,
+            target: {
+              source: "selection",
+              text: "stub selection",
+              title: "stub title",
+              url: "https://example.com/",
+            },
           });
           return;
         }

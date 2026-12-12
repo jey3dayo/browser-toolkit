@@ -185,7 +185,7 @@ export const popup = {
   },
   summaryTarget: {
     activeTabMissing:
-      "元の Web ページを表示して、ポップアップを開き直してください。",
+      "対象の Web ページを表示して、ポップアップを開き直してください。",
     cancel: "キャンセル",
     checking: "対象を確認中…",
     confirmCalendarPageDescription:
@@ -195,11 +195,14 @@ export const popup = {
     emptyText:
       "ページに送信できる本文がありません。テキストを選択して再試行してください。",
     fetchFailed:
-      "対象テキストを取得できませんでした。もう一度実行してください。",
-    loading: "ページの読み込み後に再試行してください。",
+      "対象テキストを読み取れませんでした。テキストを選択し直して実行してください。",
+    loading: "ページの読み込みが終わってから、もう一度実行してください。",
     pageUrl: "対象ページの URL",
+    rechecking: "送信対象を再確認中…",
     reloadPage: "ページを再読み込みしてください。",
     sendPage: "本文を送信",
+    targetChanged:
+      "対象ページが変わりました。新しい対象で実行し直してください。",
   },
   tokenGuard: {
     loadFailed: "AI設定の読み込みに失敗しました。",

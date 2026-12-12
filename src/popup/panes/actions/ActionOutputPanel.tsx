@@ -8,12 +8,13 @@ type Props = {
   title: string;
   value: string;
   canCopy: boolean;
+  running?: boolean;
   onCopy: () => void;
 };
 
 export function ActionOutputPanel(props: Props): React.JSX.Element {
   return (
-    <OutputPanel>
+    <OutputPanel aria-busy={props.running}>
       <RowBetween>
         <MetaTitle>{props.title}</MetaTitle>
         <ButtonRow>
@@ -29,7 +30,7 @@ export function ActionOutputPanel(props: Props): React.JSX.Element {
           </Button>
         </ButtonRow>
       </RowBetween>
-      {props.value ? (
+      {props.value || props.running ? (
         <Textarea
           data-testid="action-output"
           readOnly

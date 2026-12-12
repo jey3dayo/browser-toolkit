@@ -284,6 +284,7 @@
 }
 
 .confirm-dialog .confirm-dialog-url {
+  display: block;
   width: 100%;
   min-height: 0;
   max-height: 4lh;
@@ -292,6 +293,22 @@
   resize: none;
 }
 
-.summary-run-status:empty {
-  margin: 0;
+.confirm-dialog-url-wrap,
+.summary-run-controls {
+  position: relative;
+}
+
+.confirm-dialog-url-wrap[data-more]::after {
+  position: absolute;
+  inset: auto var(--spacing-md) 1px 1px;
+  height: 1lh;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(transparent, var(--input-bg));
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.summary-run-status:not(:empty) {
+  margin-top: var(--spacing-xs);
+  color: var(--color-text-muted);
 }

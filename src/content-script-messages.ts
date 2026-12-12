@@ -12,10 +12,17 @@ type ShowNotificationMessage = {
   message: string;
 };
 
-type GetSummaryTargetTextMessage = {
+export type GetSummaryTargetTextMessage = {
   action: "getSummaryTargetText";
   ignoreSelection?: boolean;
+  includeDocumentId?: boolean;
 };
+
+export type GetSummaryDocumentIdMessage = { action: "getSummaryDocumentId" };
+
+export type TrackedSummaryTargetResponse =
+  | { ok: true; documentId: string; target: SummaryTarget }
+  | { ok: false };
 
 type CopyToClipboardMessage = {
   action: "copyToClipboard";
@@ -63,6 +70,7 @@ export type SearchBlocklistDiagnosticsResponse =
 export type ContentScriptMessage =
   | ShowNotificationMessage
   | GetSummaryTargetTextMessage
+  | GetSummaryDocumentIdMessage
   | CopyToClipboardMessage
   | PasteTemplateMessage
   | ActionOverlayRequest

@@ -49,9 +49,7 @@ export function useActionRunner(params: {
   );
 
   const outputTitle =
-    output.status === "ready" || output.status === "running"
-      ? output.title
-      : t("actions.output.defaultTitle");
+    output.status === "idle" ? t("actions.output.defaultTitle") : output.title;
   const outputText = output.status === "ready" ? output.text : "";
   const canCopyOutput = Boolean(outputText.trim());
   const targetSourceLabel = target
@@ -113,9 +111,9 @@ export function useActionRunner(params: {
     notify: params.notify,
   });
 
-  const reportError = (message: string): void => {
+  const reportError = (title: string, message: string): void => {
     baseReportError(message);
-    setOutput({ status: "idle" });
+    setOutput({ message, status: "error", title });
   };
 
   const sendAction = async (
@@ -123,7 +121,6 @@ export function useActionRunner(params: {
     { tabId, target: summaryTarget }: { tabId: number; target: SummaryTarget }
   ): Promise<void> => {
     setOutput({ status: "running", title: action.title });
-    setTarget(summaryTarget);
 
     const responseUnknown = await params.runtime.sendMessageToBackground<
       RunContextActionRequest,
@@ -136,7 +133,7 @@ export function useActionRunner(params: {
       target: summaryTarget,
     });
     if (Result.isFailure(responseUnknown)) {
-      reportError(responseUnknown.error);
+      reportError(action.title, responseUnknown.error);
       return;
     }
 
@@ -145,7 +142,7 @@ export function useActionRunner(params: {
       responseUnknown: responseUnknown.value,
     });
     if (Result.isFailure(parsed)) {
-      reportError(parsed.error);
+      reportError(action.title, parsed.error);
       return;
     }
 
@@ -153,6 +150,7 @@ export function useActionRunner(params: {
     params.notify.success(t("actions.success.completed"));
 
     if (parsed.value.status === "ready") {
+      setTarget(summaryTarget);
       const newEntry = {
         actionTitle: action.title,
         createdAt: Date.now(),

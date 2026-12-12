@@ -526,6 +526,24 @@ describe("createPopupRuntime", () => {
       expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
     });
 
+    it("keeps the current tab ID for non-AI operations during navigation", async () => {
+      chromeStub.tabs.query.mockImplementation(
+        (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
+          callback?.([
+            {
+              id: 7,
+              pendingUrl: "https://example.com/next",
+              url: "https://example.com/",
+            },
+          ]);
+        }
+      );
+
+      expect(await createPopupRuntime().getActiveTabId()).toEqual(
+        Result.succeed(7)
+      );
+    });
+
     it("keeps the active tab when it is already a web page", async () => {
       chromeStub.tabs.query.mockImplementation(
         (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {

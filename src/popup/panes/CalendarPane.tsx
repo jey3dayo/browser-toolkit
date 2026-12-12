@@ -9,6 +9,7 @@ import { CalendarOutputPanel } from "@/popup/panes/calendar/CalendarOutputPanel"
 import { CalendarTargetsField } from "@/popup/panes/calendar/CalendarTargetsField";
 import { useCalendarRun } from "@/popup/panes/calendar/useCalendarRun";
 import { useCalendarTargets } from "@/popup/panes/calendar/useCalendarTargets";
+import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 
 export type CalendarPaneProps = PopupPaneBaseProps & {
@@ -92,19 +93,22 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
           onToggle={toggleTarget}
         />
 
-        <CalendarActionButtons
-          busy={busy}
-          copyState={{ enabled: canCopyOutput }}
-          googleState={{ enabled: canOpenCalendar, visible: hasGoogle }}
-          icsState={{ enabled: canDownloadIcs, visible: hasIcs }}
-          onCopy={handleCopy}
-          onDownloadIcs={handleDownloadIcs}
-          onOpenCalendar={handleOpenCalendar}
-          onRun={handleRun}
-        />
-        <Hint className="summary-run-status" role="status">
-          {statusMessage}
-        </Hint>
+        <div className="summary-run-controls">
+          <CalendarActionButtons
+            busy={busy}
+            copyState={{ enabled: canCopyOutput }}
+            googleState={{ enabled: canOpenCalendar, visible: hasGoogle }}
+            icsState={{ enabled: canDownloadIcs, visible: hasIcs }}
+            onCopy={handleCopy}
+            onDownloadIcs={handleDownloadIcs}
+            onOpenCalendar={handleOpenCalendar}
+            onRun={handleRun}
+          />
+          <SummaryRunStatus
+            message={statusMessage}
+            sending={output.status === "running"}
+          />
+        </div>
       </section>
 
       {confirmation}

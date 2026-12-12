@@ -77,11 +77,11 @@ describe("Context Action caller contracts: one response per async runtime channe
     expect(harness.notifications.create).not.toHaveBeenCalled();
   });
 
-  it("resolves a missing runtime target through the existing selection-aware request", async () => {
+  it("resolves a missing context menu target through the selection-aware request", async () => {
     harness.respondWithText("Summary");
 
     expect(
-      await runRuntimeRequest({ source: undefined, target: undefined })
+      await runRuntimeRequest({ source: "contextMenu", target: undefined })
     ).toStrictEqual(
       Result.succeed({
         resultType: "text",
@@ -96,12 +96,15 @@ describe("Context Action caller contracts: one response per async runtime channe
     );
   });
 
-  it("rejects a popup request without a confirmed target", async () => {
-    expect(await runRuntimeRequest({ target: undefined })).toStrictEqual(
-      Result.fail(t("popup.summaryTarget.activeTabMissing"))
-    );
-    expect(harness.chrome.tabs.sendMessage).not.toHaveBeenCalled();
-  });
+  it.each(["popup", undefined] as const)(
+    "rejects a request without a target or explicit context menu source (%s)",
+    async (source) => {
+      expect(
+        await runRuntimeRequest({ source, target: undefined })
+      ).toStrictEqual(Result.fail(t("popup.summaryTarget.activeTabMissing")));
+      expect(harness.chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    }
+  );
 
   it("returns missing actions without executing them", async () => {
     expect(await runRuntimeRequest({ actionId: "missing" })).toStrictEqual(

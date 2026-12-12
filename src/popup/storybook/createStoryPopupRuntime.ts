@@ -116,6 +116,35 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
   }
   const sync = createInMemoryStorageArea<SyncStorageData>(options.sync);
   const local = createInMemoryStorageArea<LocalStorageData>(options.local);
+  const summaryTarget: SummaryTarget = options.summaryTarget ?? {
+    source: "selection",
+    text: "storybook summary target",
+    title: "storybook title",
+    url: "https://example.com",
+  };
+  function sendStoryTabMessage<TRequest, TResponse>(
+    tabId: number,
+    message: TRequest
+  ): Result.ResultAsync<TResponse, string>;
+  function sendStoryTabMessage(
+    _tabId: number,
+    message: unknown
+  ): Result.ResultAsync<unknown, string> {
+    const action = isRecord(message) ? message.action : undefined;
+    const documentId = "storybook-document";
+    if (action === "getSummaryDocumentId") {
+      return Promise.resolve(
+        Result.succeed({ documentId, url: summaryTarget.url })
+      );
+    }
+    if (action === "getSummaryTargetText") {
+      return Promise.resolve(
+        Result.succeed({ documentId, ok: true, target: summaryTarget })
+      );
+    }
+    return Promise.resolve(Result.succeed(summaryTarget));
+  }
+
   let searchBlocklistRevision = 0;
   let searchBlocklistMutationQueue: Promise<void> = Promise.resolve();
 
@@ -233,15 +262,7 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
 
       return Result.succeed({} as never);
     },
-    sendMessageToTab: async () =>
-      Result.succeed(
-        (options.summaryTarget ?? {
-          source: "selection",
-          text: "storybook summary target",
-          title: "storybook title",
-          url: "https://example.com",
-        }) as never
-      ),
+    sendMessageToTab: sendStoryTabMessage,
     storageLocalGet: async (keys) => Result.succeed(await local.get(keys)),
     storageLocalRemove: async (keys) => {
       await local.remove(keys);

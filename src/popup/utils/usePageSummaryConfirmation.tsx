@@ -1,7 +1,51 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ConfirmDialog } from "@/components/shared/Dialog";
 import { Textarea } from "@/components/shared/Textarea";
 import { t } from "@/i18n";
+
+function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [more, setMore] = useState(false);
+  const updateOverflow = useCallback(() => {
+    const input = inputRef.current;
+    setMore(
+      Boolean(
+        input && input.scrollHeight - input.clientHeight - input.scrollTop > 1
+      )
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    updateOverflow();
+    if (!inputRef.current || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(inputRef.current);
+    return () => observer.disconnect();
+  }, [updateOverflow, url]);
+
+  return (
+    <div className="confirm-dialog-url-wrap" data-more={more || undefined}>
+      <Textarea
+        aria-label={t("popup.summaryTarget.pageUrl")}
+        className="confirm-dialog-url"
+        onScroll={updateOverflow}
+        readOnly
+        ref={inputRef}
+        rows={3}
+        value={url}
+        variant="summary"
+      />
+    </div>
+  );
+}
 
 export function usePageSummaryConfirmation(description: string) {
   const [url, setUrl] = useState<string | null>(null);
@@ -60,14 +104,7 @@ export function usePageSummaryConfirmation(description: string) {
         open={url !== null}
         title={t("popup.summaryTarget.confirmPageTitle")}
       >
-        <Textarea
-          aria-label={t("popup.summaryTarget.pageUrl")}
-          className="confirm-dialog-url"
-          readOnly
-          rows={3}
-          value={url ?? ""}
-          variant="summary"
-        />
+        <SummaryPageUrl url={url ?? ""} />
       </ConfirmDialog>
     ),
     confirmPage,

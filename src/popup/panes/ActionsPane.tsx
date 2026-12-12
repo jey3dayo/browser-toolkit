@@ -22,6 +22,7 @@ import { ActionTargetAccordion } from "@/popup/panes/actions/ActionTargetAccordi
 import { useActionEditor } from "@/popup/panes/actions/useActionEditor";
 import { useActionRunner } from "@/popup/panes/actions/useActionRunner";
 import { useActions } from "@/popup/panes/actions/useActions";
+import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import type { PopupRuntime } from "@/popup/runtime";
 import type { Notifier } from "@/ui/toast";
 
@@ -178,10 +179,13 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         <code>{"{{source}}"}</code>
       </Hint>
 
-      <ActionButtons actions={actions} busy={busy} onRun={handleRunAction} />
-      <Hint className="summary-run-status" role="status">
-        {statusMessage}
-      </Hint>
+      <div className="summary-run-controls">
+        <ActionButtons actions={actions} busy={busy} onRun={handleRunAction} />
+        <SummaryRunStatus
+          message={statusMessage}
+          sending={output.status === "running"}
+        />
+      </div>
       {confirmation}
 
       {target ? (
@@ -194,6 +198,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
       <ActionOutputPanel
         canCopy={canCopyOutput}
         onCopy={handleCopyOutput}
+        running={output.status === "running"}
         title={outputTitle}
         value={outputValue}
       />

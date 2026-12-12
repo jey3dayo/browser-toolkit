@@ -187,7 +187,7 @@ export function useCalendarRun(params: {
   };
 
   const runCalendar = async (trigger: HTMLElement): Promise<void> => {
-    if (ensureTargetsSelected()) {
+    if (!busy && ensureTargetsSelected()) {
       await run({ prepare: ensureTokenReady, send: sendCalendar, trigger });
     }
   };

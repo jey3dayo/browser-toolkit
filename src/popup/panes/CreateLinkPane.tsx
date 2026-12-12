@@ -72,7 +72,7 @@ async function resolveInitialLinkState(
     );
     return {};
   }
-  if (!activeTab.value || activeTab.value.pendingUrl) {
+  if (!activeTab.value) {
     return {};
   }
   return {
