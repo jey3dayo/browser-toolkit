@@ -73,6 +73,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     editorTitle,
     editorKind,
     editorPrompt,
+    isSaving,
     setEditorTitle,
     setEditorKind,
     setEditorPrompt,
@@ -94,6 +95,10 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
 
   const handleReorder = useCallback(
     async (reorderedActions: ContextAction[]): Promise<void> => {
+      if (isSaving) {
+        return;
+      }
+
       await persistWithRollback({
         applyNext: () => setActions(reorderedActions),
         onFailure: () => props.notify.error(t("actions.reorder.saveFailed")),
@@ -103,7 +108,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         rollback: () => setActions(actions),
       });
     },
-    [actions, props.notify, props.runtime, setActions]
+    [actions, isSaving, props.notify, props.runtime, setActions]
   );
 
   const handleRunAction = useCallback(
@@ -213,6 +218,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         editorKind={editorKind}
         editorPrompt={editorPrompt}
         editorTitle={editorTitle}
+        isSaving={isSaving}
         onChangeKind={handleChangeKind}
         onChangePrompt={handleChangePrompt}
         onChangeTitle={handleChangeTitle}
@@ -227,7 +233,11 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         <EditorTitle>{t("actions.reorder.title")}</EditorTitle>
         <Hint as="div">{t("actions.reorder.description")}</Hint>
         {actions.length > 0 ? (
-          <SortableList items={actions} onReorder={handleReorderList}>
+          <SortableList
+            disabled={isSaving}
+            items={actions}
+            onReorder={handleReorderList}
+          >
             {(action) => (
               <ActionListItem>
                 <ActionTitle>{action.title}</ActionTitle>

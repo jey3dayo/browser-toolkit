@@ -18,6 +18,7 @@ type Props = {
   editorTitle: string;
   editorKind: ContextActionKind;
   editorPrompt: string;
+  isSaving?: boolean;
   onSelectActionId: (actionId: string) => void;
   onChangeTitle: (value: string) => void;
   onChangeKind: (value: ContextActionKind) => void;
@@ -88,6 +89,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
           <Field label={t("actions.editor.target")} labelId={actionLabelId}>
             <Select
               ariaLabelledBy={actionLabelId}
+              disabled={props.isSaving}
               onValueChange={handleSelectActionId}
               options={actions}
               triggerTestId="action-editor-select"
@@ -99,6 +101,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
           <Field htmlFor={titleInputId} label={t("actions.editor.titleField")}>
             <Input
               data-testid="action-editor-title"
+              disabled={props.isSaving}
               id={titleInputId}
               onValueChange={props.onChangeTitle}
               type="text"
@@ -113,6 +116,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
           >
             <ToggleGroup
               data-testid="action-editor-kind"
+              disabled={props.isSaving}
               onValueChange={handleChangeKind}
               value={[props.editorKind]}
             >
@@ -128,6 +132,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
           <Field htmlFor={promptInputId} label={t("actions.editor.prompt")}>
             <Textarea
               data-testid="action-editor-prompt"
+              disabled={props.isSaving}
               id={promptInputId}
               onChange={handleChangePrompt}
               rows={6}
@@ -139,6 +144,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
           <ButtonRow>
             <Button
               data-testid="action-editor-save"
+              disabled={props.isSaving}
               onClick={props.onSave}
               type="button"
               variant="primary"
@@ -147,7 +153,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
             </Button>
             <Button
               data-testid="action-editor-delete"
-              disabled={!props.editorId}
+              disabled={props.isSaving || !props.editorId}
               onClick={props.onDelete}
               type="button"
               variant="danger"
@@ -156,6 +162,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
             </Button>
             <Button
               data-testid="action-editor-clear"
+              disabled={props.isSaving}
               onClick={props.onClear}
               size="small"
               type="button"
@@ -165,6 +172,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
             </Button>
             <Button
               data-testid="action-editor-reset"
+              disabled={props.isSaving}
               onClick={props.onReset}
               size="small"
               type="button"

@@ -119,6 +119,120 @@ describe("popup Actions pane: editor", () => {
     vi.unstubAllGlobals();
   });
 
+  function holdNextActionSave(): () => void {
+    const storageSet = chromeStub.storage.sync.set;
+    const write = storageSet.getMockImplementation();
+    const release = Promise.withResolvers<void>();
+    storageSet.mockImplementationOnce(async (...args: unknown[]) => {
+      await release.promise;
+      write?.(...args);
+    });
+    return release.resolve;
+  }
+
+  function editorControl<T extends HTMLElement>(id: string): T {
+    const control = dom.window.document.querySelector<T>(
+      `[data-testid="${id}"]`
+    );
+    if (!control) {
+      throw new Error(`Missing editor control: ${id}`);
+    }
+    return control;
+  }
+
+  it("saves a new action once when Save is clicked again during its write", async () => {
+    const save = editorControl<HTMLButtonElement>("action-editor-save");
+    const title = editorControl<HTMLInputElement>("action-editor-title");
+    const prompt = editorControl<HTMLTextAreaElement>("action-editor-prompt");
+    const finishSave = holdNextActionSave();
+
+    await act(async () => {
+      inputValue(dom.window, title, "最初のアクション");
+      inputValue(dom.window, prompt, "{{text}} を確認");
+      save.click();
+      await flush(dom.window);
+    });
+    await act(async () => {
+      save.click();
+      await flush(dom.window);
+    });
+
+    expect(storedActions.map((action) => action.id)).toEqual([
+      "custom:one",
+      "custom:two",
+    ]);
+    expect(save.disabled).toBe(true);
+
+    await act(async () => {
+      finishSave();
+      await flush(dom.window);
+    });
+
+    const created = storedActions.find(
+      (action) => action.title === "最初のアクション"
+    );
+    expect(created).toBeDefined();
+    expect(save.disabled).toBe(false);
+    await act(async () => {
+      inputValue(dom.window, title, "保存後に編集");
+      save.click();
+      await flush(dom.window);
+    });
+
+    expect(storedActions).toHaveLength(3);
+    expect(storedActions.at(-1)).toEqual({
+      ...created,
+      title: "保存後に編集",
+    });
+  });
+
+  it("keeps Clear disabled during save and saves the next draft separately", async () => {
+    const save = editorControl<HTMLButtonElement>("action-editor-save");
+    const clear = editorControl<HTMLButtonElement>("action-editor-clear");
+    const select = editorControl<HTMLButtonElement>("action-editor-select");
+    const title = editorControl<HTMLInputElement>("action-editor-title");
+    const prompt = editorControl<HTMLTextAreaElement>("action-editor-prompt");
+    const finishSave = holdNextActionSave();
+
+    await act(async () => {
+      inputValue(dom.window, title, "先に作成");
+      inputValue(dom.window, prompt, "先のプロンプト");
+      save.click();
+      await flush(dom.window);
+    });
+    await act(async () => {
+      clear.click();
+      await flush(dom.window);
+    });
+
+    expect(title.value).toBe("先に作成");
+    expect(prompt.value).toBe("先のプロンプト");
+    expect(
+      [clear, select, title, prompt].every((control) => control.disabled)
+    ).toBe(true);
+
+    await act(async () => {
+      finishSave();
+      await flush(dom.window);
+    });
+    await act(async () => {
+      clear.click();
+      await flush(dom.window);
+    });
+    await act(async () => {
+      inputValue(dom.window, title, "後で作成");
+      inputValue(dom.window, prompt, "後のプロンプト");
+      save.click();
+      await flush(dom.window);
+    });
+
+    expect(storedActions.slice(2)).toEqual([
+      expect.objectContaining({ prompt: "先のプロンプト", title: "先に作成" }),
+      expect.objectContaining({ prompt: "後のプロンプト", title: "後で作成" }),
+    ]);
+    expect(new Set(storedActions.map((action) => action.id)).size).toBe(4);
+  });
+
   it("creates a new action and persists to sync storage", async () => {
     const title = dom.window.document.querySelector<HTMLInputElement>(
       '[data-testid="action-editor-title"]'

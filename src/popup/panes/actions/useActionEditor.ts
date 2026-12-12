@@ -37,6 +37,7 @@ export function useActionEditor(params: {
   editorTitle: string;
   editorKind: ContextActionKind;
   editorPrompt: string;
+  isSaving: boolean;
   setEditorTitle: (title: string) => void;
   setEditorKind: (kind: ContextActionKind) => void;
   setEditorPrompt: (prompt: string) => void;
@@ -46,6 +47,7 @@ export function useActionEditor(params: {
   resetEditorState: () => void;
 } {
   const [editor, setEditor] = useState<ContextAction>(EMPTY_EDITOR_STATE);
+  const [isSaving, setIsSaving] = useState(false);
 
   const resetEditorState = useCallback((): void => {
     setEditor(EMPTY_EDITOR_STATE);
@@ -72,6 +74,10 @@ export function useActionEditor(params: {
   );
 
   const saveEditor = useCallback(async (): Promise<void> => {
+    if (isSaving) {
+      return;
+    }
+
     const title = requireTrimmedString({
       emptyMessage: t("actions.errors.titleRequired"),
       notify: params.notify,
@@ -107,21 +113,27 @@ export function useActionEditor(params: {
         )
       : [...params.actions, next];
 
-    const result = await params.runtime.storageSyncSet({
-      contextActions: nextActions,
-    });
-    if (Result.isFailure(result)) {
-      params.notify.error(t("actions.errors.saveFailed"));
-      return;
-    }
+    setIsSaving(true);
+    try {
+      const result = await params.runtime.storageSyncSet({
+        contextActions: nextActions,
+      });
+      if (Result.isFailure(result)) {
+        params.notify.error(t("actions.errors.saveFailed"));
+        return;
+      }
 
-    params.setActions(nextActions);
-    setEditor((current) =>
-      current.id === editor.id ? { ...current, id: nextId } : current
-    );
-    params.notify.success(t("actions.success.saved"));
+      params.setActions(nextActions);
+      setEditor((current) =>
+        current === editor ? { ...current, id: nextId } : current
+      );
+      params.notify.success(t("actions.success.saved"));
+    } finally {
+      setIsSaving(false);
+    }
   }, [
     editor,
+    isSaving,
     params.actions,
     params.notify,
     params.runtime,
@@ -149,6 +161,7 @@ export function useActionEditor(params: {
     editorKind: editor.kind,
     editorPrompt: editor.prompt,
     editorTitle: editor.title,
+    isSaving,
     resetEditorState,
     saveEditor,
     selectActionForEdit,

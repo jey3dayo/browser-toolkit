@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import type { TextTemplate } from "@/text_templates";
 
 type TemplateRowProps = {
+  disabled: boolean;
   template: TextTemplate;
   onToggleHidden: (templateId: string, hidden: boolean) => void;
   onEdit: (template: TextTemplate) => void;
@@ -15,6 +16,7 @@ type TemplateRowProps = {
 };
 
 function TemplateRow({
+  disabled,
   template,
   onToggleHidden,
   onEdit,
@@ -43,10 +45,12 @@ function TemplateRow({
             })}
             checked={!template.hidden}
             data-testid={`template-visible-${template.id}`}
+            disabled={disabled}
             onCheckedChange={handleToggleHidden}
           />
           <Button
             data-testid={`edit-template-${template.id}`}
+            disabled={disabled}
             onClick={handleEdit}
             type="button"
             variant="edit"
@@ -55,6 +59,7 @@ function TemplateRow({
           </Button>
           <Button
             data-testid={`remove-template-${template.id}`}
+            disabled={disabled}
             onClick={handleRemove}
             type="button"
             variant="danger"
@@ -70,6 +75,7 @@ function TemplateRow({
 }
 
 export function TemplateList(props: {
+  disabled: boolean;
   templates: TextTemplate[];
   onReorder: (reordered: TextTemplate[]) => void;
   onToggleHidden: (templateId: string, hidden: boolean) => void;
@@ -81,9 +87,14 @@ export function TemplateList(props: {
   }
 
   return (
-    <SortableList items={props.templates} onReorder={props.onReorder}>
+    <SortableList
+      disabled={props.disabled}
+      items={props.templates}
+      onReorder={props.onReorder}
+    >
       {(template) => (
         <TemplateRow
+          disabled={props.disabled}
           onEdit={props.onEdit}
           onRemove={props.onRemove}
           onToggleHidden={props.onToggleHidden}

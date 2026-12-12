@@ -3,6 +3,7 @@ import type { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TemplatesPane } from "@/popup/panes/TemplatesPane";
 import { useTemplatesState } from "@/popup/panes/templates/useTemplatesState";
 import type { PopupRuntime } from "@/popup/runtime";
 import {
@@ -11,6 +12,7 @@ import {
   type TextTemplate,
 } from "@/text_templates";
 import { flush } from "../helpers/async";
+import { inputValue } from "../helpers/forms";
 import { createPopupDom } from "../helpers/popupDom";
 import {
   createNotifierStub,
@@ -87,7 +89,97 @@ describe("popup templates state inventory (characterization)", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     dom.window.close();
+  });
+
+  it("keeps a template's inputs and selection locked until its save finishes", async () => {
+    vi.stubGlobal("window", dom.window);
+    vi.stubGlobal("document", dom.window.document);
+    const initial = createInitialTemplates();
+    const storageStub = createSyncStorageStub({ textTemplates: initial });
+    const finishSave = Promise.withResolvers<void>();
+    const runtime = createPopupRuntimeStub({
+      storageSyncGet: storageStub.get,
+      storageSyncSet: vi
+        .fn(storageStub.set)
+        .mockImplementationOnce(async (items) => {
+          await finishSave.promise;
+          return storageStub.set(items);
+        }),
+    });
+    const container = dom.window.document.body;
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(TemplatesPane, { notify: createNotifierStub(), runtime })
+      );
+      await flush(dom.window);
+    });
+
+    function control<T extends HTMLElement>(id: string): T {
+      const node = container.querySelector<T>(`[data-testid="${id}"]`);
+      if (!node) {
+        throw new Error(`Missing template control: ${id}`);
+      }
+      return node;
+    }
+
+    const first = control<HTMLButtonElement>(`edit-template-${initial[0].id}`);
+    const second = control<HTMLButtonElement>(`edit-template-${initial[1].id}`);
+    await act(async () => {
+      first.click();
+      await flush(dom.window);
+    });
+
+    const title = control<HTMLInputElement>("template-title-input");
+    const content = control<HTMLTextAreaElement>("template-content-input");
+    const save = control<HTMLButtonElement>("save-template");
+    await act(async () => {
+      inputValue(dom.window, content, "保存する本文");
+      save.click();
+      await flush(dom.window);
+    });
+    await act(async () => {
+      second.click();
+      await flush(dom.window);
+    });
+
+    const pending = {
+      content: content.value,
+      disabled: [second, title, content, save].every((node) => node.disabled),
+      title: title.value,
+    };
+
+    await act(async () => {
+      finishSave.resolve();
+      await flush(dom.window);
+    });
+    expect(pending).toEqual({
+      content: "保存する本文",
+      disabled: true,
+      title: "first",
+    });
+    expect(storageStub.store.textTemplates).toEqual([
+      { ...initial[0], content: "保存する本文" },
+      initial[1],
+    ]);
+    expect(container.querySelector('[data-testid="save-template"]')).toBeNull();
+
+    await act(async () => {
+      second.click();
+      await flush(dom.window);
+    });
+    expect(control<HTMLInputElement>("template-title-input").value).toBe(
+      "second"
+    );
+    expect(control<HTMLTextAreaElement>("template-content-input").value).toBe(
+      "second body"
+    );
+    await act(async () => {
+      root.unmount();
+      await flush(dom.window);
+    });
   });
 
   it("persists a hidden toggle without touching other templates", async () => {

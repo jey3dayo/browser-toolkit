@@ -17,6 +17,7 @@ export function TemplatesPane(props: TemplatesPaneProps): React.JSX.Element {
     editingId,
     titleInput,
     contentInput,
+    isSaving,
     setTitleInput,
     setContentInput,
     toggleTemplateHidden,
@@ -46,9 +47,11 @@ export function TemplatesPane(props: TemplatesPaneProps): React.JSX.Element {
 
   const handleReorderTemplates = useCallback(
     (reordered: TextTemplate[]) => {
-      handleReorder(reordered).catch(() => {});
+      if (!isSaving) {
+        handleReorder(reordered).catch(() => {});
+      }
     },
-    [handleReorder]
+    [handleReorder, isSaving]
   );
 
   const handleToggleTemplateHidden = useCallback(
@@ -68,6 +71,7 @@ export function TemplatesPane(props: TemplatesPaneProps): React.JSX.Element {
           </Stack>
           <Button
             data-testid="reset-templates"
+            disabled={isSaving}
             onClick={handleResetToDefaults}
             size="small"
             type="button"
@@ -82,6 +86,7 @@ export function TemplatesPane(props: TemplatesPaneProps): React.JSX.Element {
         {editingId ? (
           <TemplateEditForm
             contentInput={contentInput}
+            isSaving={isSaving}
             onCancel={cancelEdit}
             onContentInputChange={setContentInput}
             onSave={handleSaveEdit}
@@ -93,6 +98,7 @@ export function TemplatesPane(props: TemplatesPaneProps): React.JSX.Element {
             <Hint as="div">{t("templatesPane.hiddenDescription")}</Hint>
             <Button
               data-testid="add-template"
+              disabled={isSaving}
               onClick={startNew}
               size="small"
               type="button"
@@ -104,6 +110,7 @@ export function TemplatesPane(props: TemplatesPaneProps): React.JSX.Element {
         )}
 
         <TemplateList
+          disabled={isSaving}
           onEdit={startEdit}
           onRemove={handleRemoveTemplate}
           onReorder={handleReorderTemplates}
