@@ -126,6 +126,7 @@ export function CreatedNotionForm({
   onClip: (form: NotionForm) => void;
 }): React.JSX.Element {
   const heading = useRef<HTMLHeadingElement | null>(null);
+  const hintId = useId();
   const clip = useCallback(() => onClip(form), [form, onClip]);
   const back = useCallback(() => onBack(form.id), [form.id, onBack]);
   useEffect(() => {
@@ -154,9 +155,12 @@ export function CreatedNotionForm({
           )}
         </Hint>
       )}
-      <Hint>{t("settings.notion.formCreatedHint")}</Hint>
+      {canClip ? (
+        <Hint id={hintId}>{t("settings.notion.tryClipHint")}</Hint>
+      ) : null}
       <ButtonRow>
         <Button
+          aria-describedby={canClip ? hintId : undefined}
           disabled={!canClip}
           onClick={clip}
           type="button"

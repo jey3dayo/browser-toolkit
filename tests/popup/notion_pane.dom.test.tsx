@@ -69,15 +69,51 @@ import {
 registerNotionPaneFixture();
 
 describe("Notion form editor", () => {
-  it("opens the new form directly without resolving destinations of saved forms", async () => {
+  it("opens candidates directly without resolving destinations of saved forms", async () => {
     const resolveDestinations = vi.fn(() => []);
     const { runtime } = testRuntime({
       forms: [FORM, SECOND_FORM],
       resolveDestinations,
     });
     await renderOptions(runtime, true);
-    expect(getButton("既存 DB を接続")).toBeDefined();
+    expect(
+      dom.window.document.querySelector('[role="combobox"]')
+    ).not.toBeNull();
     expect(resolveDestinations).not.toHaveBeenCalled();
+  });
+
+  it("lets a new form find a database shared after opening the candidate list", async () => {
+    const refreshed = deferred<ReturnType<typeof searchResult>>();
+    const { runtime } = testRuntime({
+      forms: [],
+      respond: (request) =>
+        request.action === "notionListDatabases" && request.refresh
+          ? refreshed.promise
+          : searchResult([]),
+    });
+    await renderOptions(runtime, true);
+    expect(dom.window.document.body.textContent).toContain(
+      "右上の「•••」から連携を追加"
+    );
+
+    const refresh = getButton("再取得");
+    refresh.focus();
+    await click("再取得");
+    expect(dom.window.document.activeElement).toBe(getInput("保存先を検索"));
+    expect(refresh.disabled).toBe(true);
+
+    await act(async () => {
+      refreshed.complete(
+        searchResult([
+          { databaseId: DATABASE, dataSourceId: SOURCE_A, label: "記事一覧" },
+        ])
+      );
+      await flush(dom.window);
+    });
+
+    expect(
+      dom.window.document.querySelector('[role="option"]')?.textContent
+    ).toBe("記事一覧");
   });
 
   it("looks up only the saved destination until a replacement is requested", async () => {
@@ -1202,7 +1238,6 @@ describe("Notion form editor", () => {
       });
       await renderOptions(runtime);
       await click("最初のフォームを作成");
-      await click("既存 DB を接続");
       const names = [...dom.window.document.querySelectorAll("button")].map(
         (button) => button.textContent
       );
@@ -2285,7 +2320,6 @@ describe("Notion Options management", () => {
       });
       await renderOptions(runtime);
       await click("フォームを作成");
-      await click("既存 DB を接続");
       await act(async () => {
         dom.window.document
           .querySelector<HTMLElement>('[role="option"]')
@@ -2350,16 +2384,6 @@ describe("Notion Options management", () => {
     );
     await click("最初のフォームを作成");
     expect(dom.window.document.activeElement?.textContent).toBe("新規フォーム");
-    expect(
-      [...dom.window.document.querySelectorAll("button")].map(
-        (button) => button.textContent
-      )
-    ).not.toContain("テンプレートを複製");
-    expect(dom.window.document.body.textContent).toContain(
-      "複製した DB を連携に共有してください"
-    );
-    expect(requests).not.toHaveBeenCalled();
-    await click("既存 DB を接続");
     const option =
       dom.window.document.querySelector<HTMLElement>('[role="option"]');
     expect(option?.textContent).toBe("記事一覧");
@@ -2373,7 +2397,7 @@ describe("Notion Options management", () => {
     await click("フォームを保存");
     expect(pageCreates(requests)).toHaveLength(0);
     expect(dom.window.document.body.textContent).toContain(
-      "ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。"
+      "保存前にタイトルと URL を確認してください。"
     );
     await click("このフォームでクリップ");
     expect(heading()).toBe("記事一覧");

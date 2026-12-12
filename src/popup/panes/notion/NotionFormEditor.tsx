@@ -244,22 +244,32 @@ function NotionFormEditorHeading({
   tryClipDisabled: boolean;
 }): React.JSX.Element {
   return (
-    <RowBetween>
-      <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
-        {t(editing ? "settings.notion.editorEdit" : "settings.notion.newForm")}
-      </PaneTitle>
+    <>
+      <RowBetween>
+        <PaneTitle id={headingId} ref={headingRef} tabIndex={-1}>
+          {t(
+            editing ? "settings.notion.editorEdit" : "settings.notion.newForm"
+          )}
+        </PaneTitle>
+        {onTryClip ? (
+          <Button
+            aria-describedby={`${headingId}-try-clip`}
+            className="notion-try-clip"
+            disabled={tryClipDisabled}
+            onClick={onTryClip}
+            size="small"
+            type="button"
+            variant="ghost"
+          >
+            {t("settings.notion.tryClip")}
+          </Button>
+        ) : null}
+      </RowBetween>
       {onTryClip ? (
-        <Button
-          className="notion-try-clip"
-          disabled={tryClipDisabled}
-          onClick={onTryClip}
-          size="small"
-          type="button"
-          variant="ghost"
-        >
-          {t("settings.notion.tryClip")}
-        </Button>
+        <Hint id={`${headingId}-try-clip`}>
+          {t("settings.notion.tryClipHint")}
+        </Hint>
       ) : null}
-    </RowBetween>
+    </>
   );
 }

@@ -310,13 +310,18 @@ export const settings = {
     clipAction: "内容",
     clipForm: "このフォームでクリップ",
     clipNamedForm: "「{{name}}」でクリップ",
+    clipSource: "元のタブは「{{title}}」（{{url}}）です。",
+    clipSourceWithoutTitle: "元のタブは {{url}} です。",
     columnDestination: "Notion の列",
     columnValue: "入れる値",
-    connectExistingDatabase: "既存 DB を接続",
+    completeNewForm:
+      "各列に入れる値を確認し、「フォームを保存」を押してください。",
     connected: "{{name}} に接続できました。",
     connectedWithoutName: "Notion に接続できました。",
     connecting: "接続を確認中",
     connectionSettings: "連携トークンの設定",
+    connectionTestHint:
+      "接続テストではトークンが使えるかを確認します。保存先を使うには、Notion でデータベースを開き、右上の「•••」から連携を追加してください。",
     content: "本文",
     contentImage: "本文の先頭に置く画像",
     contentImageNone: "なし",
@@ -339,8 +344,6 @@ export const settings = {
       "保存の前に、元ページの URL が同じページを保存先から探します。見つかったときは保存せず、既存ページを示します。",
     detectionNeedsUrlColumn: "検出には URL 列の割当が必要です。",
     detectionTurnsOnWithUrlColumn: "URL 列を割り当てると検出が有効になります。",
-    duplicateTemplateInstructions:
-      "配布用テンプレートは準備中です。手元にテンプレートがある場合は、Notion で自分のワークスペースに複製し、複製した DB を連携に共有してください。その後「既存 DB を接続」を選びます。",
     editForm: "「{{name}}」を編集",
     editFormMissing:
       "編集するフォームが見つかりません。削除された可能性があります。",
@@ -351,8 +354,6 @@ export const settings = {
     firstForm: "最初のフォームを作成",
     fixedValue: "固定値を設定",
     formCreated: "「{{name}}」を作成しました",
-    formCreatedHint:
-      "以後は、ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。",
     formCreatedWithoutName: "フォームを作成しました",
     formSettings: "フォーム設定",
     forms: "フォーム",
@@ -381,7 +382,6 @@ export const settings = {
     retryCreatedDestination:
       "保存先を確認できません。フォーム一覧で保存先を再取得してください。",
     returnToConnectionSettings: "連携トークンの設定に戻る",
-    returnToCreation: "作成方法に戻る",
     reviewDefaults: "保存先で変更された項目の初期値を見直してください。",
     reviewUrlProperty: "元ページの URL を入れる列を選び直してください。",
     rowEdit: "「{{name}}」の値の編集",
@@ -418,9 +418,11 @@ export const settings = {
       label: "Notion ヘルプ:",
     },
     tokenHint:
-      "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。保存先のデータベースには、Notion で右上の「•••」からその連携を追加します。",
+      "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。",
     tokenWriteFailed: "連携トークンを変更できませんでした。",
     tryClip: "クリップ画面で試す",
+    tryClipHint:
+      "同じウィンドウで最後に表示した Web タブを使います。試したい記事のタブを開いてここに戻り、保存前にタイトルと URL を確認してください。",
     unavailableChoice: "{{field}}（{{option}}）",
     unavailableProperty: "利用できなくなった項目",
     unknownChoice: "利用できなくなった選択肢",

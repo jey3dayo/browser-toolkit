@@ -722,16 +722,11 @@ export const NewForm: Story = {
     await expect(within(settings).getByRole("group", { name: "保存先" })).toBe(
       all.at(0)
     );
-    const connect = within(settings).getByRole("button", {
-      name: "既存 DB を接続",
-    });
-    await expect(canvas.queryByText("Articles")).not.toBeInTheDocument();
+    await expect(
+      within(settings).getByRole("combobox", { name: "保存先を検索" })
+    ).toBeVisible();
     await expect(canvas.queryByRole("switch")).not.toBeInTheDocument();
     await expect(canvas.queryByRole("radiogroup")).not.toBeInTheDocument();
-    await expectNear(
-      middle(firstLine(labelOf(required(all.at(0), "row")))),
-      middle(firstLine(connect))
-    );
   },
 };
 
@@ -749,9 +744,6 @@ const newFormDefaultsPlay: Story["play"] = async ({ canvasElement }) => {
   await userEvent.click(
     await canvas.findByRole("button", { name: "最初のフォームを作成" })
   );
-  const connect = canvas.getByRole("button", { name: "既存 DB を接続" });
-  await waitFor(() => expect(connect).toBeEnabled());
-  await userEvent.click(connect);
   await userEvent.click(
     await canvas.findByRole("option", { name: "記事一覧" })
   );

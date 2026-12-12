@@ -1027,7 +1027,6 @@ describe("Notion form clip action and content settings", () => {
     });
     await renderOptions(runtime);
     await click("最初のフォームを作成");
-    await click("既存 DB を接続");
     await act(async () => {
       dom.window.document
         .querySelector<HTMLElement>('[role="option"]')

@@ -43,6 +43,7 @@ export type NotionClipContentView = {
   reselect: (returnTo: HTMLElement) => void;
   retry: () => void;
   state: NotionContentState;
+  tab?: NotionTabInput;
 };
 
 export const IDLE_CONTENT_STATE: NotionContentState = { status: "idle" };

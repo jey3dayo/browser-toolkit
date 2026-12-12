@@ -29,6 +29,7 @@ export function NotionTokenSettings({
 }): React.JSX.Element {
   const id = useId();
   const hintId = `${id}-hint`;
+  const testHintId = `${id}-test-hint`;
   const [showToken, setShowToken] = useState(false);
   const visibilityLabel = t(
     showToken ? "settings.hideToken" : "settings.showToken"
@@ -99,6 +100,7 @@ export function NotionTokenSettings({
           {t("common.save")}
         </Button>
         <Button
+          aria-describedby={testHintId}
           disabled={
             readOnly ||
             !state.savedToken ||
@@ -124,6 +126,7 @@ export function NotionTokenSettings({
           </SettingsTokenActionRow>
         )}
       </SettingsTokenActionRow>
+      <Hint id={testHintId}>{t("settings.notion.connectionTestHint")}</Hint>
       {state.tokenDirty && state.savedToken ? (
         <Hint>{t("settings.notion.saveFirst")}</Hint>
       ) : null}

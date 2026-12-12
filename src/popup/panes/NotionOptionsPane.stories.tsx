@@ -52,14 +52,13 @@ const FETCHED_AT_TIME = /\d{1,2}:\d{2} に取得した情報を表示してい�
 const EMPTY_FORMS =
   "フォームはまだありません。フォームは、保存先のデータベースと、各列に入れる値の組み合わせです。";
 const TOKEN_HINT =
-  "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。保存先のデータベースには、Notion で右上の「•••」からその連携を追加します。";
-const TEMPLATE_HINT = /手元にテンプレートがある場合は/u;
+  "Notion で内部インテグレーションを作成し、コンテンツの読み取りと挿入を許可して、その API トークンをここに保存します。";
+const CONNECTION_TEST_HINT = /トークンが使えるかを確認します/u;
 const NO_DESTINATIONS =
   "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。";
 const MISSING_DESTINATION_HINT =
   "保存先が一覧に出ないときは、Notion でそのデータベースに連携を追加して「再取得」を押してください。";
-const CREATED_HINT =
-  "以後は、ポップアップ、右クリックメニュー、ショートカット（既定は Alt+Shift+N）からクリップ画面を開けます。";
+const CREATED_HINT = /保存前にタイトルと URL を確認してください。/u;
 const meta = {
   args: {
     focusRequest: null,
@@ -202,9 +201,6 @@ export const SaveWebpageContent: Story = {
     await userEvent.click(
       await canvas.findByRole("button", { name: "最初のフォームを作成" })
     );
-    const destination = canvas.getByRole("button", { name: "既存 DB を接続" });
-    await waitFor(() => expect(destination).toBeEnabled());
-    await userEvent.click(destination);
     await userEvent.click(
       await canvas.findByRole("option", { name: "記事一覧" })
     );
@@ -797,9 +793,6 @@ export const NotionForms: Story = {
     await expect(
       canvas.getByRole("heading", { name: "新規フォーム" })
     ).toHaveFocus();
-    const destination = canvas.getByRole("button", { name: "既存 DB を接続" });
-    await waitFor(() => expect(destination).toBeEnabled());
-    await userEvent.click(destination);
     await userEvent.click(
       await canvas.findByRole("option", { name: "記事一覧" })
     );
@@ -1200,6 +1193,7 @@ export const TokenSaved: Story = {
     const save = await canvas.findByRole("button", { name: "保存" });
     const test = canvas.getByRole("button", { name: "接続テスト" });
     const remove = canvas.getByRole("button", { name: "削除" });
+    await expect(test).toHaveAccessibleDescription(CONNECTION_TEST_HINT);
     await expect(remove).toBeEnabled();
     const row = save.parentElement;
     if (!row) {
@@ -1217,28 +1211,11 @@ export const TokenSaved: Story = {
   },
 };
 
-async function openCreationMethod(canvas: ReturnType<typeof within>) {
+async function openNewForm(canvas: ReturnType<typeof within>) {
   await userEvent.click(
     await canvas.findByRole("button", { name: "最初のフォームを作成" })
   );
-  const connect = canvas.getByRole("button", { name: "既存 DB を接続" });
-  await waitFor(() => expect(connect).toBeEnabled());
-  return connect;
 }
-
-export const CreationMethod: Story = {
-  args: {
-    runtime: createNotionFirstFormRuntime(),
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await openCreationMethod(canvas);
-    await expect(
-      canvas.queryByRole("button", { name: "テンプレートを複製" })
-    ).toBeNull();
-    await expect(canvas.getByText(TEMPLATE_HINT)).toBeVisible();
-  },
-};
 
 export const NoDestinations: Story = {
   args: {
@@ -1246,7 +1223,7 @@ export const NoDestinations: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await openCreationMethod(canvas));
+    await openNewForm(canvas);
     await expect(await canvas.findByText(NO_DESTINATIONS)).toBeVisible();
     await expect(canvas.queryByText(MISSING_DESTINATION_HINT)).toBeNull();
     await expect(canvas.getByRole("button", { name: "再取得" })).toBeEnabled();
@@ -1262,7 +1239,7 @@ export const DestinationSearchUnauthorized: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await openCreationMethod(canvas));
+    await openNewForm(canvas);
     await canvas.findByText("Notion の連携トークンを確認してください。");
     await userEvent.click(
       canvas.getByRole("button", { name: "連携トークンの設定に戻る" })
@@ -1278,11 +1255,19 @@ export const DestinationSearchUnauthorized: Story = {
 
 export const FormCreated: Story = {
   args: {
-    runtime: createNotionFirstFormRuntime(),
+    runtime: {
+      ...createNotionFirstFormRuntime(),
+      getRecentWebTab: async () =>
+        Result.succeed({
+          id: 1,
+          title: "確認する記事",
+          url: "https://example.test/check",
+        }),
+    },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await openCreationMethod(canvas));
+    await openNewForm(canvas);
     await userEvent.click(
       await canvas.findByRole("option", { name: "記事一覧" })
     );
@@ -1293,11 +1278,14 @@ export const FormCreated: Story = {
       await canvas.findByRole("heading", { name: "「記事一覧」を作成しました" })
     ).toHaveFocus();
     await expect(canvas.getByText(CREATED_HINT)).toBeVisible();
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("button", { name: "このフォームでクリップ" })
-      ).toBeEnabled()
-    );
+    const clip = canvas.getByRole("button", { name: "このフォームでクリップ" });
+    await waitFor(() => expect(clip).toBeEnabled());
+    await userEvent.click(clip);
+    await expect(
+      await canvas.findByText(
+        "元のタブは「確認する記事」（https://example.test/check）です。"
+      )
+    ).toBeVisible();
   },
 };
 
@@ -1361,7 +1349,7 @@ export const ContentBlockAddToNewForm: Story = {
   globals: { theme: "light" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await openCreationMethod(canvas));
+    await openNewForm(canvas);
     await userEvent.click(
       await canvas.findByRole("option", { name: "記事一覧" })
     );

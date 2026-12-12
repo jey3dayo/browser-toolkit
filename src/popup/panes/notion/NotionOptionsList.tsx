@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow, RowBetween } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
-import { PaneSubtitle } from "@/components/shared/Typography";
+import { Hint, PaneSubtitle } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import {
   NotionDeleteConfirmation,
@@ -114,6 +114,9 @@ export function NotionOptionsList({
             {t("settings.notion.refresh")}
           </Button>
         </ButtonRow>
+      ) : null}
+      {hasToken && forms?.length ? (
+        <Hint>{t("settings.notion.tryClipHint")}</Hint>
       ) : null}
       <NotionFormRows
         comparisons={comparisons}

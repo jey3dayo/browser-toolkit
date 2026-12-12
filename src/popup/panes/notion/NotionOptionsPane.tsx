@@ -14,6 +14,7 @@ import {
   type NotionClipNavigationGuard,
   NotionPane,
 } from "@/popup/panes/NotionPane";
+import { ShowNotionClipSource } from "@/popup/panes/notion/NotionClipContent";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import { NotionOptionsList } from "@/popup/panes/notion/NotionOptionsList";
 import {
@@ -343,17 +344,19 @@ export function NotionOptionsPane({
   if (view?.type === "clip") {
     return (
       <div onFocusCapture={trackFocus}>
-        <NotionPane
-          initialForm={view.form}
-          navigationGuard={clipNavigationGuard}
-          navigate={navigate}
-          notify={notify}
-          onBack={backFromClip}
-          onEditForm={editFromClip}
-          resumeTarget={view.resume}
-          runtime={runtime}
-          surface="options"
-        />
+        <ShowNotionClipSource value>
+          <NotionPane
+            initialForm={view.form}
+            navigationGuard={clipNavigationGuard}
+            navigate={navigate}
+            notify={notify}
+            onBack={backFromClip}
+            onEditForm={editFromClip}
+            resumeTarget={view.resume}
+            runtime={runtime}
+            surface="options"
+          />
+        </ShowNotionClipSource>
         {confirmation}
       </div>
     );
