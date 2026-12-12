@@ -1,14 +1,9 @@
-import { Result } from "@praha/byethrow";
 import { useCallback, useMemo, useState } from "react";
 import type { SummarizeEventSuccessPayload } from "@/background/types";
 import { Button } from "@/components/shared/Button";
 import { t } from "@/i18n";
 import type { PaneNavigator } from "@/popup/panes";
 import type { PopupRuntime, SummaryTarget } from "@/popup/runtime";
-import {
-  ensureOpenAiTokenConfigured,
-  type NotificationOptions,
-} from "@/popup/token_guard";
 import { sendBackgroundResult } from "@/popup/utils/background_result";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
 import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
@@ -45,7 +40,7 @@ export function useCalendarRun(params: {
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
   const { busy, confirmation, progressStartedAt, run, statusMessage } =
     useSummaryTargetRun(
-      runtime,
+      { navigate, notify, runtime },
       t("popup.summaryTarget.confirmCalendarPageDescription"),
       t("calendarPane.running")
     );
@@ -72,44 +67,6 @@ export function useCalendarRun(params: {
         return "";
     }
   }, [output]);
-
-  const ensureTokenReady = async (): Promise<boolean> => {
-    const tokenConfigured = await ensureOpenAiTokenConfigured({
-      navigate,
-      showNotification: (messageOrOptions, type) => {
-        if (typeof messageOrOptions === "string") {
-          const message: string = messageOrOptions;
-          if (type === "error") {
-            notify.error(message);
-            return;
-          }
-          notify.info(message);
-          return;
-        }
-
-        const options: NotificationOptions = messageOrOptions;
-        if (type === "error") {
-          notify.error({
-            description: options.action ? (
-              <Button
-                onClick={options.action.onClick}
-                type="button"
-                variant="toastActionLink"
-              >
-                {options.action.label}
-              </Button>
-            ) : undefined,
-            title: options.message,
-          });
-          return;
-        }
-        notify.info(options.message);
-      },
-      storageLocalGet: (keys) => runtime.storageLocalGet(keys),
-    });
-
-    return !Result.isFailure(tokenConfigured);
-  };
 
   const handleOpenSettingsClick = useCallback(() => {
     navigate("pane-settings", { focus: "token" });
@@ -190,7 +147,7 @@ export function useCalendarRun(params: {
 
   const runCalendar = async (trigger: HTMLElement): Promise<void> => {
     if (!busy && ensureTargetsSelected()) {
-      await run({ prepare: ensureTokenReady, send: sendCalendar, trigger });
+      await run({ send: sendCalendar, trigger });
     }
   };
 

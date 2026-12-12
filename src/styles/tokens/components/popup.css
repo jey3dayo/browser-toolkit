@@ -293,30 +293,11 @@
   resize: none;
 }
 
-.confirm-dialog-url-wrap,
 .summary-run-controls {
   position: relative;
 }
 
-.confirm-dialog-url-wrap[data-more]::after {
-  position: absolute;
-  inset: auto var(--spacing-md) 1px 1px;
-  height: 1lh;
-  pointer-events: none;
-  content: "";
-  background: linear-gradient(transparent, var(--input-bg));
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-}
-
-@media (forced-colors: active) {
-  .confirm-dialog-url-wrap[data-more]::after {
-    content: none;
-  }
-}
-
-.summary-run-status:is(:not(:empty), [data-busy]) {
-  position: static;
-  min-height: 1lh;
+.summary-run-status:not(:empty) {
   margin-top: var(--spacing-xs);
   color: var(--color-text-muted);
 }

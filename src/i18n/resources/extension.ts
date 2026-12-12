@@ -184,6 +184,7 @@ export const popup = {
     invalidResultFormat: "結果の形式が不正です",
   },
   currentTabReadFailed: "現在のタブの情報を取得できませんでした。",
+  currentTabReading: "現在のタブの情報を確認しています…",
   currentTabUnavailable:
     "対象ページを開いて、ポップアップを開き直してください。",
   retryTabRead: "タブ情報を再取得",
@@ -206,9 +207,10 @@ export const popup = {
     loading: "ページの読み込みが終わってから、もう一度実行してください。",
     moreUrl: "スクロールして URL の全文を確認できます。",
     pageUrl: "対象ページの URL",
-    rechecking: "送信対象を再確認中…",
     reloadPage: "ページを再読み込みしてください。",
     sendPage: "本文を送信",
+    tabLookupFailed:
+      "現在のタブの情報を取得できませんでした。同じ操作をもう一度実行してください。",
     targetChanged:
       "対象ページが変わりました。新しい対象で実行し直してください。",
     targetReadTimedOut:

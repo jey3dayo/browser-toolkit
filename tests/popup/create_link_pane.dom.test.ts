@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import { flush } from "../helpers/async";
+import { inputValue, selectBaseUiOption } from "../helpers/forms";
 import {
   createPopupChromeStub,
   type PopupChromeStub,
@@ -158,36 +159,105 @@ describe("popup create link pane", () => {
     ).toBeNull();
   });
 
-  it("keeps manual link entry available and retries a failed tab lookup", async () => {
-    chromeStub.tabs.query.mockImplementationOnce(
-      (_query: unknown, callback: (tabs: unknown[]) => void) => {
-        chromeStub.runtime.lastError = { message: "Tab lookup failed" };
-        callback([]);
+  it.each([
+    { edited: "Edited title", field: "title" },
+    { edited: "https://edited.example/", field: "url" },
+    { edited: "", field: null },
+  ])(
+    "fills only untouched link fields after retry ($field edited)",
+    async ({ field, edited }) => {
+      let reply: ((tabs: unknown[]) => void) | undefined;
+      chromeStub.tabs.query
+        .mockImplementationOnce(
+          (_query: unknown, callback: (tabs: unknown[]) => void) => {
+            chromeStub.runtime.lastError = { message: "Tab lookup failed" };
+            callback([]);
+          }
+        )
+        .mockImplementationOnce(
+          (_query: unknown, callback: (tabs: unknown[]) => void) => {
+            chromeStub.runtime.lastError = null;
+            reply = callback;
+          }
+        );
+      await mountPopup();
+
+      const doc = dom.window.document;
+      const title = doc.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-title"]'
+      );
+      const url = doc.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-url"]'
+      );
+      const retry = doc.querySelector<HTMLButtonElement>(
+        '[data-testid="create-link-retry"]'
+      );
+      if (!(title && url && retry)) {
+        throw new Error("Missing the link form");
+      }
+      expect(doc.body.textContent).toContain(
+        "現在のタブの情報を取得できませんでした。"
+      );
+      await act(async () => {
+        retry.click();
+        await flush(dom.window);
+      });
+      expect(doc.body.textContent).toContain(
+        "現在のタブの情報を確認しています…"
+      );
+      expect(reply).toBeDefined();
+      await act(async () => {
+        if (field) {
+          inputValue(dom.window, field === "title" ? title : url, edited);
+        }
+        reply?.([{ id: 1, title: "Tab title", url: "https://tab.example/" }]);
+        await flush(dom.window);
+      });
+
+      expect(title.value).toBe(field === "title" ? edited : "Tab title");
+      expect(url.value).toBe(field === "url" ? edited : "https://tab.example/");
+      expect(doc.querySelector('[data-testid="create-link-retry"]')).toBeNull();
+    }
+  );
+
+  it("keeps the chosen link format when an older setting arrives", async () => {
+    let reply: ((settings: unknown) => void) | undefined;
+    chromeStub.storage.sync.get.mockImplementation(
+      (keys: string[], callback: (settings: unknown) => void) => {
+        if (keys.includes("linkFormat")) {
+          reply = callback;
+        } else {
+          callback({});
+        }
       }
     );
     await mountPopup();
-
     const doc = dom.window.document;
-    const url = doc.querySelector<HTMLInputElement>(
-      '[data-testid="create-link-url"]'
+    const format = doc.querySelector<HTMLElement>(
+      '[data-testid="create-link-format"]'
     );
-    const retry = doc.querySelector<HTMLButtonElement>(
-      '[data-testid="create-link-retry"]'
-    );
-    expect(doc.body.textContent).toContain(
-      "現在のタブの情報を取得できませんでした。"
-    );
-    expect(url?.value).toBe("");
-    expect(url?.readOnly).toBe(false);
-    expect(retry).not.toBeNull();
+    if (!format) {
+      throw new Error("Missing the link format selector");
+    }
 
     await act(async () => {
-      retry?.click();
+      await selectBaseUiOption(dom.window, format, "HTML <a>");
+    });
+    expect(chromeStub.storage.sync.set).toHaveBeenCalledWith(
+      { linkFormat: "html" },
+      expect.any(Function)
+    );
+    expect(reply).toBeDefined();
+    await act(async () => {
+      reply?.({ linkFormat: "url" });
       await flush(dom.window);
     });
 
-    expect(url?.value).toBe("https://example.com/path?q=1");
-    expect(doc.querySelector('[data-testid="create-link-retry"]')).toBeNull();
+    expect(
+      doc.querySelector<HTMLTextAreaElement>(
+        '[data-testid="create-link-output"]'
+      )?.value
+    ).toBe('<a href="https://example.com/path?q=1">Example Title</a>');
   });
 
   it.each([

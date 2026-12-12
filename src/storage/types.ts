@@ -56,9 +56,6 @@ export type LocalStorageData = {
   searchBlocklistRules?: SearchBlocklistRule[];
   // background が採番する単調増加 revision。SW 再起動で巻き戻らないよう永続化する
   searchBlocklistRevision?: number;
-  selectedText?: string;
-  selectedTextOrigin?: string;
-  selectedTextUpdatedAt?: number;
 };
 
 export type SyncStorageData = {

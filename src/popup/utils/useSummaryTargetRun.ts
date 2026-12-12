@@ -1,44 +1,79 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Result } from "@praha/byethrow";
+import {
+  createElement,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button } from "@/components/shared/Button";
 import { t } from "@/i18n";
+import type { PaneNavigator } from "@/popup/panes";
+import { SummaryPageConfirmation } from "@/popup/panes/SummaryRunStatus";
 import type { PopupRuntime, SummaryTarget } from "@/popup/runtime";
+import { ensureOpenAiTokenConfigured } from "@/popup/token_guard";
 import { runWithSummaryTarget } from "@/popup/utils/summary_target";
-import { usePageSummaryConfirmation } from "@/popup/utils/usePageSummaryConfirmation";
+import type { Notifier } from "@/ui/toast";
 
-const RECHECK_STATUS_DELAY_MS = 300;
 const PROGRESS_DELAY_MS = 2000;
 
-type RunStatus = "idle" | "checking" | "confirming" | "rechecking" | "sending";
+type RunStatus = "idle" | "checking" | "confirming" | "sending";
+type ActiveRun = {
+  controller: AbortController;
+  decide?: (confirmed: boolean) => void;
+};
 
 export function useSummaryTargetRun(
-  runtime: PopupRuntime,
+  {
+    runtime,
+    navigate,
+    notify,
+  }: {
+    runtime: PopupRuntime;
+    navigate: PaneNavigator;
+    notify: Notifier;
+  },
   description: string,
   sendingLabel: string
 ) {
   const [status, setStatus] = useState<RunStatus>("idle");
   const [error, setError] = useState("");
-  const [slowRecheck, setSlowRecheck] = useState(false);
   const [progressStartedAt, setProgressStartedAt] = useState<number>();
-  const inFlight = useRef<AbortController | null>(null);
-  const { confirmation, confirmPage } = usePageSummaryConfirmation(description);
+  const [confirmationUrl, setConfirmationUrl] = useState<string | null>(null);
+  const inFlight = useRef<ActiveRun | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
   const statusMessage = {
     checking: t("popup.summaryTarget.checking"),
     confirming: "",
     idle: error,
-    rechecking: slowRecheck ? t("popup.summaryTarget.rechecking") : "",
     sending: sendingLabel,
   }[status];
 
   useLayoutEffect(
     () => () => {
-      inFlight.current?.abort();
+      inFlight.current?.controller.abort();
+      inFlight.current?.decide?.(false);
       inFlight.current = null;
     },
     []
   );
 
+  const onDecision = useCallback((confirmed: boolean) => {
+    const activeRun = inFlight.current;
+    const decide = activeRun?.decide;
+    if (activeRun && decide) {
+      activeRun.decide = undefined;
+      setConfirmationUrl(null);
+      decide(confirmed);
+    }
+  }, []);
+  const finalFocus = useCallback(
+    () => (triggerRef.current?.isConnected ? triggerRef.current : true),
+    []
+  );
+
   async function run(params: {
     trigger: HTMLElement;
-    prepare: () => Promise<boolean>;
     send: (resolved: { tabId: number; target: SummaryTarget }) => Promise<void>;
   }): Promise<void> {
     if (inFlight.current) {
@@ -46,61 +81,94 @@ export function useSummaryTargetRun(
     }
     const controller = new AbortController();
     const { signal } = controller;
-    inFlight.current = controller;
+    const activeRun: ActiveRun = { controller };
+    inFlight.current = activeRun;
     setError("");
-    setSlowRecheck(false);
     setStatus("checking");
-    let recheckTimer: number | undefined;
     let progressTimer: number | undefined;
-    let recheckStartedAt: number | undefined;
-    const clearTimers = () => {
-      window.clearTimeout(recheckTimer);
-      window.clearTimeout(progressTimer);
-    };
-    const scheduleProgress = (startedAt = performance.now()) => {
+    let startedAt = performance.now();
+    const clearProgress = () => window.clearTimeout(progressTimer);
+    const scheduleProgress = (since: number) => {
       progressTimer = window.setTimeout(
-        () => setProgressStartedAt(startedAt),
+        () => setProgressStartedAt(since),
         PROGRESS_DELAY_MS
       );
     };
-    signal.addEventListener("abort", clearTimers, { once: true });
+    signal.addEventListener("abort", clearProgress, { once: true });
     try {
-      scheduleProgress();
-      if (!(await params.prepare()) || signal.aborted) {
+      scheduleProgress(startedAt);
+      const token = await ensureOpenAiTokenConfigured({
+        navigate,
+        showNotification: (notification, type) => {
+          if (signal.aborted) {
+            return;
+          }
+          const { message, action } =
+            typeof notification === "string"
+              ? { message: notification }
+              : notification;
+          if (type !== "error") {
+            notify.info(message);
+          } else if (action) {
+            notify.error({
+              description: createElement(
+                Button,
+                {
+                  onClick: action.onClick,
+                  type: "button",
+                  variant: "toastActionLink",
+                },
+                action.label
+              ),
+              title: message,
+            });
+          } else {
+            notify.error(message);
+          }
+        },
+        storageLocalGet: runtime.storageLocalGet,
+      });
+      if (Result.isFailure(token) || signal.aborted) {
         return;
       }
-      await runWithSummaryTarget({
-        confirmPage: (url) => {
-          clearTimers();
+      const result = await runWithSummaryTarget({
+        confirmPage: async (url) => {
+          clearProgress();
           setProgressStartedAt(undefined);
           setStatus("confirming");
-          return confirmPage(url, params.trigger);
-        },
-        onError: setError,
-        onRecheck: () => {
-          clearTimers();
-          setProgressStartedAt(undefined);
-          setStatus("rechecking");
-          recheckStartedAt = performance.now();
-          recheckTimer = window.setTimeout(
-            () => setSlowRecheck(true),
-            RECHECK_STATUS_DELAY_MS
-          );
-          scheduleProgress(recheckStartedAt);
+          triggerRef.current = params.trigger;
+          const confirmed = await new Promise<boolean>((resolve) => {
+            activeRun.decide = resolve;
+            setConfirmationUrl(url);
+          });
+          if (!confirmed || signal.aborted) {
+            return Result.fail("cancelled");
+          }
+          startedAt = performance.now();
+          setStatus("checking");
+          scheduleProgress(startedAt);
+          return Result.succeed();
         },
         runtime,
         send: (resolved) => {
-          clearTimers();
-          setProgressStartedAt(recheckStartedAt ?? performance.now());
+          clearProgress();
+          setProgressStartedAt(startedAt);
           setStatus("sending");
           return params.send(resolved);
         },
         signal,
       });
+      if (
+        Result.isFailure(result) &&
+        result.error !== "cancelled" &&
+        !signal.aborted
+      ) {
+        setError(t(`popup.summaryTarget.${result.error}`));
+      }
     } finally {
-      clearTimers();
-      signal.removeEventListener("abort", clearTimers);
-      if (inFlight.current === controller) {
+      clearProgress();
+      signal.removeEventListener("abort", clearProgress);
+      if (inFlight.current === activeRun) {
         inFlight.current = null;
         setProgressStartedAt(undefined);
         setStatus("idle");
@@ -110,7 +178,12 @@ export function useSummaryTargetRun(
 
   return {
     busy: status !== "idle",
-    confirmation,
+    confirmation: createElement(SummaryPageConfirmation, {
+      description,
+      finalFocus,
+      onDecision,
+      url: confirmationUrl,
+    }),
     progressStartedAt,
     run,
     statusMessage,

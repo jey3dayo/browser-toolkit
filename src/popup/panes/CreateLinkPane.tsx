@@ -1,6 +1,13 @@
 import { Result } from "@praha/byethrow";
 import QRCode from "qrcode";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
@@ -37,7 +44,7 @@ export type CreateLinkPaneProps = PopupPaneBaseProps & {
 
 type InitialLinkState =
   | { status: "available"; title: string; url: string }
-  | { status: "error" | "unavailable" };
+  | { status: "error" | "navigating" | "unavailable" };
 
 type LinkReadStatus = InitialLinkState["status"] | "loading" | "retrying";
 
@@ -63,18 +70,22 @@ async function resolveInitialLinkState(
     };
   }
 
-  const activeTab = await runtime.getActiveTab();
+  const activeTab = await runtime
+    .getActiveTab()
+    .catch((error: unknown) => Result.fail(formatErrorLog("", {}, error)));
   if (Result.isFailure(activeTab)) {
     await debugLog(
       "CreateLinkPane.resolveInitialLinkState",
       "getActiveTab failed",
       { error: activeTab.error },
       "error"
-    );
+    ).catch(() => {});
     return { status: "error" };
   }
   if (!activeTab.value?.url) {
-    return { status: "unavailable" };
+    return {
+      status: activeTab.value?.pendingUrl ? "navigating" : "unavailable",
+    };
   }
   return {
     status: "available",
@@ -98,6 +109,71 @@ async function resolveInitialFormatState(
   return coerceLinkFormat(stored.value.linkFormat);
 }
 
+function CreateLinkFields({
+  format,
+  onFormatChange,
+  onTitleChange,
+  onUrlChange,
+  title,
+  url,
+}: {
+  format: LinkFormat;
+  onFormatChange: (value: string | null) => void;
+  onTitleChange: (value: string) => void;
+  onUrlChange: (value: string) => void;
+  title: string;
+  url: string;
+}): React.JSX.Element {
+  const { t } = useTranslation(undefined, { i18n });
+  const titleInputId = useId();
+  const urlInputId = useId();
+  const formatLabelId = useId();
+  const formatTriggerId = useId();
+
+  return (
+    <Stack>
+      <Field htmlFor={titleInputId} label={t("createLink.fields.title")}>
+        <Input
+          data-testid="create-link-title"
+          id={titleInputId}
+          onValueChange={onTitleChange}
+          value={title}
+          variant="token"
+        />
+      </Field>
+
+      <Field htmlFor={urlInputId} label={t("createLink.fields.url")}>
+        <Input
+          data-testid="create-link-url"
+          id={urlInputId}
+          onValueChange={onUrlChange}
+          value={url}
+          variant="token"
+        />
+      </Field>
+
+      <Field
+        htmlFor={formatTriggerId}
+        label={t("createLink.fields.format")}
+        labelId={formatLabelId}
+      >
+        <Select
+          ariaLabelledBy={formatLabelId}
+          onValueChange={onFormatChange}
+          options={LINK_FORMAT_OPTIONS.map((option) => ({
+            label: t(LINK_FORMAT_LABEL_KEYS[option.value]),
+            value: option.value,
+          }))}
+          triggerId={formatTriggerId}
+          triggerTestId="create-link-format"
+          value={format}
+          variant="token"
+        />
+      </Field>
+    </Stack>
+  );
+}
+
 export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const { initialFormat, initialLink, notify, runtime } = props;
   const { t } = useTranslation(undefined, { i18n });
@@ -108,12 +184,8 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const [linkStatus, setLinkStatus] = useState<LinkReadStatus>(
     initialLink ? "available" : "loading"
   );
-  const [linkReadAttempt, setLinkReadAttempt] = useState(0);
-
-  const titleInputId = useId();
-  const urlInputId = useId();
-  const formatLabelId = useId();
-  const formatTriggerId = useId();
+  const linkRequestId = useRef(0);
+  const fieldEdits = useRef({ format: false, title: 0, url: 0 });
 
   const output = useMemo(
     () => formatLink({ title, url }, format),
@@ -121,41 +193,45 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   );
   const canCopy = Boolean(output.trim());
 
+  const readLink = useCallback(() => {
+    linkRequestId.current += 1;
+    const requestId = linkRequestId.current;
+    const editsAtStart = { ...fieldEdits.current };
+    resolveInitialLinkState(runtime, initialLink).then(
+      (linkState) => {
+        if (requestId !== linkRequestId.current) {
+          return;
+        }
+        setLinkStatus(linkState.status);
+        if (linkState.status === "available") {
+          if (editsAtStart.title === fieldEdits.current.title) {
+            setTitle(linkState.title);
+          }
+          if (editsAtStart.url === fieldEdits.current.url) {
+            setUrl(linkState.url);
+          }
+        }
+      },
+      () => {
+        if (requestId === linkRequestId.current) {
+          setLinkStatus("error");
+        }
+      }
+    );
+  }, [initialLink, runtime]);
+
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const linkState = await resolveInitialLinkState(runtime, initialLink);
-      if (cancelled) {
-        return;
-      }
-      setLinkStatus(linkState.status);
-      if (linkState.status === "available") {
-        setTitle(linkState.title);
-        setUrl(linkState.url);
-      }
-    })().catch(async (error) => {
-      if (!cancelled) {
-        setLinkStatus("error");
-      }
-      try {
-        await debugLog(
-          "CreateLinkPane.useEffect[initial]",
-          "failed",
-          { error: formatErrorLog("", {}, error) },
-          "error"
-        );
-      } catch {}
-    });
+    readLink();
     return () => {
-      cancelled = true;
+      linkRequestId.current += 1;
     };
-  }, [initialLink, linkReadAttempt, runtime]);
+  }, [readLink]);
 
   useEffect(() => {
     let cancelled = false;
     resolveInitialFormatState(runtime, initialFormat)
       .then((nextFormat) => {
-        if (!cancelled && nextFormat) {
+        if (!(cancelled || fieldEdits.current.format) && nextFormat) {
           setFormat(nextFormat);
         }
       })
@@ -167,7 +243,17 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
 
   const retryLinkRead = useCallback(() => {
     setLinkStatus("retrying");
-    setLinkReadAttempt((attempt) => attempt + 1);
+    readLink();
+  }, [readLink]);
+
+  const handleTitleChange = useCallback((value: string) => {
+    fieldEdits.current.title += 1;
+    setTitle(value);
+  }, []);
+
+  const handleUrlChange = useCallback((value: string) => {
+    fieldEdits.current.url += 1;
+    setUrl(value);
   }, []);
 
   const drawQrCanvas = useCallback(
@@ -196,6 +282,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
       if (!next) {
         return;
       }
+      fieldEdits.current.format = true;
       const prev = format;
       await persistWithRollback({
         applyNext: () => {
@@ -254,12 +341,19 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     [handleFormatChange]
   );
 
-  if (linkStatus === "loading" || linkStatus === "unavailable") {
+  if (
+    linkStatus === "loading" ||
+    linkStatus === "navigating" ||
+    linkStatus === "unavailable"
+  ) {
+    const statusMessage = {
+      loading: "popup.currentTabReading",
+      navigating: "popup.summaryTarget.loading",
+      unavailable: "popup.currentTabUnavailable",
+    }[linkStatus];
     return (
       <PaneCard>
-        {linkStatus === "unavailable" && (
-          <Hint>{t("popup.currentTabUnavailable")}</Hint>
-        )}
+        <Hint role="status">{t(statusMessage)}</Hint>
       </PaneCard>
     );
   }
@@ -268,7 +362,13 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     <PaneCard>
       {(linkStatus === "error" || linkStatus === "retrying") && (
         <RowBetween>
-          <Hint role="status">{t("popup.currentTabReadFailed")}</Hint>
+          <Hint role="status">
+            {t(
+              linkStatus === "retrying"
+                ? "popup.currentTabReading"
+                : "popup.currentTabReadFailed"
+            )}
+          </Hint>
           <Button
             data-testid="create-link-retry"
             disabled={linkStatus === "retrying"}
@@ -306,46 +406,14 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
 
       <Hint>{t("createLink.description")}</Hint>
 
-      <Stack>
-        <Field htmlFor={titleInputId} label={t("createLink.fields.title")}>
-          <Input
-            data-testid="create-link-title"
-            id={titleInputId}
-            onValueChange={setTitle}
-            value={title}
-            variant="token"
-          />
-        </Field>
-
-        <Field htmlFor={urlInputId} label={t("createLink.fields.url")}>
-          <Input
-            data-testid="create-link-url"
-            id={urlInputId}
-            onValueChange={setUrl}
-            value={url}
-            variant="token"
-          />
-        </Field>
-
-        <Field
-          htmlFor={formatTriggerId}
-          label={t("createLink.fields.format")}
-          labelId={formatLabelId}
-        >
-          <Select
-            ariaLabelledBy={formatLabelId}
-            onValueChange={handleFormatValueChange}
-            options={LINK_FORMAT_OPTIONS.map((option) => ({
-              label: t(LINK_FORMAT_LABEL_KEYS[option.value]),
-              value: option.value,
-            }))}
-            triggerId={formatTriggerId}
-            triggerTestId="create-link-format"
-            value={format}
-            variant="token"
-          />
-        </Field>
-      </Stack>
+      <CreateLinkFields
+        format={format}
+        onFormatChange={handleFormatValueChange}
+        onTitleChange={handleTitleChange}
+        onUrlChange={handleUrlChange}
+        title={title}
+        url={url}
+      />
 
       {showQr ? (
         <OutputPanel>

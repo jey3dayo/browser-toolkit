@@ -45,17 +45,12 @@ test.describe("Table Sort Feature", () => {
     const enable = popupPage.getByRole("button", { name: "このタブで有効化" });
     await expect(enable).toBeEnabled();
     await enable.dispatchEvent("click");
-
+    await expect(page.locator("#basic-table")).toHaveAttribute(
+      "data-sortable",
+      "true",
+      { timeout: 5000 }
+    );
     await popupPage.close();
-
-    await page.waitForSelector('table[data-sortable="true"]', {
-      timeout: 5000,
-    });
-
-    const isSortable = await page
-      .locator("#basic-table")
-      .getAttribute("data-sortable");
-    expect(isSortable).toBe("true");
 
     await page.click("th:first-child");
 

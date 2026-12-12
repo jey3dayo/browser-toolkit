@@ -32,9 +32,7 @@ export function ActionOutputPanel(props: Props): React.JSX.Element {
         </ButtonRow>
       </RowBetween>
       {props.running && (
-        <EmptyMessage className="summary-output-waiting">
-          {t("popup.summaryTarget.waitingForResult")}
-        </EmptyMessage>
+        <EmptyMessage>{t("popup.summaryTarget.waitingForResult")}</EmptyMessage>
       )}
       {!props.running && props.value && (
         <Textarea

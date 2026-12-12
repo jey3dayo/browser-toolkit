@@ -142,6 +142,28 @@ describe("popup context actions (React UI)", () => {
     });
   }
 
+  function currentTab(tab: { id: number; url: string; pendingUrl?: string }) {
+    chromeStub.tabs.query.mockImplementation(
+      (_query: unknown, callback: (tabs: unknown[]) => void) => {
+        chromeStub.runtime.lastError = null;
+        callback([tab]);
+      }
+    );
+  }
+
+  async function decideOnPage(label = "本文を送信"): Promise<void> {
+    const button = Array.from(
+      dom.window.document.querySelectorAll<HTMLButtonElement>(
+        ".confirm-dialog button"
+      )
+    ).find((item) => item.textContent === label);
+    expect(button).toBeDefined();
+    await act(async () => {
+      button?.click();
+      await flush(dom.window);
+    });
+  }
+
   function replyWithTarget(
     url: string,
     source: "page" | "selection",
@@ -169,89 +191,41 @@ describe("popup context actions (React UI)", () => {
     );
   });
 
-  it.each([
-    { decision: "本文を送信", nextTab: null },
-    { decision: "キャンセル", nextTab: null },
-    { decision: "本文を送信", nextTab: { id: 2, url: "https://example.com/" } },
-    {
-      decision: "本文を送信",
-      nextTab: { id: 1, url: "https://example.com/other-article" },
-    },
-    {
-      decision: "本文を送信",
-      nextTab: {
-        id: 1,
-        pendingUrl: "https://example.com/next",
-        url: "https://example.com/",
-      },
-    },
-  ])(
-    "gates page body sends ($decision, next tab: $nextTab)",
-    async ({ nextTab, decision }) => {
-      replyWithTarget("https://example.com/", "page");
-      chromeStub.runtime.sendMessage.mockClear();
+  it("shows the page URL and sends the body after approval", async () => {
+    const url = "https://example.com/";
+    replyWithTarget(url, "page");
 
-      await runSummary();
+    await runSummary();
 
-      const confirmationProbe =
-        chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0;
-      const [beforeConfirmation, afterConfirmation] =
-        chromeStub.tabs.query.mock.invocationCallOrder.slice(-2);
-      expect(beforeConfirmation).toBeLessThan(confirmationProbe);
-      expect(afterConfirmation).toBeGreaterThan(confirmationProbe);
-      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
-      const dialog = dom.window.document.querySelector('[role="dialog"]');
-      expect(dialog?.querySelector("textarea")?.value).toBe(
-        "https://example.com/"
-      );
-      const button = Array.from(dialog?.querySelectorAll("button") ?? []).find(
-        (item) => item.textContent === decision
-      );
-      expect(button).toBeDefined();
-      if (nextTab) {
-        chromeStub.tabs.query.mockImplementation(
-          (_query: unknown, callback?: (tabs: unknown[]) => void) => {
-            callback?.([nextTab]);
-          }
-        );
-      }
-      await act(async () => {
-        button?.click();
-        await flush(dom.window);
-      });
+    expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(
+      dom.window.document.querySelector<HTMLTextAreaElement>(
+        ".confirm-dialog textarea"
+      )?.value
+    ).toBe(url);
+    await decideOnPage();
+    expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "runContextAction",
+        target: { source: "page", text: "target text", url },
+      }),
+      expect.any(Function)
+    );
+  });
 
-      if (decision === "本文を送信" && !nextTab) {
-        const identityCheck =
-          chromeStub.tabs.sendMessage.mock.invocationCallOrder.at(-1) ?? 0;
-        const [beforeSend, afterProbe] =
-          chromeStub.tabs.query.mock.invocationCallOrder.slice(-2);
-        expect(beforeSend).toBeLessThan(identityCheck);
-        expect(afterProbe).toBeGreaterThan(identityCheck);
-        expect(afterProbe).toBeLessThan(
-          chromeStub.runtime.sendMessage.mock.invocationCallOrder[0] ?? 0
-        );
-        expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            action: "runContextAction",
-            target: {
-              source: "page",
-              text: "target text",
-              url: "https://example.com/",
-            },
-          }),
-          expect.any(Function)
-        );
-      } else {
-        expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
-        if (nextTab && "pendingUrl" in nextTab) {
-          expect(
-            dom.window.document.querySelector(".summary-run-status")
-              ?.textContent
-          ).toBe("ページの読み込みが終わってから、もう一度実行してください。");
-        }
-      }
-    }
-  );
+  it("stops sending approved page text while its tab is navigating", async () => {
+    const url = "https://example.com/";
+    replyWithTarget(url, "page");
+    await runSummary();
+    currentTab({ id: 1, pendingUrl: "https://example.com/next", url });
+
+    await decideOnPage();
+
+    expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(
+      dom.window.document.querySelector(".summary-run-status")?.textContent
+    ).toBe("ページの読み込みが終わってから、もう一度実行してください。");
+  });
 
   it("preserves the previous selection and result when page confirmation is cancelled", async () => {
     await runSummary();
@@ -270,21 +244,11 @@ describe("popup context actions (React UI)", () => {
       'button[data-action-id="builtin:summarize"]'
     );
     const status = dom.window.document.querySelector(".summary-run-status");
-    const cancel = Array.from(
-      dom.window.document.querySelectorAll<HTMLButtonElement>(
-        '[role="dialog"] button'
-      )
-    ).find((button) => button.textContent === "キャンセル");
     expect(output?.value).toBe("summary");
     expect(source?.textContent).toBe("選択範囲");
     expect(trigger?.getAttribute("aria-disabled")).toBe("true");
     expect(status?.textContent).toBe("");
-    expect(cancel).toBeDefined();
-
-    await act(async () => {
-      cancel?.click();
-      await flush(dom.window);
-    });
+    await decideOnPage("キャンセル");
 
     expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
     expect(output?.value).toBe("summary");
@@ -356,12 +320,6 @@ describe("popup context actions (React UI)", () => {
       chromeStub.runtime.sendMessage.mockClear();
       await runSummary(selector);
 
-      const send = Array.from(
-        dom.window.document.querySelectorAll<HTMLButtonElement>(
-          '[role="dialog"] button'
-        )
-      ).find((button) => button.textContent === "本文を送信");
-      expect(send).toBeDefined();
       const url = "https://example.com/";
       let currentIdentity = { documentId: "stub-document", url };
       chromeStub.tabs.query.mockImplementationOnce(
@@ -377,10 +335,7 @@ describe("popup context actions (React UI)", () => {
         }
       );
 
-      await act(async () => {
-        send?.click();
-        await flush(dom.window);
-      });
+      await decideOnPage();
 
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
       expect(
@@ -401,11 +356,7 @@ describe("popup context actions (React UI)", () => {
       chromeStub.tabs.sendMessage.mockImplementationOnce(
         (...args: unknown[]) => {
           const callback = args.find((item) => typeof item === "function");
-          chromeStub.tabs.query.mockImplementation(
-            (_query: unknown, respond: (tabs: unknown[]) => void) => {
-              respond([{ id: 2, url: "https://example.com/another-tab" }]);
-            }
-          );
+          currentTab({ id: 2, url });
           callback?.({ documentId: "stub-document", url });
         }
       );
@@ -414,14 +365,7 @@ describe("popup context actions (React UI)", () => {
       if (phase === "before confirmation") {
         await runSummary();
       } else {
-        const send = Array.from(
-          doc.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
-        ).find((button) => button.textContent === "本文を送信");
-        expect(send).toBeDefined();
-        await act(async () => {
-          send?.click();
-          await flush(dom.window);
-        });
+        await decideOnPage();
       }
 
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
@@ -434,20 +378,18 @@ describe("popup context actions (React UI)", () => {
 
   it.each([
     {
-      guidance:
-        "対象ページの応答がありません。ページの読み込みを確認して、もう一度実行してください。",
+      error: "documentCheckTimedOut",
       probe: true,
       timeout: 3000,
     },
     {
-      guidance:
-        "対象テキストを取得できませんでした。ページの読み込みを確認して、もう一度実行してください。",
+      error: "targetReadTimedOut",
       probe: false,
       timeout: 5000,
     },
   ])(
     "stops a summary request after $timeout ms and ignores a late reply",
-    async ({ probe, timeout, guidance }) => {
+    async ({ error, probe, timeout }) => {
       const { createPopupRuntime } = await import("@/popup/runtime");
       const { runWithSummaryTarget } = await import(
         "@/popup/utils/summary_target"
@@ -466,22 +408,19 @@ describe("popup context actions (React UI)", () => {
           reply = callback;
         }
       );
-      const onError = vi.fn();
-      const confirmPage = vi.fn(async () => true);
+      const confirmPage = vi.fn(async () => Result.succeed());
       const send = vi.fn(async () => {});
 
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         const run = runWithSummaryTarget({
           confirmPage,
-          onError,
-          onRecheck: vi.fn(),
           runtime: createPopupRuntime(),
           send,
           signal: new AbortController().signal,
         });
         await vi.advanceTimersByTimeAsync(timeout);
-        await run;
+        expect(await run).toEqual(Result.fail(error));
         expect(reply).toBeDefined();
         reply?.(
           probe
@@ -494,7 +433,6 @@ describe("popup context actions (React UI)", () => {
         );
         await Promise.resolve();
 
-        expect(onError).toHaveBeenCalledWith(guidance);
         expect(confirmPage).not.toHaveBeenCalled();
         expect(send).not.toHaveBeenCalled();
       } finally {

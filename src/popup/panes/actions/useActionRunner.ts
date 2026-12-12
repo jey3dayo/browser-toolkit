@@ -1,6 +1,5 @@
 import { Result } from "@praha/byethrow";
-import React, { useState } from "react";
-import { Button } from "@/components/shared/Button";
+import { useState } from "react";
 import type { ContextAction } from "@/context_actions";
 import { t } from "@/i18n";
 import type { PaneNavigator } from "@/popup/panes";
@@ -9,10 +8,6 @@ import type {
   RunContextActionRequest,
   SummaryTarget,
 } from "@/popup/runtime";
-import {
-  ensureOpenAiTokenConfigured,
-  type NotificationOptions,
-} from "@/popup/token_guard";
 import { createErrorReporter } from "@/popup/utils/error_reporter";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
 import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
@@ -45,7 +40,7 @@ export function useActionRunner(params: {
   const [target, setTarget] = useState<SummaryTarget | null>(null);
   const { busy, confirmation, progressStartedAt, run, statusMessage } =
     useSummaryTargetRun(
-      params.runtime,
+      params,
       t("popup.summaryTarget.confirmPageDescription"),
       t("actions.output.running")
     );
@@ -67,46 +62,6 @@ export function useActionRunner(params: {
         return "";
     }
   })();
-
-  const ensureTokenReady = async (): Promise<boolean> => {
-    const tokenConfigured = await ensureOpenAiTokenConfigured({
-      navigate: params.navigate,
-      showNotification: (messageOrOptions, type) => {
-        if (typeof messageOrOptions === "string") {
-          const message: string = messageOrOptions;
-          if (type === "error") {
-            params.notify.error(message);
-            return;
-          }
-          params.notify.info(message);
-          return;
-        }
-
-        const options: NotificationOptions = messageOrOptions;
-        if (type === "error") {
-          params.notify.error({
-            description: options.action
-              ? React.createElement(
-                  Button,
-                  {
-                    onClick: options.action.onClick,
-                    type: "button",
-                    variant: "toastActionLink",
-                  },
-                  options.action.label
-                )
-              : undefined,
-            title: options.message,
-          });
-          return;
-        }
-        params.notify.info(options.message);
-      },
-      storageLocalGet: (keys) => params.runtime.storageLocalGet(keys),
-    });
-
-    return !Result.isFailure(tokenConfigured);
-  };
 
   const baseReportError = createErrorReporter({
     navigate: params.navigate,
@@ -192,7 +147,6 @@ export function useActionRunner(params: {
       return;
     }
     await run({
-      prepare: ensureTokenReady,
       send: (resolved) => sendAction(action, resolved),
       trigger,
     });

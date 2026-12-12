@@ -120,7 +120,6 @@ export const PageConfirmation: Story = {
     await waitFor(() => expect(cancel).toHaveFocus());
     await expect(url).toHaveValue(pageUrl);
     expect(url.scrollHeight).toBeGreaterThan(url.clientHeight);
-    expect(url.parentElement).toHaveAttribute("data-more", "true");
     await expect(url).toHaveAccessibleDescription(
       "スクロールして URL の全文を確認できます。"
     );

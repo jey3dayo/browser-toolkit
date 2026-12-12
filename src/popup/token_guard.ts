@@ -6,7 +6,7 @@ import { safeParseChatGptCredentials } from "@/schemas/chatgpt";
 import { isApiKeyProvider, safeParseAiProvider } from "@/schemas/provider";
 import type { LocalStorageData } from "@/storage/types";
 
-export type NotificationOptions = {
+type NotificationOptions = {
   message: string;
   action?: {
     label: string;

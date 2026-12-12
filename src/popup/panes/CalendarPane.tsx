@@ -106,7 +106,6 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
             onRun={handleRun}
           />
           <SummaryRunStatus
-            busy={busy}
             message={statusMessage}
             progressStartedAt={progressStartedAt}
           />

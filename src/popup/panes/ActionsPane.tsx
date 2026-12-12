@@ -183,7 +183,6 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
       <div className="summary-run-controls">
         <ActionButtons actions={actions} busy={busy} onRun={handleRunAction} />
         <SummaryRunStatus
-          busy={busy}
           message={statusMessage}
           progressStartedAt={progressStartedAt}
         />
