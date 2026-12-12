@@ -108,7 +108,11 @@ function NotionClipHeading({
     >
       <div className="notion-clip-heading">
         <PaneTitle
-          className={hidden}
+          className={
+            !visuallyHidden && destinationIcon
+              ? "notion-clip-heading-with-icon"
+              : hidden
+          }
           id={headingId}
           level={headingLevel}
           ref={headingRef}

@@ -633,6 +633,8 @@ describe("Notion destination discovery requests", () => {
       `GET /v1/databases/${SECOND_DATABASE}`,
       `GET /v1/pages/${PARENT_PAGE}`,
       `GET /v1/blocks/${BLOCK}`,
+      `GET /v1/data_sources/${SOURCE}`,
+      `GET /v1/data_sources/${SECOND_SOURCE}`,
     ]);
   });
 });
@@ -677,6 +679,7 @@ describe("Notion request priority", () => {
       "GET /v1/users/me",
       `GET /v1/data_sources/${SOURCE}`,
       `GET /v1/databases/${DATABASE}`,
+      `GET /v1/data_sources/${SOURCE}`,
     ]);
   });
 
@@ -825,6 +828,7 @@ describe("Notion request priority", () => {
     expect(requests()).toEqual([
       "POST /v1/search",
       SEARCHED_DATABASE_REQUESTS[2],
+      `GET /v1/data_sources/${SEARCHED[2].dataSourceId}`,
       SEARCHED_DATABASE_REQUESTS[0],
       SEARCHED_DATABASE_REQUESTS[1],
     ]);
@@ -1065,6 +1069,7 @@ describe("Notion search term changes", () => {
       "POST /v1/search",
       SEARCHED_DATABASE_REQUESTS[2],
       "POST /v1/search",
+      `GET /v1/data_sources/${SEARCHED[2].dataSourceId}`,
       ...NEWER_DATABASE_REQUESTS,
     ]);
     expect(Math.min(...sendIntervals())).toBeGreaterThanOrEqual(400);

@@ -1,5 +1,5 @@
 import { safeParse } from "valibot";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MigratingNotionFormsSchema,
   NOTION_CONTACT_TEXT_LIMIT,
@@ -24,6 +24,39 @@ import {
 import { safeParseNotionCache } from "@/schemas/notion_cache";
 import { notionDestinationId } from "@/utils/notion_destination";
 import { legacyReadLaterForm } from "../fixtures/notionLegacyForms";
+
+it("validates destination emojis when the v flag is unavailable", async () => {
+  const unicodeSets = Object.getOwnPropertyDescriptor(
+    RegExp.prototype,
+    "unicodeSets"
+  );
+  Reflect.deleteProperty(RegExp.prototype, "unicodeSets");
+  vi.resetModules();
+  try {
+    const { NotionDestinationIconSchema } = await import(
+      "@/schemas/notion-shared"
+    );
+    for (const emoji of ["🇯🇵", "✈️", "👩🏽‍💻", "👨‍👩‍👧‍👦", "👍🏽", "1️⃣", "1⃣"]) {
+      expect(
+        safeParse(NotionDestinationIconSchema, { emoji, type: "emoji" })
+          .success,
+        emoji
+      ).toBe(true);
+    }
+    for (const emoji of ["📌‍📌", "📌📌", "📌🏽", "🇿🇿", "👩🏽‍✈", "✈️ "]) {
+      expect(
+        safeParse(NotionDestinationIconSchema, { emoji, type: "emoji" })
+          .success,
+        emoji
+      ).toBe(false);
+    }
+  } finally {
+    if (unicodeSets) {
+      Object.defineProperty(RegExp.prototype, "unicodeSets", unicodeSets);
+    }
+    vi.resetModules();
+  }
+});
 
 describe("NotionNumberSchema", () => {
   it.each([

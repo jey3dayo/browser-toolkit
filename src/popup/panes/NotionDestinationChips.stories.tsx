@@ -642,6 +642,17 @@ export const SingleForm: Story = {
     await expect(icon).toHaveAttribute("aria-hidden", "true");
     await expect(icon).toBe(heading.firstChild);
     await expect(heading).toHaveAccessibleName("Web Clips");
+    const nameRange = heading.ownerDocument.createRange();
+    nameRange.selectNode(required(icon.nextSibling, "destination name text"));
+    const nameBounds = nameRange.getBoundingClientRect();
+    const iconBounds = icon.getBoundingClientRect();
+    await expect(
+      Math.abs(
+        nameBounds.top +
+          nameBounds.height / 2 -
+          (iconBounds.top + iconBounds.height / 2)
+      )
+    ).toBeLessThanOrEqual(1);
     const headingHeight = heading.getBoundingClientRect().height;
     icon.style.display = "none";
     const textHeight = heading.getBoundingClientRect().height;

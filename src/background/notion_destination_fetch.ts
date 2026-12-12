@@ -4,6 +4,7 @@ import {
   NotionApiBlockSchema,
   NotionApiDatabaseSchema,
   NotionApiPageTitleSchema,
+  NotionApiSourceIdentitySchema,
   type NotionDatabaseDestination,
   type NotionDestinationIcon,
   type NotionError,
@@ -49,6 +50,34 @@ export type RequestOrigin = {
   priority: NotionRequestPriority;
   signal?: AbortSignal;
 };
+
+export async function fetchNotionSourceIcon(
+  token: string,
+  { databaseId, dataSourceId }: NotionDatabaseDestination,
+  { priority, signal }: RequestOrigin
+): Promise<NotionDestinationIcon | undefined> {
+  const result = await requestNotionAs(
+    priority,
+    token,
+    `/v1/data_sources/${dataSourceId}`,
+    undefined,
+    signal
+  );
+  if (Result.isFailure(result) || !result.value.response.ok) {
+    return undefined;
+  }
+  const { success, output } = safeParse(
+    NotionApiSourceIdentitySchema,
+    result.value.json
+  );
+  return success &&
+    output.id === dataSourceId &&
+    output.parent.database_id === databaseId &&
+    isSourceParentType(output.parent.type) &&
+    !output.in_trash
+    ? output.icon
+    : undefined;
+}
 
 async function fetchParentPageTitle(
   token: string,

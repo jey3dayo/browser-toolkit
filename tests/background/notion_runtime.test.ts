@@ -388,7 +388,9 @@ describe("Notion runtime listener", () => {
         },
       ])
     );
-    expect(network).toHaveBeenCalledTimes(1);
+    expect(
+      network.mock.calls.map(([url]) => new URL(String(url)).pathname)
+    ).toEqual([`/v1/databases/${DATABASE}`, `/v1/data_sources/${SOURCE}`]);
 
     const firstEdit = {
       ...STORED_FORM,
@@ -835,6 +837,7 @@ describe("Notion runtime listener", () => {
         "/v1/users/me",
         `/v1/data_sources/${SOURCE}`,
         `/v1/databases/${OTHER_DATABASE}`,
+        `/v1/data_sources/${OTHER_SOURCE}`,
       ]);
     });
 
@@ -855,6 +858,7 @@ describe("Notion runtime listener", () => {
       ).toEqual([
         "/v1/users/me",
         `/v1/databases/${DATABASE}`,
+        `/v1/data_sources/${SOURCE}`,
         `/v1/data_sources/${OTHER_SOURCE}`,
       ]);
     });
@@ -864,6 +868,7 @@ describe("Notion runtime listener", () => {
         "/v1/users/me",
         `/v1/databases/${OTHER_DATABASE}`,
         `/v1/data_sources/${SOURCE}`,
+        `/v1/data_sources/${OTHER_SOURCE}`,
       ]);
     });
   });
@@ -1194,18 +1199,18 @@ describe("Notion runtime listener", () => {
       const first = await send(RESOLVE);
       expect(first).toMatchObject(Result.succeed([{ label: "Bookmarks" }]));
       expect(await send(RESOLVE)).toEqual(first);
-      expect(network).toHaveBeenCalledTimes(1);
+      expect(network).toHaveBeenCalledTimes(2);
 
       expect(await send({ ...RESOLVE, refresh: true })).toEqual(first);
-      expect(network).toHaveBeenCalledTimes(2);
+      expect(network).toHaveBeenCalledTimes(4);
 
       vi.setSystemTime(Date.now() + NAME_TTL_MS - 1);
       await send(RESOLVE);
-      expect(network).toHaveBeenCalledTimes(2);
+      expect(network).toHaveBeenCalledTimes(4);
 
       vi.setSystemTime(Date.now() + 1);
       expect(await send(RESOLVE)).toEqual(first);
-      expect(network).toHaveBeenCalledTimes(3);
+      expect(network).toHaveBeenCalledTimes(6);
     });
 
     it("does not answer another connection from the cache", async () => {
@@ -1214,7 +1219,7 @@ describe("Notion runtime listener", () => {
 
       persisted.notionApiToken = "ntn_different_test_token";
       await send(RESOLVE);
-      expect(network).toHaveBeenCalledTimes(2);
+      expect(network).toHaveBeenCalledTimes(4);
     });
 
     it("does not keep a resolution whose parent page could not be read", async () => {

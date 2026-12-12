@@ -31,6 +31,11 @@
   overflow-wrap: anywhere;
 }
 
+.notion-clip-heading-with-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
 .notion-destination-icon {
   --notion-destination-icon-size: calc(var(--notion-chip-height) / 2);
 
@@ -42,7 +47,6 @@
   font-size: var(--notion-destination-icon-size);
   font-weight: 400;
   line-height: 1;
-  vertical-align: top;
   text-align: center;
 }
 

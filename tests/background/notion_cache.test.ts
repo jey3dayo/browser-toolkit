@@ -67,9 +67,10 @@ function database(
     });
 }
 
-function source(tags: string[] = [], inTrash = false): Answer {
+function source(tags: string[] = [], inTrash = false, icon?: unknown): Answer {
   return () =>
     Response.json({
+      icon,
       id: SOURCE,
       in_trash: inTrash,
       object: "data_source",
@@ -88,13 +89,14 @@ function source(tags: string[] = [], inTrash = false): Answer {
     });
 }
 
-function search(): Response {
+function search(icon?: unknown): Response {
   return Response.json({
     has_more: false,
     next_cursor: null,
     object: "list",
     results: [
       {
+        icon,
         id: SOURCE,
         in_trash: false,
         object: "data_source",
@@ -331,11 +333,67 @@ describe("Notion form editing during a rate limit", () => {
 });
 
 describe("Notion cache lifetimes", () => {
+  const pin = { emoji: "📌", type: "emoji" };
+  const books = { emoji: "📚", type: "emoji" };
+  const externalIcon = {
+    external: { url: "https://cdn.example.com/icon.png" },
+    type: "external",
+  };
+  const fileIcon = {
+    file: { url: "https://cdn.example.com/signed.png" },
+    type: "file",
+  };
+
+  it.each([
+    { databaseIcon: undefined, expected: pin, sourceIcon: pin },
+    { databaseIcon: books, expected: books, sourceIcon: undefined },
+    { databaseIcon: books, expected: pin, sourceIcon: pin },
+    {
+      databaseIcon: undefined,
+      expected: undefined,
+      sourceIcon: undefined,
+    },
+    { databaseIcon: fileIcon, expected: undefined, sourceIcon: externalIcon },
+    { databaseIcon: externalIcon, expected: undefined, sourceIcon: fileIcon },
+    { databaseIcon: books, expected: books, sourceIcon: externalIcon },
+  ])(
+    "prefers the saved destination source emoji ($sourceIcon, $databaseIcon)",
+    async ({ databaseIcon, expected, sourceIcon }) => {
+      answers[GET_DATABASE] = database(
+        DATABASE,
+        SOURCE,
+        "Bookmarks",
+        databaseIcon
+      );
+      answers[GET_SOURCE] = source([], false, sourceIcon);
+      answers[SEARCH] = () => search(sourceIcon);
+      const option = {
+        ...DESTINATION,
+        ...(expected && { icon: expected }),
+        label: "Bookmarks",
+        sourceName: "Articles",
+      };
+      const names = {
+        type: "Success",
+        value: [{ ...option, connectionId: expect.any(String) }],
+      };
+
+      expect(await send(NAMES)).toStrictEqual(names);
+      expect(await send(NAMES)).toStrictEqual(names);
+      expect(sent()).toEqual([GET_DATABASE, GET_SOURCE]);
+      expect(await sendCandidates()).toStrictEqual({
+        type: "Success",
+        value: { incomplete: false, options: [option] },
+      });
+    }
+  );
+
   it.each([
     { icon: { emoji: "📌", type: "emoji" }, kept: true },
     { icon: { emoji: "👩🏽‍💻", type: "emoji" }, kept: true },
     { icon: { emoji: "🇯🇵", type: "emoji" }, kept: true },
     { icon: { emoji: "1️⃣", type: "emoji" }, kept: true },
+    { icon: { emoji: "1⃣", type: "emoji" }, kept: true },
     { icon: { emoji: "✈️", type: "emoji" }, kept: true },
     {
       icon: {
@@ -386,7 +444,7 @@ describe("Notion cache lifetimes", () => {
 
       expect(await send(NAMES)).toStrictEqual(result);
       expect(await send(NAMES)).toStrictEqual(result);
-      expect(sent()).toEqual([GET_DATABASE]);
+      expect(sent()).toEqual([GET_DATABASE, GET_SOURCE]);
     }
   );
 
@@ -660,7 +718,12 @@ describe("Notion cache lifetimes", () => {
       type: "Success",
       value: [{ label: "Bookmarks" }, { label: "Reading" }],
     });
-    expect(sent()).toEqual([GET_DATABASE, GET_SECOND_DATABASE]);
+    expect(sent()).toEqual([
+      GET_DATABASE,
+      GET_SOURCE,
+      GET_SECOND_DATABASE,
+      `GET /v1/data_sources/${SECOND_SOURCE}`,
+    ]);
   });
 
   it("omits destinations that share a name even when one name comes from the cache", async () => {
@@ -895,7 +958,13 @@ describe("Notion cache invalidation", () => {
     await send(NAMES);
     await send(SCHEMA);
     await sendCandidates();
-    expect(sent()).toEqual([GET_DATABASE, GET_SOURCE, SEARCH, GET_DATABASE]);
+    expect(sent()).toEqual([
+      GET_DATABASE,
+      GET_SOURCE,
+      GET_SOURCE,
+      SEARCH,
+      GET_DATABASE,
+    ]);
   });
 
   it("does not write back an answer that arrives after the token changed", async () => {
@@ -907,6 +976,7 @@ describe("Notion cache invalidation", () => {
     const pending = send({ ...SCHEMA, ...EDITING });
     await vi.waitFor(() => expect(network).toHaveBeenCalled());
     changeToken(OTHER_TOKEN);
+    answers[GET_SOURCE] = source();
     await send({ ...NAMES, ...EDITING });
     arrive(await source(["Old"])());
     await pending;

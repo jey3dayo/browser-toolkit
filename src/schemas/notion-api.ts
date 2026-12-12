@@ -197,11 +197,16 @@ const ApiPropertySchema = union([
   ),
 ]);
 
-export const NotionApiSourceSchema = object({
+export const NotionApiSourceIdentitySchema = object({
+  icon: fallback(optional(NotionDestinationIconSchema), undefined),
   id: UuidSchema,
   in_trash: boolean(),
   object: literal("data_source"),
   parent: SourceParentSchema,
+});
+
+export const NotionApiSourceSchema = object({
+  ...NotionApiSourceIdentitySchema.entries,
   properties: pipe(
     ApiObjectSchema,
     transform((properties) => Object.values(properties)),

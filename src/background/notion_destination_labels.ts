@@ -12,6 +12,7 @@ import type { RecordDiscoveryDiagnostic } from "./notion_destination_diagnostics
 import {
   type DiscoveryReport,
   fetchNotionDatabaseInfo,
+  fetchNotionSourceIcon,
   type NotionDatabaseInfo,
   type ParentPageTitles,
   type RawNotionSource,
@@ -43,6 +44,13 @@ function visibleDestinationName(option: NotionDatabaseOption): string {
   return notionDestinationKey(option.label, details);
 }
 
+function withSourceIcon(
+  option: NotionDatabaseOption,
+  icon: NotionDatabaseOption["icon"]
+): NotionDatabaseOption {
+  return icon ? { ...option, icon } : option;
+}
+
 export function composeDestinationLabels(
   sources: readonly RawNotionSource[],
   infos: ReadonlyMap<string, NotionDatabaseInfo | undefined>,
@@ -65,17 +73,19 @@ export function composeDestinationLabels(
     }
     const sourceName =
       info.sourceNames.get(source.dataSourceId) || source.ownTitle;
-    const icon = info.icon ?? source.icon;
     return [
-      {
-        databaseId: source.databaseId,
-        dataSourceId: source.dataSourceId,
-        ...(icon && { icon }),
-        label: info.title,
-        ...(info.parentLabel && { parentLabel: info.parentLabel }),
-        ...(info.url && { url: info.url }),
-        ...(sourceName && { sourceName }),
-      },
+      withSourceIcon(
+        {
+          databaseId: source.databaseId,
+          dataSourceId: source.dataSourceId,
+          ...(info.icon && { icon: info.icon }),
+          label: info.title,
+          ...(info.parentLabel && { parentLabel: info.parentLabel }),
+          ...(info.url && { url: info.url }),
+          ...(sourceName && { sourceName }),
+        },
+        source.icon
+      ),
     ];
   });
 }
@@ -149,11 +159,19 @@ async function resolveNotionOptions(
       )
     )
   );
+  const options = composeDestinationLabels(sources, infos, report.record);
   return {
     incomplete: [...infos.values()].some(
       (info) => info?.parentLabel === undefined
     ),
-    options: composeDestinationLabels(sources, infos, report.record),
+    options: await Promise.all(
+      options.map(async (option) =>
+        withSourceIcon(
+          option,
+          await fetchNotionSourceIcon(token, option, report)
+        )
+      )
+    ),
     unlabeledDatabases: new Set(
       [...infos]
         .filter(([, info]) => info && info.parentLabel === undefined)

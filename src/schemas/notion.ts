@@ -91,6 +91,7 @@ export {
   NotionApiPageSchema,
   NotionApiPageTitleSchema,
   NotionApiSearchSchema,
+  NotionApiSourceIdentitySchema,
   NotionApiSourceSchema,
 } from "./notion-api";
 export type { NotionDestinationIcon, NotionOptionColor } from "./notion-shared";

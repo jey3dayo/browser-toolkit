@@ -14,15 +14,17 @@ import {
   toLowerCase,
   uuid,
 } from "valibot";
+import { NOTION_LEGACY_EMOJI_SEQUENCE } from "./notion-legacy-emoji";
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
 const NOTION_EMOJI_LIMIT = 32;
 const SINGLE_PICTOGRAPH = /^(?=\p{Emoji})\p{Extended_Pictographic}$/u;
+const KEYCAP_EMOJI = /^[#*0-9]\uFE0F?\u20E3$/u;
 const RGI_EMOJI_SOURCE = String.raw`^\p{RGI_Emoji}$`;
 const RGI_EMOJI =
   "unicodeSets" in RegExp.prototype
     ? new RegExp(RGI_EMOJI_SOURCE, "v")
-    : undefined;
+    : NOTION_LEGACY_EMOJI_SEQUENCE;
 
 export const NOTION_TEXT_LIMIT = 2000;
 
@@ -117,7 +119,9 @@ export const NotionDestinationIconSchema = object({
     maxLength(NOTION_EMOJI_LIMIT),
     check(
       (emoji) =>
-        SINGLE_PICTOGRAPH.test(emoji) || RGI_EMOJI?.test(emoji) === true
+        SINGLE_PICTOGRAPH.test(emoji) ||
+        KEYCAP_EMOJI.test(emoji) ||
+        RGI_EMOJI.test(emoji)
     )
   ),
   type: literal("emoji"),
