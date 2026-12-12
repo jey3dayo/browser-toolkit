@@ -149,11 +149,11 @@ export function NotionEditor({
 }): React.JSX.Element {
   const { busy, draft } = active;
   const saving = busy?.kind === "save";
-  const conflict = error?.kind === "conflict";
+  const conflict = active.error?.kind === "conflict";
   const recovery =
     error && !busy ? (
       <NotionRecovery
-        error={error}
+        error={active.rejection ?? error}
         id={conflict ? `${headingId}-conflict` : undefined}
         manageForms={manageForms}
         openTokenSettings={openTokenSettings}

@@ -32,7 +32,7 @@ export function NotionRecovery({
     error.kind === "not-found" ||
     error.kind === "unavailable-destination";
   return (
-    <Stack id={id} spacing="small">
+    <Stack id={id} spacing="small" tabIndex={id ? -1 : undefined}>
       <NotionErrorNotice error={error} />
       <ButtonRow>
         {settings ? (

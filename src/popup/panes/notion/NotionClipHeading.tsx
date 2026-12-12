@@ -70,12 +70,15 @@ function NotionClipHeadingActions({
 
 export function headingFocusTarget(
   heading: HTMLElement,
-  review: boolean
+  target: boolean | "review" | "conflict"
 ): HTMLElement {
   const notice =
-    review && heading.ownerDocument.getElementById(`${heading.id}-review`);
+    typeof target === "string" &&
+    heading.ownerDocument.getElementById(`${heading.id}-${target}`);
   if (notice) {
-    return notice;
+    return target === "conflict"
+      ? (notice.querySelector("button") ?? notice)
+      : notice;
   }
   if (!heading.classList.contains("mbu-visually-hidden")) {
     return heading;

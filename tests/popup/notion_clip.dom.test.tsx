@@ -346,6 +346,22 @@ describe("Notion clip pane", () => {
       expect(extraLabels()).toEqual([]);
     });
 
+    it("lets the user close an invalid extra field and reopens it on another save", async () => {
+      const { runtime } = runtimeFor(FORM);
+      await render(runtime);
+      await click(CHOOSE_ARTICLES);
+      await click("さらに5件のフィールド");
+      await edit("項目A", "invalid");
+      await click("フィールドを閉じる");
+      await clickSave();
+      await click("フィールドを閉じる");
+
+      expect(extraLabels()).toEqual([]);
+      await clickSave();
+      expect(dom.window.document.activeElement).toBe(getInput("項目A"));
+      expect(getInput("項目A").value).toBe("invalid");
+    });
+
     it("blocks saving until a required column has a value, then saves it", async () => {
       const { requests, runtime } = runtimeFor({
         ...FORM,
@@ -1379,6 +1395,33 @@ describe("Notion clip pane", () => {
     expect(dom.window.document.activeElement?.textContent).toBe(
       "保存先の項目が変更されました。入力内容を見直してください。"
     );
+    expect(pageCreates(requests)).toHaveLength(1);
+  });
+
+  it("returns focus to the reload button when reloading after a conflict fails", async () => {
+    const { requests, runtime } = testRuntime({
+      respond: (request) => {
+        if (request.action !== "notionGetDatabaseSchema") {
+          return Result.fail({ kind: "conflict", status: 409 });
+        }
+        return request.refresh
+          ? Result.fail({ kind: "network" })
+          : Result.succeed(schema(request.dataSourceId));
+      },
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    await edit("Title", "残す入力");
+    await clickSave();
+    await click("フォームを再読み込み");
+
+    expect(dom.window.document.activeElement).toBe(
+      getButton("フォームを再読み込み")
+    );
+    expect(dom.window.document.body.textContent).toContain(
+      "Notion に接続できませんでした。"
+    );
+    expect(getInput("Title").value).toBe("残す入力");
     expect(pageCreates(requests)).toHaveLength(1);
   });
 

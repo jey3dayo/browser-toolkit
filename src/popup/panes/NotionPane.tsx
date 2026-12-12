@@ -81,6 +81,8 @@ type NotionPaneProps = PopupPaneBaseProps & {
   surface: PaneSurface;
 };
 
+type RefreshFocus = "review" | "conflict";
+
 function useRefocusAfterRefresh({
   headingRef,
   refresh,
@@ -91,8 +93,8 @@ function useRefocusAfterRefresh({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   shown: ClipView;
   refresh: () => Promise<boolean>;
-  requestHeadingFocus: (target?: "review") => void;
-  editorFocusPending: React.RefObject<boolean | "review">;
+  requestHeadingFocus: (target?: RefreshFocus) => void;
+  editorFocusPending: React.RefObject<boolean | RefreshFocus>;
 }) {
   const leavesExisting = shown.screen === "editing" && Boolean(shown.existing);
   const reloadsConflict =
@@ -110,6 +112,8 @@ function useRefocusAfterRefresh({
     if (!refreshed) {
       if (focusTitle) {
         editorFocusPending.current = false;
+      } else if (reloadsConflict && document.activeElement === document.body) {
+        requestHeadingFocus("conflict");
       }
     } else if (reloadsConflict) {
       requestHeadingFocus("review");
@@ -230,13 +234,13 @@ export function NotionPane({
     clip.comparisons
   );
   const titleRef = useRef<HTMLInputElement | null>(null);
-  const editorFocusPending = useRef<boolean | "review">(direct);
+  const editorFocusPending = useRef<boolean | RefreshFocus>(direct);
   const [headingFocus, bumpHeadingFocus] = useReducer(
     (count: number) => count + 1,
     0
   );
   const requestHeadingFocus = useCallback(
-    (target: false | "review" = false) => {
+    (target: false | RefreshFocus = false) => {
       editorFocusPending.current = target;
       bumpHeadingFocus();
     },
@@ -391,10 +395,7 @@ export function NotionPane({
     const heading = headingRef.current;
     if (isActive && heading && focusedHeading.current !== headingFocus) {
       focusedHeading.current = headingFocus;
-      headingFocusTarget(
-        heading,
-        editorFocusPending.current === "review"
-      ).focus();
+      headingFocusTarget(heading, editorFocusPending.current).focus();
     }
   }, [deciding, headingFocus, isActive, local, screen]);
   useEffect(() => {

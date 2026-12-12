@@ -36,7 +36,7 @@ export type EditingClip = {
   busy?: { kind: "save" | "refresh"; startedAt: number };
   error?: NotionError;
   existing?: NotionExistingPages;
-  fields?: NotionPropertyErrors;
+  fields?: NotionPropertyErrors & { submitted?: true };
   rejection?: NotionError;
 };
 
@@ -194,9 +194,7 @@ export function editingClipAfterFailure(
   };
 }
 
-export function clipFieldErrors(
-  draft: NotionClipDraft
-): NotionPropertyErrors | undefined {
+export function clipFieldErrors(draft: NotionClipDraft): EditingClip["fields"] {
   const fields = validateNotionPropertyInput(
     draft.input,
     draft.schema.properties,
@@ -207,7 +205,7 @@ export function clipFieldErrors(
     fields.url ||
     fields.cover ||
     fields.properties.size > 0
-    ? fields
+    ? { ...fields, submitted: true }
     : undefined;
 }
 

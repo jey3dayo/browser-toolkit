@@ -113,10 +113,14 @@ function useNotionSaveFocus(
     }
     const previous = activeFocus.current;
     activeFocus.current = null;
-    const invalid = fields
+    const invalidId = fields?.submitted
       ? saveButton.current
           ?.closest("form")
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+          ?.querySelector<HTMLElement>("[data-notion-save-target]")?.dataset
+          .notionSaveTarget
+      : undefined;
+    const invalid = invalidId
+      ? saveButton.current?.ownerDocument.getElementById(invalidId)
       : undefined;
     const recovery =
       issueKind === "conflict"
