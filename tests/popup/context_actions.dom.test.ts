@@ -764,6 +764,150 @@ describe("popup context actions (React UI)", () => {
     expect(chromeStub.runtime.sendMessage).toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      oldResult: { resultType: "text", source: "selection", text: "old" },
+      output: "action-output",
+      pane: "pane-actions",
+      selector: '[data-action-id="builtin:summarize"]',
+      value: "summary",
+    },
+    {
+      oldResult: {
+        event: { start: "2026-12-12", title: "Old event" },
+        eventText: "old",
+      },
+      output: "calendar-output",
+      pane: "pane-calendar",
+      selector: '[data-testid="calendar-run"]',
+      value: "event summary",
+    },
+  ])(
+    "blocks repeated runs from authentication through response and keeps the latest result in $pane",
+    async ({ oldResult, output, pane, selector, value }) => {
+      const navigateTo = async (next: string) => {
+        await act(async () => {
+          dom.window.location.hash = next;
+          await flush(dom.window);
+        });
+      };
+      await navigateTo(pane);
+      let finishAuth: ((items: unknown) => void) | undefined;
+      chromeStub.storage.local.get.mockImplementationOnce(
+        (_keys: unknown, callback: (items: unknown) => void) => {
+          finishAuth = callback;
+        }
+      );
+      let finishRequest: ((result: unknown) => void) | undefined;
+      const send = chromeStub.runtime.sendMessage;
+      send.mockImplementationOnce(
+        (_message: unknown, callback: (result: unknown) => void) => {
+          finishRequest = callback;
+        }
+      );
+
+      await runSummary(selector);
+      expect(
+        dom.window.document
+          .querySelector(selector)
+          ?.getAttribute("aria-disabled")
+      ).toBe("true");
+      await runSummary(selector);
+      expect(send).not.toHaveBeenCalled();
+      await act(async () => {
+        finishAuth?.({ openaiApiToken: "sk-test" });
+        await flush(dom.window);
+      });
+
+      await runSummary(selector);
+      expect(send).toHaveBeenCalledTimes(1);
+
+      await navigateTo("pane-create-link");
+      await navigateTo(pane);
+      await runSummary(selector);
+      const outputValue = () =>
+        dom.window.document.querySelector<HTMLTextAreaElement>(
+          `[data-testid="${output}"]`
+        )?.value;
+      expect(outputValue()).toBe(value);
+      await act(async () => {
+        finishRequest?.(Result.succeed(oldResult));
+        await flush(dom.window);
+      });
+
+      expect(outputValue()).toBe(value);
+    }
+  );
+
+  it.each([
+    {
+      calendarUrl:
+        "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      disabled: false,
+      message: "",
+      start: "2026-12-12T10:00:00+09:00",
+    },
+    {
+      calendarUrl: undefined,
+      disabled: true,
+      message:
+        "予定の日時を読み取れず、Google カレンダーの登録リンクを作成できませんでした。日時を含むテキストを選んで、もう一度抽出してください。",
+      start: "未定",
+    },
+  ])(
+    "reuses a calendar extraction when Google is enabled later (start: $start)",
+    async ({ calendarUrl, disabled, message, start }) => {
+      const doc = dom.window.document;
+      chromeStub.storage.sync.get.mockImplementationOnce(
+        (_keys: unknown, callback: (items: unknown) => void) => {
+          callback({ calendarTargets: ["ics"] });
+        }
+      );
+      await act(async () => {
+        dom.window.location.hash = "pane-calendar";
+        await flush(dom.window);
+      });
+      const send = chromeStub.runtime.sendMessage;
+      send.mockImplementationOnce(
+        (_message: unknown, callback: (result: unknown) => void) => {
+          callback(
+            Result.succeed({
+              calendarUrl,
+              event: { start, title: "Event" },
+              eventText: "event summary",
+            })
+          );
+        }
+      );
+
+      await runSummary('[data-testid="calendar-run"]');
+      const googleButton = '[data-testid="calendar-open-google"]';
+      expect(doc.querySelector(googleButton)).toBeNull();
+      const googleCheckbox = Array.from(
+        doc.querySelectorAll<HTMLLabelElement>("label")
+      ).find((label) => label.textContent === "Googleカレンダー");
+      expect(googleCheckbox).toBeDefined();
+      await act(async () => {
+        googleCheckbox?.click();
+        await flush(dom.window);
+      });
+
+      expect(doc.querySelector(googleButton)).toHaveProperty(
+        "disabled",
+        disabled
+      );
+      expect(doc.querySelector(".summary-run-status")?.textContent).toBe(
+        message
+      );
+      expect(
+        doc.querySelector<HTMLTextAreaElement>(
+          '[data-testid="calendar-output"]'
+        )?.value
+      ).toBe("event summary");
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it.each(["get", "set"])(
     "履歴の %s に失敗しても要約を残して通知する",
     async (operation) => {
