@@ -13,7 +13,12 @@ import {
   type PopupChromeStub,
 } from "../helpers/popupChromeStub";
 import { createPopupDom } from "../helpers/popupDom";
-import { CONNECTION_ID, FORM, schema } from "./notion_pane_fixture";
+import {
+  CONNECTION_ID,
+  FORM,
+  INITIAL_TAB,
+  schema,
+} from "./notion_pane_fixture";
 
 const mocks = vi.hoisted(() => ({
   openOptionsPane: vi.fn(),
@@ -223,7 +228,7 @@ describe("popup cross-surface navigation", () => {
       expect(linkTitle.isConnected).toBe(true);
       expect(linkTitle.value).toBe("編集中のリンク");
       expect(dom.window.document.body.textContent).toContain(
-        "保存中です。Notion 保存で結果を確認してから、設定を開いてください。"
+        "Notion に保存中です。クリップ画面で保存結果を確認してから移動してください。"
       );
       expect(mocks.openOptionsPane).not.toHaveBeenCalled();
       expect(close).not.toHaveBeenCalled();
@@ -255,6 +260,68 @@ describe("popup cross-surface navigation", () => {
       act(() => root.unmount());
     }
   });
+
+  it.each([true, false])(
+    "keeps the Options trial open when settings is clicked during a save (edited: %s)",
+    async (edited) => {
+      const saves = stubNotionClip();
+      chromeStub.tabs.getCurrent.mockResolvedValue({ id: 2, windowId: 1 });
+      chromeStub.tabs.query.mockResolvedValue([INITIAL_TAB]);
+      chromeStub.tabs.get.mockResolvedValue(INITIAL_TAB);
+      dom.window.location.hash = `#pane-notion?focus=notion-edit-form&form=${FORM.id}`;
+      const rootEl = dom.window.document.getElementById("root");
+      if (!rootEl) {
+        throw new Error("missing #root");
+      }
+      const root = createRoot(rootEl);
+      const { document } = dom.window;
+      try {
+        await act(async () => {
+          root.render(<PopupApp surface="options" />);
+          await flush(dom.window);
+        });
+        const tryClip = Array.from(
+          document.querySelectorAll<HTMLButtonElement>("button")
+        ).find((button) => button.textContent === "クリップ画面で試す");
+        await click(tryClip ?? null);
+        const titleField = document.querySelector<HTMLInputElement>(
+          ".notion-editor-inputs input"
+        );
+        if (!titleField) {
+          throw new Error("Missing clip title field");
+        }
+        const expectedTitle = edited ? "残すタイトル" : titleField.value;
+        if (edited) {
+          await act(async () => {
+            inputValue(dom.window, titleField, expectedTitle);
+            await flush(dom.window);
+          });
+        }
+        await click(document.querySelector(".notion-save-button"));
+        expect(saves).toHaveLength(1);
+        await click(
+          document.querySelector('[role="tab"][data-value="pane-settings"]')
+        );
+        expect(dom.window.location.hash).toBe("#pane-notion");
+        expect(document.querySelector(".confirm-dialog")).toBeNull();
+        expect(document.body.textContent).toContain("保存結果を確認してから");
+
+        await act(async () => {
+          saves[0](Result.fail({ kind: "network" }));
+          await flush(dom.window);
+        });
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+          "Notion に接続できませんでした。"
+        );
+        expect(document.querySelector(".notion-editor-inputs input")).toBe(
+          titleField
+        );
+        expect(titleField.value).toBe(expectedTitle);
+      } finally {
+        act(() => root.unmount());
+      }
+    }
+  );
 
   it("opens the options page and closes the popup from the settings rail item", async () => {
     const close = vi

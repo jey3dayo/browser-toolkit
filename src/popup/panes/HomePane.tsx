@@ -1,5 +1,8 @@
 import type { HomeFocusRequest, PaneNavigator } from "@/popup/panes";
-import { NotionPane, type NotionSettingsGuard } from "@/popup/panes/NotionPane";
+import {
+  type NotionClipNavigationGuard,
+  NotionPane,
+} from "@/popup/panes/NotionPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 
 type HomePaneProps = PopupPaneBaseProps & {
@@ -7,7 +10,7 @@ type HomePaneProps = PopupPaneBaseProps & {
   clipTabId: number | null;
   isActive: boolean;
   navigate: PaneNavigator;
-  settingsGuard?: React.RefObject<NotionSettingsGuard | null>;
+  settingsGuard?: React.RefObject<NotionClipNavigationGuard | null>;
 };
 
 export function HomePane({
@@ -29,7 +32,7 @@ export function HomePane({
       navigate={navigate}
       notify={notify}
       runtime={runtime}
-      settingsGuard={settingsGuard}
+      navigationGuard={settingsGuard}
       surface="popup"
     />
   );

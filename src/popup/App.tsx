@@ -41,7 +41,7 @@ import { CalendarPane } from "@/popup/panes/CalendarPane";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
 import { HomePane } from "@/popup/panes/HomePane";
-import type { NotionSettingsGuard } from "@/popup/panes/NotionPane";
+import type { NotionClipNavigationGuard } from "@/popup/panes/NotionPane";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import { SearchBlocklistPane } from "@/popup/panes/SearchBlocklistPane";
 import { SearchEnginesPane } from "@/popup/panes/SearchEnginesPane";
@@ -116,7 +116,7 @@ export function PopupApp({
   const notionNavigationGuard = useRef<((proceed: () => void) => void) | null>(
     null
   );
-  const notionSettingsGuard = useRef<NotionSettingsGuard | null>(null);
+  const notionSettingsGuard = useRef<NotionClipNavigationGuard | null>(null);
   const [focusRequest, setFocusRequest] = useState(() =>
     initialHash.paneId === tabValue
       ? requestFocus(initialHash.focus, initialHash)

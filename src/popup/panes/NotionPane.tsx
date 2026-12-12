@@ -56,7 +56,7 @@ import {
   type NotionForm,
 } from "@/schemas/notion";
 
-export type NotionSettingsGuard = (
+export type NotionClipNavigationGuard = (
   proceed: () => void,
   returnTo?: HTMLElement
 ) => void;
@@ -77,7 +77,7 @@ type NotionPaneProps = PopupPaneBaseProps & {
   ) => void;
   navigate: PaneNavigator;
   resumeTarget?: ClipTarget;
-  settingsGuard?: React.RefObject<NotionSettingsGuard | null>;
+  navigationGuard?: React.RefObject<NotionClipNavigationGuard | null>;
   surface: PaneSurface;
 };
 
@@ -131,7 +131,7 @@ export function NotionPane({
   onEditForm,
   resumeTarget,
   runtime,
-  settingsGuard,
+  navigationGuard,
   surface,
 }: NotionPaneProps): React.JSX.Element {
   const headingId = useId();
@@ -186,8 +186,8 @@ export function NotionPane({
   const { back, form, loadSelection, local, restart, view } = clip;
   const { hasDraftChanges, saving } = clip;
   useImperativeHandle(
-    settingsGuard,
-    (): NotionSettingsGuard => (proceed, returnTo) => {
+    navigationGuard,
+    (): NotionClipNavigationGuard => (proceed, returnTo) => {
       if (saving) {
         notify.info(t("notionPane.settingsWhileSaving"));
       } else if (hasDraftChanges) {
