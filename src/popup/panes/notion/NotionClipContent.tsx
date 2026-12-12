@@ -236,7 +236,12 @@ function NotionClipContentNotice({
           </p>
           <ButtonRow>
             {state.reason === "tab-changed" ? (
-              <Button onClick={reselectTarget} type="button" variant="outline">
+              <Button
+                disabled={disabled}
+                onClick={reselectTarget}
+                type="button"
+                variant="outline"
+              >
                 {t("notionPane.reselectTab")}
               </Button>
             ) : null}

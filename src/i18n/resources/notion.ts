@@ -78,8 +78,9 @@ export const notionPane = {
   createForm: "フォームを作成",
   destinationChips: "保存先の切り替え",
   detectionEnabled: "既存ページを検出する設定",
-  discard: "破棄して移動",
-  discardDescription: "移動すると、保存していない入力が消えます。",
+  discard: "入力を破棄して続ける",
+  discardDescription:
+    "この操作を続けると、保存していない Notion の入力が消えます。",
   discardTitle: "未保存の入力を破棄しますか？",
   draftWhenClosed: "ポップアップを閉じると、編集中の入力が消えます。",
   editThisForm: "このフォームを編集",
@@ -179,7 +180,7 @@ export const notionPane = {
     unsupported:
       "公開された https の画像 URL ではないため、読み込みません。保存する URL は変わりません。",
   },
-  keepEditing: "編集に戻る",
+  keepEditing: "操作を取り消す",
   lastFormNotRecorded:
     "選んだ保存先を記録できませんでした。次回は選び直してください。",
   lessFields: "フィールドを閉じる",
@@ -218,7 +219,8 @@ export const notionPane = {
   savedDestination: "保存先 {{name}}",
   saving: "保存中",
   savingWhenClosed: "閉じても保存処理が続く場合があります。",
-  settingsWhileSaving: "保存結果を確認してから、設定を開いてください。",
+  settingsWhileSaving:
+    "保存中です。Notion 保存で結果を確認してから、設定を開いてください。",
   source: {
     "at-save": "保存時に選択する",
     author: "著者",

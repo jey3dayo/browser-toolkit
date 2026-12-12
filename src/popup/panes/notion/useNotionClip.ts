@@ -74,6 +74,7 @@ export function useNotionClip(
   const busy = useRef<boolean>(false);
   const remembered = useRef(resumeTarget);
   const {
+    actionChanged,
     plan: contentPlan,
     reset: resetContent,
     view: contentState,
@@ -439,12 +440,10 @@ export function useNotionClip(
     view,
   ]);
 
-  const dirty = editor
+  const inputChanged = editor
     ? !sameNotionInput(editor.initialInput, editor.draft.input)
     : false;
-  const hasDraftChanges = editor
-    ? dirty || contentState.action !== editor.draft.form.clipAction
-    : false;
+  const hasDraftChanges = editor ? inputChanged || actionChanged : false;
 
   return {
     back,
@@ -462,11 +461,11 @@ export function useNotionClip(
     destination,
     destinationLoading,
     destinations,
-    dirty,
     dismissExisting,
     editTarget,
     form,
     hasDraftChanges,
+    inputChanged,
     latest,
     loadSelection,
     local,

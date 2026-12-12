@@ -655,7 +655,7 @@ describe("Notion Save Webpage clip", () => {
       const reselect = getButton("対象を選び直す");
       await click("対象を選び直す");
       expect(read).toHaveBeenCalledOnce();
-      await click("編集に戻る");
+      await click("操作を取り消す");
       expect(dom.window.document.activeElement).toBe(reselect);
       expect(getButton("対象を選び直す")).toBe(reselect);
       expect(read).toHaveBeenCalledOnce();
@@ -670,7 +670,7 @@ describe("Notion Save Webpage clip", () => {
       }
 
       await click("対象を選び直す");
-      await click("破棄して移動");
+      await click("入力を破棄して続ける");
       expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
       expect(clipAction()).toBe(
         changed === "title" ? "Web ページ" : "リンクのみ"
@@ -697,6 +697,35 @@ describe("Notion Save Webpage clip", () => {
     expect(bodyText()).toContain("本文を読み取れませんでした。");
     await clickSave();
     expect(pageCreates(requests)).toHaveLength(0);
+  });
+
+  it("disables target reselection while the form is reloading", async () => {
+    const refreshed = deferred<unknown>();
+    const { runtime } = testRuntime({
+      forms: [WEBPAGE_FORM],
+      readContent: async () => Result.fail("tab-changed"),
+      respond: (request) =>
+        request.action === "notionGetDatabaseSchema" && request.refresh
+          ? refreshed.promise
+          : Result.succeed(schema()),
+    });
+    await render(runtime);
+    await click(CHOOSE_ARTICLES);
+    const latest = { ...WEBPAGE_FORM, revision: 2 };
+    await act(async () => {
+      await runtime.storageLocalSet({ notionForms: [latest] });
+      for (const listener of storageChangeListeners) {
+        listener({ notionForms: { newValue: [latest] } }, "local");
+      }
+      await flush(dom.window);
+    });
+    await click("フォームを再読み込み");
+    expect(getButton("対象を選び直す").disabled).toBe(true);
+    await act(async () => {
+      refreshed.complete(Result.succeed(schema()));
+      await flush(dom.window);
+    });
+    expect(getButton("対象を選び直す").disabled).toBe(false);
   });
 
   it("discards a body that arrives after the clip moved on", async () => {
@@ -744,7 +773,11 @@ describe("Notion Save Webpage clip", () => {
     await render(runtime);
     await click(CHOOSE_ARTICLES);
     await chooseClipAction("Web ページ");
-    const latest = { ...FORM, revision: 2 };
+    const latest: NotionForm = {
+      ...FORM,
+      clipAction: "webpage-content",
+      revision: 2,
+    };
     await act(async () => {
       await runtime.storageLocalSet({ notionForms: [latest] });
       for (const listener of storageChangeListeners) {
@@ -755,13 +788,16 @@ describe("Notion Save Webpage clip", () => {
     expect(saveButton().getAttribute("aria-disabled")).toBe("true");
     await click("フォームを再読み込み");
     expect(clipAction()).toContain("Web ページ");
+    await click("このフォームを編集");
+    expect(navigate).not.toHaveBeenCalled();
+    await click("操作を取り消す");
     await clickSave();
     expect(savedBlocks(requests)).toEqual([BODY.blocks]);
     expect(pageCreates(requests)[0]).toMatchObject({ revision: 2 });
     expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
   });
 
-  it("does not make the clip dirty or change anything while saving", async () => {
+  it("reports the action change and disables the action controls while saving", async () => {
     const pending = deferred<unknown>();
     const onDirtyChange = vi.fn();
     const { runtime } = clipRuntime(FORM, undefined, () => pending.promise);
@@ -779,7 +815,7 @@ describe("Notion Save Webpage clip", () => {
     });
     await click(CHOOSE_ARTICLES);
     await chooseClipAction("Web ページ");
-    expect(onDirtyChange).not.toHaveBeenLastCalledWith(true);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     await clickSave();
     expect(clipActionRadio("Web ページ").getAttribute("aria-disabled")).toBe(
       "true"

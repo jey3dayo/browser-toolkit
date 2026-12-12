@@ -726,7 +726,7 @@ export const DestinationSearchDark: Story = {
     );
     await expect(dialog).toHaveTextContent("Memo");
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "編集に戻る" })
+      within(dialog).getByRole("button", { name: "操作を取り消す" })
     );
     await waitFor(() => expect(trigger).toHaveFocus());
     await expect(canvas.getByRole("textbox", { name: "Memo" })).toHaveValue(

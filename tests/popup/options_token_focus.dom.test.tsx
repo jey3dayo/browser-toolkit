@@ -211,9 +211,9 @@ describe("options surface token focus", () => {
       await flush(dom.window);
     });
     let dialog = dom.window.document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain("編集に戻る");
+    expect(dialog?.textContent).toContain("操作を取り消す");
     const keepEditing = dialog?.querySelector("button");
-    expect(keepEditing?.textContent).toBe("編集に戻る");
+    expect(keepEditing?.textContent).toBe("操作を取り消す");
     await act(async () => {
       keepEditing?.click();
       await flush(dom.window);
@@ -227,7 +227,7 @@ describe("options surface token focus", () => {
     });
     dialog = dom.window.document.querySelector('[role="dialog"]');
     const discard = dialog?.querySelector("button:last-child");
-    expect(discard?.textContent).toBe("破棄して移動");
+    expect(discard?.textContent).toBe("入力を破棄して続ける");
     await act(async () => {
       discard?.click();
       await flush(dom.window);

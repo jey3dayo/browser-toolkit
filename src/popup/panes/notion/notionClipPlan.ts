@@ -23,6 +23,7 @@ export type NotionContentState =
 
 export type NotionClipContent = {
   action: NotionClipAction;
+  initialAction: NotionClipAction;
   state: NotionContentState;
 };
 

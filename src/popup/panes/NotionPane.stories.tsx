@@ -2025,7 +2025,9 @@ export const ReselectEditedClip: Story = {
       "dialog",
       { name: "未保存の入力を破棄しますか？" }
     );
-    const cancel = within(dialog).getByRole("button", { name: "編集に戻る" });
+    const cancel = within(dialog).getByRole("button", {
+      name: "操作を取り消す",
+    });
     await expect(cancel).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(reselect).toHaveFocus());

@@ -30,7 +30,7 @@ import {
   type NotionFocusRequest,
   type PaneFocusTarget,
   type PaneId,
-  type PaneNavigator,
+  type PaneNavigateOptions,
   type PaneSurface,
   parsePaneHash,
   redirectPaneForSurface,
@@ -152,8 +152,8 @@ export function PopupApp({
     [tabValue]
   );
 
-  const navigate = useCallback<PaneNavigator>(
-    (paneId, options) => {
+  const navigate = useCallback(
+    (paneId: PaneId, options?: PaneNavigateOptions, returnTo?: HTMLElement) => {
       if (
         canSurfaceRender(surface, paneId) &&
         (!options?.surface || options.surface === surface)
@@ -162,35 +162,37 @@ export function PopupApp({
         return;
       }
 
-      runtime
-        .openOptionsPane(paneId, options)
-        .then((result) => {
-          if (Result.isFailure(result)) {
-            notifications.notify.error(result.error);
-            return;
-          }
-          if (surface === "popup") {
-            window.close();
-          }
-        })
-        .catch((error: unknown) => {
-          notifications.notify.error(
-            error instanceof Error ? error.message : String(error)
-          );
-        });
+      const proceed = () => {
+        runtime
+          .openOptionsPane(paneId, options)
+          .then((result) => {
+            if (Result.isFailure(result)) {
+              notifications.notify.error(result.error);
+              return;
+            }
+            if (surface === "popup") {
+              window.close();
+            }
+          })
+          .catch((error: unknown) => {
+            notifications.notify.error(
+              error instanceof Error ? error.message : String(error)
+            );
+          });
+      };
+      const guard = notionSettingsGuard.current;
+      if (paneId === "pane-settings" && guard) {
+        guard(proceed, returnTo);
+      } else {
+        proceed();
+      }
     },
     [notifications.notify, runtime, selectPane, surface]
   );
 
   const openSettingsSurface = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
-      const proceed = () => navigate("pane-settings");
-      const guard = notionSettingsGuard.current;
-      if (guard) {
-        guard(proceed, event.currentTarget);
-      } else {
-        proceed();
-      }
+      navigate("pane-settings", undefined, event.currentTarget);
     },
     [navigate]
   );

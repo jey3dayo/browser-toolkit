@@ -598,7 +598,7 @@ describe("new Notion form defaults", () => {
   async function refreshColumns() {
     await click("保存先を変更");
     await click("再取得");
-    await click("編集に戻る");
+    await click("操作を取り消す");
   }
 
   async function openSettings(name: string) {

@@ -105,7 +105,21 @@ describe("popup cross-surface navigation", () => {
     });
   }
 
-  it.each(["home", "table"])(
+  async function aiSettingsLink() {
+    const summary = Array.from(
+      dom.window.document.querySelectorAll<HTMLButtonElement>(
+        "[data-action-id]"
+      )
+    ).find((button) => button.textContent?.trim() === "要約");
+    await click(summary ?? null);
+    return (
+      Array.from(
+        dom.window.document.querySelectorAll<HTMLButtonElement>("button")
+      ).find((button) => button.textContent === "→ 設定を開く") ?? null
+    );
+  }
+
+  it.each(["home", "table", "actions"])(
     "keeps the Notion draft on cancel from the %s pane and opens settings on discard",
     async (pane) => {
       const close = vi.spyOn(dom.window, "close").mockImplementation(() => {});
@@ -131,12 +145,14 @@ describe("popup cross-surface navigation", () => {
           inputValue(dom.window, title, "編集中のタイトル");
           await flush(dom.window);
         });
-        if (pane === "table") {
-          await click(query('button[data-value="pane-table"]'));
+        if (pane !== "home") {
+          await click(query(`button[data-value="pane-${pane}"]`));
         }
-        const settings = query<HTMLButtonElement>(
-          '[data-value="open-options"]'
-        );
+        const settings =
+          pane === "actions"
+            ? await aiSettingsLink()
+            : query<HTMLButtonElement>('[data-value="open-options"]');
+        settings?.focus();
         const body = query<HTMLElement>(".content-body");
         if (!body) {
           throw new Error("Missing scroll container");
@@ -148,13 +164,13 @@ describe("popup cross-surface navigation", () => {
         const cancel = query<HTMLButtonElement>(
           '[role="dialog"] button:first-child'
         );
-        expect(cancel?.textContent).toBe("編集に戻る");
+        expect(cancel?.textContent).toBe("操作を取り消す");
         await click(cancel);
         expect(dom.window.location.hash).toBe(`#pane-${pane}`);
         expect(dom.window.document.activeElement).toBe(settings);
         expect(body.scrollTop).toBe(80);
         expect(mocks.openOptionsPane).not.toHaveBeenCalled();
-        if (pane === "table") {
+        if (pane !== "home") {
           await click(query('button[data-value="pane-home"]'));
         }
         expect(query(".notion-editor-inputs input")).toBe(title);
@@ -163,7 +179,7 @@ describe("popup cross-surface navigation", () => {
         await click(query('[role="dialog"] button:last-child'));
         expect(mocks.openOptionsPane).toHaveBeenCalledExactlyOnceWith(
           "pane-settings",
-          undefined
+          pane === "actions" ? { focus: "token" } : undefined
         );
         expect(close).toHaveBeenCalledOnce();
       } finally {
@@ -172,7 +188,7 @@ describe("popup cross-surface navigation", () => {
     }
   );
 
-  it("shows a pending Notion save from another pane before allowing settings to open", async () => {
+  it("keeps an edited link when opening settings during a Notion save", async () => {
     const close = vi.spyOn(dom.window, "close").mockImplementation(() => {});
     const saves = stubNotionClip();
     const rootEl = dom.window.document.getElementById("root");
@@ -190,13 +206,35 @@ describe("popup cross-surface navigation", () => {
       });
       await click(button(".notion-save-button"));
       expect(saves).toHaveLength(1);
-      await click(button('button[data-value="pane-table"]'));
+      await click(button('button[data-value="pane-create-link"]'));
+      const linkTitle = dom.window.document.querySelector<HTMLInputElement>(
+        '[data-testid="create-link-title"]'
+      );
+      if (!linkTitle) {
+        throw new Error("Missing link title field");
+      }
+      await act(async () => {
+        inputValue(dom.window, linkTitle, "編集中のリンク");
+        await flush(dom.window);
+      });
       const settings = button('[data-value="open-options"]');
       await click(settings);
-      expect(dom.window.location.hash).toBe("#pane-home");
-      expect(button(".notion-save-button")?.textContent).toBe("保存中");
+      expect(dom.window.location.hash).toBe("#pane-create-link");
+      expect(linkTitle.isConnected).toBe(true);
+      expect(linkTitle.value).toBe("編集中のリンク");
+      expect(dom.window.document.body.textContent).toContain(
+        "保存中です。Notion 保存で結果を確認してから、設定を開いてください。"
+      );
       expect(mocks.openOptionsPane).not.toHaveBeenCalled();
       expect(close).not.toHaveBeenCalled();
+      await click(button('button[data-value="pane-actions"]'));
+      const aiSettings = await aiSettingsLink();
+      await click(aiSettings);
+      expect(dom.window.location.hash).toBe("#pane-actions");
+      expect(mocks.openOptionsPane).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      await click(button('button[data-value="pane-home"]'));
+      expect(button(".notion-save-button")?.textContent).toBe("保存中");
       await act(async () => {
         saves[0](
           Result.succeed({

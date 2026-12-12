@@ -416,7 +416,7 @@ describe("Notion Options pane state: leaving a dirty editor", () => {
     expect(guard.current).not.toBeNull();
 
     await click("キャンセル");
-    await click("破棄して移動");
+    await click("入力を破棄して続ける");
 
     expect(hasButton(EDIT_ARTICLES)).toBe(true);
     expect(guard.current).toBeNull();
@@ -428,7 +428,7 @@ describe("Notion Options pane state: leaving a dirty editor", () => {
     await startEditingTitle();
 
     await click("クリップ画面で試す");
-    await click("破棄して移動");
+    await click("入力を破棄して続ける");
 
     expect(heading()).toBe("記事一覧");
     expect(guard.current).toBeNull();

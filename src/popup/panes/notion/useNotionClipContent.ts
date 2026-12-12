@@ -20,6 +20,7 @@ export function useNotionClipContent(
 ) {
   const [content, setContent] = useState<NotionClipContent>({
     action: "bookmark",
+    initialAction: "bookmark",
     state: IDLE_CONTENT_STATE,
   });
   const editing = view.screen === "editing";
@@ -61,7 +62,11 @@ export function useNotionClipContent(
 
   const reset = useCallback(
     ({ clipAction }: NotionForm) =>
-      setContent({ action: clipAction, state: IDLE_CONTENT_STATE }),
+      setContent({
+        action: clipAction,
+        initialAction: clipAction,
+        state: IDLE_CONTENT_STATE,
+      }),
     []
   );
 
@@ -71,6 +76,7 @@ export function useNotionClipContent(
         return;
       }
       setContent((current) => ({
+        ...current,
         action,
         state:
           action === "webpage-content" && current.state.status === "failed"
@@ -100,5 +106,10 @@ export function useNotionClipContent(
     [changeAction, content, plan, retry]
   );
 
-  return { plan, reset, view: contentView };
+  return {
+    actionChanged: content.action !== content.initialAction,
+    plan,
+    reset,
+    view: contentView,
+  };
 }
