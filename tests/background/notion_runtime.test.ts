@@ -1954,7 +1954,7 @@ describe("Notion page overwrite runtime", () => {
         })
       );
     expect(await send(request)).toEqual(
-      Result.succeed({ pageId: PAGE, url: PAGE_URL })
+      Result.succeed({ pageId: PAGE, update: "properties", url: PAGE_URL })
     );
     expect(requestLines()).toEqual([
       `GET https://api.notion.com/v1/data_sources/${SOURCE}`,

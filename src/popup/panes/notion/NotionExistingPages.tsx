@@ -192,6 +192,7 @@ function NotionExistingActions({
 
 export function NotionExistingPagesNotice({
   blocked,
+  bodyKept,
   busy,
   contentReason,
   destinationUrl,
@@ -206,6 +207,7 @@ export function NotionExistingPagesNotice({
   rejection,
 }: {
   blocked: boolean;
+  bodyKept: boolean;
   busy: EditingClip["busy"];
   contentReason: NotionContentReason | undefined;
   destinationUrl: string | undefined;
@@ -263,7 +265,11 @@ export function NotionExistingPagesNotice({
     <Stack spacing="small">
       <div className="notion-existing-header">
         <p className="notion-outcome-context" ref={context} tabIndex={-1}>
-          {t("notionPane.existing.found")}
+          {t(
+            bodyKept
+              ? "notionPane.existing.foundBodyKept"
+              : "notionPane.existing.found"
+          )}
         </p>
         <Tooltip content={t("notionPane.existing.backToEdit")}>
           <Button

@@ -2381,7 +2381,10 @@ describe("overwriteNotionPage", () => {
         coverUrl: COVER,
         values: [{ propertyId: "notes", type: "rich_text", value: "Memo" }],
       })
-    ).toEqual({ type: "Success", value: { pageId: PAGE, url: PAGE_URL } });
+    ).toEqual({
+      type: "Success",
+      value: { pageId: PAGE, update: "properties", url: PAGE_URL },
+    });
     expect(requests()).toEqual([
       [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
       QUERY,
@@ -2573,7 +2576,11 @@ describe("overwriteNotionPage", () => {
         .mockResolvedValueOnce(foundPages(PAGE));
       expect(await run("Fixed title", [])).toEqual({
         type: "Success",
-        value: { pageId: PAGE, url: "https://www.notion.so/existing" },
+        value: {
+          pageId: PAGE,
+          update: "none",
+          url: "https://www.notion.so/existing",
+        },
       });
       expect(requests()).toEqual([
         [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
@@ -2586,12 +2593,22 @@ describe("overwriteNotionPage", () => {
         .mockResolvedValueOnce(twoOptionSource())
         .mockResolvedValueOnce(foundPages(PAGE))
         .mockResolvedValueOnce(page());
-      await overwriteNotionPage(
-        TOKEN,
-        titleForm,
-        { ...INPUT, coverUrl: COVER, title: "Fixed title" },
-        PAGE
-      );
+      expect(
+        await overwriteNotionPage(
+          TOKEN,
+          titleForm,
+          { ...INPUT, coverUrl: COVER, title: "Fixed title" },
+          PAGE
+        )
+      ).toEqual({
+        type: "Success",
+        value: { pageId: PAGE, update: "cover", url: PAGE_URL },
+      });
+      expect(requests()).toEqual([
+        [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
+        QUERY,
+        PATCH,
+      ]);
       expect(requestBody(2)).toEqual({
         cover: { external: { url: COVER }, type: "external" },
         properties: {},

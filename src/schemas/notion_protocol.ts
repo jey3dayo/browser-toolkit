@@ -257,6 +257,11 @@ export const NotionCreatePageSuccessSchema = object({
   url: NotionPageUrlSchema,
 });
 
+export const NotionOverwritePageSuccessSchema = object({
+  ...NotionCreatePageSuccessSchema.entries,
+  update: optional(picklist(["none", "cover", "properties"])),
+});
+
 export const NOTION_EXISTING_PAGE_LIMIT = 5;
 const NotionExistingPageSchema = object({
   pageId: UuidSchema,
@@ -292,6 +297,9 @@ export type NotionConnection = InferOutput<
 >;
 export type NotionCreatedPage = InferOutput<
   typeof NotionCreatePageSuccessSchema
+>;
+export type NotionOverwritePageResult = InferOutput<
+  typeof NotionOverwritePageSuccessSchema
 >;
 export type NotionExistingPage = InferOutput<typeof NotionExistingPageSchema>;
 export type NotionExistingPages = InferOutput<typeof NotionExistingPagesSchema>;

@@ -15,6 +15,7 @@ import {
   type NotionForm,
   NotionMultiSelectSchema,
   NotionNumberSchema,
+  type NotionOverwritePageResult,
   type NotionProperty,
   type NotionPropertyValue,
   NotionTextSchema,
@@ -312,7 +313,7 @@ function buildOverwriteBody(
   schema: NotionDatabaseSchema,
   form: NotionForm,
   input: NotionCreatePageInput
-): NotionResult<string | undefined> {
+): NotionResult<{ body: string; update: "cover" | "properties" } | undefined> {
   const collected = collectPageWrites(schema, form, input);
   if (Result.isFailure(collected)) {
     return collected;
@@ -337,9 +338,16 @@ function buildOverwriteBody(
   if (properties.length === 0 && !input.coverUrl) {
     return Result.succeed(undefined);
   }
-  return serializePageBody({
+  const body = serializePageBody({
     ...coverField(input),
     properties: Object.fromEntries(properties),
+  });
+  if (Result.isFailure(body)) {
+    return body;
+  }
+  return Result.succeed({
+    body: body.value,
+    update: properties.length > 0 ? "properties" : "cover",
   });
 }
 
@@ -499,7 +507,7 @@ export async function overwriteNotionPage(
   form: NotionForm,
   input: NotionCreatePageInput,
   pageId: string
-): Promise<NotionResult<NotionCreatedPage>> {
+): Promise<NotionResult<NotionOverwritePageResult>> {
   const checked = safeParse(NotionCreatePageInputSchema, input);
   const { urlPropertyId } = form;
   if (!(checked.success && urlPropertyId)) {
@@ -510,9 +518,9 @@ export async function overwriteNotionPage(
     return schema;
   }
   const { dataSourceId } = schema.value;
-  const body = buildOverwriteBody(schema.value, form, checked.output);
-  if (Result.isFailure(body)) {
-    return body;
+  const write = buildOverwriteBody(schema.value, form, checked.output);
+  if (Result.isFailure(write)) {
+    return write;
   }
   const found = await findNotionPageByUrl(
     token,
@@ -527,13 +535,13 @@ export async function overwriteNotionPage(
   if (!found.value) {
     return Result.fail({ kind: "page-not-found" });
   }
-  if (body.value === undefined) {
-    return Result.succeed({ pageId, url: found.value.url });
+  if (!write.value) {
+    return Result.succeed({ pageId, update: "none", url: found.value.url });
   }
   const result = await requestNotion(
     token,
     `/v1/pages/${pageId}`,
-    body.value,
+    write.value.body,
     "PATCH"
   );
   if (Result.isFailure(result)) {
@@ -543,11 +551,14 @@ export async function overwriteNotionPage(
         : result.error
     );
   }
-  return resolveOverwrite(
+  const resolved = resolveOverwrite(
     token,
     dataSourceId,
     pageId,
     result.value,
     checked.output
   );
+  return Result.isFailure(resolved)
+    ? resolved
+    : Result.succeed({ ...resolved.value, update: write.value.update });
 }

@@ -9,12 +9,12 @@ import type { DownloadImagePayload } from "@/image-zoom/download-url";
 import type {
   NotionConnection,
   NotionCreatedOption,
-  NotionCreatedPage,
   NotionCreatePageResult,
   NotionDatabaseList,
   NotionDatabaseSchema,
   NotionError,
   NotionForm,
+  NotionOverwritePageResult,
   NotionRequest,
   NotionResolvedDestination,
 } from "@/schemas/notion";
@@ -80,7 +80,7 @@ export type NotionSuccessByAction = {
   notionGetDatabaseSchema: NotionDatabaseSchema;
   notionListDatabases: NotionDatabaseList;
   notionMutateForm: NotionForm[];
-  notionOverwritePage: NotionCreatedPage;
+  notionOverwritePage: NotionOverwritePageResult;
   notionReadForms: NotionForm[];
   notionResolveDestinations: NotionResolvedDestination[];
   notionTestConnection: NotionConnection;

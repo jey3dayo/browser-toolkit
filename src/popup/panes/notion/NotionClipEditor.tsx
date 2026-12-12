@@ -191,6 +191,7 @@ export function NotionClipEditor({
     return (
       <NotionExistingPagesNotice
         blocked={blocked}
+        bodyKept={content.plan.needsBody}
         busy={busy}
         contentReason={contentBlockReason(content)}
         destinationUrl={destinationUrl ?? draft.schema.databaseUrl}

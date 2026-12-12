@@ -14,6 +14,7 @@ import type {
   NotionExistingPage,
   NotionExistingPages,
   NotionForm,
+  NotionOverwritePageResult,
   NotionSiteForm,
 } from "@/schemas/notion";
 import { isNotionRateLimit } from "@/utils/notion_rate_limit";
@@ -47,6 +48,11 @@ export type ClipLoadFailure = {
   target?: ClipTarget;
 };
 
+export type ClipOverwrite = {
+  bodyKept: boolean;
+  update: NotionOverwritePageResult["update"];
+};
+
 export type ClipView =
   | { screen: "list" }
   | { screen: "loading"; form: NotionForm; resumed: boolean }
@@ -61,7 +67,7 @@ export type ClipView =
   | {
       screen: "saved";
       form: NotionForm;
-      overwritten?: { bodyKept: boolean };
+      overwritten?: ClipOverwrite;
       page: NotionCreatedPage;
       truncated: boolean;
     };
