@@ -11,8 +11,7 @@ import {
 } from "@/popup/token_guard";
 import { sendBackgroundResult } from "@/popup/utils/background_result";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
-import { fetchSummaryTargetForActiveTab } from "@/popup/utils/summary_target";
-import { usePageSummaryConfirmation } from "@/popup/utils/usePageSummaryConfirmation";
+import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
 import type { CalendarRegistrationTarget } from "@/shared_types";
 import type { Notifier } from "@/ui/toast";
 import { buildIcs, sanitizeFileName } from "@/utils/ics";
@@ -34,14 +33,20 @@ export function useCalendarRun(params: {
   canOpenCalendar: boolean;
   canDownloadIcs: boolean;
   confirmation: React.JSX.Element;
-  runCalendar: () => Promise<void>;
+  runCalendar: (trigger: HTMLElement) => Promise<void>;
+  busy: boolean;
+  statusMessage: string;
   copyOutput: () => Promise<void>;
   openCalendar: () => void;
   downloadIcs: () => void;
 } {
   const { runtime, notify, navigate, targets, hasGoogle, hasIcs } = params;
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
-  const { confirmPage, confirmation } = usePageSummaryConfirmation();
+  const { busy, confirmation, run, statusMessage } = useSummaryTargetRun(
+    runtime,
+    t("popup.summaryTarget.confirmCalendarPageDescription"),
+    t("calendarPane.running")
+  );
 
   const outputTitle =
     output.status === "ready" || output.status === "running"
@@ -59,8 +64,6 @@ export function useCalendarRun(params: {
     switch (output.status) {
       case "ready":
         return output.text;
-      case "running":
-        return t("calendarPane.running");
       case "error":
         return output.message;
       default:
@@ -152,29 +155,12 @@ export function useCalendarRun(params: {
       runtime,
     });
 
-  const runCalendar = async (): Promise<void> => {
-    if (output.status === "running" || !ensureTargetsSelected()) {
-      return;
-    }
-
+  const sendCalendar = async ({
+    target,
+  }: {
+    target: SummaryTarget;
+  }): Promise<void> => {
     setOutput({ status: "running" });
-    const tokenReady = await ensureTokenReady();
-    if (!tokenReady) {
-      setOutput({ status: "idle" });
-      return;
-    }
-
-    const resolved = await fetchSummaryTargetForActiveTab({
-      confirmPage,
-      onError: (message) => notify.error(message),
-      runtime,
-    });
-    if (!resolved) {
-      setOutput({ status: "idle" });
-      return;
-    }
-
-    const { target } = resolved;
     const payload = await requestEventSummary(target);
     if (!payload) {
       return;
@@ -198,6 +184,12 @@ export function useCalendarRun(params: {
       text: payload.eventText,
     });
     notify.success(t("calendarPane.success.completed"));
+  };
+
+  const runCalendar = async (trigger: HTMLElement): Promise<void> => {
+    if (ensureTargetsSelected()) {
+      await run({ prepare: ensureTokenReady, send: sendCalendar, trigger });
+    }
   };
 
   const copyOutput = async (): Promise<void> => {
@@ -254,6 +246,7 @@ export function useCalendarRun(params: {
   };
 
   return {
+    busy,
     canCopyOutput,
     canDownloadIcs,
     canOpenCalendar,
@@ -265,5 +258,6 @@ export function useCalendarRun(params: {
     outputTitle,
     outputValue,
     runCalendar,
+    statusMessage,
   };
 }

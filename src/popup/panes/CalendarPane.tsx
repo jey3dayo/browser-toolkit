@@ -34,6 +34,8 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
     canOpenCalendar,
     canDownloadIcs,
     confirmation,
+    busy,
+    statusMessage,
     runCalendar,
     copyOutput,
     openCalendar,
@@ -59,9 +61,12 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
     openCalendar();
   }, [openCalendar]);
 
-  const handleRun = useCallback(() => {
-    runCalendar().catch(() => {});
-  }, [runCalendar]);
+  const handleRun = useCallback(
+    (trigger: HTMLElement) => {
+      runCalendar(trigger).catch(() => {});
+    },
+    [runCalendar]
+  );
 
   return (
     <PaneCard className="settings-surface calendar-settings-pane">
@@ -88,6 +93,7 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
         />
 
         <CalendarActionButtons
+          busy={busy}
           copyState={{ enabled: canCopyOutput }}
           googleState={{ enabled: canOpenCalendar, visible: hasGoogle }}
           icsState={{ enabled: canDownloadIcs, visible: hasIcs }}
@@ -96,6 +102,9 @@ export function CalendarPane(props: CalendarPaneProps): React.JSX.Element {
           onOpenCalendar={handleOpenCalendar}
           onRun={handleRun}
         />
+        <Hint className="summary-run-status" role="status">
+          {statusMessage}
+        </Hint>
       </section>
 
       {confirmation}

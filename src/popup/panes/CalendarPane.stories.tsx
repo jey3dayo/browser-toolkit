@@ -27,6 +27,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const calendarSummary = {
+  calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+  event: {
+    description: "storybook description",
+    end: "2025-01-01T11:00:00+09:00",
+    location: "オンライン",
+    start: "2025-01-01T10:00:00+09:00",
+    title: "storybook event",
+  },
+  eventText: "イベント要約（storybook）",
+};
+
 export const Basic: Story = {
   args: {
     navigate: fn(),
@@ -34,18 +46,7 @@ export const Basic: Story = {
     runtime: createStoryPopupRuntime({
       background: {
         summarizeEvent: (_message: SummarizeEventRequest) =>
-          Result.succeed({
-            calendarUrl:
-              "https://calendar.google.com/calendar/render?action=TEMPLATE",
-            event: {
-              description: "storybook description",
-              end: "2025-01-01T11:00:00+09:00",
-              location: "オンライン",
-              start: "2025-01-01T10:00:00+09:00",
-              title: "storybook event",
-            },
-            eventText: "イベント要約（storybook）",
-          }),
+          Result.succeed(calendarSummary),
       },
       local: { openaiApiToken: "sk-storybook" },
       summaryTarget: {
@@ -77,5 +78,79 @@ export const Basic: Story = {
       expect(canvas.getByTestId("calendar-open-google")).toBeEnabled();
       expect(canvas.getByTestId("calendar-download-ics")).toBeEnabled();
     });
+  },
+};
+
+const pageUrl = `https://example.com/${"event".repeat(180)}`;
+const summarizePage = fn((_message: SummarizeEventRequest) =>
+  Result.succeed(calendarSummary)
+);
+
+export const PageConfirmation: Story = {
+  args: {
+    ...Basic.args,
+    runtime: createStoryPopupRuntime({
+      activeTab: { id: 1, loading: true, url: pageUrl },
+      background: { summarizeEvent: summarizePage },
+      local: { openaiApiToken: "sk-storybook" },
+      summaryTarget: {
+        source: "page",
+        text: "イベント詳細",
+        title: "イベント",
+        url: pageUrl,
+      },
+      sync: { calendarTargets: ["google", "ics"] },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    summarizePage.mockClear();
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const trigger = canvas.getByRole("button", { name: "抽出する" });
+
+    await userEvent.click(trigger);
+    const dialog = within(
+      await page.findByRole("dialog", {
+        name: "ページ本文を AI に送信しますか？",
+      })
+    );
+    const cancel = dialog.getByRole("button", { name: "キャンセル" });
+    const send = dialog.getByRole("button", { name: "本文を送信" });
+    const url = dialog.getByRole("textbox", { name: "対象ページの URL" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    await expect(url).toHaveValue(pageUrl);
+    expect(url.scrollHeight).toBeGreaterThan(url.clientHeight);
+    await expect(send).toBeVisible();
+    expect(summarizePage).not.toHaveBeenCalled();
+    await userEvent.tab({ shift: true });
+    await waitFor(() => expect(url).toHaveFocus());
+
+    await userEvent.click(send);
+    await waitFor(() =>
+      expect(canvas.getByTestId("calendar-output")).toHaveValue(
+        calendarSummary.eventText
+      )
+    );
+    expect(summarizePage).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(trigger);
+    const reopened = within(await page.findByRole("dialog"));
+    await waitFor(() =>
+      expect(reopened.getByRole("button", { name: "キャンセル" })).toHaveFocus()
+    );
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await expect(canvas.getByTestId("calendar-output")).toHaveValue(
+      calendarSummary.eventText
+    );
+    await expect(canvas.getByTestId("calendar-source")).toHaveTextContent(
+      "ページ本文"
+    );
+    await expect(canvas.getByTestId("calendar-copy")).toBeEnabled();
+    await expect(canvas.getByTestId("calendar-open-google")).toBeEnabled();
+    await expect(canvas.getByTestId("calendar-download-ics")).toBeEnabled();
+    expect(summarizePage).toHaveBeenCalledTimes(1);
   },
 };

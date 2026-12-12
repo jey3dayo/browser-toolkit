@@ -69,7 +69,7 @@ export function useFocusDiagnostic(
     }
 
     const tab = activeTab.value;
-    if (!tab?.url || tab.loading || tab.pendingUrl) {
+    if (!tab?.url || tab.pendingUrl) {
       return buildFocusDiagnosticView({
         currentUrl: summarizeUrl(tab?.url),
         description: t("tablePane.diagnostic.descriptions.urlUnavailable"),

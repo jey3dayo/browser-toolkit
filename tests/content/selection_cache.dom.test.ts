@@ -122,7 +122,7 @@ describe("document-local selection cache", () => {
     expect(getCachedSelection()).toBeNull();
   });
 
-  it("does not write on a file: URL (opaque origin)", () => {
+  it("keeps a file selection in its own document without persisting it", () => {
     dom.window.close();
     dom = new JSDOM("<!doctype html><html><body></body></html>", {
       url: "file:///tmp/b.html",
@@ -134,6 +134,7 @@ describe("document-local selection cache", () => {
 
     cacheCurrentSelection();
 
+    expect(getCachedSelection()).toBe("selected content");
     expect(chrome.storage.local.set).not.toHaveBeenCalled();
   });
 

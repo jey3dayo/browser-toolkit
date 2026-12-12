@@ -15,8 +15,7 @@ import {
 } from "@/popup/token_guard";
 import { createErrorReporter } from "@/popup/utils/error_reporter";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
-import { fetchSummaryTargetForActiveTab } from "@/popup/utils/summary_target";
-import { usePageSummaryConfirmation } from "@/popup/utils/usePageSummaryConfirmation";
+import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
 import type { Notifier } from "@/ui/toast";
 import { debugLog } from "@/utils/debug_log";
 import { copyReadyOutputText } from "../copyOutputText";
@@ -31,17 +30,23 @@ export function useActionRunner(params: {
 }): {
   output: OutputState;
   target: SummaryTarget | null;
-  runAction: (actionId: string) => Promise<void>;
+  runAction: (actionId: string, trigger: HTMLElement) => Promise<void>;
   copyOutput: () => Promise<void>;
   outputTitle: string;
   outputValue: string;
   canCopyOutput: boolean;
   targetSourceLabel: string;
   confirmation: React.JSX.Element;
+  busy: boolean;
+  statusMessage: string;
 } {
   const [output, setOutput] = useState<OutputState>({ status: "idle" });
   const [target, setTarget] = useState<SummaryTarget | null>(null);
-  const { confirmPage, confirmation } = usePageSummaryConfirmation();
+  const { busy, confirmation, run, statusMessage } = useSummaryTargetRun(
+    params.runtime,
+    t("popup.summaryTarget.confirmPageDescription"),
+    t("actions.output.running")
+  );
 
   const outputTitle =
     output.status === "ready" || output.status === "running"
@@ -56,8 +61,6 @@ export function useActionRunner(params: {
     switch (output.status) {
       case "ready":
         return output.text;
-      case "running":
-        return t("actions.output.running");
       case "error":
         return output.message;
       default:
@@ -115,36 +118,11 @@ export function useActionRunner(params: {
     setOutput({ status: "idle" });
   };
 
-  const runAction = async (actionId: string): Promise<void> => {
-    if (output.status === "running") {
-      return;
-    }
-    const action = params.actionsById.get(actionId);
-    if (!action) {
-      params.notify.error(t("actions.errors.notFound"));
-      setOutput({ status: "idle" });
-      return;
-    }
-
+  const sendAction = async (
+    action: ContextAction,
+    { tabId, target: summaryTarget }: { tabId: number; target: SummaryTarget }
+  ): Promise<void> => {
     setOutput({ status: "running", title: action.title });
-    const tokenReady = await ensureTokenReady();
-    if (!tokenReady) {
-      setOutput({ status: "idle" });
-      return;
-    }
-
-    setTarget(null);
-
-    const resolved = await fetchSummaryTargetForActiveTab({
-      confirmPage,
-      onError: baseReportError,
-      runtime: params.runtime,
-    });
-    if (!resolved) {
-      setOutput({ status: "idle" });
-      return;
-    }
-    const { tabId, target: summaryTarget } = resolved;
     setTarget(summaryTarget);
 
     const responseUnknown = await params.runtime.sendMessageToBackground<
@@ -152,7 +130,7 @@ export function useActionRunner(params: {
       unknown
     >({
       action: "runContextAction",
-      actionId,
+      actionId: action.id,
       source: "popup",
       tabId,
       target: summaryTarget,
@@ -203,6 +181,22 @@ export function useActionRunner(params: {
     }
   };
 
+  const runAction = async (
+    actionId: string,
+    trigger: HTMLElement
+  ): Promise<void> => {
+    const action = params.actionsById.get(actionId);
+    if (!action) {
+      params.notify.error(t("actions.errors.notFound"));
+      return;
+    }
+    await run({
+      prepare: ensureTokenReady,
+      send: (resolved) => sendAction(action, resolved),
+      trigger,
+    });
+  };
+
   const copyOutput = async (): Promise<void> => {
     if (output.status !== "ready") {
       return;
@@ -218,6 +212,7 @@ export function useActionRunner(params: {
   };
 
   return {
+    busy,
     canCopyOutput,
     confirmation,
     copyOutput,
@@ -225,6 +220,7 @@ export function useActionRunner(params: {
     outputTitle,
     outputValue,
     runAction,
+    statusMessage,
     target,
     targetSourceLabel,
   };

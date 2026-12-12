@@ -63,7 +63,14 @@ describe("popup context actions (React UI)", () => {
     chromeStub.tabs.query.mockImplementation(
       (_queryInfo: unknown, callback: (tabs: unknown[]) => void) => {
         chromeStub.runtime.lastError = null;
-        callback([{ id: 1, title: "Example", url: "https://example.com/" }]);
+        callback([
+          {
+            id: 1,
+            status: "loading",
+            title: "Example",
+            url: "https://example.com/",
+          },
+        ]);
       }
     );
 
@@ -123,10 +130,14 @@ describe("popup context actions (React UI)", () => {
     });
   }
 
-  function replyWithTarget(url: string, source: "page" | "selection"): void {
+  function replyWithTarget(
+    url: string,
+    source: "page" | "selection",
+    text = "target text"
+  ): void {
     chromeStub.tabs.sendMessage.mockImplementationOnce((...args: unknown[]) => {
       const callback = args.find((item) => typeof item === "function");
-      callback?.({ source, text: "target text", url });
+      callback?.({ source, text, url });
     });
   }
 
@@ -138,17 +149,21 @@ describe("popup context actions (React UI)", () => {
 
     expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
     expect(dom.window.document.body.textContent).toContain(
-      "対象ページを表示して、ポップアップを開き直してください。"
+      "元の Web ページを表示して、ポップアップを開き直してください。"
     );
   });
 
   it.each([
-    { activeTabChanged: false, decision: "本文を送信" },
-    { activeTabChanged: false, decision: "キャンセル" },
-    { activeTabChanged: true, decision: "本文を送信" },
+    { decision: "本文を送信", nextTab: null },
+    { decision: "キャンセル", nextTab: null },
+    { decision: "本文を送信", nextTab: { id: 2, url: "https://example.com/" } },
+    {
+      decision: "本文を送信",
+      nextTab: { id: 1, url: "https://example.com/other-article" },
+    },
   ])(
-    "gates page body sends ($decision, active tab changed: $activeTabChanged)",
-    async ({ activeTabChanged, decision }) => {
+    "gates page body sends ($decision, next tab: $nextTab)",
+    async ({ nextTab, decision }) => {
       replyWithTarget("https://example.com/", "page");
       chromeStub.runtime.sendMessage.mockClear();
 
@@ -156,15 +171,17 @@ describe("popup context actions (React UI)", () => {
 
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
       const dialog = dom.window.document.querySelector('[role="dialog"]');
-      expect(dialog?.textContent).toContain("https://example.com/");
+      expect(dialog?.querySelector("textarea")?.value).toBe(
+        "https://example.com/"
+      );
       const button = Array.from(dialog?.querySelectorAll("button") ?? []).find(
         (item) => item.textContent === decision
       );
       expect(button).toBeDefined();
-      if (activeTabChanged) {
+      if (nextTab) {
         chromeStub.tabs.query.mockImplementation(
           (_query: unknown, callback?: (tabs: unknown[]) => void) => {
-            callback?.([{ id: 2, url: "https://example.com/" }]);
+            callback?.([nextTab]);
           }
         );
       }
@@ -173,7 +190,7 @@ describe("popup context actions (React UI)", () => {
         await flush(dom.window);
       });
 
-      if (decision === "本文を送信" && !activeTabChanged) {
+      if (decision === "本文を送信" && !nextTab) {
         expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
           expect.objectContaining({
             action: "runContextAction",
@@ -190,6 +207,80 @@ describe("popup context actions (React UI)", () => {
       }
     }
   );
+
+  it("preserves the previous selection and result when page confirmation is cancelled", async () => {
+    await runSummary();
+    replyWithTarget("https://example.com/", "page");
+    chromeStub.runtime.sendMessage.mockClear();
+
+    await runSummary();
+
+    const output = dom.window.document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="action-output"]'
+    );
+    const source = dom.window.document.querySelector(
+      '[data-testid="action-source"]'
+    );
+    const trigger = dom.window.document.querySelector(
+      'button[data-action-id="builtin:summarize"]'
+    );
+    const status = dom.window.document.querySelector(".summary-run-status");
+    const cancel = Array.from(
+      dom.window.document.querySelectorAll<HTMLButtonElement>(
+        '[role="dialog"] button'
+      )
+    ).find((button) => button.textContent === "キャンセル");
+    expect(output?.value).toBe("summary");
+    expect(source?.textContent).toBe("選択範囲");
+    expect(trigger?.getAttribute("aria-disabled")).toBe("true");
+    expect(status?.textContent).toBe("対象を確認中…");
+    expect(cancel).toBeDefined();
+
+    await act(async () => {
+      cancel?.click();
+      await flush(dom.window);
+    });
+
+    expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(output?.value).toBe("summary");
+    expect(source?.textContent).toBe("選択範囲");
+    expect(trigger?.getAttribute("aria-disabled")).toBe("false");
+    expect(status?.textContent).toBe("");
+  });
+
+  it("checks the current URL before displaying the page confirmation", async () => {
+    chromeStub.tabs.sendMessage.mockImplementationOnce((...args: unknown[]) => {
+      const callback = args.find((item) => typeof item === "function");
+      chromeStub.tabs.query.mockImplementation(
+        (_query: unknown, respond?: (tabs: unknown[]) => void) => {
+          respond?.([{ id: 1, url: "https://example.com/other-article" }]);
+        }
+      );
+      callback?.({
+        source: "page",
+        text: "target text",
+        url: "https://example.com/",
+      });
+    });
+
+    await runSummary();
+
+    expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
+    expect(
+      dom.window.document.querySelector(".summary-run-status")?.textContent
+    ).toContain("ポップアップを開き直してください");
+  });
+
+  it("leaves selection guidance next to the action when the page body is empty", async () => {
+    replyWithTarget("https://example.com/", "page", " ");
+
+    await runSummary();
+
+    expect(
+      dom.window.document.querySelector(".summary-run-status")?.textContent
+    ).toContain("テキストを選択して再試行してください");
+    expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
+  });
 
   it("runs builtin:summarize and renders the result + source", async () => {
     const button = dom.window.document.querySelector<HTMLButtonElement>(

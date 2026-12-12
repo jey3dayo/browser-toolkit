@@ -1,3 +1,4 @@
+import { type MouseEvent, useCallback } from "react";
 import { Button } from "@/components/shared/Button";
 import { ButtonRow } from "@/components/shared/Layout";
 import { t } from "@/i18n";
@@ -8,7 +9,8 @@ type CalendarActionButtonState = {
 };
 
 type Props = {
-  onRun: () => void;
+  onRun: (trigger: HTMLElement) => void;
+  busy?: boolean;
   onCopy: () => void;
   onOpenCalendar: () => void;
   onDownloadIcs: () => void;
@@ -18,11 +20,21 @@ type Props = {
 };
 
 export function CalendarActionButtons(props: Props): React.JSX.Element {
+  const { busy, onRun } = props;
+  const handleRun = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      if (!busy) {
+        onRun(event.currentTarget);
+      }
+    },
+    [busy, onRun]
+  );
   return (
     <ButtonRow>
       <Button
+        aria-disabled={busy}
         data-testid="calendar-run"
-        onClick={props.onRun}
+        onClick={handleRun}
         type="button"
         variant="primary"
       >

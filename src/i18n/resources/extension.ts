@@ -185,13 +185,20 @@ export const popup = {
   },
   summaryTarget: {
     activeTabMissing:
-      "対象ページを表示して、ポップアップを開き直してください。",
+      "元の Web ページを表示して、ポップアップを開き直してください。",
     cancel: "キャンセル",
-    confirmPageDescription:
-      "選択範囲が見つかりませんでした。送信対象は {{url}} の本文です。",
-    confirmPageTitle: "ページ本文を送信しますか？",
+    checking: "対象を確認中…",
+    confirmCalendarPageDescription:
+      "抽出のため、本文・タイトル・URL を設定中の AI に送信します。カレンダーへの登録は抽出後に操作できます。",
+    confirmPageDescription: "本文・タイトル・URL を設定中の AI に送信します。",
+    confirmPageTitle: "ページ本文を AI に送信しますか？",
+    emptyText:
+      "ページに送信できる本文がありません。テキストを選択して再試行してください。",
     fetchFailed:
-      "対象テキストを取得できませんでした。対象ページでポップアップを開き直してください。",
+      "対象テキストを取得できませんでした。もう一度実行してください。",
+    loading: "ページの読み込み後に再試行してください。",
+    pageUrl: "対象ページの URL",
+    reloadPage: "ページを再読み込みしてください。",
     sendPage: "本文を送信",
   },
   tokenGuard: {

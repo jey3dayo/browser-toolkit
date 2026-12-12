@@ -8,33 +8,63 @@ import type {
 } from "@/popup/runtime";
 import { SummaryTargetSchema } from "@/schemas/runtime_requests";
 
-function isReadyTab(
-  tab: ActiveTabInfo | null
-): tab is ActiveTabInfo & { url: string } {
-  return Boolean(tab?.url && !tab.loading && !tab.pendingUrl);
+type WebTab = ActiveTabInfo & { url: string };
+type SummaryTabRuntime = Pick<
+  PopupRuntime,
+  "getActiveTab" | "sendMessageToTab"
+>;
+type TargetErrorReporter = (message: string) => void;
+
+async function readSummaryTab(
+  runtime: SummaryTabRuntime,
+  onError: TargetErrorReporter,
+  expected?: WebTab
+): Promise<WebTab | null> {
+  const active = await runtime.getActiveTab();
+  if (Result.isFailure(active)) {
+    onError(t("popup.summaryTarget.fetchFailed"));
+    return null;
+  }
+  const tab = active.value;
+  if (
+    !tab ||
+    (expected && (tab.id !== expected.id || tab.url !== expected.url))
+  ) {
+    onError(t("popup.summaryTarget.activeTabMissing"));
+    return null;
+  }
+  if (tab.pendingUrl) {
+    onError(t("popup.summaryTarget.loading"));
+    return null;
+  }
+  const { url } = tab;
+  if (!(url?.startsWith("https://") || url?.startsWith("http://"))) {
+    onError(t("popup.summaryTarget.activeTabMissing"));
+    return null;
+  }
+  return { ...tab, url };
 }
 
 export async function fetchSummaryTargetForActiveTab(params: {
-  runtime: Pick<PopupRuntime, "getActiveTab" | "sendMessageToTab">;
-  onError: (message: string) => void;
+  runtime: SummaryTabRuntime;
+  onError: TargetErrorReporter;
   confirmPage: (url: string) => Promise<boolean>;
 }): Promise<{ tabId: number; target: SummaryTarget } | null> {
-  const active = await params.runtime.getActiveTab();
-  if (Result.isFailure(active) || !isReadyTab(active.value)) {
-    params.onError(t("popup.summaryTarget.activeTabMissing"));
+  const active = await readSummaryTab(params.runtime, params.onError);
+  if (!active) {
     return null;
   }
-  const { id, url } = active.value;
+  const { id, url } = active;
   const response = await params.runtime.sendMessageToTab<
     { action: "getSummaryTargetText" },
     unknown
   >(id, { action: "getSummaryTargetText" });
   if (Result.isFailure(response)) {
-    params.onError(t("popup.summaryTarget.activeTabMissing"));
+    params.onError(t("popup.summaryTarget.reloadPage"));
     return null;
   }
   const parsed = safeParse(SummaryTargetSchema, response.value);
-  if (!(parsed.success && parsed.output.text.trim())) {
+  if (!parsed.success) {
     params.onError(t("popup.summaryTarget.fetchFailed"));
     return null;
   }
@@ -43,19 +73,19 @@ export async function fetchSummaryTargetForActiveTab(params: {
     params.onError(t("popup.summaryTarget.activeTabMissing"));
     return null;
   }
-
-  if (target.source === "page" && !(await params.confirmPage(url))) {
+  if (!target.text.trim()) {
+    params.onError(t("popup.summaryTarget.emptyText"));
     return null;
   }
-
-  const current = await params.runtime.getActiveTab();
-  if (
-    Result.isFailure(current) ||
-    !isReadyTab(current.value) ||
-    current.value.id !== id ||
-    current.value.url !== url
-  ) {
-    params.onError(t("popup.summaryTarget.activeTabMissing"));
+  if (target.source === "page") {
+    if (!(await readSummaryTab(params.runtime, params.onError, active))) {
+      return null;
+    }
+    if (!(await params.confirmPage(url))) {
+      return null;
+    }
+  }
+  if (!(await readSummaryTab(params.runtime, params.onError, active))) {
     return null;
   }
   return { tabId: id, target };

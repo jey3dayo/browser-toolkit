@@ -101,7 +101,12 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             return;
           }
           const [tab] = result;
-          if (tab?.id === undefined || !isWebPageUrl(tab.url)) {
+          if (
+            tab?.id === undefined ||
+            !(tab.url || tab.pendingUrl) ||
+            tab.url?.startsWith("chrome://") ||
+            tab.url?.startsWith(chrome.runtime.getURL(""))
+          ) {
             resolve(null);
             return;
           }
@@ -160,9 +165,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       return activeTab;
     }
     const tab = activeTab.value;
-    return Result.succeed(
-      tab && !tab.loading && !tab.pendingUrl ? tab.id : null
-    );
+    return Result.succeed(tab && !tab.pendingUrl ? tab.id : null);
   };
 
   const getSearchResultTabId: PopupRuntime["getSearchResultTabId"] =

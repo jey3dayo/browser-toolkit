@@ -481,7 +481,7 @@ describe("createPopupRuntime", () => {
       }
     );
 
-    it.each(["chrome://settings", "file:///Users/test/file.html", undefined])(
+    it.each(["chrome://settings", undefined])(
       "ignores an unsupported active page (%s)",
       async (url) => {
         chromeStub.tabs.query.mockImplementation(
@@ -493,6 +493,23 @@ describe("createPopupRuntime", () => {
         const runtime = createPopupRuntime();
         expect(await runtime.getActiveTab()).toEqual(Result.succeed(null));
         expect(chromeStub.tabs.query).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each(["https://example.com/", "file:///Users/test/file.html"])(
+      "keeps the current tab available while a committed page is loading (%s)",
+      async (url) => {
+        chromeStub.tabs.query.mockImplementation(
+          (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
+            callback?.([{ id: 7, status: "loading", url }]);
+          }
+        );
+        const runtime = createPopupRuntime();
+
+        expect(await runtime.getActiveTab()).toEqual(
+          Result.succeed({ id: 7, loading: true, title: undefined, url })
+        );
+        expect(await runtime.getActiveTabId()).toEqual(Result.succeed(7));
       }
     );
 

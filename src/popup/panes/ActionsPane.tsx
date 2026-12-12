@@ -58,6 +58,8 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     canCopyOutput,
     targetSourceLabel,
     confirmation,
+    busy,
+    statusMessage,
   } = useActionRunner({
     actionsById,
     navigate: props.navigate,
@@ -101,8 +103,8 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
   );
 
   const handleRunAction = useCallback(
-    (actionId: string) => {
-      runAction(actionId).catch(() => {});
+    (actionId: string, trigger: HTMLElement) => {
+      runAction(actionId, trigger).catch(() => {});
     },
     [runAction]
   );
@@ -176,7 +178,10 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         <code>{"{{source}}"}</code>
       </Hint>
 
-      <ActionButtons actions={actions} onRun={handleRunAction} />
+      <ActionButtons actions={actions} busy={busy} onRun={handleRunAction} />
+      <Hint className="summary-run-status" role="status">
+        {statusMessage}
+      </Hint>
       {confirmation}
 
       {target ? (

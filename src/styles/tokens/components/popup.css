@@ -282,3 +282,16 @@
   box-shadow: var(--shadow-elevation);
   transform: translate(-50%, -50%);
 }
+
+.confirm-dialog .confirm-dialog-url {
+  width: 100%;
+  min-height: 0;
+  max-height: 4lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.summary-run-status:empty {
+  margin: 0;
+}
