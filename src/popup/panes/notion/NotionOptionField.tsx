@@ -298,7 +298,12 @@ export function NotionOptionField(props: OptionFieldProps): React.JSX.Element {
       ) : null}
       {supplement}
       {error ? (
-        <Hint className="hint--danger" id={errorId} role="alert">
+        <Hint
+          className="hint--danger"
+          data-notion-save-target={props.error && id}
+          id={errorId}
+          role="alert"
+        >
           {error}
         </Hint>
       ) : null}

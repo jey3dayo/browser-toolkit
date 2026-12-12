@@ -111,7 +111,6 @@ function NotionEditorStatus({
 export function NotionEditor({
   active,
   blocked,
-  changed,
   clipAction,
   destinationState,
   dirty,
@@ -123,6 +122,7 @@ export function NotionEditor({
   manageForms,
   openTokenSettings,
   retry,
+  retryLabel,
   saveButton,
   submit,
   surface,
@@ -130,7 +130,6 @@ export function NotionEditor({
 }: {
   active: EditingClip;
   blocked: boolean;
-  changed: boolean;
   clipAction: React.ReactNode;
   destinationState: DestinationState;
   dirty: boolean;
@@ -142,6 +141,7 @@ export function NotionEditor({
   manageForms: () => void;
   openTokenSettings: () => void;
   retry?: () => void;
+  retryLabel?: string;
   saveButton: React.RefObject<HTMLElement | null>;
   submit: () => void;
   surface: PaneSurface;
@@ -149,6 +149,18 @@ export function NotionEditor({
 }): React.JSX.Element {
   const { busy, draft } = active;
   const saving = busy?.kind === "save";
+  const conflict = active.error?.kind === "conflict";
+  const recovery =
+    error && !busy ? (
+      <NotionRecovery
+        error={active.rejection ?? error}
+        id={conflict ? `${headingId}-conflict` : undefined}
+        manageForms={manageForms}
+        openTokenSettings={openTokenSettings}
+        retry={retry}
+        retryLabel={retryLabel}
+      />
+    ) : null;
 
   return (
     <Stack className="notion-clip-editor">
@@ -192,6 +204,7 @@ export function NotionEditor({
         </div>
         <NotionUnavailableFields draft={draft} />
         {clipAction}
+        {conflict ? recovery : null}
         <div className="notion-editor-footer">
           <NotionEditorStatus
             busy={busy}
@@ -214,20 +227,14 @@ export function NotionEditor({
         </div>
       </Form>
       {draft.review.size > 0 && !busy ? (
-        <Hint role="status">{t("notionPane.reviewProperties")}</Hint>
+        <Hint id={`${headingId}-review`} role="status" tabIndex={-1}>
+          {t("notionPane.reviewProperties")}
+        </Hint>
       ) : null}
       {destinationState === "loading" && !busy ? (
         <Hint role="status">{t("notionPane.loading")}</Hint>
       ) : null}
-      {error && !busy ? (
-        <NotionRecovery
-          error={error}
-          manageForms={manageForms}
-          openTokenSettings={openTokenSettings}
-          retry={retry}
-          retryLabel={changed ? t("notionPane.reloadForm") : undefined}
-        />
-      ) : null}
+      {conflict ? null : recovery}
     </Stack>
   );
 }

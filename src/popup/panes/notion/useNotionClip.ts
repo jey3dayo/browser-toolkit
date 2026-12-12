@@ -267,93 +267,110 @@ export function useNotionClip(
       : undefined;
   const recoveryError =
     editor?.error?.kind === "unknown-outcome" ? editor.error : undefined;
-  const submit = useCallback(async () => {
-    if (
-      busy.current ||
-      view.screen !== "editing" ||
-      !saveConnection ||
-      contentPlan.blocked
-    ) {
-      return;
-    }
-    const editing: EditingClip = {
-      ...view,
-      existing: undefined,
-      rejection: undefined,
-    };
-    const { draft } = editing;
-    const { blocks } = contentPlan;
-    const fields = clipFieldErrors(draft);
-    if (fields) {
-      setView({ ...editing, fields });
-      return;
-    }
-    busy.current = true;
-    const request = serial.current;
-    setView({
-      ...editing,
-      busy: { kind: "save", startedAt: performance.now() },
-    });
-    try {
-      const token = await guardToken();
-      if (request !== serial.current) {
-        return;
-      }
-      if (Result.isFailure(token)) {
-        setView(blockedSave(editing, recoveryError, token.error));
-        return;
-      }
+  const submit = useCallback(
+    async (onAccepted?: () => void) => {
       if (
-        !sameConnection(saveConnection, connectionRevision.current, token.value)
+        busy.current ||
+        view.screen !== "editing" ||
+        !saveConnection ||
+        contentPlan.blocked
       ) {
-        setView(blockedSave(editing, recoveryError, "stale-connection"));
-        await reload();
         return;
       }
-      const result = await sendNotionRequest(runtime, {
-        ...draft.input,
-        ...(blocks.length > 0 && { blocks }),
-        action: "notionCreatePage",
-        connectionId: saveConnection.connectionId,
-        formId: draft.form.id,
-        revision: draft.form.revision,
-        ...(draft.tab.url && { sourceUrl: draft.tab.url }),
-        titlePropertyId: draft.schema.properties.find(
-          ({ type }) => type === "title"
-        )?.id,
+      onAccepted?.();
+      const editing: EditingClip = {
+        ...view,
+        existing: undefined,
+        rejection: undefined,
+      };
+      const { draft } = editing;
+      const { blocks } = contentPlan;
+      const fields = clipFieldErrors(draft);
+      if (fields) {
+        setView({ ...editing, fields });
+        return;
+      }
+      busy.current = true;
+      const request = serial.current;
+      setView({
+        ...editing,
+        busy: { kind: "save", startedAt: performance.now() },
       });
-      if (request !== serial.current) {
-        return;
+      try {
+        const token = await guardToken();
+        if (request !== serial.current) {
+          return;
+        }
+        if (Result.isFailure(token)) {
+          setView(blockedSave(editing, recoveryError, token.error));
+          return;
+        }
+        if (
+          !sameConnection(
+            saveConnection,
+            connectionRevision.current,
+            token.value
+          )
+        ) {
+          setView(blockedSave(editing, recoveryError, "stale-connection"));
+          await reload();
+          return;
+        }
+        const result = await sendNotionRequest(runtime, {
+          ...draft.input,
+          ...(blocks.length > 0 && { blocks }),
+          action: "notionCreatePage",
+          connectionId: saveConnection.connectionId,
+          formId: draft.form.id,
+          revision: draft.form.revision,
+          ...(draft.tab.url && { sourceUrl: draft.tab.url }),
+          titlePropertyId: draft.schema.properties.find(
+            ({ type }) => type === "title"
+          )?.id,
+        });
+        if (request !== serial.current) {
+          return;
+        }
+        const next = await resolveClipSave(
+          result,
+          editing,
+          contentPlan.truncated,
+          (error) =>
+            restoreSchemaAfterFailure(
+              runtime,
+              draft,
+              error,
+              guardToken,
+              reload
+            ),
+          recoveryError
+        );
+        if (request === serial.current) {
+          setView(next);
+        }
+      } finally {
+        busy.current = false;
       }
-      const next = await resolveClipSave(
-        result,
-        editing,
-        contentPlan.truncated,
-        (error) =>
-          restoreSchemaAfterFailure(runtime, draft, error, guardToken, reload),
-        recoveryError
-      );
-      if (request === serial.current) {
-        setView(next);
+    },
+    [
+      connectionRevision,
+      contentPlan,
+      guardToken,
+      recoveryError,
+      reload,
+      runtime,
+      saveConnection,
+      view,
+    ]
+  );
+  const save = useCallback(
+    (onAccepted: () => void) => {
+      if (!recoveryError) {
+        return submit(onAccepted);
       }
-    } finally {
-      busy.current = false;
-    }
-  }, [
-    connectionRevision,
-    contentPlan,
-    guardToken,
-    recoveryError,
-    reload,
-    runtime,
-    saveConnection,
-    view,
-  ]);
-  const save = useCallback(() => {
-    if (!recoveryError) {
-      return submit();
-    }
-  }, [recoveryError, submit]);
+    },
+    [recoveryError, submit]
+  );
   const retrySave = useCallback(() => {
     if (surface === "options" && recoveryError) {
       return submit();

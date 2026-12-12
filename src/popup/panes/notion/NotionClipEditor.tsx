@@ -48,7 +48,7 @@ type NotionClipEditorProps = {
   overwrite: () => void;
   openTokenSettings: () => void;
   refreshForm: () => void;
-  save: () => void;
+  save: (onAccepted: () => void) => void;
 };
 
 function editorIssue(
@@ -83,19 +83,29 @@ function editorIssue(
 }
 
 function useNotionSaveFocus(
-  save: () => void,
-  busy: boolean,
-  hasError: boolean,
-  isActive: boolean
+  save: NotionClipEditorProps["save"],
+  {
+    active,
+    error,
+    headingId,
+    isActive,
+  }: Pick<NotionClipEditorProps, "active" | "headingId" | "isActive"> & {
+    error?: NotionError;
+  }
 ) {
   const activeFocus = useRef<HTMLElement | null>(null);
   const saveButton = useRef<HTMLElement | null>(null);
-  const submit = useCallback(() => {
-    const { activeElement } = document;
-    activeFocus.current =
-      activeElement instanceof window.HTMLElement ? activeElement : null;
-    save();
-  }, [save]);
+  const submit = useCallback(
+    () =>
+      save(() => {
+        const { activeElement } = document;
+        activeFocus.current =
+          activeElement instanceof window.HTMLElement ? activeElement : null;
+      }),
+    [save]
+  );
+  const { busy, fields } = active;
+  const issueKind = error?.kind;
 
   useEffect(() => {
     if (!isActive || busy || !activeFocus.current) {
@@ -103,10 +113,36 @@ function useNotionSaveFocus(
     }
     const previous = activeFocus.current;
     activeFocus.current = null;
-    if (hasError) {
+    const invalidId = fields?.submitted
+      ? saveButton.current
+          ?.closest("form")
+          ?.querySelector<HTMLElement>("[data-notion-save-target]")?.dataset
+          .notionSaveTarget
+      : undefined;
+    const invalid = invalidId
+      ? saveButton.current?.ownerDocument.getElementById(invalidId)
+      : undefined;
+    const recovery =
+      issueKind === "conflict"
+        ? saveButton.current?.ownerDocument.getElementById(
+            `${headingId}-conflict`
+          )
+        : undefined;
+    const target = invalid ?? recovery?.querySelector("button");
+    if (target) {
+      (invalid ?? recovery)?.scrollIntoView?.({
+        behavior: "instant",
+        block: "nearest",
+      });
+      if (target.matches(".notion-image-url button")) {
+        target.click();
+      } else {
+        target.focus({ preventScroll: true });
+      }
+    } else if (issueKind) {
       (previous.isConnected ? previous : saveButton.current)?.focus();
     }
-  }, [busy, hasError, isActive]);
+  }, [busy, fields, headingId, isActive, issueKind]);
 
   return { saveButton, submit };
 }
@@ -168,6 +204,7 @@ export function NotionClipEditor({
   const showRefresh =
     (changed && hasForm) ||
     destinationState === "failed" ||
+    issueKind === "conflict" ||
     issueKind === "not-found" ||
     issueKind === "forbidden" ||
     issueKind === "unavailable-destination" ||
@@ -176,16 +213,17 @@ export function NotionClipEditor({
 
   const reloadsForm =
     changed || issueKind === "conflict" || issueKind === "stale-form";
+  const retryLabel = reloadsForm ? t("notionPane.reloadForm") : undefined;
   const retryEditor = shouldRetryDestination(destinationState, error)
     ? retryDestination
     : refreshForm;
 
-  const { saveButton, submit } = useNotionSaveFocus(
-    save,
-    Boolean(busy),
-    Boolean(error),
-    isActive
-  );
+  const { saveButton, submit } = useNotionSaveFocus(save, {
+    active,
+    error,
+    headingId,
+    isActive,
+  });
 
   if (active.existing) {
     return (
@@ -206,7 +244,7 @@ export function NotionClipEditor({
           manageForms,
           openTokenSettings,
           retry: showRefresh || reloadsForm ? retryEditor : undefined,
-          retryLabel: reloadsForm ? t("notionPane.reloadForm") : undefined,
+          retryLabel,
         }}
         rejection={active.rejection}
       />
@@ -217,7 +255,6 @@ export function NotionClipEditor({
     <NotionEditor
       active={active}
       blocked={blocked}
-      changed={changed}
       clipAction={
         <NotionClipActionControl
           content={content}
@@ -237,6 +274,7 @@ export function NotionClipEditor({
       manageForms={manageForms}
       openTokenSettings={openTokenSettings}
       retry={showRefresh ? retryEditor : undefined}
+      retryLabel={retryLabel}
       saveButton={saveButton}
       submit={submit}
       surface={surface}

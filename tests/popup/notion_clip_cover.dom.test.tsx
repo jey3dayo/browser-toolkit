@@ -401,12 +401,14 @@ describe("Notion clip cover field", () => {
     );
   });
 
-  it("keeps the format error under the field after leaving the URL field", async () => {
+  it("reopens an invalid cover on save and keeps its error when closed again", async () => {
     const clip = await openClip({});
     await editCover("https://192.0.2.1/cover.jpg");
     await click("完了（表紙）");
     await clickSave();
     expect(pageCreates(clip.requests)).toHaveLength(0);
+    expect(dom.window.document.activeElement).toBe(getInput("表紙"));
+    await click("完了（表紙）");
     expect(dom.window.document.body.textContent).toContain(
       "公開 HTTPS の画像 URL を入力してください。"
     );
