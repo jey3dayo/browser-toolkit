@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { uninstrumentedUserEvent } from "storybook/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";
@@ -218,7 +219,7 @@ describe("SettingsChatGptAccountSection", () => {
       status: "readFailed",
     },
   ])(
-    "keeps retry focus through $status (focus moved: $moveFocus)",
+    "prevents repeated keys from activating another action after retry ($status, focus moved: $moveFocus)",
     async ({ status, nextAction, moveFocus }) => {
       const response =
         Promise.withResolvers<Result.Result<ChatGptAuthState, string>>();
@@ -226,19 +227,24 @@ describe("SettingsChatGptAccountSection", () => {
         .fn(() => response.promise)
         .mockResolvedValueOnce(Result.fail("dummy state read failure"));
       const bg = backgroundFor({ authState });
-      const container = await mountSection(
+      const props = buildProps(
         buildRuntime({ sendMessageToBackground: bg.send })
       );
+      const container = await render(
+        createElement(SettingsChatGptAccountSection, {
+          ...props,
+          actionRef: vi.fn(),
+        })
+      );
+      const user = uninstrumentedUserEvent.setup();
       const retry = query(container, "chatgpt-retry-auth");
-      act(() => {
-        retry.focus();
-        retry.click();
-      });
+      retry.focus();
+      await act(async () => user.keyboard("{Enter}"));
 
       expect(retry.getAttribute("aria-disabled")).toBe("true");
       expect(retry.disabled).toBe(false);
       expect(document.activeElement).toBe(retry);
-      act(() => retry.click());
+      await act(async () => user.keyboard("{Enter>3/}[Space]"));
       expect(authState).toHaveBeenCalledTimes(2);
 
       const outside = document.createElement("button");
@@ -258,8 +264,17 @@ describe("SettingsChatGptAccountSection", () => {
       const next = query(container, nextAction);
       expect(next.disabled).toBe(false);
       expect(next.getAttribute("aria-disabled")).not.toBe("true");
-      expect(document.activeElement).toBe(moveFocus ? outside : next);
+      let expectedFocus: HTMLElement = retry;
+      if (status !== "readFailed") {
+        await act(async () => user.keyboard("{Enter>3/}[Space]"));
+        expectedFocus = query(container, "chatgpt-status");
+      }
       expect(bg.sent).not.toContainEqual({ action: "chatgptSignIn" });
+      expect(props.testConnection).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(moveFocus ? outside : expectedFocus);
+      if (status !== "readFailed") {
+        expect(next).not.toBe(retry);
+      }
     }
   );
 
@@ -611,7 +626,7 @@ describe("SettingsChatGptAccountSection", () => {
         expect(query(container, "chatgpt-sign-in")).toBeTruthy();
       } else if (change === "account change") {
         expect(authStatus.textContent).toContain("new@example.test");
-        expect(button.disabled).toBe(false);
+        expect(query(container, "chatgpt-test").disabled).toBe(false);
       }
     }
   );

@@ -1,3 +1,4 @@
+import { useCallback, useRef } from "react";
 import { CHATGPT_USAGE_URL } from "@/ai/chatgpt/oauth";
 import { Button } from "@/components/shared/Button";
 import { Fieldset } from "@/components/shared/Fieldset";
@@ -115,12 +116,16 @@ function Actions({
   account,
   actionRef,
   disabled,
+  retryButtonRef,
+  retrying,
   testDisabled,
   testRunning,
 }: {
   account: UseChatGptAccount;
   actionRef?: React.Ref<HTMLElement>;
   disabled?: boolean;
+  retryButtonRef: React.Ref<HTMLButtonElement>;
+  retrying: boolean;
   testDisabled?: boolean;
   testRunning?: boolean;
 }): React.JSX.Element {
@@ -134,7 +139,7 @@ function Actions({
           aria-disabled={testRunning || undefined}
           data-testid="chatgpt-test"
           disabled={testUnavailable}
-          key="account-action"
+          key="chatgpt-test"
           onClick={testRunning ? undefined : runSafely(account.testConnection)}
           ref={testUnavailable ? undefined : actionRef}
           type="button"
@@ -156,7 +161,7 @@ function Actions({
   }
 
   const readFailed = authReadError !== null;
-  const retrying = readFailed && account.checkingAuth;
+  const actionId = readFailed ? "chatgpt-retry-auth" : "chatgpt-sign-in";
   const hidden = auth === null && !readFailed;
   const unavailable = disabled || opening || hidden;
   const action = readFailed ? account.retryAuth : account.signIn;
@@ -169,11 +174,14 @@ function Actions({
     >
       <Button
         aria-disabled={retrying || undefined}
-        data-testid={readFailed ? "chatgpt-retry-auth" : "chatgpt-sign-in"}
+        data-testid={actionId}
         disabled={unavailable}
-        key="account-action"
+        key={actionId}
         onClick={retrying ? undefined : runSafely(action)}
         ref={unavailable ? undefined : actionRef}
+        render={
+          readFailed ? <button ref={retryButtonRef} type="button" /> : undefined
+        }
         type="button"
         variant={auth?.status === "pending" ? "ghost" : "primary"}
       >
@@ -194,12 +202,29 @@ export function SettingsChatGptAccountSection(
     testDisabled?: boolean;
   }
 ): React.JSX.Element {
+  const statusRef = useRef<HTMLDivElement>(null);
+  const retryButtonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) {
+      return;
+    }
+    return () => {
+      const document = button.ownerDocument;
+      if (document.activeElement === button) {
+        queueMicrotask(() => {
+          if (!button.isConnected && document.activeElement === document.body) {
+            statusRef.current?.focus();
+          }
+        });
+      }
+    };
+  }, []);
   const testRunning = props.connection?.status === "running";
   const account = useChatGptAccount({
     ...props,
     settingsUnavailable: props.disabled,
     testRunning,
   });
+  const retrying = account.checkingAuth && account.authReadError !== null;
   const accountStatus = account.checkingAuth
     ? "loading"
     : (account.auth?.status ??
@@ -218,6 +243,8 @@ export function SettingsChatGptAccountSection(
           aria-live="polite"
           className="chatgpt-account-status"
           data-testid="chatgpt-status"
+          ref={statusRef}
+          tabIndex={-1}
         >
           <div
             className="chatgpt-account-state"
@@ -235,10 +262,9 @@ export function SettingsChatGptAccountSection(
       <Actions
         account={account}
         actionRef={account.checkingAuth ? undefined : props.actionRef}
-        disabled={
-          props.disabled ||
-          (account.checkingAuth && account.authReadError === null)
-        }
+        disabled={props.disabled || (account.checkingAuth && !retrying)}
+        retryButtonRef={retryButtonRef}
+        retrying={retrying}
         testDisabled={props.testDisabled}
         testRunning={testRunning}
       />
