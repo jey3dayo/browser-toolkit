@@ -267,19 +267,13 @@ export function useNotionChips({
     true
   );
   const comparisons = resolvesAll ? baseComparisons : chipComparisons;
-  const candidateOptions = options ?? baseOptions;
-  const candidateComparisons = active ? comparisons : baseComparisons;
-  const chips = useMemo(
-    () =>
-      visibleChipForms({
-        chips: seeds,
-        comparisons: candidateComparisons,
-        enabled,
-        forms: forms ?? NO_FORMS,
-        options: candidateOptions,
-        selected: form,
-      }),
-    [candidateComparisons, candidateOptions, enabled, form, forms, seeds]
-  );
+  const chips = visibleChipForms({
+    chips: seeds,
+    comparisons,
+    enabled,
+    forms: forms ?? NO_FORMS,
+    options,
+    selected: form,
+  });
   return { chips, comparisons, options };
 }

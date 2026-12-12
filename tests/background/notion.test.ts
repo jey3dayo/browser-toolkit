@@ -638,7 +638,12 @@ describe("Notion API", () => {
           standalone(SOURCE, DATABASE, "Bookmarks", {
             icon: { emoji: "📌", type: "emoji" },
           }),
-          standalone(SECOND_SOURCE, SECOND_DATABASE, "Videos"),
+          standalone(SECOND_SOURCE, SECOND_DATABASE, "Videos", {
+            icon: {
+              external: { url: "https://cdn.example.com/icon.png" },
+              type: "external",
+            },
+          }),
         ])
       );
       const discovery = discoverNotionDatabases(TOKEN);

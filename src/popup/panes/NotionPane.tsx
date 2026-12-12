@@ -335,7 +335,7 @@ export function NotionPane({
       requestHeadingFocus();
     }
   }, [requestHeadingFocus, saved]);
-  const { deciding, preparingDestinations } = clip;
+  const { deciding } = clip;
   const { screen } = view;
   useEffect(() => {
     const heading = headingRef.current;
@@ -343,7 +343,7 @@ export function NotionPane({
       focusedHeading.current = headingFocus;
       headingFocusTarget(heading).focus();
     }
-  }, [deciding, headingFocus, isActive, local, preparingDestinations, screen]);
+  }, [deciding, headingFocus, isActive, local, screen]);
   useEffect(() => {
     const title = titleRef.current;
     if (!(isActive && titleFocusPending.current && title)) {
@@ -352,7 +352,7 @@ export function NotionPane({
     titleFocusPending.current = false;
     title.focus();
     title.setSelectionRange(title.value.length, title.value.length);
-  }, [clipIntent, isActive, preparingDestinations, view]);
+  }, [clipIntent, isActive, view]);
   useEffect(() => {
     if (isActive && !formId && returnFocus) {
       (
@@ -363,10 +363,10 @@ export function NotionPane({
     }
   }, [formId, isActive, returnFocus]);
 
-  if (preparingDestinations) {
-    return <ProgressStatus label={t("notionPane.loading")} standalone />;
-  }
   if (view.screen === "list") {
+    if (initialForm) {
+      return <ProgressStatus label={t("notionPane.loading")} standalone />;
+    }
     return (
       <NotionFormList
         comparisonFailed={clip.comparisonFailed}

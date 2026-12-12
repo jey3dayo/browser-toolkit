@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
 import { resetNotionDiscovery } from "@/background/notion_cached_reads";
+import { notionDigest } from "@/background/notion_digest";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
+import { NOTION_CACHE_KEY } from "@/schemas/notion_cache";
+import { notionDestinationId } from "@/utils/notion_destination";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 import { startNotionRequestClock } from "../helpers/notionRequests";
 
@@ -330,12 +333,13 @@ describe("Notion form editing during a rate limit", () => {
 describe("Notion cache lifetimes", () => {
   it.each([
     { icon: { emoji: "📌", type: "emoji" }, kept: true },
+    { icon: { emoji: "👩🏽‍💻", type: "emoji" }, kept: true },
     {
       icon: {
         external: { url: "https://cdn.example.com/icon.png" },
         type: "external",
       },
-      kept: true,
+      kept: false,
     },
     {
       icon: {
@@ -346,22 +350,15 @@ describe("Notion cache lifetimes", () => {
     },
     { icon: null, kept: false },
     { icon: undefined, kept: false },
+    { icon: { emoji: "📌", type: "custom_emoji" }, kept: false },
+    { icon: { emoji: " \t", type: "emoji" }, kept: false },
+    { icon: { emoji: "pin", type: "emoji" }, kept: false },
     {
-      icon: {
-        external: { url: "https://localhost/icon.png" },
-        type: "external",
-      },
-      kept: false,
-    },
-    {
-      icon: {
-        external: { url: "http://cdn.example.com/icon.png" },
-        type: "external",
-      },
+      icon: { emoji: `📌${"\u200d📌".repeat(16)}`, type: "emoji" },
       kept: false,
     },
   ])(
-    "returns and caches only supported destination icons ($icon)",
+    "preserves only a valid destination emoji through a cache hit ($icon)",
     async ({ icon, kept }) => {
       answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", icon);
       const result = {
@@ -382,6 +379,23 @@ describe("Notion cache lifetimes", () => {
       expect(sent()).toEqual([GET_DATABASE]);
     }
   );
+
+  it("reads a cached destination created before icons were stored", async () => {
+    const option = { ...DESTINATION, label: "Bookmarks" };
+    persisted[NOTION_CACHE_KEY] = {
+      connection: await notionDigest(["notion-cache", TOKEN]),
+      destinations: {
+        [notionDestinationId(DESTINATION)]: { fetchedAt: START, option },
+      },
+      schemas: {},
+    };
+
+    expect(await send(NAMES)).toStrictEqual({
+      type: "Success",
+      value: [{ ...option, connectionId: expect.any(String) }],
+    });
+    expect(sent()).toEqual([]);
+  });
 
   it("answers a schema lookup from the cache for five minutes unless a refresh is asked for", async () => {
     const first = await send(SCHEMA);

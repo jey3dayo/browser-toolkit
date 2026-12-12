@@ -57,17 +57,6 @@ export const storyImages = {
 
 export const STORY_BROKEN_IMAGE = "https://images.example.com/broken.jpg";
 
-const heldStoryImages = new Map<string, (image: HTMLImageElement) => void>();
-
-export function holdStoryImage(url: string) {
-  return {
-    image: new Promise<HTMLImageElement>((resolve) => {
-      heldStoryImages.set(url, resolve);
-    }),
-    release: () => heldStoryImages.delete(url),
-  };
-}
-
 function localStoryImage(url: string): string {
   if (new URL(url, window.location.href).hostname !== "images.example.com") {
     return url;
@@ -81,11 +70,6 @@ function stubStoryImageHost(): void {
   const { setAttribute } = prototype;
   const source = Object.getOwnPropertyDescriptor(prototype, "src");
   prototype.setAttribute = function setStoryImage(name: string, value: string) {
-    const hold = name === "src" && heldStoryImages.get(value);
-    if (hold) {
-      hold(this);
-      return;
-    }
     setAttribute.call(
       this,
       name,
@@ -99,11 +83,6 @@ function stubStoryImageHost(): void {
       enumerable: true,
       get,
       set(value: string) {
-        const hold = heldStoryImages.get(value);
-        if (hold) {
-          hold(this);
-          return;
-        }
         set.call(this, localStoryImage(value));
       },
     });

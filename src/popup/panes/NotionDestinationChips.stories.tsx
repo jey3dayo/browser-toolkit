@@ -27,11 +27,6 @@ import {
   type NotionForm,
   NotionRequestSchema,
 } from "@/schemas/notion";
-import {
-  holdStoryImage,
-  STORY_BROKEN_IMAGE,
-  storyImages,
-} from "./notionClipStoryFixtures";
 
 const DATABASE = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
 const CONNECTION_ID = "a".repeat(64);
@@ -43,6 +38,11 @@ const WEB_CLIPS_CHIP = /^Web Clips/u;
 const WEB_CLIPS_ROW = /^「Web Clips/u;
 const INBOX_LABEL = /^Inbox/u;
 const HELD_BODY = ".notion-clip-body[data-held]";
+const ICON = ".notion-destination-icon";
+const PIN = {
+  emoji: "📌",
+  type: "emoji",
+} satisfies NotionDatabaseOption["icon"];
 
 function opacityOf(element: Element): number {
   return Number(getComputedStyle(element).opacity);
@@ -57,12 +57,6 @@ type Destination = { id: string } & Pick<
   NotionDatabaseOption,
   "icon" | "label" | "parentLabel"
 >;
-
-const ICON_SELECTOR = ".notion-destination-icon";
-const EXTERNAL_ICON = {
-  external: { url: storyImages["site-icon"] },
-  type: "external",
-} satisfies NotionDatabaseOption["icon"];
 
 const schemaGate = { delayMs: 0 };
 
@@ -153,10 +147,9 @@ function createChipRuntime({
           )
         );
       case "notionGetDatabaseSchema": {
-        const { databaseId, dataSourceId } = request.output;
         const schema: NotionDatabaseSchema = {
-          databaseId,
-          dataSourceId,
+          databaseId: request.output.databaseId,
+          dataSourceId: request.output.dataSourceId,
           properties: [{ id: "title", name: "名前", type: "title" }],
         };
         return new Promise((resolve) => {
@@ -429,46 +422,39 @@ export const Keyboard: Story = {
   },
 };
 
-const LONG_DESTINATIONS: Destination[] = [
-  { ...destination(1, LONG_NAME), icon: { emoji: "📌", type: "emoji" } },
-  { ...destination(2, `${LONG_NAME}（予備）`), icon: EXTERNAL_ICON },
-  {
-    ...destination(3, "Web Clips"),
-    icon: { external: { url: STORY_BROKEN_IMAGE }, type: "external" },
-  },
-];
-
 export const LongNames: Story = {
   args: storyArgs(
-    createChipRuntime({ destinations: LONG_DESTINATIONS, lastFormIndex: 0 })
+    createChipRuntime({
+      destinations: [
+        { ...destination(1, LONG_NAME), icon: PIN },
+        destination(2, `${LONG_NAME}（予備）`),
+        destination(3, "Web Clips"),
+      ],
+      lastFormIndex: 0,
+    })
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const group = await canvas.findByRole("group", { name: CHIP_GROUP });
     const row = group.closest<HTMLElement>(".notion-destination-chips");
-    const chips = await waitFor(() => {
-      const buttons = within(group).getAllByRole("button");
-      expect(buttons).toHaveLength(LONG_DESTINATIONS.length);
-      return buttons;
-    });
-    await expect(chips[0].querySelector(ICON_SELECTOR)).toHaveTextContent("📌");
+    const chips = within(group).getAllByRole("button");
+    const icon = required(chips[0].querySelector(ICON), "destination emoji");
+    await expect(icon).toHaveTextContent(PIN.emoji);
+    await expect(icon).toHaveAttribute("aria-hidden", "true");
+    await expect(icon).toBe(chips[0].firstChild);
     await expect(chips[0]).toHaveAccessibleName(
       `${LONG_NAME} · リンクのみ · タイトルに元 URL`
     );
-    const image = await waitFor(() =>
-      required(
-        chips[1].querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),
-        "destination image"
-      )
-    );
-    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
-    const imageRect = image.getBoundingClientRect();
-    await expect(imageRect.width).toBe(
-      chips[1].getBoundingClientRect().height / 2
-    );
-    await expect(imageRect.height).toBe(imageRect.width);
-    await waitFor(() =>
-      expect(chips[2].querySelector(ICON_SELECTOR)).not.toBeInTheDocument()
+    await expect(chips[1].querySelector(ICON)).not.toBeInTheDocument();
+    await expect(
+      canvas.getByRole("heading", { level: 1 }).querySelector(ICON)
+    ).not.toBeInTheDocument();
+    const chipHeight = chips[0].getBoundingClientRect().height;
+    await expect(icon.getBoundingClientRect().height).toBe(chipHeight / 2);
+    await expect(chips[1].getBoundingClientRect().height).toBe(chipHeight);
+    await expect(chips[0]).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining(LONG_NAME)
     );
     await expect(chips[0]).toHaveAttribute(
       "title",
@@ -480,12 +466,6 @@ export const LongNames: Story = {
     );
     await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
     await expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
-    const tail = required(
-      chips[1].querySelector(".notion-destination-chip-keep > span"),
-      "destination name suffix"
-    );
-    await expect(tail).toHaveTextContent("（予備）");
-    await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth);
     const root = canvasElement.ownerDocument.documentElement;
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
     const rowRight = (row?.getBoundingClientRect().right ?? 0) + 1;
@@ -497,154 +477,26 @@ export const LongNames: Story = {
     const gear = canvas
       .getByRole("button", { name: "このフォームを編集" })
       .getBoundingClientRect();
-    const other = canvas
-      .getByRole("button", { name: OTHER })
-      .getBoundingClientRect();
+    const otherButton = canvas.getByRole("button", { name: OTHER });
+    const other = otherButton.getBoundingClientRect();
     await expect(other.top).toBeGreaterThanOrEqual(first.bottom);
     await expect(gear.top).toBeLessThan(first.bottom);
     await expect(gear.bottom).toBeGreaterThan(first.top);
     await expect(gear.right).toBeLessThanOrEqual(rowRight);
 
-    const widths = chips.map((chip) => getComputedStyle(chip).width);
-    const tops = chips.map((chip) => chip.offsetTop);
+    const positions = () =>
+      [...within(group).getAllByRole("button"), otherButton].map((button) => {
+        const { top, width } = button.getBoundingClientRect();
+        return { top, width };
+      });
+    const beforeSelection = positions();
     await userEvent.click(chips[1]);
     await waitFor(() =>
       expect(chips[1]).toHaveAttribute("aria-pressed", "true")
     );
-    await expect(chips.map((chip) => getComputedStyle(chip).width)).toEqual(
-      widths
-    );
-    await expect(chips.map((chip) => chip.offsetTop)).toEqual(tops);
+    await expect(positions()).toEqual(beforeSelection);
   },
 };
-
-export const LongNamesDark: Story = {
-  ...LongNames,
-  args: storyArgs(
-    createChipRuntime({ destinations: LONG_DESTINATIONS, lastFormIndex: 0 })
-  ),
-  globals: { theme: "dark" },
-};
-
-function destinationGeometry(element: HTMLElement) {
-  const { left, top, width } = element.getBoundingClientRect();
-  return { left, top, width };
-}
-
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => resolve());
-    });
-  });
-}
-
-function delayedDestinationIcon(
-  chips: boolean,
-  outcome: "success" | "error" | "timeout"
-): Story {
-  const url = `https://images.example.com/held-${chips ? "chips" : "heading"}-${outcome}.png`;
-  const first = {
-    ...destination(1, "Web Clips"),
-    icon: { external: { url }, type: "external" },
-  } satisfies Destination;
-  const destinations = chips ? [first, destination(2, "読書ログ")] : [first];
-  return {
-    args: storyArgs(createChipRuntime({ destinations, lastFormIndex: 0 })),
-    play: async ({ canvasElement, mount }) => {
-      const held = holdStoryImage(url);
-      try {
-        const canvas = await mount();
-        const image = await held.image;
-        await nextPaint();
-        await expect(canvas.getByText("読み込み中")).toBeVisible();
-        await expect(canvas.queryByRole("form")).not.toBeInTheDocument();
-        await expect(
-          canvas.queryByRole("group", { name: CHIP_GROUP })
-        ).not.toBeInTheDocument();
-        if (outcome === "success") {
-          held.release();
-          image.src = url;
-        } else if (outcome === "error") {
-          image.dispatchEvent(new Event("error"));
-        }
-        const form = await canvas.findByRole(
-          "form",
-          { name: first.label },
-          { timeout: 2000 }
-        );
-        const heading = canvas.getByRole("heading", {
-          level: 1,
-          name: first.label,
-        });
-        await expect(form).toHaveAttribute("aria-labelledby", heading.id);
-        const buttons = chips ? await fittedChips(canvasElement) : [];
-        const input = within(form).getByRole("textbox", { name: "名前" });
-        await waitFor(() => expect(input).toHaveFocus());
-        const layout = () => ({
-          buttons: buttons.map((button) => ({
-            geometry: destinationGeometry(button),
-            pressed: button.getAttribute("aria-pressed"),
-          })),
-          heading: destinationGeometry(heading),
-          input: destinationGeometry(input),
-        });
-        const before = layout();
-        if (outcome === "success") {
-          await waitFor(() => {
-            const visible = required(
-              canvasElement.querySelector<HTMLImageElement>(
-                `img${ICON_SELECTOR}`
-              ),
-              "destination image"
-            );
-            expect(visible.naturalWidth).toBeGreaterThan(0);
-          });
-        } else {
-          await expect(canvasElement.querySelector(ICON_SELECTOR)).toBeNull();
-        }
-        await userEvent.keyboard("{End} 編集中");
-        image.dispatchEvent(new Event("load"));
-        await nextPaint();
-        await expect(layout()).toEqual(before);
-        await expect(input).toHaveFocus();
-        await expect(input).toHaveValue("LAGAVULIN 8年 編集中");
-        await expect(canvas.getByRole("form", { name: first.label })).toBe(
-          form
-        );
-      } finally {
-        held.release();
-      }
-    },
-  };
-}
-
-async function fittedChips(canvasElement: HTMLElement) {
-  const canvas = within(canvasElement);
-  const group = await canvas.findByRole("group", { name: CHIP_GROUP });
-  const row = required(
-    group.closest<HTMLElement>(".notion-destination-chip-list"),
-    "destination chip row"
-  );
-  const buttons = [
-    ...within(group).getAllByRole("button"),
-    canvas.getByRole("button", { name: OTHER }),
-  ];
-  const gap = Number.parseFloat(getComputedStyle(row).columnGap);
-  const width = buttons.reduce(
-    (fit, button) => fit + button.getBoundingClientRect().width,
-    gap * (buttons.length - 1)
-  );
-  row.style.maxInlineSize = `${Math.ceil(width)}px`;
-  await expect(new Set(buttons.map((button) => button.offsetTop)).size).toBe(1);
-  await expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
-  return buttons;
-}
-
-export const DelayedChipIconSuccess = delayedDestinationIcon(true, "success");
-export const DelayedChipIconFailure = delayedDestinationIcon(true, "error");
-export const ChipIconTimeout = delayedDestinationIcon(true, "timeout");
-export const DelayedHeadingIconFailure = delayedDestinationIcon(false, "error");
 
 export const Dark: Story = {
   args: storyArgs(
@@ -700,14 +552,11 @@ export const SameNames: Story = {
       expect.stringMatching(INBOX_LABEL)
     );
     await expect(chips[2]).not.toHaveAttribute("title");
-    const label = required(
-      chips[0]?.querySelector(".notion-destination-chip-label"),
-      "chip label"
-    );
-    const keep = required(
-      chips[0]?.querySelector(".notion-destination-chip-keep"),
-      "chip suffix"
-    );
+    const label = chips[0]?.querySelector(".notion-destination-chip-label");
+    const keep = chips[0]?.querySelector(".notion-destination-chip-keep");
+    if (!(label && keep)) {
+      throw new Error("chip parts missing");
+    }
     await expect(
       Math.abs(
         keep.getBoundingClientRect().left - label.getBoundingClientRect().right
@@ -767,30 +616,23 @@ export const MoreFormsThanChips: Story = {
 export const SingleForm: Story = {
   args: storyArgs(
     createChipRuntime({
-      destinations: [{ ...destination(1, "Web Clips"), icon: EXTERNAL_ICON }],
+      destinations: [{ ...destination(1, "Web Clips"), icon: PIN }],
       lastFormIndex: 0,
     })
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const headingQuery = {
+    const heading = await canvas.findByRole("heading", {
       level: 1,
       name: "Web Clips",
-    };
-    const heading = await waitFor(() => {
-      const visible = canvas.getByRole("heading", headingQuery);
-      expect(visible.getBoundingClientRect().width).toBeGreaterThan(1);
-      return visible;
     });
     await expect(heading).toBeVisible();
-    const image = await waitFor(() =>
-      required(
-        heading.querySelector<HTMLImageElement>(`img${ICON_SELECTOR}`),
-        "destination heading image"
-      )
-    );
-    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
-    await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+    const icon = heading.querySelector(ICON);
+    await expect(icon).toHaveTextContent(PIN.emoji);
+    await expect(icon).toHaveAttribute("aria-hidden", "true");
+    await expect(icon).toBe(heading.firstChild);
+    await expect(heading).toHaveAccessibleName("Web Clips");
     await expect(
       canvas.queryByRole("group", { name: CHIP_GROUP })
     ).not.toBeInTheDocument();
@@ -804,10 +646,12 @@ export const SingleForm: Story = {
     await expect(switchDestination).toBeVisible();
     await userEvent.click(switchDestination);
     const row = await canvas.findByRole("button", { name: WEB_CLIPS_ROW });
-    await expect(row.querySelector(ICON_SELECTOR)).not.toBeInTheDocument();
+    await expect(row.querySelector(ICON)).not.toBeInTheDocument();
     await userEvent.click(row);
-    await waitFor(() =>
-      expect(canvas.getByRole("heading", headingQuery)).toHaveFocus()
-    );
+    const reopened = await canvas.findByRole("heading", {
+      level: 1,
+      name: "Web Clips",
+    });
+    await waitFor(() => expect(reopened).toHaveFocus());
   },
 };

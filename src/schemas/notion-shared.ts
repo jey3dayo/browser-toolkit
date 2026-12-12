@@ -10,13 +10,16 @@ import {
   optional,
   picklist,
   pipe,
+  regex,
   string,
   toLowerCase,
   uuid,
-  variant,
 } from "valibot";
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
+const NOTION_EMOJI_LIMIT = 32;
+const DESTINATION_EMOJI =
+  /^(?:\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\u{1F3F4}[\u{E0061}-\u{E007A}]{2,6}\u{E007F})$/u;
 
 export const NOTION_TEXT_LIMIT = 2000;
 
@@ -105,13 +108,14 @@ export const NotionExternalFileUrlSchema = pipe(
   })
 );
 
-export const NotionDestinationIconSchema = variant("type", [
-  object({ emoji: pipe(NotionTextSchema, nonEmpty()), type: literal("emoji") }),
-  object({
-    external: object({ url: NotionExternalFileUrlSchema }),
-    type: literal("external"),
-  }),
-]);
+export const NotionDestinationIconSchema = object({
+  emoji: pipe(
+    string(),
+    maxLength(NOTION_EMOJI_LIMIT),
+    regex(DESTINATION_EMOJI)
+  ),
+  type: literal("emoji"),
+});
 export type NotionDestinationIcon = InferOutput<
   typeof NotionDestinationIconSchema
 >;

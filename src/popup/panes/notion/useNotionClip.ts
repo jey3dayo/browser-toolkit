@@ -35,7 +35,6 @@ import { useNotionChips } from "@/popup/panes/notion/useNotionChips";
 import { useNotionClipContent } from "@/popup/panes/notion/useNotionClipContent";
 import { useNotionClipEdits } from "@/popup/panes/notion/useNotionClipEdits";
 import { useNotionClipRefresh } from "@/popup/panes/notion/useNotionClipRefresh";
-import { usePreparedNotionDestinations } from "@/popup/panes/notion/useNotionDestinationImages";
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -122,21 +121,10 @@ export function useNotionClip(
         local,
       })
     : undefined;
-  const destinationId = form && notionDestinationId(form);
-  const destination = destinationId
-    ? destinations.options?.get(destinationId)
+  const destination = form
+    ? destinations.options?.get(notionDestinationId(form))
     : undefined;
   const destinationLoading = local.status === "loading" || destinations.loading;
-  const presentation = usePreparedNotionDestinations({
-    baseOptions: destinations.options,
-    chips: chipView.chips,
-    destination,
-    destinationId,
-    destinationLoading,
-    initialForm: Boolean(initialForm),
-    options: chipView.options,
-    screen: view.screen,
-  });
   const latest = currentForm({ formId: form?.id, local });
   const stale = Boolean(
     form && local.status === "ready" && latest?.revision !== form.revision
@@ -176,7 +164,6 @@ export function useNotionClip(
       if (pickAgain) {
         remembered.current = undefined;
       }
-      const target = pickAgain ? undefined : (remembered.current ?? held);
       const resumed = Boolean(remembered.current);
       serial.current += 1;
       const request = serial.current;
@@ -189,7 +176,7 @@ export function useNotionClip(
         selected,
         clipTabId,
         isCurrent,
-        target
+        remembered.current ?? (pickAgain ? undefined : held)
       );
       if (!(isCurrent() && result)) {
         return;
@@ -462,7 +449,7 @@ export function useNotionClip(
     back,
     canSave: Boolean(saveConnection),
     changeInput,
-    chipView: { ...chipView, options: presentation.options },
+    chipView,
     comparisonFailed,
     comparisons,
     content: contentView,
@@ -471,7 +458,7 @@ export function useNotionClip(
       deciding &&
       local.status === "ready" &&
       (step === "clip" || (step === "wait" && !destinations.error)),
-    destination: presentation.destination,
+    destination,
     destinationLoading,
     destinations,
     dirty:
@@ -484,7 +471,6 @@ export function useNotionClip(
     loadSelection,
     local,
     overwrite,
-    preparingDestinations: presentation.preparing,
     refreshForm,
     reselect,
     restart,
