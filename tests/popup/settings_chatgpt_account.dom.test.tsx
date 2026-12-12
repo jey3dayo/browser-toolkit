@@ -1,9 +1,9 @@
 import { Result } from "@praha/byethrow";
-import { act, createElement } from "react";
+import { act, createElement, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SettingsPane } from "@/popup/panes/SettingsPane";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";
-import { SettingsProviderSection } from "@/popup/panes/settings/SettingsProviderSection";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
 import { flush } from "../helpers/async";
@@ -338,7 +338,10 @@ describe("SettingsChatGptAccountSection", () => {
       query(container, "chatgpt-test").click();
       await flush(setTimeout);
     });
-    expect(bg.sent).toContainEqual({ action: "testAiToken" });
+    expect(bg.sent).toContainEqual({
+      action: "testAiToken",
+      provider: "chatgpt",
+    });
     expect(props.notify.success).toHaveBeenCalledWith("トークンOK");
   });
 
@@ -401,7 +404,7 @@ describe("SettingsChatGptAccountSection", () => {
   });
 });
 
-describe("SettingsProviderSection with chatgpt", () => {
+describe("SettingsPane switching to ChatGPT", () => {
   afterEach(async () => {
     await act(async () => {
       for (const root of mountedRoots.splice(0)) {
@@ -412,22 +415,33 @@ describe("SettingsProviderSection with chatgpt", () => {
     document.body.innerHTML = "";
   });
 
-  it("chatgpt 選択時は token を空にし、トークン key を読まない", async () => {
+  it("ChatGPT への切替時は API トークンを隠し、保存まで接続テストを止める", async () => {
     const storageLocalGet = vi.fn(async () =>
-      Result.succeed({ openaiApiToken: "sk-existing" })
+      Result.succeed({ openaiApiToken: "dummy-openai" })
     );
-    const setToken = vi.fn();
-    const container = await render(
-      createElement(SettingsProviderSection, {
-        provider: "openai",
-        runtime: buildRuntime({ storageLocalGet }),
-        saveModel: async () => undefined,
-        saveProvider: async () => undefined,
-        setModel: vi.fn(),
-        setProvider: vi.fn(),
-        setToken,
+    const save = Promise.withResolvers<Result.Result<void, string>>();
+    const bg = backgroundFor({
+      authState: () =>
+        Result.succeed({ email: null, errorMessage: null, status: "signedIn" }),
+    });
+    const props = buildProps(
+      buildRuntime({
+        sendMessageToBackground: bg.send,
+        storageLocalGet,
+        storageLocalSet: () => save.promise,
       })
     );
+    const container = await render(
+      createElement(SettingsPane, {
+        ...props,
+        tokenInputRef: createRef<HTMLInputElement>(),
+      })
+    );
+    const token = container.querySelector<HTMLInputElement>(
+      '[data-testid="ai-token"]'
+    );
+    expect(token?.value).toBe("dummy-openai");
+    storageLocalGet.mockClear();
     const radio = container.querySelector<HTMLElement>(
       'input[type="radio"][value="chatgpt"]'
     );
@@ -436,9 +450,15 @@ describe("SettingsProviderSection with chatgpt", () => {
       radio?.click();
       await flush(setTimeout);
     });
-    expect(setToken).toHaveBeenCalledWith("");
-    expect(setToken).not.toHaveBeenCalledWith("sk-existing");
+    expect(container.querySelector('[data-testid="ai-token"]')).toBeNull();
     expect(storageLocalGet).not.toHaveBeenCalled();
+    expect(query(container, "chatgpt-test").disabled).toBe(true);
+
+    await act(async () => {
+      save.resolve(Result.succeed());
+      await flush(setTimeout);
+    });
+    expect(query(container, "chatgpt-test").disabled).toBe(false);
   });
 });
 

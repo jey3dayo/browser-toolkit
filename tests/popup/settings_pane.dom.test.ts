@@ -31,6 +31,14 @@ describe("popup Settings pane", () => {
   let dom: JSDOM;
   let chromeStub: PopupChromeStub;
 
+  function aiControl<T extends HTMLElement>(selector: string): T {
+    const element = dom.window.document.querySelector<T>(selector);
+    if (!element) {
+      throw new Error(`missing settings control: ${selector}`);
+    }
+    return element;
+  }
+
   beforeEach(async () => {
     vi.resetModules();
 
@@ -412,13 +420,10 @@ describe("popup Settings pane", () => {
     });
 
     expect(chromeStub.storage.local.set).toHaveBeenCalledWith(
-      expect.objectContaining({ aiProvider: "anthropic" }),
-      expect.any(Function)
-    );
-    expect(chromeStub.storage.local.set).toHaveBeenCalledWith(
-      expect.objectContaining({
+      {
         aiModel: ANTHROPIC_MODELS.CLAUDE_SONNET_5,
-      }),
+        aiProvider: "anthropic",
+      },
       expect.any(Function)
     );
 
@@ -442,6 +447,133 @@ describe("popup Settings pane", () => {
     );
     expect(modelSelect?.textContent).toContain(DEFAULT_OPENAI_MODEL);
   });
+
+  it("keeps token actions disabled until the latest provider has loaded and saved", async () => {
+    const anthropic = aiControl<HTMLInputElement>(
+      'input[name="aiProvider"][value="anthropic"]'
+    );
+    const zai = aiControl<HTMLInputElement>(
+      'input[name="aiProvider"][value="zai"]'
+    );
+    const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+    const save = aiControl<HTMLButtonElement>('[data-testid="token-save"]');
+    const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    const reads = new Map<string, (items: unknown) => void>();
+    const writes: (() => void)[] = [];
+    chromeStub.storage.local.get.mockImplementation(
+      (keys: string[], callback: (items: unknown) => void) => {
+        reads.set(keys.join(","), callback);
+      }
+    );
+    chromeStub.storage.local.set.mockImplementation(
+      (_items: unknown, callback: () => void) => {
+        writes.push(callback);
+      }
+    );
+    chromeStub.runtime.sendMessage.mockClear();
+
+    await act(async () => anthropic.click());
+    expect(token.value).toBe("");
+    expect(save.disabled).toBe(true);
+    expect(test.disabled).toBe(true);
+    await act(async () => {
+      save.click();
+      test.click();
+      zai.click();
+      await flush(dom.window);
+    });
+    await act(async () =>
+      reads.get("zaiApiToken")?.({ zaiApiToken: "dummy-zai" })
+    );
+    expect(zai.checked).toBe(true);
+    expect(token.value).toBe("");
+    expect(save.disabled).toBe(true);
+    expect(test.disabled).toBe(true);
+    expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => writes[0]?.());
+    await act(async () =>
+      reads.get("anthropicApiToken")?.({ anthropicApiToken: "dummy-stale" })
+    );
+    expect(writes).toHaveLength(1);
+    expect(zai.checked).toBe(true);
+    expect(token.value).toBe("dummy-zai");
+    expect(save.disabled).toBe(false);
+    await act(async () => test.click());
+    expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
+      { action: "testAiToken", provider: "zai", token: "dummy-zai" },
+      expect.any(Function)
+    );
+  });
+
+  it.each(["read", "save"])(
+    "restores the previous settings after a provider %s failure and allows retry",
+    async (failure) => {
+      const openai = aiControl<HTMLInputElement>(
+        'input[name="aiProvider"][value="openai"]'
+      );
+      const anthropic = aiControl<HTMLInputElement>(
+        'input[name="aiProvider"][value="anthropic"]'
+      );
+      const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+      const model = aiControl<HTMLButtonElement>('[data-testid="ai-model"]');
+      const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+      const previousModel = model.textContent;
+      chromeStub.storage.local.get.mockImplementation(
+        (_keys: string[], callback: (items: unknown) => void) => {
+          callback({ anthropicApiToken: "dummy-anthropic" });
+        }
+      );
+      if (failure === "read") {
+        chromeStub.storage.local.get.mockImplementationOnce(
+          (_keys: string[], callback: (items: unknown) => void) => {
+            chromeStub.runtime.lastError = { message: "dummy read failure" };
+            callback({});
+            chromeStub.runtime.lastError = null;
+          }
+        );
+      } else {
+        chromeStub.storage.local.set.mockImplementationOnce(
+          (_items: unknown, callback: () => void) => {
+            chromeStub.runtime.lastError = { message: "dummy save failure" };
+            callback();
+            chromeStub.runtime.lastError = null;
+          }
+        );
+      }
+      chromeStub.runtime.sendMessage.mockClear();
+
+      await act(async () => anthropic.click());
+      expect(openai.checked).toBe(true);
+      expect(model.textContent).toBe(previousModel);
+      expect(token.value).toBe("sk-existing");
+      expect(dom.window.document.body.textContent).toContain(
+        failure === "read"
+          ? "トークンを読み込めませんでした"
+          : "プロバイダーとモデルを保存できませんでした"
+      );
+      expect(dom.window.document.body.textContent).toContain(
+        `dummy ${failure} failure`
+      );
+      if (failure === "read") {
+        expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      }
+      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+
+      await act(async () => anthropic.click());
+      expect(anthropic.checked).toBe(true);
+      expect(token.value).toBe("dummy-anthropic");
+      await act(async () => test.click());
+      expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
+        {
+          action: "testAiToken",
+          provider: "anthropic",
+          token: "dummy-anthropic",
+        },
+        expect.any(Function)
+      );
+    }
+  );
 
   it("orders theme options into primary and auto groups", () => {
     const primaryOptions = dom.window.document.querySelector<HTMLElement>(

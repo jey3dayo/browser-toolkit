@@ -227,7 +227,11 @@ export const settings = {
   errors: {
     deleteFailed: "削除に失敗しました",
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
+    providerChanged:
+      "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。",
+    providerSaveFailed: "プロバイダーとモデルを保存できませんでした。",
     saveFailed: "保存に失敗しました",
+    tokenLoadFailed: "切替先のトークンを読み込めませんでした。",
   },
   hideToken: "トークンを隠す",
   model: "モデル",

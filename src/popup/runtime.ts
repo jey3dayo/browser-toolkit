@@ -6,6 +6,7 @@ import type { PaneId, PaneNavigateOptions } from "@/popup/panes";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { createPopupTabs } from "@/popup/runtime_tabs";
 import type { NotionImageSource } from "@/schemas/notion";
+import type { TestAiTokenRequest as RuntimeTestAiTokenRequest } from "@/schemas/runtime_requests";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 
 export type {
@@ -30,17 +31,15 @@ export type SummarizeEventRequest = {
   target: SummaryTarget;
 };
 
-type TestTokenFields = {
-  token?: string;
-};
+export type TestOpenAiTokenRequest = Extract<
+  RuntimeTestAiTokenRequest,
+  { action: "testOpenAiToken" }
+>;
 
-export type TestOpenAiTokenRequest = TestTokenFields & {
-  action: "testOpenAiToken";
-};
-
-export type TestAiTokenRequest = TestTokenFields & {
-  action: "testAiToken";
-};
+export type TestAiTokenRequest = Extract<
+  RuntimeTestAiTokenRequest,
+  { action: "testAiToken" }
+>;
 export type TestAiTokenResponse = Result.Result<void, string>;
 
 type ChatGptAuthStatus = "signedOut" | "pending" | "signedIn" | "failed";

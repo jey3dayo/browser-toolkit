@@ -149,7 +149,7 @@ export function useChatGptAccount(
       const response = await runtime.sendMessageToBackground<
         TestAiTokenRequest,
         unknown
-      >({ action: "testAiToken" });
+      >({ action: "testAiToken", provider: "chatgpt" });
       if (Result.isFailure(response)) {
         notify.error(response.error);
         return;

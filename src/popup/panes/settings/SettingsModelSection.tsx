@@ -3,25 +3,21 @@ import { Fieldset } from "@/components/shared/Fieldset";
 import { Select } from "@/components/shared/Select";
 import { t } from "@/i18n";
 import { SettingsPaneCard } from "@/popup/panes/settings/SettingsPaneLayout";
-import {
-  type AiProvider,
-  normalizeAiModel,
-  type PROVIDER_CONFIGS,
-} from "@/schemas/provider";
+import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsModelSectionProps = {
+  disabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
   model: string;
-  setModel: (value: string) => void;
-  saveModel: (value: string, providerOverride?: AiProvider) => Promise<void>;
+  saveModel: (value: string) => Promise<void>;
 };
 
 export function SettingsModelSection({
+  disabled,
   provider,
   providerConfigs,
   model,
-  setModel,
   saveModel,
 }: SettingsModelSectionProps): React.JSX.Element {
   const handleValueChange = useCallback(
@@ -29,11 +25,9 @@ export function SettingsModelSection({
       if (value === null) {
         return;
       }
-      const normalized = normalizeAiModel(provider, value);
-      setModel(normalized);
-      saveModel(normalized).catch(() => {});
+      saveModel(value).catch(() => {});
     },
-    [provider, setModel, saveModel]
+    [saveModel]
   );
 
   return (
@@ -41,6 +35,7 @@ export function SettingsModelSection({
       <Fieldset legend={t("settings.model")} spacing="stack">
         <Select
           ariaLabel={t("settings.model")}
+          disabled={disabled}
           name="aiModel"
           onValueChange={handleValueChange}
           options={providerConfigs[provider].models.map((option) => ({

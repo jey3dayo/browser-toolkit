@@ -79,8 +79,10 @@ function StatusBody({
 
 function Actions({
   account,
+  disabled,
 }: {
   account: UseChatGptAccount;
+  disabled?: boolean;
 }): React.JSX.Element | null {
   const { auth, opening, busy } = account;
   if (auth === null) {
@@ -93,7 +95,7 @@ function Actions({
       <ButtonRow data-testid="chatgpt-actions">
         <Button
           data-testid="chatgpt-test"
-          disabled={busy}
+          disabled={disabled || busy}
           onClick={runSafely(account.testConnection)}
           type="button"
           variant="ghost"
@@ -102,7 +104,7 @@ function Actions({
         </Button>
         <Button
           data-testid="chatgpt-sign-out"
-          disabled={busy}
+          disabled={disabled || busy}
           onClick={runSafely(account.signOut)}
           type="button"
           variant="danger"
@@ -126,7 +128,7 @@ function Actions({
     <ButtonRow data-testid="chatgpt-actions">
       <Button
         data-testid="chatgpt-sign-in"
-        disabled={opening}
+        disabled={disabled || opening}
         onClick={handleSignIn}
         type="button"
         variant={variant}
@@ -138,7 +140,7 @@ function Actions({
 }
 
 export function SettingsChatGptAccountSection(
-  props: PopupPaneBaseProps
+  props: PopupPaneBaseProps & { disabled?: boolean }
 ): React.JSX.Element {
   const account = useChatGptAccount(props);
 
@@ -159,7 +161,7 @@ export function SettingsChatGptAccountSection(
           </div>
         </div>
       </Fieldset>
-      <Actions account={account} />
+      <Actions account={account} disabled={props.disabled} />
     </SettingsPaneCard>
   );
 }

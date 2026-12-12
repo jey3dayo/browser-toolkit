@@ -1,15 +1,20 @@
 import { Result } from "@praha/byethrow";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getAiProviderTokenKey } from "@/ai/provider-token";
 import { DEFAULT_OPENAI_MODEL } from "@/constants/models";
 import { t } from "@/i18n";
 import { isTestAiTokenResponse } from "@/popup/panes/settings/isTestAiTokenResponse";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import type { TestAiTokenRequest, TestAiTokenResponse } from "@/popup/runtime";
+import type {
+  PopupRuntime,
+  TestAiTokenRequest,
+  TestAiTokenResponse,
+} from "@/popup/runtime";
 import {
   type AiProvider,
   isApiKeyProvider,
   normalizeAiModel,
+  PROVIDER_CONFIGS,
   safeParseAiProvider,
 } from "@/schemas/provider";
 import type { LocalStorageData } from "@/storage/types";
@@ -19,7 +24,9 @@ import { formatErrorLog } from "@/utils/errors";
 
 export type UseSettingsState = {
   provider: AiProvider;
-  setProvider: (value: AiProvider) => void;
+  changeProvider: (value: AiProvider) => Promise<void>;
+  providerSelectionDisabled: boolean;
+  aiControlsDisabled: boolean;
   token: string;
   setToken: (value: string) => void;
   showToken: boolean;
@@ -27,7 +34,6 @@ export type UseSettingsState = {
   customPrompt: string;
   setCustomPrompt: (value: string) => void;
   model: string;
-  setModel: (value: string) => void;
   theme: Theme;
   setTheme: (value: Theme) => void;
   tokenInputId: string;
@@ -37,21 +43,60 @@ export type UseSettingsState = {
   testToken: () => Promise<void>;
   savePrompt: () => Promise<void>;
   clearPrompt: () => Promise<void>;
-  saveModel: (value: string, providerOverride?: AiProvider) => Promise<void>;
-  saveProvider: (value: AiProvider) => Promise<void>;
+  saveModel: (value: string) => Promise<void>;
   saveTheme: (value: Theme) => Promise<void>;
 };
 
+type ProviderChange = {
+  phase: "loading" | "saving";
+  provider: AiProvider;
+};
+
+async function loadProviderToken(
+  runtime: PopupRuntime,
+  provider: AiProvider
+): Result.ResultAsync<string, string> {
+  if (!isApiKeyProvider(provider)) {
+    return Result.succeed("");
+  }
+  const key = getAiProviderTokenKey(provider);
+  const loaded = await runtime.storageLocalGet([key]);
+  if (Result.isFailure(loaded)) {
+    return loaded;
+  }
+  const value = loaded.value[key];
+  return Result.succeed(typeof value === "string" ? value : "");
+}
+
 export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const { runtime, notify } = params;
-  const [provider, setProvider] = useState<AiProvider>("openai");
-  const [token, setToken] = useState("");
+  const [{ provider, model, token }, setAiSettings] = useState<{
+    provider: AiProvider;
+    model: string;
+    token: string;
+  }>({
+    model: DEFAULT_OPENAI_MODEL,
+    provider: "openai",
+    token: "",
+  });
   const [showToken, setShowToken] = useState(false);
   const [customPrompt, setCustomPrompt] = useState("");
-  const [model, setModel] = useState<string>(DEFAULT_OPENAI_MODEL);
   const [theme, setTheme] = useState<Theme>("auto");
+  const [loadedRuntime, setLoadedRuntime] = useState<typeof runtime | null>(
+    null
+  );
+  const loadingSettings = loadedRuntime !== runtime;
+  const [providerChange, setProviderChange] = useState<ProviderChange | null>(
+    null
+  );
+  const currentChange = useRef<ProviderChange | null>(null);
   const tokenInputId = useId();
   const promptInputId = useId();
+
+  const updateProviderChange = (change: ProviderChange | null): void => {
+    currentChange.current = change;
+    setProviderChange(change);
+  };
 
   const saveLocalString = async (
     key: keyof LocalStorageData,
@@ -100,20 +145,21 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       }
       const raw: Partial<LocalStorageData> = loaded.value;
 
-      const providerValue = raw.aiProvider ?? "openai";
-      const resolvedProvider = safeParseAiProvider(providerValue) ?? "openai";
-      setProvider(resolvedProvider);
+      const resolvedProvider = safeParseAiProvider(raw.aiProvider) ?? "openai";
 
       const tokenValue = isApiKeyProvider(resolvedProvider)
         ? raw[getAiProviderTokenKey(resolvedProvider)]
         : undefined;
-      setToken(typeof tokenValue === "string" ? tokenValue : "");
+      setAiSettings({
+        model: normalizeAiModel(
+          resolvedProvider,
+          raw.aiModel ?? raw.openaiModel
+        ),
+        provider: resolvedProvider,
+        token: typeof tokenValue === "string" ? tokenValue : "",
+      });
 
       setCustomPrompt(raw.aiCustomPrompt ?? raw.openaiCustomPrompt ?? "");
-
-      const modelValue = raw.aiModel ?? raw.openaiModel;
-      const resolvedModel = normalizeAiModel(resolvedProvider, modelValue);
-      setModel(resolvedModel);
 
       const resolvedTheme: Theme = isTheme(raw.theme) ? raw.theme : "auto";
       setTheme(resolvedTheme);
@@ -131,15 +177,89 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       } catch {}
     };
 
-    loadSettings().catch(reportLoadFailure);
+    loadSettings()
+      .catch(reportLoadFailure)
+      .finally(() => {
+        if (!cancelled) {
+          setProviderChange(null);
+          setLoadedRuntime(runtime);
+        }
+      });
 
     return () => {
       cancelled = true;
+      currentChange.current = null;
     };
   }, [runtime]);
 
+  const changeProvider = async (nextProvider: AiProvider): Promise<void> => {
+    if (loadingSettings || currentChange.current?.phase === "saving") {
+      return;
+    }
+    if (nextProvider === provider) {
+      updateProviderChange(null);
+      return;
+    }
+
+    const loading: ProviderChange = {
+      phase: "loading",
+      provider: nextProvider,
+    };
+    updateProviderChange(loading);
+    setShowToken(false);
+
+    const loaded = await loadProviderToken(runtime, nextProvider).catch(() =>
+      Result.fail(undefined)
+    );
+    if (currentChange.current !== loading) {
+      return;
+    }
+    if (Result.isFailure(loaded)) {
+      updateProviderChange(null);
+      notify.error({
+        description: loaded.error,
+        title: t("settings.errors.tokenLoadFailed"),
+      });
+      return;
+    }
+
+    const saving: ProviderChange = { ...loading, phase: "saving" };
+    updateProviderChange(saving);
+    const nextModel = PROVIDER_CONFIGS[nextProvider].defaultModel;
+    const saved = await runtime
+      .storageLocalSet({ aiModel: nextModel, aiProvider: nextProvider })
+      .catch(() => Result.fail(undefined));
+    if (currentChange.current !== saving) {
+      return;
+    }
+    if (Result.isSuccess(saved)) {
+      setAiSettings({
+        model: nextModel,
+        provider: nextProvider,
+        token: loaded.value,
+      });
+    } else {
+      notify.error({
+        description: saved.error,
+        title: t("settings.errors.providerSaveFailed"),
+      });
+    }
+    updateProviderChange(null);
+  };
+
+  const setToken = (value: string): void => {
+    if (loadingSettings || currentChange.current) {
+      return;
+    }
+    setAiSettings((previous) => ({ ...previous, token: value }));
+  };
+
   const saveToken = async (): Promise<void> => {
-    if (!isApiKeyProvider(provider)) {
+    if (
+      loadingSettings ||
+      currentChange.current ||
+      !isApiKeyProvider(provider)
+    ) {
       return;
     }
     const tokenKey = getAiProviderTokenKey(provider);
@@ -147,14 +267,27 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   const clearToken = async (): Promise<void> => {
-    if (!isApiKeyProvider(provider)) {
+    if (
+      loadingSettings ||
+      currentChange.current ||
+      !isApiKeyProvider(provider)
+    ) {
       return;
     }
     const tokenKey = getAiProviderTokenKey(provider);
-    await clearLocalString(tokenKey, () => setToken(""));
+    await clearLocalString(tokenKey, () =>
+      setAiSettings((previous) =>
+        previous.provider === provider && previous.token === token
+          ? { ...previous, token: "" }
+          : previous
+      )
+    );
   };
 
   const testToken = async (): Promise<void> => {
+    if (loadingSettings || currentChange.current) {
+      return;
+    }
     const tokenOverride =
       isApiKeyProvider(provider) && token.trim() ? token.trim() : undefined;
     const responseUnknown = await runtime.sendMessageToBackground<
@@ -162,6 +295,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       unknown
     >({
       action: "testAiToken",
+      provider,
       token: tokenOverride,
     });
 
@@ -194,19 +328,14 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     );
   };
 
-  const saveModel = async (
-    value: string,
-    providerOverride?: AiProvider
-  ): Promise<void> => {
-    const normalized = normalizeAiModel(providerOverride ?? provider, value);
+  const saveModel = async (value: string): Promise<void> => {
+    if (loadingSettings || currentChange.current) {
+      return;
+    }
+    const normalized = normalizeAiModel(provider, value);
+    setAiSettings((previous) => ({ ...previous, model: normalized }));
     await runtime.storageLocalSet({
       aiModel: normalized,
-    });
-  };
-
-  const saveProvider = async (value: AiProvider): Promise<void> => {
-    await runtime.storageLocalSet({
-      aiProvider: value,
     });
   };
 
@@ -218,27 +347,30 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   };
 
   return {
+    aiControlsDisabled: loadingSettings || providerChange !== null,
+    changeProvider,
     clearPrompt,
     clearToken,
     customPrompt,
-    model,
+    model: providerChange
+      ? PROVIDER_CONFIGS[providerChange.provider].defaultModel
+      : model,
     promptInputId,
-    provider,
+    provider: providerChange?.provider ?? provider,
+    providerSelectionDisabled:
+      loadingSettings || providerChange?.phase === "saving",
     saveModel,
     savePrompt,
-    saveProvider,
     saveTheme,
     saveToken,
     setCustomPrompt,
-    setModel,
-    setProvider,
     setShowToken,
     setTheme,
     setToken,
     showToken,
     testToken,
     theme,
-    token,
+    token: providerChange ? "" : token,
     tokenInputId,
   };
 }

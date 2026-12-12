@@ -18,12 +18,17 @@ import { normalizeEvent } from "@/background/calendar";
 import type { ChatMessage } from "@/background/runtime_types";
 import { storageLocalGetTyped } from "@/background/storage";
 import type { SummaryTarget } from "@/background/types";
+import { t } from "@/i18n";
 import {
   EXTRACTED_EVENT_JSON_SCHEMA,
   ExtractedEventSchema,
 } from "@/schemas/extracted_event";
 import { safeParseJsonObject } from "@/schemas/json";
-import { isApiKeyProvider, safeParseAiProvider } from "@/schemas/provider";
+import {
+  type AiProvider,
+  isApiKeyProvider,
+  safeParseAiProvider,
+} from "@/schemas/provider";
 import type { ExtractedEvent } from "@/shared_types";
 
 const MAX_CHAT_TURNS = 20;
@@ -120,6 +125,7 @@ export function renderInstructionTemplate(
 }
 
 export async function testAiToken(
+  expectedProvider: AiProvider,
   tokenOverride?: string
 ): Promise<Result.Result<void, string>> {
   const storage = await storageLocalGetTyped([
@@ -132,8 +138,12 @@ export async function testAiToken(
     "chatgptCredentials",
   ]);
 
-  let effectiveStorage = storage;
   const provider = safeParseAiProvider(storage.aiProvider) ?? "openai";
+  if (provider !== expectedProvider) {
+    return Result.fail(t("settings.errors.providerChanged"));
+  }
+
+  let effectiveStorage = storage;
   if (tokenOverride && isApiKeyProvider(provider)) {
     effectiveStorage = {
       ...storage,

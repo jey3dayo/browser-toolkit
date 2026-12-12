@@ -14,6 +14,7 @@ import {
 import type { AiProvider, PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsTokenSectionProps = {
+  disabled: boolean;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
   token: string;
@@ -28,6 +29,7 @@ export type SettingsTokenSectionProps = {
 };
 
 export function SettingsTokenSection({
+  disabled,
   provider,
   providerConfigs,
   token,
@@ -65,6 +67,7 @@ export function SettingsTokenSection({
             <InputWithIcon>
               <Input
                 data-testid="ai-token"
+                disabled={disabled}
                 id={tokenInputId}
                 onValueChange={setToken}
                 ref={tokenInputRef}
@@ -79,6 +82,7 @@ export function SettingsTokenSection({
                   showToken ? t("settings.hideToken") : t("settings.showToken")
                 }
                 data-testid="token-visible"
+                disabled={disabled}
                 onPressedChange={setShowToken}
                 pressed={showToken}
                 title={
@@ -103,6 +107,7 @@ export function SettingsTokenSection({
         >
           <Button
             data-testid="token-save"
+            disabled={disabled}
             onClick={handleSaveToken}
             type="button"
             variant="primary"
@@ -111,6 +116,7 @@ export function SettingsTokenSection({
           </Button>
           <Button
             data-testid="token-test"
+            disabled={disabled}
             onClick={handleTestToken}
             type="button"
             variant="outline"
@@ -123,6 +129,7 @@ export function SettingsTokenSection({
           >
             <Button
               data-testid="token-clear"
+              disabled={disabled}
               onClick={handleClearToken}
               type="button"
               variant="danger"

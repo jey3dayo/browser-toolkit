@@ -134,7 +134,9 @@ function handleTestAiTokenRequest(
 ): boolean {
   (async () => {
     try {
-      const result = await testAiToken(request.token);
+      const provider =
+        request.action === "testAiToken" ? request.provider : "openai";
+      const result = await testAiToken(provider, request.token);
       if (Result.isFailure(result)) {
         sendResponse(Result.fail(result.error));
         return;

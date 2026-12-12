@@ -260,11 +260,28 @@ describe("background: ai_requests with chatgpt", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { testAiToken } = await import("@/background/ai_requests");
 
-    const result = await testAiToken("sk-override");
+    const result = await testAiToken("chatgpt", "sk-override");
 
     expect(Result.isSuccess(result)).toBe(true);
     const [, init] = fetchSpy.mock.calls[0] ?? [];
     expect(bearerOf(init)).toBe("Bearer access-1");
+  });
+
+  it("blocks a connection test when the selected provider differs from storage", async () => {
+    installChatGptChrome({
+      aiProvider: "openai",
+      openaiApiToken: "dummy-openai",
+    });
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response("{}")));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { testAiToken } = await import("@/background/ai_requests");
+
+    const result = await testAiToken("anthropic", "dummy-anthropic");
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(Result.isFailure(result) && result.error).toContain(
+      "プロバイダーが変更されました"
+    );
   });
 
   it("fails with a sign-in message when chatgpt is selected but signed out", async () => {
@@ -276,7 +293,7 @@ describe("background: ai_requests with chatgpt", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { testAiToken } = await import("@/background/ai_requests");
 
-    const result = await testAiToken();
+    const result = await testAiToken("chatgpt");
 
     expect(Result.isFailure(result)).toBe(true);
     expect(Result.isFailure(result) && result.error).toBe(

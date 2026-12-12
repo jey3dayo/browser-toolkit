@@ -31,23 +31,21 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       </SettingsPaneOverview>
 
       <SettingsProviderSection
+        changeProvider={state.changeProvider}
+        disabled={state.providerSelectionDisabled}
         provider={state.provider}
-        runtime={props.runtime}
-        saveModel={state.saveModel}
-        saveProvider={state.saveProvider}
-        setModel={state.setModel}
-        setProvider={state.setProvider}
-        setToken={state.setToken}
       />
 
       {state.provider === "chatgpt" ? (
         <SettingsChatGptAccountSection
+          disabled={state.aiControlsDisabled}
           notify={props.notify}
           runtime={props.runtime}
         />
       ) : (
         <SettingsTokenSection
           clearToken={state.clearToken}
+          disabled={state.aiControlsDisabled}
           provider={state.provider}
           providerConfigs={PROVIDER_CONFIGS}
           saveToken={state.saveToken}
@@ -62,11 +60,11 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       )}
 
       <SettingsModelSection
+        disabled={state.aiControlsDisabled}
         model={state.model}
         provider={state.provider}
         providerConfigs={PROVIDER_CONFIGS}
         saveModel={state.saveModel}
-        setModel={state.setModel}
       />
 
       <SettingsPromptSection
