@@ -4,6 +4,7 @@ import { Button } from "@/components/shared/Button";
 import { Toggle, ToggleGroup } from "@/components/shared/Toggle";
 import { t } from "@/i18n";
 import { formsSharingDestination } from "@/popup/panes/notion/destinationLabel";
+import { NotionDestinationIcon } from "@/popup/panes/notion/NotionDestinationIcon";
 import {
   type DestinationChip,
   destinationChips,
@@ -55,7 +56,7 @@ function useIsTruncated(ref: React.RefObject<HTMLElement | null>): boolean {
 }
 
 function DestinationToggle({
-  item: { form, keep, main, name, title },
+  item: { form, icon, keep, main, name, title },
   onFocus,
   tabStop,
 }: {
@@ -75,6 +76,7 @@ function DestinationToggle({
       title={title ?? (truncated ? name : undefined)}
       value={form.id}
     >
+      <NotionDestinationIcon icon={icon} />
       <span className="notion-destination-chip-label" data-chip-label={main}>
         <span ref={mainRef}>{main}</span>
       </span>

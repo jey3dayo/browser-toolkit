@@ -3,6 +3,7 @@ import {
   check,
   fallback,
   type InferOutput,
+  literal,
   maxLength,
   nonEmpty,
   object,
@@ -15,6 +16,14 @@ import {
 } from "valibot";
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
+const NOTION_EMOJI_LIMIT = 32;
+const SINGLE_PICTOGRAPH = /^(?=\p{Emoji})\p{Extended_Pictographic}$/u;
+const KEYCAP_EMOJI = /^[#*0-9]\uFE0F?\u20E3$/u;
+const RGI_EMOJI_SOURCE = String.raw`^\p{RGI_Emoji}$`;
+const RGI_EMOJI =
+  "unicodeSets" in RegExp.prototype
+    ? new RegExp(RGI_EMOJI_SOURCE, "v")
+    : undefined;
 
 export const NOTION_TEXT_LIMIT = 2000;
 
@@ -102,6 +111,23 @@ export const NotionExternalFileUrlSchema = pipe(
     return isPublicExternalHost(host);
   })
 );
+
+export const NotionDestinationIconSchema = object({
+  emoji: pipe(
+    string(),
+    maxLength(NOTION_EMOJI_LIMIT),
+    check(
+      (emoji) =>
+        SINGLE_PICTOGRAPH.test(emoji) ||
+        (RGI_EMOJI !== undefined &&
+          (KEYCAP_EMOJI.test(emoji) || RGI_EMOJI.test(emoji)))
+    )
+  ),
+  type: literal("emoji"),
+});
+export type NotionDestinationIcon = InferOutput<
+  typeof NotionDestinationIconSchema
+>;
 
 export const NotionPageUrlSchema = pipe(
   string(),

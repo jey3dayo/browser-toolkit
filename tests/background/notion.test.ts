@@ -635,13 +635,25 @@ describe("Notion API", () => {
     it("answers a workspace of standalone data sources from the search alone", async () => {
       network.mockResolvedValueOnce(
         search([
-          standalone(SOURCE, DATABASE, "Bookmarks"),
-          standalone(SECOND_SOURCE, SECOND_DATABASE, "Videos"),
+          standalone(SOURCE, DATABASE, "Bookmarks", {
+            icon: { emoji: "📌", type: "emoji" },
+          }),
+          standalone(SECOND_SOURCE, SECOND_DATABASE, "Videos", {
+            icon: {
+              external: { url: "https://cdn.example.com/icon.png" },
+              type: "external",
+            },
+          }),
         ])
       );
       const discovery = discoverNotionDatabases(TOKEN);
       const options = [
-        { databaseId: DATABASE, dataSourceId: SOURCE, label: "Bookmarks" },
+        {
+          databaseId: DATABASE,
+          dataSourceId: SOURCE,
+          icon: { emoji: "📌", type: "emoji" },
+          label: "Bookmarks",
+        },
         {
           databaseId: SECOND_DATABASE,
           dataSourceId: SECOND_SOURCE,

@@ -6,7 +6,11 @@ import {
   sharedDestinationDetail,
 } from "@/popup/panes/notion/destinationLabel";
 import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormComparisons";
-import type { NotionDatabaseOption, NotionForm } from "@/schemas/notion";
+import type {
+  NotionDatabaseOption,
+  NotionDestinationIcon,
+  NotionForm,
+} from "@/schemas/notion";
 import {
   normalizeNotionDestinationText,
   notionDestinationId,
@@ -14,6 +18,7 @@ import {
 
 export type DestinationChip = {
   form: NotionForm;
+  icon?: NotionDestinationIcon;
   keep: string;
   label: string;
   main: string;
@@ -190,6 +195,7 @@ function toChip(draft: ChipDraft, tail: boolean): DestinationChip {
   const name = accessibleName(draft, label);
   return {
     form: draft.form,
+    icon: draft.destination.icon,
     keep,
     label,
     main,

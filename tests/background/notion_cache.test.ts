@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
 import { resetNotionDiscovery } from "@/background/notion_cached_reads";
+import { notionDigest } from "@/background/notion_digest";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { NOTION_PROTOCOL_VERSION } from "@/schemas/notion";
+import { NOTION_CACHE_KEY } from "@/schemas/notion_cache";
+import { notionDestinationId } from "@/utils/notion_destination";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 import { startNotionRequestClock } from "../helpers/notionRequests";
 
@@ -48,10 +51,17 @@ let listeners: Array<(...args: unknown[]) => unknown>;
 let persisted: Record<string, unknown>;
 let answers: Record<string, Answer>;
 
-function database(id = DATABASE, sourceId = SOURCE, title = "Bookmarks") {
+function database(
+  id = DATABASE,
+  sourceId = SOURCE,
+  title = "Bookmarks",
+  icon?: unknown,
+  sourceIcon?: unknown
+) {
   return () =>
     Response.json({
-      data_sources: [{ id: sourceId, name: "Articles" }],
+      data_sources: [{ icon: sourceIcon, id: sourceId, name: "Articles" }],
+      icon,
       id,
       object: "database",
       title: [{ plain_text: title }],
@@ -79,13 +89,14 @@ function source(tags: string[] = [], inTrash = false): Answer {
     });
 }
 
-function search(): Response {
+function search(icon?: unknown): Response {
   return Response.json({
     has_more: false,
     next_cursor: null,
     object: "list",
     results: [
       {
+        icon,
         id: SOURCE,
         in_trash: false,
         object: "data_source",
@@ -322,6 +333,180 @@ describe("Notion form editing during a rate limit", () => {
 });
 
 describe("Notion cache lifetimes", () => {
+  const pin = { emoji: "📌", type: "emoji" };
+  const books = { emoji: "📚", type: "emoji" };
+  const externalIcon = {
+    external: { url: "https://cdn.example.com/icon.png" },
+    type: "external",
+  };
+  const fileIcon = {
+    file: { url: "https://cdn.example.com/signed.png" },
+    type: "file",
+  };
+
+  it.each([
+    { databaseIcon: undefined, expected: pin, sourceIcon: pin },
+    { databaseIcon: books, expected: books, sourceIcon: undefined },
+    { databaseIcon: books, expected: pin, sourceIcon: pin },
+    {
+      databaseIcon: undefined,
+      expected: undefined,
+      sourceIcon: undefined,
+    },
+    { databaseIcon: fileIcon, expected: undefined, sourceIcon: externalIcon },
+    { databaseIcon: externalIcon, expected: undefined, sourceIcon: fileIcon },
+    { databaseIcon: books, expected: books, sourceIcon: externalIcon },
+  ])(
+    "prefers the saved destination source emoji in the response ($sourceIcon, $databaseIcon)",
+    async ({ databaseIcon, expected, sourceIcon }) => {
+      answers[GET_DATABASE] = database(
+        DATABASE,
+        SOURCE,
+        "Bookmarks",
+        databaseIcon,
+        sourceIcon
+      );
+      answers[SEARCH] = () => search(sourceIcon);
+      const option = {
+        ...DESTINATION,
+        ...(expected && { icon: expected }),
+        label: "Bookmarks",
+        sourceName: "Articles",
+      };
+      const names = {
+        type: "Success",
+        value: [{ ...option, connectionId: expect.any(String) }],
+      };
+
+      expect(await send(NAMES)).toStrictEqual(names);
+      expect(await send(NAMES)).toStrictEqual(names);
+      expect(sent()).toEqual([GET_DATABASE]);
+      expect(await sendCandidates()).toStrictEqual({
+        type: "Success",
+        value: { incomplete: false, options: [option] },
+      });
+      expect(sent()).toEqual([GET_DATABASE, SEARCH, GET_DATABASE]);
+    }
+  );
+
+  it("uses a source icon from search even when the database only supplies its own icon", async () => {
+    answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", books);
+    answers[SEARCH] = () => search(pin);
+
+    expect(await send(NAMES)).toMatchObject({
+      type: "Success",
+      value: [{ icon: books }],
+    });
+    expect(await sendCandidates()).toMatchObject({
+      type: "Success",
+      value: { options: [{ icon: pin }] },
+    });
+    expect(sent()).toEqual([GET_DATABASE, SEARCH, GET_DATABASE]);
+  });
+
+  it.each([
+    { code: "rate_limited", status: 429 },
+    { code: "overloaded", status: 529 },
+  ])(
+    "opens from a fresh name lookup without an icon request that could trigger $status",
+    async ({ status, code }) => {
+      answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", books);
+      answers[GET_SOURCE] = apiError(status, code, "60");
+
+      const names = await send(NAMES);
+      expect(names).toMatchObject({
+        type: "Success",
+        value: [{ icon: books, label: "Bookmarks" }],
+      });
+      expect(await send(NAMES)).toEqual(names);
+      expect(sent()).toEqual([GET_DATABASE]);
+
+      answers[GET_SOURCE] = source();
+      expect(await send(SCHEMA)).toMatchObject({
+        type: "Success",
+        value: { properties: [{ id: "tags" }, { id: "title" }] },
+      });
+      expect(sent()).toEqual([GET_DATABASE, GET_SOURCE]);
+    }
+  );
+
+  it.each([
+    { icon: { emoji: "📌", type: "emoji" }, kept: true },
+    { icon: { emoji: "👩🏽‍💻", type: "emoji" }, kept: true },
+    { icon: { emoji: "🇯🇵", type: "emoji" }, kept: true },
+    { icon: { emoji: "1️⃣", type: "emoji" }, kept: true },
+    { icon: { emoji: "1⃣", type: "emoji" }, kept: true },
+    { icon: { emoji: "✈️", type: "emoji" }, kept: true },
+    {
+      icon: {
+        external: { url: "https://cdn.example.com/icon.png" },
+        type: "external",
+      },
+      kept: false,
+    },
+    {
+      icon: {
+        file: { url: "https://cdn.example.com/signed.png" },
+        type: "file",
+      },
+      kept: false,
+    },
+    { icon: null, kept: false },
+    { icon: undefined, kept: false },
+    { icon: { emoji: "📌", type: "custom_emoji" }, kept: false },
+    { icon: { emoji: " \t", type: "emoji" }, kept: false },
+    { icon: { emoji: "pin", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200d📌", type: "emoji" }, kept: false },
+    { icon: { emoji: "\u200d📌", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200d", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200d\u200d📌", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200dA", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌📌", type: "emoji" }, kept: false },
+    { icon: { emoji: " 📌 ", type: "emoji" }, kept: false },
+    {
+      icon: { emoji: `📌${"\u200d📌".repeat(16)}`, type: "emoji" },
+      kept: false,
+    },
+  ])(
+    "preserves only a valid destination emoji through a cache hit ($icon)",
+    async ({ icon, kept }) => {
+      answers[GET_DATABASE] = database(DATABASE, SOURCE, "Bookmarks", icon);
+      const result = {
+        type: "Success",
+        value: [
+          {
+            ...DESTINATION,
+            connectionId: expect.any(String),
+            ...(kept && { icon }),
+            label: "Bookmarks",
+            sourceName: "Articles",
+          },
+        ],
+      };
+
+      expect(await send(NAMES)).toStrictEqual(result);
+      expect(await send(NAMES)).toStrictEqual(result);
+      expect(sent()).toEqual([GET_DATABASE]);
+    }
+  );
+
+  it("reads a cached destination created before icons were stored", async () => {
+    const option = { ...DESTINATION, label: "Bookmarks" };
+    persisted[NOTION_CACHE_KEY] = {
+      connection: await notionDigest(["notion-cache", TOKEN]),
+      destinations: {
+        [notionDestinationId(DESTINATION)]: { fetchedAt: START, option },
+      },
+      schemas: {},
+    };
+
+    expect(await send(NAMES)).toStrictEqual({
+      type: "Success",
+      value: [{ ...option, connectionId: expect.any(String) }],
+    });
+    expect(sent()).toEqual([]);
+  });
+
   it("answers a schema lookup from the cache for five minutes unless a refresh is asked for", async () => {
     const first = await send(SCHEMA);
     vi.setSystemTime(START + 5 * MINUTE - 1);

@@ -5,6 +5,7 @@ import {
   NotionApiDatabaseSchema,
   NotionApiPageTitleSchema,
   type NotionDatabaseDestination,
+  type NotionDestinationIcon,
   type NotionError,
 } from "@/schemas/notion";
 import type { RecordDiscoveryDiagnostic } from "./notion_destination_diagnostics";
@@ -32,12 +33,17 @@ export type NotionApiDatabase = InferOutput<typeof NotionApiDatabaseSchema>;
 export type NotionApiParent = NotionApiDatabase["parent"];
 export type RawNotionSource = NotionDatabaseDestination & {
   databaseParent?: NotionApiParent;
+  icon?: NotionDestinationIcon;
   ownTitle?: string;
 };
 
 export type NotionDatabaseInfo = {
+  dataSources: ReadonlyMap<
+    string,
+    { icon?: NotionDestinationIcon; name: string }
+  >;
+  icon?: NotionDestinationIcon;
   parentLabel: string | undefined;
-  sourceNames: Map<string, string>;
   title: string;
   url?: string;
 };
@@ -213,14 +219,17 @@ function diagnosticParentType(type: string | undefined) {
 
 export function describeNotionDatabase({
   data_sources,
+  icon,
   title,
   url,
 }: NotionApiDatabase): Omit<NotionDatabaseInfo, "parentLabel"> {
-  const sourceNames = new Map<string, string>();
-  for (const source of data_sources ?? []) {
-    sourceNames.set(source.id, source.name?.trim() ?? "");
-  }
-  return { sourceNames, title: joinPlainText(title), url };
+  const dataSources = new Map(
+    (data_sources ?? []).map(({ id, name, icon: sourceIcon }) => [
+      id,
+      { icon: sourceIcon, name: name?.trim() ?? "" },
+    ])
+  );
+  return { dataSources, icon, title: joinPlainText(title), url };
 }
 
 export function recordUnresolvedParent(

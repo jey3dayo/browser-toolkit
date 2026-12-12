@@ -93,7 +93,7 @@ export {
   NotionApiSearchSchema,
   NotionApiSourceSchema,
 } from "./notion-api";
-export type { NotionOptionColor } from "./notion-shared";
+export type { NotionDestinationIcon, NotionOptionColor } from "./notion-shared";
 export {
   NOTION_OPTION_COLORS,
   NOTION_TEXT_LIMIT,

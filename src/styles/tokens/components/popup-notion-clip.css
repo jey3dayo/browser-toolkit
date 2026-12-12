@@ -31,6 +31,32 @@
   overflow-wrap: anywhere;
 }
 
+.notion-clip-heading-with-icon {
+  display: inline-flex;
+  align-items: flex-start;
+}
+
+.notion-clip-heading-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  block-size: 1lh;
+}
+
+.notion-destination-icon {
+  --notion-destination-icon-size: calc(var(--notion-chip-height) / 2);
+
+  display: inline-block;
+  flex: none;
+  inline-size: var(--notion-destination-icon-size);
+  block-size: var(--notion-destination-icon-size);
+  margin-inline-end: var(--spacing-xs);
+  font-size: var(--notion-destination-icon-size);
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
+}
+
 .notion-clip-heading-actions {
   display: flex;
   flex: none;

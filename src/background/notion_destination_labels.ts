@@ -53,7 +53,8 @@ export function composeDestinationLabels(
     if (!info) {
       return [];
     }
-    if (!(info.title && info.sourceNames.has(source.dataSourceId))) {
+    const dataSource = info.dataSources.get(source.dataSourceId);
+    if (!(info.title && dataSource)) {
       record?.({
         databaseId: source.databaseId,
         dataSourceId: source.dataSourceId,
@@ -63,12 +64,13 @@ export function composeDestinationLabels(
       });
       return [];
     }
-    const sourceName =
-      info.sourceNames.get(source.dataSourceId) || source.ownTitle;
+    const sourceName = dataSource.name || source.ownTitle;
+    const icon = source.icon ?? dataSource.icon ?? info.icon;
     return [
       {
         databaseId: source.databaseId,
         dataSourceId: source.dataSourceId,
+        ...(icon && { icon }),
         label: info.title,
         ...(info.parentLabel && { parentLabel: info.parentLabel }),
         ...(info.url && { url: info.url }),

@@ -79,6 +79,7 @@ function addSearchSources(
         databaseId: parent.database_id,
         databaseParent: database_parent,
         dataSourceId,
+        icon: source.icon,
         ownTitle: joinPlainText(source.title),
       });
     }
