@@ -32,9 +32,16 @@ function StatusBody({
   account: UseChatGptAccount;
   disabled?: boolean;
 }): React.JSX.Element {
-  const { auth, checkingAuth } = account;
-  if (auth === null || checkingAuth) {
+  const { auth, authReadError, checkingAuth } = account;
+  if (checkingAuth || (auth === null && authReadError === null)) {
     return <Hint>{t("settings.chatgpt.loading")}</Hint>;
+  }
+  if (auth === null) {
+    return (
+      <Hint className="hint--danger">
+        {t("settings.chatgpt.readFailedTitle")} {authReadError}
+      </Hint>
+    );
   }
   switch (auth.status) {
     case "signedOut":
@@ -100,8 +107,7 @@ function Actions({
   testDisabled?: boolean;
   testRunning?: boolean;
 }): React.JSX.Element {
-  const { auth, opening, busy } = account;
-  const handleSignIn = runSafely(account.signIn);
+  const { auth, authReadError, opening, busy } = account;
   const testUnavailable = disabled || busy || (testDisabled && !testRunning);
 
   if (auth?.status === "signedIn") {
@@ -131,7 +137,12 @@ function Actions({
     );
   }
 
-  let label = t("settings.chatgpt.signIn");
+  const readFailed = authReadError !== null;
+  const hidden = auth === null && !readFailed;
+  const unavailable = disabled || opening || hidden;
+  let label = t(
+    readFailed ? "settings.chatgpt.retryAuth" : "settings.chatgpt.signIn"
+  );
   let variant: "primary" | "ghost" = "primary";
   if (auth?.status === "pending") {
     label = t("settings.chatgpt.reopenSignIn");
@@ -142,15 +153,15 @@ function Actions({
 
   return (
     <ButtonRow
-      aria-hidden={auth === null || undefined}
+      aria-hidden={hidden || undefined}
       data-testid="chatgpt-actions"
-      style={auth === null ? { visibility: "hidden" } : undefined}
+      style={hidden ? { visibility: "hidden" } : undefined}
     >
       <Button
-        data-testid="chatgpt-sign-in"
-        disabled={disabled || opening || auth === null}
-        onClick={handleSignIn}
-        ref={disabled || opening || auth === null ? undefined : actionRef}
+        data-testid={readFailed ? "chatgpt-retry-auth" : "chatgpt-sign-in"}
+        disabled={unavailable}
+        onClick={runSafely(readFailed ? account.retryAuth : account.signIn)}
+        ref={unavailable ? undefined : actionRef}
         type="button"
         variant={variant}
       >
@@ -179,7 +190,8 @@ export function SettingsChatGptAccountSection(
   });
   const accountStatus = account.checkingAuth
     ? "loading"
-    : (account.auth?.status ?? "loading");
+    : (account.auth?.status ??
+      (account.authReadError === null ? "loading" : "readFailed"));
 
   return (
     <SettingsPaneCard

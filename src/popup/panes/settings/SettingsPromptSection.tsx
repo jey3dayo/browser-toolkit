@@ -11,7 +11,7 @@ import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type SettingsPromptSectionProps = {
   disabled: boolean;
-  writeDisabled: boolean;
+  writePending: boolean;
   customPrompt: string;
   setCustomPrompt: (value: string) => void;
   promptInputId: string;
@@ -21,7 +21,7 @@ export type SettingsPromptSectionProps = {
 
 export function SettingsPromptSection({
   disabled,
-  writeDisabled,
+  writePending,
   customPrompt,
   setCustomPrompt,
   promptInputId,
@@ -62,18 +62,20 @@ export function SettingsPromptSection({
 
         <ButtonRow>
           <Button
+            aria-disabled={writePending || undefined}
             data-testid="prompt-save"
-            disabled={disabled || writeDisabled}
-            onClick={handleFormSubmit}
+            disabled={disabled}
+            onClick={writePending ? undefined : handleFormSubmit}
             type="button"
             variant="primary"
           >
             {t("common.save")}
           </Button>
           <Button
+            aria-disabled={writePending || undefined}
             data-testid="prompt-clear"
-            disabled={disabled || writeDisabled}
-            onClick={handleClearPrompt}
+            disabled={disabled}
+            onClick={writePending ? undefined : handleClearPrompt}
             type="button"
             variant="danger"
           >

@@ -154,7 +154,8 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           token={state.token}
           tokenInputId={state.tokenInputId}
           tokenInputRef={tokenInputRef}
-          writeDisabled={state.tokenWriteDisabled}
+          writeDisabled={state.providerMismatch}
+          writePending={state.tokenWritePending}
         />
       )}
 
@@ -177,7 +178,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         promptInputId={state.promptInputId}
         savePrompt={state.savePrompt}
         setCustomPrompt={state.setCustomPrompt}
-        writeDisabled={state.promptWritePending}
+        writePending={state.promptWritePending}
       />
 
       <SettingsThemeSection

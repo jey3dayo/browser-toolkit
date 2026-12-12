@@ -469,7 +469,10 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       Result.isFailure(result) &&
       result.error === AI_TOKEN_PROVIDER_CHANGED
     ) {
-      update(MISMATCH);
+      update({
+        ...MISMATCH,
+        connection: { provider, result, status: "complete" },
+      });
       return;
     }
     const { providerSync } = current.current;
@@ -612,6 +615,6 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     theme: state.theme,
     token: aiControlsDisabled ? "" : state.token,
     tokenInputId,
-    tokenWriteDisabled: providerSync === "mismatch" || Boolean(writes.token),
+    tokenWritePending: Boolean(writes.token),
   };
 }

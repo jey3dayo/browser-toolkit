@@ -689,6 +689,15 @@ describe("popup Settings pane", () => {
 
     chromeStub.runtime.sendMessage.mockImplementationOnce(
       (_request: unknown, respond: (data: unknown) => void) =>
+        respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+    );
+    await act(async () => test.click());
+    expect(
+      aiControl('[data-section="token"] [role="status"]').textContent
+    ).toContain("設定の再読み込みが必要です。");
+
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_request: unknown, respond: (data: unknown) => void) =>
         respond(Result.succeed({}))
     );
     await act(async () => test.click());
@@ -851,7 +860,10 @@ describe("popup Settings pane", () => {
       chromeStub.storage.local.get.mockClear();
 
       const button = aiControl<HTMLButtonElement>(`[data-testid="${action}"]`);
-      await act(async () => button.click());
+      act(() => {
+        button.focus();
+        button.click();
+      });
       if (action.startsWith("token-")) {
         expect(button.disabled).toBe(true);
         expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
@@ -859,12 +871,43 @@ describe("popup Settings pane", () => {
         expect(reload.getAttribute("aria-disabled")).toBeNull();
         return;
       }
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(dom.window.document.activeElement).toBe(button);
+      act(() => button.click());
+      expect(writes).toHaveLength(1);
       expect(reload.getAttribute("aria-disabled")).toBe("true");
       await act(async () => reload.click());
       expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
 
       await act(async () => writes[0]?.());
       expect(reload.getAttribute("aria-disabled")).toBeNull();
+    }
+  );
+
+  it.each(["token-save", "token-clear"])(
+    "keeps focus on %s while storage is pending",
+    async (action) => {
+      const writes: (() => void)[] = [];
+      const write =
+        action === "token-save"
+          ? chromeStub.storage.local.set
+          : chromeStub.storage.local.remove;
+      write.mockImplementationOnce((_items: unknown, complete: () => void) =>
+        writes.push(complete)
+      );
+      const button = aiControl<HTMLButtonElement>(`[data-testid="${action}"]`);
+      act(() => {
+        button.focus();
+        button.click();
+      });
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(dom.window.document.activeElement).toBe(button);
+      act(() => button.click());
+      expect(write).toHaveBeenCalledTimes(1);
+      await act(async () => writes[0]?.());
+      expect(button.getAttribute("aria-disabled")).toBeNull();
     }
   );
 

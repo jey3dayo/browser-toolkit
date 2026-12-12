@@ -209,7 +209,9 @@ export const settings = {
     manageUsageLabel: "利用状況を管理（新しいタブで開く）",
     openingBrowser: "ブラウザを開いています…",
     pendingTitle: "ブラウザでサインインを続けてください",
+    readFailedTitle: "アカウントの状態を確認できませんでした",
     reopenSignIn: "サインイン画面を開く",
+    retryAuth: "状態を再確認",
     retrySignIn: "もう一度サインイン",
     signedInHint: "利用状況と上限は ChatGPT の設定で管理できます。",
     signedInTitle: "ChatGPT プランを使用中",
@@ -229,6 +231,7 @@ export const settings = {
   debugSection: "デバッグ",
   description: "AI設定はこの端末のみに保存され、同期されません。",
   errors: {
+    connectionRequiresReload: "設定の再読み込みが必要です。",
     deleteFailed: "削除に失敗しました",
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
     loadFailed:

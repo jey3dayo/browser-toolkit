@@ -55,7 +55,7 @@ export function useChatGptAccount(
 ) {
   const { runtime, notify, onAuthChange } = params;
   const [account, setAccount] = useState<{
-    auth: ChatGptAuthState | null;
+    auth: Result.Result<ChatGptAuthState, string> | null;
     checkingAuth: boolean;
   }>({ auth: null, checkingAuth: false });
   const authRead = useRef<{ hidesAccount: boolean } | null>(null);
@@ -80,17 +80,13 @@ export function useChatGptAccount(
         return;
       }
       authRead.current = null;
-      if (Result.isSuccess(result)) {
-        setAccount({ auth: result.value, checkingAuth: false });
-      } else {
-        setAccount((previous) => ({
-          auth:
-            !read.hidesAccount && previous.auth
-              ? previous.auth
-              : { email: null, errorMessage: result.error, status: "failed" },
-          checkingAuth: false,
-        }));
-      }
+      setAccount((previous) => ({
+        auth:
+          Result.isFailure(result) && !read.hidesAccount && previous.auth
+            ? previous.auth
+            : result,
+        checkingAuth: false,
+      }));
     },
     [runtime]
   );
@@ -136,6 +132,12 @@ export function useChatGptAccount(
       authRead.current = null;
     };
   }, [onAuthChange, refresh]);
+
+  const retryAuth = async (): Promise<void> => {
+    if (!(params.settingsUnavailable || authRead.current?.hidesAccount)) {
+      await refresh(true);
+    }
+  };
 
   const signIn = async (): Promise<void> => {
     if (params.settingsUnavailable || authRead.current?.hidesAccount) {
@@ -201,5 +203,16 @@ export function useChatGptAccount(
     await params.testConnection();
   };
 
-  return { ...account, busy, opening, signIn, signOut, testConnection };
+  const { auth, checkingAuth } = account;
+  return {
+    auth: auth && Result.isSuccess(auth) ? auth.value : null,
+    authReadError: auth && Result.isFailure(auth) ? auth.error : null,
+    busy,
+    checkingAuth,
+    opening,
+    retryAuth,
+    signIn,
+    signOut,
+    testConnection,
+  };
 }

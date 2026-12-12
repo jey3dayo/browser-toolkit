@@ -417,10 +417,11 @@ describe("SettingsChatGptAccountSection", () => {
   it.each([
     { change: "sign-out", pending: true },
     { change: "account change", pending: false },
+    { change: "account change", pending: false, readFails: true },
     { change: "token refresh", pending: true },
   ])(
-    "updates the connection result after $change (pending: $pending)",
-    async ({ change, pending }) => {
+    "updates the connection result after $change (pending: $pending, read fails: $readFails)",
+    async ({ change, pending, readFails }) => {
       const listeners = new Set<StorageListener>();
       vi.stubGlobal("chrome", {
         storage: {
@@ -528,7 +529,25 @@ describe("SettingsChatGptAccountSection", () => {
       if (pending) {
         await act(async () => response.resolve(Result.succeed({})));
       }
-      await act(async () => refreshedAuth.resolve(Result.succeed(auth)));
+      await act(async () =>
+        refreshedAuth.resolve(
+          readFails
+            ? Result.fail("dummy state read failure")
+            : Result.succeed(auth)
+        )
+      );
+      if (readFails) {
+        expect(authStatus.textContent).toContain(
+          "アカウントの状態を確認できませんでした"
+        );
+        expect(
+          container.querySelector('[data-testid="chatgpt-sign-in"]')
+        ).toBeNull();
+        authResponse = Result.succeed(auth);
+        await act(async () => query(container, "chatgpt-retry-auth").click());
+        expect(bg.sent.at(-1)).toEqual({ action: "chatgptAuthState" });
+        expect(bg.sent).not.toContainEqual({ action: "chatgptSignIn" });
+      }
 
       expect(status?.textContent).toBe(
         change === "token refresh" ? successText : ""

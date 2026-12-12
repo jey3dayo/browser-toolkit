@@ -6,6 +6,7 @@ import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { ConnectionTest } from "@/popup/panes/settings/useSettingsState";
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 
 type SettingsPaneCardSection =
   | "provider"
@@ -97,7 +98,9 @@ export function SettingsConnectionStatus({
       message = (
         <Hint className="hint--danger">
           {t("settings.errors.tokenTestFailed", { provider })}{" "}
-          {connection.result.error}
+          {connection.result.error === AI_TOKEN_PROVIDER_CHANGED
+            ? t("settings.errors.connectionRequiresReload")
+            : connection.result.error}
         </Hint>
       );
     }
