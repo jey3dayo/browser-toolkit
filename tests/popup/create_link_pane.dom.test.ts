@@ -196,14 +196,40 @@ describe("popup create link pane", () => {
   });
 
   it.each([
-    { edited: "Edited title", field: "title", when: "before" },
-    { edited: "https://edited.example/", field: "url", when: "before" },
-    { edited: "Edited title", field: "title", when: "during" },
-    { edited: "https://edited.example/", field: "url", when: "during" },
-    { edited: "", field: null, when: "none" },
+    {
+      edited: "Edited title",
+      expectedTitle: "Edited title",
+      field: "title",
+      when: "before",
+    },
+    {
+      edited: "https://edited.example/",
+      expectedTitle: "",
+      field: "url",
+      when: "before",
+    },
+    {
+      edited: "Edited title",
+      expectedTitle: "Edited title",
+      field: "title",
+      when: "during",
+    },
+    {
+      edited: "https://edited.example/",
+      expectedTitle: "",
+      field: "url",
+      when: "during",
+    },
+    {
+      edited: "https://tab.example/",
+      expectedTitle: "Tab title",
+      field: "url",
+      when: "before",
+    },
+    { edited: "", expectedTitle: "Tab title", field: null, when: "none" },
   ])(
-    "fills only untouched link fields ($field edited $when retry)",
-    async ({ field, edited, when }) => {
+    "fills untouched link fields for the matching page ($field: '$edited', $when retry)",
+    async ({ field, edited, when, expectedTitle }) => {
       let reply: ((tabs: unknown[]) => void) | undefined;
       chromeStub.tabs.query
         .mockImplementationOnce(
@@ -255,9 +281,21 @@ describe("popup create link pane", () => {
         await flush(dom.window);
       });
 
-      expect(title.value).toBe(field === "title" ? edited : "Tab title");
+      expect(title.value).toBe(expectedTitle);
       expect(url.value).toBe(field === "url" ? edited : "https://tab.example/");
       expect(doc.querySelector('[data-testid="create-link-retry"]')).toBeNull();
+      if (field === "url") {
+        const copy = doc.querySelector<HTMLButtonElement>(
+          '[data-testid="create-link-copy"]'
+        );
+        await act(async () => {
+          copy?.click();
+          await flush(dom.window);
+        });
+        expect(dom.window.navigator.clipboard.writeText).toHaveBeenCalledWith(
+          expectedTitle ? `[${expectedTitle}](<${edited}>)` : `<${edited}>`
+        );
+      }
     }
   );
 

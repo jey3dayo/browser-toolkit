@@ -408,12 +408,13 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
 
   it("offers sorting and diagnosis only after the new page has committed", async () => {
     const next = "https://pocket.shonenmagazine.com/title/124";
+    const navigatingTab = {
+      id: 10,
+      pendingUrl: next,
+      url: "https://pocket.shonenmagazine.com/title/123",
+    };
     const { dom, chromeStub } = await setupTablePane({
-      activeTab: {
-        id: 10,
-        pendingUrl: next,
-        url: "https://pocket.shonenmagazine.com/title/123",
-      },
+      activeTab: navigatingTab,
     });
     const doc = dom.window.document;
     const header = doc.querySelector(".table-pane-heading");
@@ -446,6 +447,15 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
     expect(doc.activeElement).toBe(refresh);
 
     await act(async () => {
+      reply?.([navigatingTab]);
+      await flush(dom.window);
+    });
+    expect(doc.querySelector('.mbu-toast-root[data-type="error"]')).toBeNull();
+    expect(doc.querySelector('[data-testid="enable-table-sort"]')).toBeNull();
+
+    await act(async () => {
+      refresh?.click();
+      await flush(dom.window);
       reply?.([{ id: 10, url: next }]);
       await flush(dom.window);
     });

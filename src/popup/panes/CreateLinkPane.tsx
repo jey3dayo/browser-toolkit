@@ -189,13 +189,11 @@ function CreateLinkFields({
 export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const { initialFormat, initialLink, notify, runtime } = props;
   const { t } = useTranslation(undefined, { i18n });
-  const [titleField, setTitleField] = useState({
-    edited: false,
-    value: initialLink?.title ?? "",
-  });
-  const [urlField, setUrlField] = useState({
-    edited: false,
-    value: initialLink?.url ?? "",
+  const [link, setLink] = useState({
+    title: initialLink?.title ?? "",
+    titleEdited: false,
+    url: initialLink?.url ?? "",
+    urlEdited: false,
   });
   const [format, setFormat] = useState<LinkFormat>(initialFormat ?? "markdown");
   const [showQr, setShowQr] = useState(false);
@@ -206,8 +204,7 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const formatEdited = useRef(false);
   const retryButtonRef = useRef<HTMLElement>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
-  const { value: title } = titleField;
-  const { value: url } = urlField;
+  const { title, url } = link;
 
   const output = useMemo(
     () => formatLink({ title, url }, format),
@@ -224,12 +221,16 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
           return;
         }
         if (linkState.status === "available") {
-          setTitleField((field) =>
-            field.edited ? field : { ...field, value: linkState.title }
-          );
-          setUrlField((field) =>
-            field.edited ? field : { ...field, value: linkState.url }
-          );
+          setLink((current) => {
+            const matchesTab =
+              !current.urlEdited || current.url.trim() === linkState.url;
+            const tabTitle = matchesTab ? linkState.title : "";
+            return {
+              ...current,
+              title: current.titleEdited ? current.title : tabTitle,
+              url: current.urlEdited ? current.url : linkState.url,
+            };
+          });
           linkRequest.current.focusAfterRetry =
             retryButtonRef.current !== null &&
             document.activeElement === retryButtonRef.current;
@@ -280,11 +281,11 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   }, [readLink]);
 
   const handleTitleChange = useCallback((value: string) => {
-    setTitleField({ edited: true, value });
+    setLink((current) => ({ ...current, title: value, titleEdited: true }));
   }, []);
 
   const handleUrlChange = useCallback((value: string) => {
-    setUrlField({ edited: true, value });
+    setLink((current) => ({ ...current, url: value, urlEdited: true }));
   }, []);
 
   const drawQrCanvas = useCallback(

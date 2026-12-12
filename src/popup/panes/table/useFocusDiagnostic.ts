@@ -180,6 +180,7 @@ export function useFocusDiagnostic(
     }, FOCUS_DIAGNOSTIC_SLOW_MS);
 
     let nextView: FocusDiagnosticView;
+    let navigating = false;
     try {
       const activeTab = await props.runtime
         .getActiveTab()
@@ -188,7 +189,8 @@ export function useFocusDiagnostic(
         return;
       }
       const tab = Result.isSuccess(activeTab) ? activeTab.value : null;
-      setHasTarget(Boolean(tab?.url && !tab.pendingUrl));
+      navigating = Boolean(tab?.pendingUrl);
+      setHasTarget(Boolean(tab?.url) && !navigating);
       nextView = await resolveFocusDiagnostic(activeTab);
     } catch {
       nextView = buildFocusDiagnosticView({
@@ -212,7 +214,7 @@ export function useFocusDiagnostic(
     setFocusDiagnosticRunning(false);
     setFocusDiagnosticSlow(false);
 
-    if (showToast) {
+    if (showToast && !navigating) {
       notifyFocusDiagnostic(nextView);
     }
   }
