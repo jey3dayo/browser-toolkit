@@ -317,7 +317,7 @@ describe("options surface token focus", () => {
     act(() => root.unmount());
   });
 
-  it("rejects direct provider and model writes after a provider mismatch", async () => {
+  it("rejects direct provider, model, and token writes after a provider mismatch", async () => {
     mountDom("chrome-extension://test/options.html#pane-settings");
     chromeStub.runtime.sendMessage
       .mockImplementationOnce(
@@ -334,18 +334,27 @@ describe("options surface token focus", () => {
 
     await act(async () => ready.testToken());
     expect(read().providerMismatch).toBe(true);
-    expect(read().providerSelectionDisabled).toBe(true);
     chromeStub.storage.local.get.mockClear();
     await act(async () => ready.changeProvider("anthropic"));
     expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
     expect(read().provider).toBe("openai");
     await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
+    await act(async () => {
+      await ready.saveToken();
+      await ready.clearToken();
+    });
     expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+    expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
 
     await act(async () => read().testToken());
     expect(read().providerMismatch).toBe(false);
     await act(async () => ready.saveModel(OPENAI_MODELS.GPT_6_1_SOL));
     expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+
+    await act(async () => read().changeProvider("anthropic"));
+    expect(read().provider).toBe("anthropic");
+    expect(read().model).toBeTruthy();
+    expect(read().modelReloadRequired).toBe(false);
 
     await act(async () => read().reloadSettings());
     await act(async () => read().saveModel(OPENAI_MODELS.GPT_6_1_SOL));
@@ -450,7 +459,6 @@ describe("options surface token focus", () => {
       await act(async () => emit("local"));
       expect(read().providerMismatch).toBe(true);
       expect(read().modelReloadRequired).toBe(true);
-      expect(read().providerSelectionDisabled).toBe(true);
 
       await act(async () => {
         reads[0]?.({ aiProvider: "openai" });

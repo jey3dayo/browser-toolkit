@@ -154,6 +154,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           token={state.token}
           tokenInputId={state.tokenInputId}
           tokenInputRef={tokenInputRef}
+          writeDisabled={state.providerMismatch}
         />
       )}
 

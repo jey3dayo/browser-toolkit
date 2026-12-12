@@ -151,6 +151,9 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   const [operations, setOperations] = useState(INITIAL_OPERATIONS);
   const currentOperations = useRef(INITIAL_OPERATIONS);
   const committedProvider = useRef<AiProvider | null>(null);
+  const persistedModel = useRef<{ value: string }>({
+    value: DEFAULT_OPENAI_MODEL,
+  });
   const writes = useRef({ prompt: 0, token: 0 });
   const [localWrites, setLocalWrites] = useState(writes.current);
   const [providerChange, setProviderChange] = useState<ProviderChange | null>(
@@ -240,6 +243,40 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
   useEffect(() => {
     let cancelled = false;
     let providerChangedDuringLoad: AiProvider | undefined;
+    let legacyModel: string | undefined;
+
+    const applyModelChange = (
+      activeProvider: AiProvider,
+      newValue: unknown
+    ): void => {
+      discardConnection();
+      if (currentOperations.current.providerSync === "mismatch") {
+        return;
+      }
+      const value = normalizeAiModel(
+        activeProvider,
+        typeof newValue === "string" ? newValue : legacyModel
+      );
+      persistedModel.current = { value };
+      setAiSettings((previous) =>
+        previous.provider === activeProvider
+          ? { ...previous, model: value }
+          : previous
+      );
+    };
+
+    const reconcileProviderChange = (
+      active: AiProvider,
+      next: AiProvider | undefined
+    ): boolean => {
+      const change = currentChange.current;
+      const expected = change?.phase === "saving" ? change.provider : active;
+      if (next && next !== expected) {
+        reportProviderMismatch();
+        return false;
+      }
+      return expected === active;
+    };
 
     const onChanged =
       typeof chrome === "undefined" ? undefined : chrome.storage?.onChanged;
@@ -251,25 +288,24 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
         return;
       }
       const { current } = committedProvider;
+      const next = changes.aiProvider
+        ? resolveProvider(changes.aiProvider.newValue)
+        : undefined;
+      if (current === null) {
+        providerChangedDuringLoad = next ?? providerChangedDuringLoad;
+        return;
+      }
+      if (!reconcileProviderChange(current, next)) {
+        return;
+      }
       if (
-        current &&
         isApiKeyProvider(current) &&
         getAiProviderTokenKey(current) in changes
       ) {
         discardConnection();
       }
-      if (!changes.aiProvider) {
-        return;
-      }
-      const next = resolveProvider(changes.aiProvider.newValue);
-      if (current === null) {
-        providerChangedDuringLoad = next;
-        return;
-      }
-      const change = currentChange.current;
-      const expected = change?.phase === "saving" ? change.provider : current;
-      if (next !== expected) {
-        reportProviderMismatch();
+      if (changes.aiModel) {
+        applyModelChange(current, changes.aiModel.newValue);
       }
     };
     onChanged?.addListener(handleStorageChange);
@@ -297,6 +333,8 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       }
       const raw: Partial<LocalStorageData> = loaded.value;
       const settings = readAiSettings(raw);
+      legacyModel = raw.openaiModel;
+      persistedModel.current = { value: settings.model };
       committedProvider.current = settings.provider;
       updateOperations({
         ...INITIAL_OPERATIONS,
@@ -391,17 +429,21 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     if (currentChange.current !== saving) {
       return;
     }
-    if (Result.isSuccess(saved)) {
-      committedProvider.current = nextProvider;
-      setAiSettings({
-        model: nextModel,
-        provider: nextProvider,
-        token: loaded.value,
-      });
-    } else {
-      setProviderFailure(saving);
-    }
     updateProviderChange(null);
+    if (Result.isFailure(saved)) {
+      setProviderFailure(saving);
+      return;
+    }
+    committedProvider.current = nextProvider;
+    persistedModel.current = { value: nextModel };
+    setAiSettings({
+      model: nextModel,
+      provider: nextProvider,
+      token: loaded.value,
+    });
+    if (currentOperations.current.providerSync === "reloadRequired") {
+      updateOperations({ providerSync: "current" });
+    }
   };
 
   const setToken = (value: string): void => {
@@ -421,6 +463,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       settingsUnavailable ||
       committedProvider.current !== provider ||
       currentChange.current ||
+      currentOperations.current.providerSync === "mismatch" ||
       !isApiKeyProvider(provider)
     ) {
       return;
@@ -434,6 +477,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       settingsUnavailable ||
       committedProvider.current !== provider ||
       currentChange.current ||
+      currentOperations.current.providerSync === "mismatch" ||
       !isApiKeyProvider(provider)
     ) {
       return;
@@ -549,6 +593,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       return;
     }
     const normalized = normalizeAiModel(provider, value);
+    const beforeWrite = persistedModel.current;
     setAiSettings((previous) => ({ ...previous, model: normalized }));
     const saved = await Result.try({
       catch: () => undefined,
@@ -558,9 +603,13 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
       return;
     }
     if (Result.isFailure(saved) || Result.isFailure(saved.value)) {
-      setAiSettings((previous) => ({ ...previous, model }));
+      const storedModel = persistedModel.current.value;
+      setAiSettings((previous) => ({ ...previous, model: storedModel }));
       updateOperations({ modelSave: { status: "failed" } });
     } else {
+      if (persistedModel.current === beforeWrite) {
+        persistedModel.current = { value: normalized };
+      }
       updateOperations({ modelSave: { status: "idle" } });
     }
   };
@@ -607,8 +656,7 @@ export function useSettingsState(params: PopupPaneBaseProps): UseSettingsState {
     providerSelectionDisabled:
       settingsUnavailable ||
       providerChange?.phase === "saving" ||
-      operations.modelSave.status === "saving" ||
-      operations.providerSync === "mismatch",
+      operations.modelSave.status === "saving",
     reloadingSettings: loadStatus === "loading" && loadAttempt > 0,
     reloadSettings: () => {
       if (

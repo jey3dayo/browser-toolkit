@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import {
   isChatGptAuthStateResponse,
@@ -22,6 +22,7 @@ const SESSION_SIGN_IN_KEY = "chatgptSignIn";
 
 export type UseChatGptAccount = {
   auth: ChatGptAuthState | null;
+  checkingAuth: boolean;
   opening: boolean;
   busy: boolean;
   signIn: () => Promise<void>;
@@ -40,32 +41,54 @@ export function useChatGptAccount(
 ): UseChatGptAccount {
   const { runtime, notify, onAuthChange } = params;
   const [auth, setAuth] = useState<ChatGptAuthState | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(false);
+  const authRead = useRef<{ hidesAccount: boolean } | null>(null);
   const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async (): Promise<void> => {
-    const response = await runtime.sendMessageToBackground<
-      ChatGptAuthStateRequest,
-      unknown
-    >({ action: "chatgptAuthState" });
-    let failure: string | null = null;
-    if (Result.isFailure(response)) {
-      failure = response.error;
-    } else if (isChatGptAuthStateResponse(response.value)) {
-      const state = response.value;
-      if (Result.isSuccess(state)) {
-        setAuth(state.value);
+  const refresh = useCallback(
+    async (accountChanged = false): Promise<void> => {
+      const read = {
+        hidesAccount: accountChanged || authRead.current?.hidesAccount === true,
+      };
+      authRead.current = read;
+      if (accountChanged) {
+        setCheckingAuth(true);
+      }
+      const response = await runtime
+        .sendMessageToBackground<ChatGptAuthStateRequest, unknown>({
+          action: "chatgptAuthState",
+        })
+        .catch(() =>
+          Result.fail(t("settings.errors.invalidBackgroundResponse"))
+        );
+      if (authRead.current !== read) {
         return;
       }
-      failure = state.error;
-    } else {
-      failure = t("settings.errors.invalidBackgroundResponse");
-    }
-    const errorMessage = failure;
-    setAuth(
-      (previous) => previous ?? { email: null, errorMessage, status: "failed" }
-    );
-  }, [runtime]);
+      authRead.current = null;
+      setCheckingAuth(false);
+      let failure: string | null = null;
+      if (Result.isFailure(response)) {
+        failure = response.error;
+      } else if (isChatGptAuthStateResponse(response.value)) {
+        const state = response.value;
+        if (Result.isSuccess(state)) {
+          setAuth(state.value);
+          return;
+        }
+        failure = state.error;
+      } else {
+        failure = t("settings.errors.invalidBackgroundResponse");
+      }
+      const errorMessage = failure;
+      setAuth((previous) =>
+        !read.hidesAccount && previous
+          ? previous
+          : { email: null, errorMessage, status: "failed" }
+      );
+    },
+    [runtime]
+  );
 
   useEffect(() => {
     ignoreRejection(
@@ -81,6 +104,7 @@ export function useChatGptAccount(
     ): void => {
       const credentials =
         areaName === "local" ? changes[LOCAL_CREDENTIALS_KEY] : undefined;
+      let accountChanged = false;
       if (credentials) {
         const before = safeParseChatGptCredentials(
           credentials.oldValue
@@ -88,23 +112,28 @@ export function useChatGptAccount(
         const after = safeParseChatGptCredentials(
           credentials.newValue
         )?.subject;
-        if (before !== after) {
+        accountChanged = before !== after;
+        if (accountChanged) {
           onAuthChange?.();
         }
       } else if (areaName !== "session" || !(SESSION_SIGN_IN_KEY in changes)) {
         return;
       }
-      ignoreRejection(refresh(), "useChatGptAccount: keep the previous state");
+      ignoreRejection(
+        refresh(accountChanged),
+        "useChatGptAccount: refresh account state"
+      );
     };
     onChanged?.addListener(handleStorageChange);
 
     return () => {
       onChanged?.removeListener(handleStorageChange);
+      authRead.current = null;
     };
   }, [onAuthChange, refresh]);
 
   const signIn = async (): Promise<void> => {
-    if (params.settingsUnavailable) {
+    if (params.settingsUnavailable || authRead.current?.hidesAccount) {
       return;
     }
     onAuthChange?.();
@@ -133,7 +162,11 @@ export function useChatGptAccount(
   };
 
   const signOut = async (): Promise<void> => {
-    if (params.settingsUnavailable || params.testRunning) {
+    if (
+      params.settingsUnavailable ||
+      params.testRunning ||
+      authRead.current?.hidesAccount
+    ) {
       return;
     }
     onAuthChange?.();
@@ -167,7 +200,11 @@ export function useChatGptAccount(
   };
 
   const testConnection = async (): Promise<void> => {
-    if (params.settingsUnavailable || params.testDisabled) {
+    if (
+      params.settingsUnavailable ||
+      params.testDisabled ||
+      authRead.current?.hidesAccount
+    ) {
       return;
     }
     if (params.testConnection) {
@@ -182,5 +219,5 @@ export function useChatGptAccount(
     }
   };
 
-  return { auth, busy, opening, signIn, signOut, testConnection };
+  return { auth, busy, checkingAuth, opening, signIn, signOut, testConnection };
 }

@@ -29,9 +29,15 @@ import {
 
 const POPUP_IMPORT_HOOK_TIMEOUT_MS = 30_000;
 
+type StorageListener = (
+  changes: Record<string, chrome.storage.StorageChange>,
+  areaName: string
+) => void;
+
 describe("popup Settings pane", () => {
   let dom: JSDOM;
   let chromeStub: PopupChromeStub;
+  let storageListeners: Set<StorageListener>;
 
   function aiControl<T extends HTMLElement>(selector: string): T {
     const element = dom.window.document.querySelector<T>(selector);
@@ -80,7 +86,19 @@ describe("popup Settings pane", () => {
     vi.stubGlobal("window", dom.window);
     vi.stubGlobal("document", dom.window.document);
     vi.stubGlobal("navigator", dom.window.navigator);
-    vi.stubGlobal("chrome", chromeStub);
+    storageListeners = new Set();
+    vi.stubGlobal("chrome", {
+      ...chromeStub,
+      storage: {
+        ...chromeStub.storage,
+        onChanged: {
+          addListener: (listener: StorageListener) =>
+            storageListeners.add(listener),
+          removeListener: (listener: StorageListener) =>
+            storageListeners.delete(listener),
+        },
+      },
+    });
     registerPopupTestHooks();
 
     await act(async () => {
@@ -640,6 +658,9 @@ describe("popup Settings pane", () => {
       'input[name="aiProvider"][value="anthropic"]'
     );
     const status = aiControl('[data-section="provider"] [role="status"]');
+    const selectedRadio = aiControl(
+      '[data-section="provider"] [role="radio"][aria-checked="true"]'
+    );
     chromeStub.runtime.sendMessage.mockImplementationOnce(
       (_request: unknown, respond: (data: unknown) => void) =>
         respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
@@ -650,6 +671,7 @@ describe("popup Settings pane", () => {
     });
     await act(async () => {
       showToken.click();
+      selectedRadio.focus();
       test.click();
       await flush(dom.window);
     });
@@ -660,7 +682,8 @@ describe("popup Settings pane", () => {
     expect(token.type).toBe("text");
     expect(token.value).toBe("dummy-unsaved-token");
     expect(model.disabled).toBe(true);
-    expect(anthropic.disabled).toBe(true);
+    expect(anthropic.closest('[aria-disabled="true"]')).not.toBeNull();
+    expect(dom.window.document.activeElement).toBe(selectedRadio);
     await act(async () => anthropic.click());
     expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
 
@@ -804,7 +827,7 @@ describe("popup Settings pane", () => {
   );
 
   it.each(["token-save", "token-clear", "prompt-save", "prompt-clear"])(
-    "keeps reload unavailable while %s is writing",
+    "protects storage during a mismatch when activating %s",
     async (action) => {
       const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
       chromeStub.runtime.sendMessage.mockImplementationOnce(
@@ -823,15 +846,66 @@ describe("popup Settings pane", () => {
       chromeStub.storage.local.remove.mockImplementationOnce(holdWrite);
       chromeStub.storage.local.get.mockClear();
 
-      await act(async () =>
-        aiControl<HTMLButtonElement>(`[data-testid="${action}"]`).click()
-      );
+      const button = aiControl<HTMLButtonElement>(`[data-testid="${action}"]`);
+      await act(async () => button.click());
+      if (action.startsWith("token-")) {
+        expect(button.disabled).toBe(true);
+        expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+        expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
+        expect(reload.getAttribute("aria-disabled")).toBeNull();
+        return;
+      }
       expect(reload.getAttribute("aria-disabled")).toBe("true");
       await act(async () => reload.click());
       expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
 
       await act(async () => writes[0]?.());
       expect(reload.getAttribute("aria-disabled")).toBeNull();
+    }
+  );
+
+  it.each(["pending", "completed"])(
+    "syncs an external model change and clears the %s connection test",
+    async (connection) => {
+      const token = aiControl<HTMLInputElement>('[data-testid="ai-token"]');
+      const prompt = aiControl<HTMLTextAreaElement>(
+        '[data-testid="custom-prompt"]'
+      );
+      const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+      const model = aiControl('[data-testid="ai-model"]');
+      const status = aiControl('[data-section="token"] [role="status"]');
+      const replies: ((response: unknown) => void)[] = [];
+      act(() => {
+        inputValue(dom.window, token, "dummy-unsaved-token");
+        inputValue(dom.window, prompt, "編集中の追加指示");
+      });
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_request: unknown, reply: (response: unknown) => void) =>
+          replies.push(reply)
+      );
+      await act(async () => test.click());
+      if (connection === "completed") {
+        await act(async () => replies[0]?.(Result.succeed({})));
+        expect(status.textContent).toContain("OpenAIの接続を確認しました");
+      }
+
+      act(() => {
+        for (const listener of storageListeners) {
+          listener(
+            { aiModel: { newValue: OPENAI_MODELS.GPT_6_1_SOL } },
+            "local"
+          );
+        }
+      });
+      expect(model.textContent).toContain(OPENAI_MODELS.GPT_6_1_SOL);
+      expect(status.textContent).toBe("");
+      expect(token.value).toBe("dummy-unsaved-token");
+      expect(prompt.value).toBe("編集中の追加指示");
+      expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
+      if (connection === "pending") {
+        await act(async () => replies[0]?.(Result.succeed({})));
+        expect(status.textContent).toBe("");
+      }
     }
   );
 

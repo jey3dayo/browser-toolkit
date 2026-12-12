@@ -19,6 +19,7 @@ export type SettingsTokenSectionProps = {
   busy: boolean;
   disabled: boolean;
   testDisabled: boolean;
+  writeDisabled: boolean;
   connection: ConnectionTest;
   provider: AiProvider;
   providerConfigs: typeof PROVIDER_CONFIGS;
@@ -38,6 +39,7 @@ export function SettingsTokenSection({
   busy,
   disabled,
   testDisabled,
+  writeDisabled,
   connection,
   provider,
   providerConfigs,
@@ -122,7 +124,7 @@ export function SettingsTokenSection({
         >
           <Button
             data-testid="token-save"
-            disabled={disabled}
+            disabled={disabled || writeDisabled}
             onClick={handleSaveToken}
             type="button"
             variant="primary"
@@ -145,7 +147,7 @@ export function SettingsTokenSection({
           >
             <Button
               data-testid="token-clear"
-              disabled={disabled}
+              disabled={disabled || writeDisabled}
               onClick={handleClearToken}
               type="button"
               variant="danger"

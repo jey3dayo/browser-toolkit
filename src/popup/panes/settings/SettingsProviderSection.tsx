@@ -96,17 +96,18 @@ export function SettingsProviderSection({
   const handleValueChange = useCallback(
     (value: string) => {
       const nextProvider = safeParseAiProvider(value);
-      if (nextProvider) {
+      if (nextProvider && !disabled && !providerMismatch) {
         return changeProvider(nextProvider);
       }
     },
-    [changeProvider]
+    [changeProvider, disabled, providerMismatch]
   );
 
   return (
     <SettingsPaneCard section="provider">
       <div
         aria-busy={status === "loading" || status === "savingProvider"}
+        aria-disabled={providerMismatch || undefined}
         ref={groupRef}
       >
         <RadioFieldset

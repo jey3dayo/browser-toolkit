@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { Fieldset } from "@/components/shared/Fieldset";
-import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { Select, type SelectProps } from "@/components/shared/Select";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
@@ -88,9 +87,7 @@ export function SettingsModelSection({
         />
       </Fieldset>
       <div className="settings-operation-status" role="status">
-        <ProgressStatus
-          label={saving ? t("settings.progress.savingModel") : undefined}
-        />
+        {saving ? <span>{t("settings.progress.savingModel")}</span> : null}
         {saveFailed ? (
           <Hint className="hint--danger">
             {t("settings.errors.modelSaveFailed")}

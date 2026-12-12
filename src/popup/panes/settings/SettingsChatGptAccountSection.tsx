@@ -32,8 +32,8 @@ function StatusBody({
   account: UseChatGptAccount;
   disabled?: boolean;
 }): React.JSX.Element {
-  const { auth } = account;
-  if (auth === null) {
+  const { auth, checkingAuth } = account;
+  if (auth === null || checkingAuth) {
     return <Hint>{t("settings.chatgpt.loading")}</Hint>;
   }
   switch (auth.status) {
@@ -177,10 +177,13 @@ export function SettingsChatGptAccountSection(
     settingsUnavailable: props.disabled,
     testRunning,
   });
+  const accountStatus = account.checkingAuth
+    ? "loading"
+    : (account.auth?.status ?? "loading");
 
   return (
     <SettingsPaneCard
-      busy={props.busy || account.auth === null}
+      busy={props.busy || accountStatus === "loading"}
       section="token"
     >
       <Fieldset
@@ -194,8 +197,8 @@ export function SettingsChatGptAccountSection(
         >
           <div
             className="chatgpt-account-state"
-            data-status={account.auth?.status ?? "loading"}
-            key={account.auth?.status ?? "loading"}
+            data-status={accountStatus}
+            key={accountStatus}
           >
             {props.busy ? (
               <Hint>{t("settings.progress.waitingForAuth")}</Hint>
@@ -208,7 +211,7 @@ export function SettingsChatGptAccountSection(
       <Actions
         account={account}
         actionRef={props.actionRef}
-        disabled={props.disabled}
+        disabled={props.disabled || account.checkingAuth}
         testDisabled={props.testDisabled}
         testRunning={testRunning}
       />

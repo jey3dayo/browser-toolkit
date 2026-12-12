@@ -380,6 +380,10 @@ input[type="checkbox"] {
   line-height: 1.55;
 }
 
+.settings-pane-card .hint.hint--danger {
+  color: var(--color-danger);
+}
+
 .settings-operation-status {
   display: flex;
   gap: var(--spacing-xs);
@@ -436,12 +440,14 @@ input[type="checkbox"] {
 .settings-pane-card
   .mbu-radio-label:hover:not(
     [data-disabled],
+    [aria-disabled="true"] *,
     :has([data-disabled], [aria-disabled="true"])
   ) {
   color: var(--text);
   background: none;
 }
 
+.settings-pane-card [aria-disabled="true"] .mbu-radio-label,
 .settings-pane-card
   .mbu-radio-label:has([data-disabled], [aria-disabled="true"]) {
   cursor: not-allowed;

@@ -84,7 +84,7 @@ function backgroundFor(handlers: Handlers) {
         ? message.action
         : null;
     if (action === "chatgptAuthState") {
-      return Result.succeed(handlers.authState());
+      return Result.succeed(await handlers.authState());
     }
     if (action === "chatgptSignIn") {
       return Result.succeed((await handlers.signIn?.()) ?? Result.succeed({}));
@@ -469,10 +469,17 @@ describe("SettingsChatGptAccountSection", () => {
         scope: "openid",
         subject: "dummy-first-account",
       };
-      let auth: ChatGptAuthState = { ...SIGNED_OUT, status: "signedIn" };
+      let auth: ChatGptAuthState = {
+        ...SIGNED_OUT,
+        email: "old@example.test",
+        status: "signedIn",
+      };
+      const refreshedAuth =
+        Promise.withResolvers<Result.Result<ChatGptAuthState, string>>();
+      let authResponse: unknown = Result.succeed(auth);
       const response = Promise.withResolvers<Result.Result<object, string>>();
       const bg = backgroundFor({
-        authState: () => Result.succeed(auth),
+        authState: () => authResponse,
         testAiToken: () => response.promise,
       });
       const props = buildProps(
@@ -513,6 +520,8 @@ describe("SettingsChatGptAccountSection", () => {
 
       if (change === "sign-out") {
         auth = SIGNED_OUT;
+      } else if (change === "account change") {
+        auth = { ...auth, email: "new@example.test" };
       }
       const newValue =
         change === "sign-out"
@@ -525,6 +534,7 @@ describe("SettingsChatGptAccountSection", () => {
                   ? "dummy-other-account"
                   : credentials.subject,
             };
+      authResponse = refreshedAuth.promise;
       await act(async () => {
         for (const listener of listeners) {
           listener(
@@ -534,15 +544,27 @@ describe("SettingsChatGptAccountSection", () => {
         }
         await flush(setTimeout);
       });
+      const authStatus = query(container, "chatgpt-status");
+      if (change === "token refresh") {
+        expect(authStatus.textContent).toContain("old@example.test");
+      } else {
+        expect(authStatus.textContent).toContain("確認中です");
+        expect(authStatus.textContent).not.toContain("old@example.test");
+        expect(button.disabled).toBe(true);
+      }
       if (pending) {
         await act(async () => response.resolve(Result.succeed({})));
       }
+      await act(async () => refreshedAuth.resolve(Result.succeed(auth)));
 
       expect(status?.textContent).toBe(
         change === "token refresh" ? successText : ""
       );
       if (change === "sign-out") {
         expect(query(container, "chatgpt-sign-in")).toBeTruthy();
+      } else if (change === "account change") {
+        expect(authStatus.textContent).toContain("new@example.test");
+        expect(button.disabled).toBe(false);
       }
     }
   );
