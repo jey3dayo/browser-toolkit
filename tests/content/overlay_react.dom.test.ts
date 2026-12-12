@@ -855,6 +855,16 @@ describe("content overlay (React + Shadow DOM)", () => {
     expect(textarea.value).toBe(" 失敗した質問\n補足 ");
     expect(shadow.activeElement).toBe(textarea);
 
+    textarea.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Enter",
+        repeat: true,
+      })
+    );
+    expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(2);
+
     await send("編集した質問");
 
     expect(chromeStub.runtime.sendMessage).toHaveBeenLastCalledWith({

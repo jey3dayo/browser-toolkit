@@ -58,6 +58,7 @@ export function OverlayChatInput(
       if (
         e.key === "Enter" &&
         !e.shiftKey &&
+        !e.repeat &&
         !e.nativeEvent.isComposing &&
         e.nativeEvent.keyCode !== 229
       ) {
