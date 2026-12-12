@@ -39,11 +39,10 @@
   inline-size: var(--notion-destination-icon-size);
   block-size: var(--notion-destination-icon-size);
   margin-inline-end: var(--spacing-xs);
-  overflow: hidden;
   font-size: var(--notion-destination-icon-size);
   font-weight: 400;
   line-height: 1;
-  vertical-align: -0.125em;
+  vertical-align: top;
   text-align: center;
 }
 

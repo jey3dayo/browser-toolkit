@@ -334,6 +334,9 @@ describe("Notion cache lifetimes", () => {
   it.each([
     { icon: { emoji: "📌", type: "emoji" }, kept: true },
     { icon: { emoji: "👩🏽‍💻", type: "emoji" }, kept: true },
+    { icon: { emoji: "🇯🇵", type: "emoji" }, kept: true },
+    { icon: { emoji: "1️⃣", type: "emoji" }, kept: true },
+    { icon: { emoji: "✈️", type: "emoji" }, kept: true },
     {
       icon: {
         external: { url: "https://cdn.example.com/icon.png" },
@@ -353,6 +356,13 @@ describe("Notion cache lifetimes", () => {
     { icon: { emoji: "📌", type: "custom_emoji" }, kept: false },
     { icon: { emoji: " \t", type: "emoji" }, kept: false },
     { icon: { emoji: "pin", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200d📌", type: "emoji" }, kept: false },
+    { icon: { emoji: "\u200d📌", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200d", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200d\u200d📌", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌\u200dA", type: "emoji" }, kept: false },
+    { icon: { emoji: "📌📌", type: "emoji" }, kept: false },
+    { icon: { emoji: " 📌 ", type: "emoji" }, kept: false },
     {
       icon: { emoji: `📌${"\u200d📌".repeat(16)}`, type: "emoji" },
       kept: false,

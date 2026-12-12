@@ -450,7 +450,10 @@ export const LongNames: Story = {
       canvas.getByRole("heading", { level: 1 }).querySelector(ICON)
     ).not.toBeInTheDocument();
     const chipHeight = chips[0].getBoundingClientRect().height;
-    await expect(icon.getBoundingClientRect().height).toBe(chipHeight / 2);
+    await expect(chipHeight).toBe(30);
+    await expect(icon.getBoundingClientRect().width).toBe(15);
+    await expect(icon.getBoundingClientRect().height).toBe(15);
+    await expect(getComputedStyle(icon).overflow).toBe("visible");
     await expect(chips[1].getBoundingClientRect().height).toBe(chipHeight);
     await expect(chips[0]).toHaveAttribute(
       "aria-label",
@@ -490,7 +493,10 @@ export const LongNames: Story = {
         return { top, width };
       });
     const beforeSelection = positions();
-    await userEvent.click(chips[1]);
+    chips[0].focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(chips[1]).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(chips[1]).toHaveAttribute("aria-pressed", "true")
     );
@@ -628,11 +634,19 @@ export const SingleForm: Story = {
     });
     await expect(heading).toBeVisible();
     await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
-    const icon = heading.querySelector(ICON);
+    const icon = required(
+      heading.querySelector<HTMLElement>(ICON),
+      "destination heading emoji"
+    );
     await expect(icon).toHaveTextContent(PIN.emoji);
     await expect(icon).toHaveAttribute("aria-hidden", "true");
     await expect(icon).toBe(heading.firstChild);
     await expect(heading).toHaveAccessibleName("Web Clips");
+    const headingHeight = heading.getBoundingClientRect().height;
+    icon.style.display = "none";
+    const textHeight = heading.getBoundingClientRect().height;
+    icon.style.removeProperty("display");
+    await expect(headingHeight).toBe(textHeight);
     await expect(
       canvas.queryByRole("group", { name: CHIP_GROUP })
     ).not.toBeInTheDocument();

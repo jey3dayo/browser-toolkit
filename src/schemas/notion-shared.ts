@@ -10,7 +10,6 @@ import {
   optional,
   picklist,
   pipe,
-  regex,
   string,
   toLowerCase,
   uuid,
@@ -18,8 +17,12 @@ import {
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
 const NOTION_EMOJI_LIMIT = 32;
-const DESTINATION_EMOJI =
-  /^(?:\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|\u{1F3F4}[\u{E0061}-\u{E007A}]{2,6}\u{E007F})$/u;
+const SINGLE_PICTOGRAPH = /^(?=\p{Emoji})\p{Extended_Pictographic}$/u;
+const RGI_EMOJI_SOURCE = String.raw`^\p{RGI_Emoji}$`;
+const RGI_EMOJI =
+  "unicodeSets" in RegExp.prototype
+    ? new RegExp(RGI_EMOJI_SOURCE, "v")
+    : undefined;
 
 export const NOTION_TEXT_LIMIT = 2000;
 
@@ -112,7 +115,10 @@ export const NotionDestinationIconSchema = object({
   emoji: pipe(
     string(),
     maxLength(NOTION_EMOJI_LIMIT),
-    regex(DESTINATION_EMOJI)
+    check(
+      (emoji) =>
+        SINGLE_PICTOGRAPH.test(emoji) || RGI_EMOJI?.test(emoji) === true
+    )
   ),
   type: literal("emoji"),
 });
