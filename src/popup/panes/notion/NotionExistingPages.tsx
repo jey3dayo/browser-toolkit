@@ -155,9 +155,11 @@ function NotionExistingActions({
   ref: React.Ref<HTMLElement>;
   working: boolean;
 }): React.JSX.Element {
+  const focusRing = checkPageFirst ? "notion-clip-focus-ring" : undefined;
   const overwriteButton = (
     <Button
       aria-disabled={working || blocked}
+      className={focusRing}
       key="overwrite"
       onClick={onOverwrite}
       type="button"
@@ -168,8 +170,9 @@ function NotionExistingActions({
   );
   const openButton = (
     <Button
+      className={focusRing}
       disabled={working}
-      key="open"
+      key={checkPageFirst ? "open-first" : "open"}
       onClick={onOpen}
       ref={ref}
       type="button"
@@ -218,17 +221,16 @@ export function NotionExistingPagesNotice({
 }): React.JSX.Element | null {
   const context = useRef<HTMLParagraphElement>(null);
   const openButtonRef = useRef<HTMLElement>(null);
+  const wasActive = useRef(false);
   const working = Boolean(busy);
   const checkPageFirst =
     !working && error?.kind === "unknown-outcome" && !rejection;
   useEffect(() => {
-    if (isActive) {
-      context.current?.focus();
-    }
-  }, [isActive]);
-  useEffect(() => {
-    if (isActive && checkPageFirst) {
-      openButtonRef.current?.focus();
+    const justActivated = !wasActive.current;
+    wasActive.current = isActive;
+    if (isActive && (checkPageFirst || justActivated)) {
+      const target = checkPageFirst ? openButtonRef : context;
+      target.current?.focus();
     }
   }, [checkPageFirst, isActive]);
   useEscapeToBack(isActive && !working, onBack);

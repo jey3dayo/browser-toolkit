@@ -193,6 +193,10 @@
   margin: 0;
 }
 
+.notion-outcome-context {
+  overflow-wrap: anywhere;
+}
+
 .notion-outcome-context[tabindex="-1"]:focus-visible {
   outline: none;
 }
@@ -209,7 +213,6 @@
   font-size: var(--font-size-lg);
   font-weight: 650;
   text-wrap: balance;
-  overflow-wrap: anywhere;
 }
 
 .notion-existing-close {
