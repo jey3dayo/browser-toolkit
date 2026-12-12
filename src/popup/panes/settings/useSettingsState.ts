@@ -48,7 +48,7 @@ type Settings = {
   provider: AiProvider;
   providerSync: "current" | "mismatch" | "reloadRequired";
   providerChange: ProviderChange | Result.Result<void, ProviderChange>;
-  model: { value: string };
+  model: { value: string | undefined };
   modelWrite: { saving: true } | Completed;
   legacyModel?: string;
   token: string;
@@ -142,15 +142,21 @@ function settingsFromStorageChange(
     ...changes
   }: Record<string, chrome.storage.StorageChange>
 ): Partial<Settings> | undefined {
-  const { load, provider, providerChange, providerSync, legacyModel } =
-    settings;
+  const { load, provider, providerChange, providerSync } = settings;
   const observedProvider = aiProvider
     ? resolveProvider(aiProvider.newValue)
     : undefined;
+  const modelChange = aiModel && {
+    connection: IDLE_CONNECTION,
+    model: {
+      value:
+        typeof aiModel.newValue === "string" ? aiModel.newValue : undefined,
+    },
+  };
   if ("request" in load) {
     return observedProvider
-      ? { load: { ...load, observedProvider } }
-      : undefined;
+      ? { ...modelChange, load: { ...load, observedProvider } }
+      : modelChange;
   }
   if (Result.isFailure(load)) {
     return;
@@ -158,24 +164,15 @@ function settingsFromStorageChange(
   if ("phase" in providerChange && providerChange.phase === "saving") {
     return observedProvider && observedProvider !== providerChange.provider
       ? MISMATCH
-      : undefined;
+      : modelChange;
   }
   if (observedProvider && observedProvider !== provider) {
     return MISMATCH;
   }
-  if (aiModel) {
-    const { newValue } = aiModel;
+  if (modelChange) {
     return providerSync === "mismatch"
       ? { connection: IDLE_CONNECTION }
-      : {
-          connection: IDLE_CONNECTION,
-          model: {
-            value: normalizeAiModel(
-              provider,
-              typeof newValue === "string" ? newValue : legacyModel
-            ),
-          },
-        };
+      : modelChange;
   }
   if (
     isApiKeyProvider(provider) &&
@@ -256,6 +253,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
   const loadSettings = useCallback(
     async (reloading: boolean): Promise<void> => {
       const request = { reloading };
+      const beforeRead = current.current.model;
       update({
         connection: IDLE_CONNECTION,
         load: { request },
@@ -267,7 +265,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
         () => runtime.storageLocalGet(SETTINGS_KEYS),
         t("settings.errors.loadFailed")
       );
-      const { load } = current.current;
+      const { load, model, prompt } = current.current;
       if (!("request" in load) || load.request !== request) {
         return;
       }
@@ -276,16 +274,13 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
         return;
       }
       const raw = loaded.value;
-      const { prompt } = current.current;
       const provider = resolveProvider(raw.aiProvider);
       const theme = isTheme(raw.theme) ? raw.theme : "auto";
       applyTheme(theme, document);
       update({
         legacyModel: raw.openaiModel,
         load: Result.succeed(),
-        model: {
-          value: normalizeAiModel(provider, raw.aiModel ?? raw.openaiModel),
-        },
+        model: model === beforeRead ? { value: raw.aiModel } : model,
         prompt: prompt.dirty
           ? prompt
           : {
@@ -376,29 +371,57 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     }
 
     const saving: ProviderChange = { phase: "saving", provider };
+    const beforeWrite = current.current.model;
     update({ providerChange: saving });
     const model = PROVIDER_CONFIGS[provider].defaultModel;
     const saved = await attempt(
       () => runtime.storageLocalSet({ aiModel: model, aiProvider: provider }),
       t("settings.errors.saveFailed")
     );
-    const latest = current.current;
-    if (latest.providerChange !== saving) {
+    if (current.current.providerChange !== saving) {
       return;
     }
     if (Result.isFailure(saved)) {
       update({ providerChange: Result.fail(saving) });
       return;
     }
+    await finishProviderChange(saving, token.value, model, beforeWrite);
+  };
+
+  const finishProviderChange = async (
+    saving: ProviderChange,
+    token: string,
+    defaultModel: string,
+    beforeWrite: Settings["model"]
+  ): Promise<void> => {
+    const { provider } = saving;
+    const beforeRead = current.current.model;
+    const stored =
+      beforeRead === beforeWrite
+        ? null
+        : await attempt(
+            () =>
+              runtime.storageLocalGet(["aiProvider", "aiModel", "openaiModel"]),
+            t("settings.errors.loadFailed")
+          );
+    const latest = current.current;
+    if (latest.providerChange !== saving) {
+      return;
+    }
+    const verified = stored && Result.isSuccess(stored) ? stored.value : null;
+    const mismatch =
+      latest.providerSync === "mismatch" ||
+      (verified !== null && resolveProvider(verified.aiProvider) !== provider);
+    const providerSync =
+      stored && Result.isFailure(stored) ? "reloadRequired" : "current";
+    const value = verified ? verified.aiModel : defaultModel;
     update({
-      model: { value: model },
+      legacyModel: verified ? verified.openaiModel : latest.legacyModel,
+      model: latest.model === beforeRead ? { value } : latest.model,
       provider,
       providerChange: Result.succeed(),
-      providerSync:
-        latest.providerSync === "reloadRequired"
-          ? "current"
-          : latest.providerSync,
-      token: token.value,
+      providerSync: mismatch ? "mismatch" : providerSync,
+      token,
     });
   };
 
@@ -572,7 +595,13 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     connection: settingsUnavailable ? IDLE_CONNECTION : connection,
     customPrompt: state.prompt.value,
     discardConnection,
-    model: aiControlsDisabled || modelReloadRequired ? null : state.model.value,
+    model:
+      aiControlsDisabled || modelReloadRequired
+        ? null
+        : normalizeAiModel(
+            state.provider,
+            state.model.value ?? state.legacyModel
+          ),
     modelReloadRequired,
     modelSaveFailed: !modelSaving && Result.isFailure(modelWrite),
     modelSaving,

@@ -956,6 +956,56 @@ describe("popup Settings pane", () => {
     }
   );
 
+  it("keeps a newer saved model when an older settings read finishes", async () => {
+    const test = aiControl<HTMLButtonElement>('[data-testid="token-test"]');
+    chromeStub.runtime.sendMessage.mockImplementationOnce(
+      (_request: unknown, respond: (data: unknown) => void) =>
+        respond(Result.fail(AI_TOKEN_PROVIDER_CHANGED))
+    );
+    await act(async () => test.click());
+    const reads: ((data: unknown) => void)[] = [];
+    chromeStub.storage.local.get.mockImplementationOnce(
+      (_keys: string[], respond: (data: unknown) => void) => reads.push(respond)
+    );
+    const reload = aiControl('[data-section="provider"] button');
+    act(() => reload.click());
+    act(() => {
+      for (const listener of storageListeners) {
+        listener({ aiModel: { newValue: OPENAI_MODELS.GPT_6_1_SOL } }, "local");
+      }
+    });
+    await act(async () =>
+      reads[0]?.({ aiModel: DEFAULT_OPENAI_MODEL, aiProvider: "openai" })
+    );
+    expect(aiControl('[data-testid="ai-model"]').textContent).toContain(
+      OPENAI_MODELS.GPT_6_1_SOL
+    );
+  });
+
+  it("shows the saved model if it changes before a provider save completes", async () => {
+    const writes: (() => void)[] = [];
+    chromeStub.storage.local.set.mockImplementationOnce(
+      (_items: unknown, complete: () => void) => writes.push(complete)
+    );
+    const anthropic = aiControl('input[name="aiProvider"][value="anthropic"]');
+    await act(async () => anthropic.click());
+    expect(writes).toHaveLength(1);
+    const aiModel = ANTHROPIC_MODELS.CLAUDE_OPUS_5;
+    act(() => {
+      for (const listener of storageListeners) {
+        listener({ aiModel: { newValue: aiModel } }, "local");
+      }
+    });
+    chromeStub.storage.local.get.mockImplementationOnce(
+      (_keys: string[], respond: (data: unknown) => void) =>
+        respond({ aiModel, aiProvider: "anthropic" })
+    );
+    await act(async () => writes[0]?.());
+    expect(aiControl('[data-testid="ai-model"]').textContent).toContain(
+      aiModel
+    );
+  });
+
   it("orders theme options into primary and auto groups", () => {
     const primaryOptions = dom.window.document.querySelector<HTMLElement>(
       '[data-testid="theme-primary-options"]'
