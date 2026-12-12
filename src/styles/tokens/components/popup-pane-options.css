@@ -148,7 +148,8 @@
   min-height: 160px;
 }
 
-.summary-output--sm {
+.summary-output--sm,
+.summary-output-waiting {
   min-height: 120px;
 }
 

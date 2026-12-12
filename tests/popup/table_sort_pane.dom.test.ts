@@ -23,6 +23,7 @@ type SetupOptions = {
     title?: string;
     url?: string;
   } | null;
+  activeTabReadError?: string;
   focusPatterns?: string[];
   domainPatternConfigs?: Array<{
     pattern: string;
@@ -35,6 +36,7 @@ type SetupOptions = {
     hasFocus: boolean;
   };
   focusDiagnosisError?: string;
+  focusDiagnosisPending?: Promise<unknown>;
 };
 
 async function setupTablePane(
@@ -72,6 +74,11 @@ async function setupTablePane(
 
   chromeStub.tabs.query.mockImplementation(
     (queryInfo: { active?: boolean }, callback: (tabs: unknown[]) => void) => {
+      if (options.activeTabReadError) {
+        chromeStub.runtime.lastError = { message: options.activeTabReadError };
+        callback([]);
+        return;
+      }
       chromeStub.runtime.lastError = null;
       callback(
         queryInfo.active
@@ -96,6 +103,9 @@ async function setupTablePane(
   );
 
   chromeStub.scripting.executeScript.mockImplementation(() => {
+    if (options.focusDiagnosisPending) {
+      return options.focusDiagnosisPending;
+    }
     if (options.focusDiagnosisError) {
       return Promise.reject(new Error(options.focusDiagnosisError));
     }
@@ -318,7 +328,7 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
     ).toBeNull();
   });
 
-  it("hides tab operations on an unsupported tab even when a recent site matches", async () => {
+  it("lets users add site patterns on an unsupported tab without offering tab operations", async () => {
     const { dom, chromeStub } = await setupTablePane({
       activeTab: { id: 10, title: "Settings", url: "chrome://settings" },
     });
@@ -329,12 +339,84 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
     );
     expect(
       doc.querySelector(
-        '[data-testid="enable-table-sort"], [data-testid="focus-pattern-add"], [data-testid="focus-diagnostic-refresh"], [data-testid="focus-diagnostic-reload"]'
+        '[data-testid="enable-table-sort"], [data-testid="focus-diagnostic-refresh"], [data-testid="focus-diagnostic-reload"]'
       )
     ).toBeNull();
     expect(chromeStub.scripting.executeScript).not.toHaveBeenCalled();
     expect(chromeStub.tabs.sendMessage).not.toHaveBeenCalled();
     expect(chromeStub.tabs.reload).not.toHaveBeenCalled();
+    expect(doc.body.textContent).not.toContain("現在のURLを確認しています");
+
+    const input = doc.querySelector<HTMLInputElement>(
+      '[data-testid="focus-pattern-input"]'
+    );
+    const add = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="focus-pattern-add"]'
+    );
+    if (!(input && add)) {
+      throw new Error("Missing the focus pattern form");
+    }
+    await act(async () => {
+      inputValue(dom.window, input, "example.com/new/*");
+      add.click();
+      await flush(dom.window);
+    });
+
+    expect(chromeStub.storage.sync.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        focusOverridePatterns: expect.arrayContaining(["example.com/new/*"]),
+      }),
+      expect.any(Function)
+    );
+    expect(doc.body.textContent).toContain("追加しました");
+    expect(doc.body.textContent).not.toContain("再読み込みすると反映されます");
+  });
+
+  it("allows a new diagnosis after reading the active tab fails", async () => {
+    const { dom, chromeStub } = await setupTablePane({
+      activeTabReadError: "Tab lookup failed",
+    });
+    const doc = dom.window.document;
+    const refresh = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="focus-diagnostic-refresh"]'
+    );
+    expect(refresh).not.toBeNull();
+    expect(doc.body.textContent).toContain("Tab lookup failed");
+    expect(
+      doc.querySelector('[data-testid="focus-diagnostic-reload"]')
+    ).toBeNull();
+    chromeStub.tabs.query.mockImplementation(
+      (_query: unknown, callback: (tabs: unknown[]) => void) => {
+        chromeStub.runtime.lastError = null;
+        callback([
+          { id: 10, url: "https://pocket.shonenmagazine.com/title/123" },
+        ]);
+      }
+    );
+
+    await act(async () => {
+      refresh?.click();
+      await flush(dom.window);
+    });
+
+    expect(
+      doc.querySelector('[data-testid="focus-diagnostic-status"]')?.textContent
+    ).toBe("要リロード");
+    expect(doc.body.textContent).not.toContain("Tab lookup failed");
+  });
+
+  it("offers manual sorting while scripting diagnostics are pending", async () => {
+    const { dom, chromeStub } = await setupTablePane({
+      focusDiagnosisPending: new Promise(() => {}),
+    });
+    const doc = dom.window.document;
+    expect(chromeStub.scripting.executeScript).toHaveBeenCalled();
+    expect(
+      doc.querySelector('[data-testid="enable-table-sort"]')
+    ).not.toBeNull();
+    expect(
+      doc.querySelector('[data-testid="focus-diagnostic-status"]')?.textContent
+    ).toBe("診断待ち");
   });
 
   it("shows reload-required when the URL matches but override is not applied", async () => {

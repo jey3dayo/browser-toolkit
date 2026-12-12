@@ -31,9 +31,6 @@ test.describe("Table Sort Feature", () => {
     const popupPage = await page.context().newPage();
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
 
-    await popupPage.click('button[aria-label="サイト別機能"]');
-    await popupPage.waitForSelector("text=サイト別機能");
-
     // "このタブで有効化" resolves the target tab via
     // chrome.tabs.query({ active: true, currentWindow: true }). Opening the
     // popup as a regular tab (via context.newPage()) — unlike a real
@@ -42,7 +39,12 @@ test.describe("Table Sort Feature", () => {
     // background before triggering enableNow().
     await page.bringToFront();
 
-    await popupPage.click("text=このタブで有効化");
+    await popupPage
+      .getByRole("tab", { name: "サイト別機能" })
+      .dispatchEvent("click");
+    const enable = popupPage.getByRole("button", { name: "このタブで有効化" });
+    await expect(enable).toBeEnabled();
+    await enable.dispatchEvent("click");
 
     await popupPage.close();
 

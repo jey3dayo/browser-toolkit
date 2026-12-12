@@ -99,11 +99,14 @@ export async function handleCopyTitleLinkFailureOnPopupOpen(params: {
   const failure = failureLoaded.value;
   const actionAvailable = canUseChromeAction(params.runtime);
 
-  if (Date.now() - failure.occurredAt > MAX_AGE_MS) {
+  const clearFailure = async (): Promise<void> => {
     await params.runtime.storageLocalRemove("lastCopyTitleLinkFailure");
     if (actionAvailable) {
       clearActionBadgeForTab(failure.tabId);
     }
+  };
+  if (Date.now() - failure.occurredAt > MAX_AGE_MS) {
+    await clearFailure();
     return;
   }
 
@@ -112,17 +115,13 @@ export async function handleCopyTitleLinkFailureOnPopupOpen(params: {
     return;
   }
   const tab = activeTab.value;
-  if (
-    tab?.id !== failure.tabId ||
-    tab.url !== failure.pageUrl ||
-    tab.pendingUrl
-  ) {
+  if (tab?.id !== failure.tabId) {
     return;
   }
 
-  await params.runtime.storageLocalRemove("lastCopyTitleLinkFailure");
-  if (actionAvailable) {
-    clearActionBadgeForTab(failure.tabId);
+  await clearFailure();
+  if (tab.url !== failure.pageUrl || tab.pendingUrl) {
+    return;
   }
 
   params.setCreateLinkInitial({

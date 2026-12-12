@@ -18,6 +18,7 @@ export type FocusDiagnosticView = {
   matchedPattern: string | null;
   label: string;
   description: string;
+  retryable?: boolean;
 };
 
 export type FocusDiagnosticBadgeVariant = BadgeProps["variant"];
@@ -141,13 +142,16 @@ export function FocusDiagnosticPanel({
             >
               {focusDiagnostic?.label ?? t("tablePane.diagnostic.pending")}
             </Badge>
-            <FocusDiagnosticUrl data-testid="focus-diagnostic-summary">
-              {focusDiagnostic?.currentUrl ??
-                t("tablePane.diagnostic.pendingUrl")}
-            </FocusDiagnosticUrl>
+            {(!focusDiagnostic || focusDiagnostic.currentUrl) && (
+              <FocusDiagnosticUrl data-testid="focus-diagnostic-summary">
+                {focusDiagnostic?.currentUrl ??
+                  t("tablePane.diagnostic.pendingUrl")}
+              </FocusDiagnosticUrl>
+            )}
           </FocusDiagnosticSummary>
         </Stack>
-        {typeof focusDiagnostic?.tabId === "number" && (
+        {(typeof focusDiagnostic?.tabId === "number" ||
+          focusDiagnostic?.retryable) && (
           <FocusDiagnosticActions>
             <Button
               data-testid="focus-diagnostic-refresh"

@@ -77,6 +77,7 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     focusDiagnosticRunning,
     focusDiagnosticSlow,
     focusDiagnosticBadgeVariant,
+    hasTarget,
     runFocusDiagnostic,
     requestFocusDiagnostic,
     reloadCurrentTab,
@@ -96,7 +97,6 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
     setPatterns,
     syncFocusPatternsRef,
   });
-  const hasTarget = typeof focusDiagnostic?.tabId === "number";
 
   const statusLabel = [
     t("tablePane.status.urlPatterns", { count: patterns.length }),
@@ -190,22 +190,17 @@ export function TablePane(props: TablePaneProps): React.JSX.Element {
           onReloadCurrentTab={handleReloadCurrentTab}
         />
 
-        {hasTarget && (
-          <>
-            <Hint as="div">{t("tablePane.focus.reloadHint")}</Hint>
-            <PatternAddForm
-              buttonTestId="focus-pattern-add"
-              errorMessage={focusPatternAddError ?? undefined}
-              errorTestId="focus-pattern-error"
-              inputTestId="focus-pattern-input"
-              onSubmit={addFocusPattern}
-              onSubmitError={handlePatternSubmitError}
-              onValueChange={setFocusPatternInput}
-              placeholder="example.com/title/*"
-              value={focusPatternInput}
-            />
-          </>
-        )}
+        <PatternAddForm
+          buttonTestId="focus-pattern-add"
+          errorMessage={focusPatternAddError ?? undefined}
+          errorTestId="focus-pattern-error"
+          inputTestId="focus-pattern-input"
+          onSubmit={addFocusPattern}
+          onSubmitError={handlePatternSubmitError}
+          onValueChange={setFocusPatternInput}
+          placeholder="example.com/title/*"
+          value={focusPatternInput}
+        />
 
         {focusPatterns.length > 0 ? (
           <ScrollArea>

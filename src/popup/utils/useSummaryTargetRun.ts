@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupRuntime, SummaryTarget } from "@/popup/runtime";
 import { runWithSummaryTarget } from "@/popup/utils/summary_target";
@@ -18,7 +18,7 @@ export function useSummaryTargetRun(
   const [error, setError] = useState("");
   const [slowRecheck, setSlowRecheck] = useState(false);
   const [progressStartedAt, setProgressStartedAt] = useState<number>();
-  const inFlight = useRef<boolean>(false);
+  const inFlight = useRef<AbortController | null>(null);
   const { confirmation, confirmPage } = usePageSummaryConfirmation(description);
   const statusMessage = {
     checking: t("popup.summaryTarget.checking"),
@@ -28,6 +28,14 @@ export function useSummaryTargetRun(
     sending: sendingLabel,
   }[status];
 
+  useLayoutEffect(
+    () => () => {
+      inFlight.current?.abort();
+      inFlight.current = null;
+    },
+    []
+  );
+
   async function run(params: {
     trigger: HTMLElement;
     prepare: () => Promise<boolean>;
@@ -36,7 +44,9 @@ export function useSummaryTargetRun(
     if (inFlight.current) {
       return;
     }
-    inFlight.current = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    inFlight.current = controller;
     setError("");
     setSlowRecheck(false);
     setStatus("checking");
@@ -53,9 +63,10 @@ export function useSummaryTargetRun(
         PROGRESS_DELAY_MS
       );
     };
+    signal.addEventListener("abort", clearTimers, { once: true });
     try {
       scheduleProgress();
-      if (!(await params.prepare())) {
+      if (!(await params.prepare()) || signal.aborted) {
         return;
       }
       await runWithSummaryTarget({
@@ -84,12 +95,16 @@ export function useSummaryTargetRun(
           setStatus("sending");
           return params.send(resolved);
         },
+        signal,
       });
     } finally {
       clearTimers();
-      setProgressStartedAt(undefined);
-      inFlight.current = false;
-      setStatus("idle");
+      signal.removeEventListener("abort", clearTimers);
+      if (inFlight.current === controller) {
+        inFlight.current = null;
+        setProgressStartedAt(undefined);
+        setStatus("idle");
+      }
     }
   }
 

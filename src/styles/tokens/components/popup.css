@@ -308,29 +308,15 @@
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 
-.confirm-dialog-url-more {
-  display: none;
-}
-
 @media (forced-colors: active) {
   .confirm-dialog-url-wrap[data-more]::after {
     content: none;
   }
-
-  .confirm-dialog-url-more {
-    display: block;
-  }
-
-  .confirm-dialog-url-wrap:not([data-more]) .confirm-dialog-url-more {
-    visibility: hidden;
-  }
 }
 
-.summary-output-waiting {
-  resize: none;
-}
-
-.summary-run-status:not(:empty) {
+.summary-run-status:is(:not(:empty), [data-busy]) {
+  position: static;
+  min-height: 1lh;
   margin-top: var(--spacing-xs);
   color: var(--color-text-muted);
 }

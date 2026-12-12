@@ -16,7 +16,7 @@ export function CalendarOutputPanel(props: Props): React.JSX.Element {
         <MetaTitle>{props.outputTitle}</MetaTitle>
       </RowBetween>
       {props.running ? (
-        <EmptyMessage className="summary-output summary-output--sm summary-output-waiting">
+        <EmptyMessage className="summary-output-waiting">
           {t("popup.summaryTarget.waitingForResult")}
         </EmptyMessage>
       ) : (

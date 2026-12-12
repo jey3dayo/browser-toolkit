@@ -35,11 +35,11 @@ export type CreateLinkPaneProps = PopupPaneBaseProps & {
   initialFormat?: LinkFormat;
 };
 
-type CreateLinkInitialState = {
-  format?: LinkFormat;
-  title?: string;
-  url?: string;
-};
+type InitialLinkState =
+  | { status: "available"; title: string; url: string }
+  | { status: "error" | "unavailable" };
+
+type LinkReadStatus = InitialLinkState["status"] | "loading" | "retrying";
 
 const LINK_FORMAT_LABEL_KEYS: Record<LinkFormat, TranslationKey> = {
   bbcode: "linkFormat.bbcode",
@@ -54,9 +54,10 @@ const LINK_FORMAT_LABEL_KEYS: Record<LinkFormat, TranslationKey> = {
 async function resolveInitialLinkState(
   runtime: PopupRuntime,
   initialLink: CreateLinkPaneProps["initialLink"]
-): Promise<CreateLinkInitialState> {
+): Promise<InitialLinkState> {
   if (initialLink) {
     return {
+      status: "available",
       title: initialLink.title,
       url: initialLink.url,
     };
@@ -70,12 +71,13 @@ async function resolveInitialLinkState(
       { error: activeTab.error },
       "error"
     );
-    return {};
+    return { status: "error" };
   }
   if (!activeTab.value?.url) {
-    return {};
+    return { status: "unavailable" };
   }
   return {
+    status: "available",
     title: activeTab.value.title ?? "",
     url: activeTab.value.url,
   };
@@ -84,17 +86,16 @@ async function resolveInitialLinkState(
 async function resolveInitialFormatState(
   runtime: PopupRuntime,
   initialFormat: CreateLinkPaneProps["initialFormat"]
-): Promise<CreateLinkInitialState> {
+): Promise<LinkFormat | null> {
   if (initialFormat) {
-    return { format: initialFormat };
+    return initialFormat;
   }
 
   const stored = await runtime.storageSyncGet(["linkFormat"]);
   if (Result.isFailure(stored)) {
-    return {};
+    return null;
   }
-  const storedFormat = coerceLinkFormat(stored.value.linkFormat);
-  return storedFormat ? { format: storedFormat } : {};
+  return coerceLinkFormat(stored.value.linkFormat);
 }
 
 export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
@@ -104,7 +105,10 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   const [url, setUrl] = useState(initialLink?.url ?? "");
   const [format, setFormat] = useState<LinkFormat>(initialFormat ?? "markdown");
   const [showQr, setShowQr] = useState(false);
-  const [hasTarget, setHasTarget] = useState(initialLink ? true : null);
+  const [linkStatus, setLinkStatus] = useState<LinkReadStatus>(
+    initialLink ? "available" : "loading"
+  );
+  const [linkReadAttempt, setLinkReadAttempt] = useState(0);
 
   const titleInputId = useId();
   const urlInputId = useId();
@@ -120,26 +124,19 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [linkState, formatState] = await Promise.all([
-        resolveInitialLinkState(runtime, initialLink),
-        resolveInitialFormatState(runtime, initialFormat),
-      ]);
-
+      const linkState = await resolveInitialLinkState(runtime, initialLink);
       if (cancelled) {
         return;
       }
-      setHasTarget(Boolean(linkState.url));
-      const nextState = { ...linkState, ...formatState };
-      if (nextState.title !== undefined) {
-        setTitle(nextState.title);
-      }
-      if (nextState.url !== undefined) {
-        setUrl(nextState.url);
-      }
-      if (nextState.format !== undefined) {
-        setFormat(nextState.format);
+      setLinkStatus(linkState.status);
+      if (linkState.status === "available") {
+        setTitle(linkState.title);
+        setUrl(linkState.url);
       }
     })().catch(async (error) => {
+      if (!cancelled) {
+        setLinkStatus("error");
+      }
       try {
         await debugLog(
           "CreateLinkPane.useEffect[initial]",
@@ -152,7 +149,26 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [initialFormat, initialLink, runtime]);
+  }, [initialLink, linkReadAttempt, runtime]);
+
+  useEffect(() => {
+    let cancelled = false;
+    resolveInitialFormatState(runtime, initialFormat)
+      .then((nextFormat) => {
+        if (!cancelled && nextFormat) {
+          setFormat(nextFormat);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFormat, runtime]);
+
+  const retryLinkRead = useCallback(() => {
+    setLinkStatus("retrying");
+    setLinkReadAttempt((attempt) => attempt + 1);
+  }, []);
 
   const drawQrCanvas = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -238,16 +254,33 @@ export function CreateLinkPane(props: CreateLinkPaneProps): React.JSX.Element {
     [handleFormatChange]
   );
 
-  if (!hasTarget) {
+  if (linkStatus === "loading" || linkStatus === "unavailable") {
     return (
       <PaneCard>
-        {hasTarget === false && <Hint>{t("popup.currentTabUnavailable")}</Hint>}
+        {linkStatus === "unavailable" && (
+          <Hint>{t("popup.currentTabUnavailable")}</Hint>
+        )}
       </PaneCard>
     );
   }
 
   return (
     <PaneCard>
+      {(linkStatus === "error" || linkStatus === "retrying") && (
+        <RowBetween>
+          <Hint role="status">{t("popup.currentTabReadFailed")}</Hint>
+          <Button
+            data-testid="create-link-retry"
+            disabled={linkStatus === "retrying"}
+            onClick={retryLinkRead}
+            size="small"
+            type="button"
+            variant="outline"
+          >
+            {t("popup.retryTabRead")}
+          </Button>
+        </RowBetween>
+      )}
       <ButtonRow>
         <Button
           data-testid="create-link-qr"

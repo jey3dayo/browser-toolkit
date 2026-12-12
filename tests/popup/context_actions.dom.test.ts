@@ -88,6 +88,17 @@ describe("popup context actions (React UI)", () => {
           );
           return;
         }
+        if (action === "summarizeEvent") {
+          callback(
+            Result.succeed({
+              calendarUrl:
+                "https://calendar.google.com/calendar/render?action=TEMPLATE",
+              event: { start: "2026-12-12T10:00:00+09:00", title: "Event" },
+              eventText: "event summary",
+            })
+          );
+          return;
+        }
         callback(Result.succeed({}));
       }
     );
@@ -421,51 +432,137 @@ describe("popup context actions (React UI)", () => {
     }
   );
 
-  it("stops a document check that times out and ignores a late reply", async () => {
-    const { createPopupRuntime } = await import("@/popup/runtime");
-    const { runWithSummaryTarget } = await import(
-      "@/popup/utils/summary_target"
-    );
-    const url = "https://example.com/";
-    replyWithTarget(url, "page");
-    let reply: ((identity: unknown) => void) | undefined;
-    chromeStub.tabs.sendMessage.mockImplementationOnce(
-      (
-        _tab: number,
-        _message: unknown,
-        callback: (identity: unknown) => void
-      ) => {
-        reply = callback;
-      }
-    );
-    const onError = vi.fn();
-    const confirmPage = vi.fn(async () => true);
-    const send = vi.fn(async () => {});
-
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const run = runWithSummaryTarget({
-        confirmPage,
-        onError,
-        onRecheck: vi.fn(),
-        runtime: createPopupRuntime(),
-        send,
-      });
-      await vi.advanceTimersByTimeAsync(3000);
-      await run;
-      expect(reply).toBeDefined();
-      reply?.({ documentId: "stub-document", url });
-      await Promise.resolve();
-
-      expect(onError).toHaveBeenCalledWith(
-        "対象ページの応答がありません。ページの読み込みを確認して、もう一度実行してください。"
+  it.each([
+    {
+      guidance:
+        "対象ページの応答がありません。ページの読み込みを確認して、もう一度実行してください。",
+      probe: true,
+      timeout: 3000,
+    },
+    {
+      guidance:
+        "対象テキストを取得できませんでした。ページの読み込みを確認して、もう一度実行してください。",
+      probe: false,
+      timeout: 5000,
+    },
+  ])(
+    "stops a summary request after $timeout ms and ignores a late reply",
+    async ({ probe, timeout, guidance }) => {
+      const { createPopupRuntime } = await import("@/popup/runtime");
+      const { runWithSummaryTarget } = await import(
+        "@/popup/utils/summary_target"
       );
-      expect(confirmPage).not.toHaveBeenCalled();
-      expect(send).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
+      const url = "https://example.com/";
+      if (probe) {
+        replyWithTarget(url, "page");
+      }
+      let reply: ((identity: unknown) => void) | undefined;
+      chromeStub.tabs.sendMessage.mockImplementationOnce(
+        (
+          _tab: number,
+          _message: unknown,
+          callback: (identity: unknown) => void
+        ) => {
+          reply = callback;
+        }
+      );
+      const onError = vi.fn();
+      const confirmPage = vi.fn(async () => true);
+      const send = vi.fn(async () => {});
+
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const run = runWithSummaryTarget({
+          confirmPage,
+          onError,
+          onRecheck: vi.fn(),
+          runtime: createPopupRuntime(),
+          send,
+          signal: new AbortController().signal,
+        });
+        await vi.advanceTimersByTimeAsync(timeout);
+        await run;
+        expect(reply).toBeDefined();
+        reply?.(
+          probe
+            ? { documentId: "stub-document", url }
+            : {
+                documentId: "stub-document",
+                ok: true,
+                target: { source: "selection", text: "late reply", url },
+              }
+        );
+        await Promise.resolve();
+
+        expect(onError).toHaveBeenCalledWith(guidance);
+        expect(confirmPage).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     }
-  });
+  );
+
+  it.each([
+    {
+      action: "runContextAction",
+      pane: "pane-actions",
+      selector: 'button[data-action-id="builtin:summarize"]',
+    },
+    {
+      action: "summarizeEvent",
+      pane: "pane-calendar",
+      selector: '[data-testid="calendar-run"]',
+    },
+  ])(
+    "sends only the new run after leaving $pane during a document check",
+    async ({ action, pane, selector }) => {
+      const doc = dom.window.document;
+      const navigateTo = async (next: string) => {
+        await act(async () => {
+          dom.window.location.hash = next;
+          await flush(dom.window);
+        });
+      };
+      await navigateTo(pane);
+      const originalTrigger = doc.querySelector(selector);
+      const url = "https://example.com/";
+      replyWithTarget(url, "selection", "old target");
+      let reply: ((identity: unknown) => void) | undefined;
+      chromeStub.tabs.sendMessage.mockImplementationOnce(
+        (
+          _tab: number,
+          _message: unknown,
+          callback: (identity: unknown) => void
+        ) => {
+          reply = callback;
+        }
+      );
+
+      await runSummary(selector);
+      expect(reply).toBeDefined();
+      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+      await navigateTo("pane-create-link");
+      expect(originalTrigger?.isConnected).toBe(false);
+      await navigateTo(pane);
+      replyWithTarget(url, "selection", "new target");
+      await runSummary(selector);
+
+      await act(async () => {
+        reply?.({ documentId: "stub-document", url });
+        await flush(dom.window);
+      });
+
+      expect(chromeStub.runtime.sendMessage).toHaveBeenCalledTimes(1);
+      expect(chromeStub.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action,
+          target: expect.objectContaining({ text: "new target" }),
+        }),
+        expect.any(Function)
+      );
+    }
+  );
 
   it("waits for the initial Web navigation from a browser page", async () => {
     chromeStub.tabs.query.mockImplementation(

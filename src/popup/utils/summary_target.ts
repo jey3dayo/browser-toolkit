@@ -26,8 +26,14 @@ type SummaryTabRuntime = Pick<
   "getActiveTab" | "sendMessageToTab"
 >;
 type TargetErrorReporter = (message: string) => void;
+type SummaryRunContext = {
+  runtime: SummaryTabRuntime;
+  onError: TargetErrorReporter;
+  signal: AbortSignal;
+};
 
 const DOCUMENT_CHECK_TIMEOUT_MS = 3000;
+const TARGET_READ_TIMEOUT_MS = 5000;
 
 const DocumentIdSchema = pipe(string(), minLength(1));
 const DocumentIdentitySchema = object({
@@ -97,36 +103,52 @@ async function reportSummaryReadError(
   }
 }
 
-async function readSummaryDocument(
-  runtime: SummaryTabRuntime,
-  tabId: number
+async function requestSummaryTab(
+  { runtime, signal }: SummaryRunContext,
+  tabId: number,
+  message: GetSummaryDocumentIdMessage | GetSummaryTargetTextMessage,
+  timeoutMs: number
 ): Promise<Result.Result<unknown, string> | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  if (signal.aborted) {
+    return null;
+  }
+  let stopWaiting: (() => void) | undefined;
+  const interrupted = new Promise<null>((resolve) => {
+    stopWaiting = () => resolve(null);
+  });
+  const timer = setTimeout(() => stopWaiting?.(), timeoutMs);
+  const onAbort = () => stopWaiting?.();
+  signal.addEventListener("abort", onAbort, { once: true });
   try {
     return await Promise.race([
-      runtime.sendMessageToTab<GetSummaryDocumentIdMessage, unknown>(tabId, {
-        action: "getSummaryDocumentId",
-      }),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), DOCUMENT_CHECK_TIMEOUT_MS);
-      }),
+      runtime.sendMessageToTab<typeof message, unknown>(tabId, message),
+      interrupted,
     ]);
   } finally {
     clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
   }
 }
 
 async function withVerifiedSummaryDocument<T>(
-  runtime: SummaryTabRuntime,
-  onError: TargetErrorReporter,
+  context: SummaryRunContext,
   original: WebTab,
   documentId: string,
   proceed: () => Promise<T>
 ): Promise<T | null> {
-  if (!(await readSummaryTab(runtime, onError, original))) {
+  const { runtime, onError, signal } = context;
+  if (!(await readSummaryTab(runtime, onError, original)) || signal.aborted) {
     return null;
   }
-  const response = await readSummaryDocument(runtime, original.id);
+  const response = await requestSummaryTab(
+    context,
+    original.id,
+    { action: "getSummaryDocumentId" },
+    DOCUMENT_CHECK_TIMEOUT_MS
+  );
+  if (signal.aborted) {
+    return null;
+  }
   if (!response) {
     onError(t("popup.summaryTarget.documentCheckTimedOut"));
     return null;
@@ -147,83 +169,79 @@ async function withVerifiedSummaryDocument<T>(
     onError(t("popup.summaryTarget.targetChanged"));
     return null;
   }
-  if (!(await readSummaryTab(runtime, onError, original))) {
+  if (!(await readSummaryTab(runtime, onError, original)) || signal.aborted) {
     return null;
   }
   return proceed();
 }
 
-export async function runWithSummaryTarget(params: {
-  runtime: SummaryTabRuntime;
-  onError: TargetErrorReporter;
-  confirmPage: (url: string) => Promise<boolean>;
-  onRecheck: () => void;
-  send: (resolved: { tabId: number; target: SummaryTarget }) => Promise<void>;
-}): Promise<void> {
-  const active = await readSummaryTab(params.runtime, params.onError);
-  if (!active) {
+export async function runWithSummaryTarget(
+  params: SummaryRunContext & {
+    confirmPage: (url: string) => Promise<boolean>;
+    onRecheck: () => void;
+    send: (resolved: { tabId: number; target: SummaryTarget }) => Promise<void>;
+  }
+): Promise<void> {
+  const { runtime, signal } = params;
+  const onError = (message: string) => {
+    if (!signal.aborted) {
+      params.onError(message);
+    }
+  };
+  const context = { onError, runtime, signal };
+  const active = await readSummaryTab(runtime, onError);
+  if (!active || signal.aborted) {
     return;
   }
   const { id, url } = active;
-  const response = await params.runtime.sendMessageToTab<
-    GetSummaryTargetTextMessage,
-    unknown
-  >(id, { action: "getSummaryTargetText", includeDocumentId: true });
+  const response = await requestSummaryTab(
+    context,
+    id,
+    { action: "getSummaryTargetText", includeDocumentId: true },
+    TARGET_READ_TIMEOUT_MS
+  );
+  if (signal.aborted) {
+    return;
+  }
+  if (!response) {
+    onError(t("popup.summaryTarget.targetReadTimedOut"));
+    return;
+  }
   if (Result.isFailure(response)) {
-    await reportSummaryReadError(
-      params.runtime,
-      params.onError,
-      active,
-      "reloadPage"
-    );
+    await reportSummaryReadError(runtime, onError, active, "reloadPage");
     return;
   }
   const parsed = safeParse(TrackedTargetSchema, response.value);
   if (!parsed.success) {
-    params.onError(t("popup.summaryTarget.reloadPage"));
+    onError(t("popup.summaryTarget.reloadPage"));
     return;
   }
   if (!parsed.output.ok) {
-    await reportSummaryReadError(
-      params.runtime,
-      params.onError,
-      active,
-      "fetchFailed"
-    );
+    await reportSummaryReadError(runtime, onError, active, "fetchFailed");
     return;
   }
   const { target, documentId } = parsed.output;
   if (target.url !== url) {
-    params.onError(t("popup.summaryTarget.targetChanged"));
+    onError(t("popup.summaryTarget.targetChanged"));
     return;
   }
   if (!target.text.trim()) {
-    await reportSummaryReadError(
-      params.runtime,
-      params.onError,
-      active,
-      "emptyText"
-    );
+    await reportSummaryReadError(runtime, onError, active, "emptyText");
     return;
   }
   if (target.source === "page") {
     const confirmed = await withVerifiedSummaryDocument(
-      params.runtime,
-      params.onError,
+      context,
       active,
       documentId,
       () => params.confirmPage(url)
     );
-    if (!confirmed) {
+    if (!confirmed || signal.aborted) {
       return;
     }
   }
   params.onRecheck();
-  await withVerifiedSummaryDocument(
-    params.runtime,
-    params.onError,
-    active,
-    documentId,
-    () => params.send({ tabId: id, target })
+  await withVerifiedSummaryDocument(context, active, documentId, () =>
+    params.send({ tabId: id, target })
   );
 }

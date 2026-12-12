@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import { t } from "@/i18n";
 
 function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const helpId = useId();
   const [overflow, setOverflow] = useState<"none" | "more" | "end">("none");
   const updateOverflow = useCallback(() => {
     const input = inputRef.current;
@@ -34,24 +36,25 @@ function SummaryPageUrl({ url }: { url: string }): React.JSX.Element {
   }, [updateOverflow, url]);
 
   return (
-    <div
-      className="confirm-dialog-url-wrap"
-      data-more={overflow === "more" || undefined}
-    >
-      <Textarea
-        aria-label={t("popup.summaryTarget.pageUrl")}
-        className="confirm-dialog-url"
-        onScroll={updateOverflow}
-        readOnly
-        ref={inputRef}
-        rows={3}
-        value={url}
-        variant="summary"
-      />
+    <div>
+      <div
+        className="confirm-dialog-url-wrap"
+        data-more={overflow === "more" || undefined}
+      >
+        <Textarea
+          aria-describedby={overflow === "none" ? undefined : helpId}
+          aria-label={t("popup.summaryTarget.pageUrl")}
+          className="confirm-dialog-url"
+          onScroll={updateOverflow}
+          readOnly
+          ref={inputRef}
+          rows={3}
+          value={url}
+          variant="summary"
+        />
+      </div>
       {overflow !== "none" && (
-        <Hint className="confirm-dialog-url-more">
-          {t("popup.summaryTarget.moreUrl")}
-        </Hint>
+        <Hint id={helpId}>{t("popup.summaryTarget.moreUrl")}</Hint>
       )}
     </div>
   );

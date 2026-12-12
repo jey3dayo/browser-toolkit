@@ -183,8 +183,10 @@ export const popup = {
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
     invalidResultFormat: "結果の形式が不正です",
   },
+  currentTabReadFailed: "現在のタブの情報を取得できませんでした。",
   currentTabUnavailable:
     "対象ページを開いて、ポップアップを開き直してください。",
+  retryTabRead: "タブ情報を再取得",
   summaryTarget: {
     activeTabMissing:
       "対象の Web ページを表示して、ポップアップを開き直してください。",
@@ -202,13 +204,15 @@ export const popup = {
     fetchFailed:
       "対象テキストを読み取れませんでした。テキストを選択し直して実行してください。",
     loading: "ページの読み込みが終わってから、もう一度実行してください。",
-    moreUrl: "スクロールして URL の続きを確認できます。",
+    moreUrl: "スクロールして URL の全文を確認できます。",
     pageUrl: "対象ページの URL",
     rechecking: "送信対象を再確認中…",
     reloadPage: "ページを再読み込みしてください。",
     sendPage: "本文を送信",
     targetChanged:
       "対象ページが変わりました。新しい対象で実行し直してください。",
+    targetReadTimedOut:
+      "対象テキストを取得できませんでした。ページの読み込みを確認して、もう一度実行してください。",
     waitingForResult: "結果を待っています。",
   },
   tokenGuard: {

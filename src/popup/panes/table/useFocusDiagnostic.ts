@@ -19,12 +19,14 @@ import {
   summarizeUrl,
 } from "@/popup/panes/table/focusDiagnosticView";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import type { ActiveTabInfo } from "@/popup/runtime";
 
 export type UseFocusDiagnosticResult = {
   focusDiagnostic: FocusDiagnosticView | null;
   focusDiagnosticRunning: boolean;
   focusDiagnosticSlow: boolean;
   focusDiagnosticBadgeVariant: FocusDiagnosticBadgeVariant;
+  hasTarget: boolean;
   runFocusDiagnostic: (showToast: boolean) => Promise<void>;
   requestFocusDiagnostic: (showToast: boolean) => void;
   reloadCurrentTab: () => Promise<void>;
@@ -39,6 +41,7 @@ export function useFocusDiagnostic(
     useState<FocusDiagnosticView | null>(null);
   const [focusDiagnosticRunning, setFocusDiagnosticRunning] = useState(false);
   const [focusDiagnosticSlow, setFocusDiagnosticSlow] = useState(false);
+  const [hasTarget, setHasTarget] = useState(false);
   const focusPatternsRef = useRef<string[]>([]);
   const focusDiagnosticRequestIdRef = useRef(0);
   const focusDiagnosticTimerRef = useRef<number | null>(null);
@@ -57,13 +60,15 @@ export function useFocusDiagnostic(
     []
   );
 
-  async function resolveFocusDiagnostic(): Promise<FocusDiagnosticView> {
-    const activeTab = await props.runtime.getActiveTab();
+  async function resolveFocusDiagnostic(
+    activeTab: Result.Result<ActiveTabInfo | null, string>
+  ): Promise<FocusDiagnosticView> {
     if (Result.isFailure(activeTab)) {
       return buildFocusDiagnosticView({
         currentUrl: null,
         description: activeTab.error,
         kind: "unavailable",
+        retryable: true,
         tabId: null,
       });
     }
@@ -72,8 +77,13 @@ export function useFocusDiagnostic(
     if (!tab?.url) {
       return buildFocusDiagnosticView({
         currentUrl: summarizeUrl(tab?.url),
-        description: t("popup.currentTabUnavailable"),
+        description: t(
+          tab?.pendingUrl
+            ? "popup.summaryTarget.loading"
+            : "popup.currentTabUnavailable"
+        ),
         kind: "unavailable",
+        retryable: Boolean(tab?.pendingUrl),
         tabId: null,
       });
     }
@@ -171,12 +181,22 @@ export function useFocusDiagnostic(
 
     let nextView: FocusDiagnosticView;
     try {
-      nextView = await resolveFocusDiagnostic();
+      const activeTab = await props.runtime
+        .getActiveTab()
+        .catch(() => Result.fail(t("popup.currentTabReadFailed")));
+      if (focusDiagnosticRequestIdRef.current !== requestId) {
+        return;
+      }
+      setHasTarget(
+        Result.isSuccess(activeTab) && Boolean(activeTab.value?.url)
+      );
+      nextView = await resolveFocusDiagnostic(activeTab);
     } catch {
       nextView = buildFocusDiagnosticView({
         currentUrl: null,
         description: t("tablePane.diagnostic.descriptions.failed"),
         kind: "unavailable",
+        retryable: true,
         tabId: null,
       });
     }
@@ -233,6 +253,7 @@ export function useFocusDiagnostic(
     focusDiagnosticBadgeVariant,
     focusDiagnosticRunning,
     focusDiagnosticSlow,
+    hasTarget,
     reloadCurrentTab,
     requestFocusDiagnostic,
     runFocusDiagnostic,

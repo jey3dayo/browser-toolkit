@@ -118,21 +118,6 @@ export function useFocusPatterns(
       return;
     }
 
-    const activeTab = await props.runtime.getActiveTab();
-    if (Result.isFailure(activeTab)) {
-      setFocusPatternAddError(activeTab.error);
-      return;
-    }
-    if (!activeTab.value?.url) {
-      setFocusPatternAddError(t("popup.currentTabUnavailable"));
-      return;
-    }
-    const addSuccessMessage = t(
-      props.runtime.matchesFocusOverridePatterns([raw], activeTab.value.url)
-        ? "tablePane.success.addedReload"
-        : "tablePane.success.added"
-    );
-
     const next = [...focusPatterns, raw];
     const saved = await persistWithRollback({
       applyNext: () => {
@@ -142,9 +127,6 @@ export function useFocusPatterns(
       onFailure: () => {
         props.notify.error(t("tablePane.errors.addFailed"));
       },
-      onSuccess: () => {
-        props.notify.success(addSuccessMessage);
-      },
       persist: () =>
         props.runtime.storageSyncSet({ focusOverridePatterns: next }),
       rollback: () => {
@@ -152,9 +134,22 @@ export function useFocusPatterns(
       },
     });
 
-    if (saved) {
-      await runFocusDiagnostic(false);
+    if (!saved) {
+      return;
     }
+    syncFocusPatternsRef(next);
+    const activeTab = await props.runtime
+      .getActiveTab()
+      .catch(() => Result.succeed(null));
+    const url = Result.isSuccess(activeTab) ? activeTab.value?.url : undefined;
+    props.notify.success(
+      t(
+        url && props.runtime.matchesFocusOverridePatterns([raw], url)
+          ? "tablePane.success.addedReload"
+          : "tablePane.success.added"
+      )
+    );
+    await runFocusDiagnostic(false);
   };
 
   const removeFocusPattern = async (pattern: string): Promise<void> => {

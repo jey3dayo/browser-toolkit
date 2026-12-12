@@ -279,7 +279,7 @@
   color: var(--actions-ink);
 }
 
-.actions-page .summary-output {
+.actions-page :is(.summary-output, .summary-output-waiting) {
   min-height: 118px;
 }
 

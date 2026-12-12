@@ -158,36 +158,93 @@ describe("popup create link pane", () => {
     ).toBeNull();
   });
 
-  it("ignores a copy failure from a previous URL in the same tab", async () => {
-    chromeStub.storage.local.get.mockImplementation(
-      (keys: string[], callback: (items: unknown) => void) => {
-        const lastCopyTitleLinkFailure = {
-          error: "Permission denied",
-          occurredAt: Date.now(),
-          pageTitle: "Previous article",
-          pageUrl: "https://example.com/previous",
-          tabId: 1,
-          text: "Previous article",
-        };
-        callback(
-          keys.includes("lastCopyTitleLinkFailure")
-            ? { lastCopyTitleLinkFailure }
-            : {}
-        );
+  it("keeps manual link entry available and retries a failed tab lookup", async () => {
+    chromeStub.tabs.query.mockImplementationOnce(
+      (_query: unknown, callback: (tabs: unknown[]) => void) => {
+        chromeStub.runtime.lastError = { message: "Tab lookup failed" };
+        callback([]);
       }
     );
-
     await mountPopup();
 
-    expect(
-      dom.window.document.querySelector<HTMLInputElement>(
-        '[data-testid="create-link-url"]'
-      )?.value
-    ).toBe("https://example.com/path?q=1");
-    expect(dom.window.document.body.textContent).not.toContain(
-      "自動コピーできませんでした"
+    const doc = dom.window.document;
+    const url = doc.querySelector<HTMLInputElement>(
+      '[data-testid="create-link-url"]'
     );
+    const retry = doc.querySelector<HTMLButtonElement>(
+      '[data-testid="create-link-retry"]'
+    );
+    expect(doc.body.textContent).toContain(
+      "現在のタブの情報を取得できませんでした。"
+    );
+    expect(url?.value).toBe("");
+    expect(url?.readOnly).toBe(false);
+    expect(retry).not.toBeNull();
+
+    await act(async () => {
+      retry?.click();
+      await flush(dom.window);
+    });
+
+    expect(url?.value).toBe("https://example.com/path?q=1");
+    expect(doc.querySelector('[data-testid="create-link-retry"]')).toBeNull();
   });
+
+  it.each([
+    { pageUrl: "https://example.com/previous", pendingUrl: undefined },
+    {
+      pageUrl: "https://example.com/path?q=1",
+      pendingUrl: "https://example.com/next",
+    },
+  ])(
+    "clears a copy failure that no longer applies to the current tab ($pendingUrl)",
+    async ({ pageUrl, pendingUrl }) => {
+      const setBadgeText = vi.fn();
+      Object.assign(chromeStub, {
+        action: { setBadgeText, setTitle: vi.fn() },
+      });
+      chromeStub.tabs.query.mockImplementation(
+        (_query: unknown, callback: (tabs: unknown[]) => void) => {
+          callback([
+            { id: 1, pendingUrl, url: "https://example.com/path?q=1" },
+          ]);
+        }
+      );
+      chromeStub.storage.local.get.mockImplementation(
+        (keys: string[], callback: (items: unknown) => void) => {
+          const lastCopyTitleLinkFailure = {
+            error: "Permission denied",
+            occurredAt: Date.now(),
+            pageTitle: "Previous article",
+            pageUrl,
+            tabId: 1,
+            text: "Previous article",
+          };
+          callback(
+            keys.includes("lastCopyTitleLinkFailure")
+              ? { lastCopyTitleLinkFailure }
+              : {}
+          );
+        }
+      );
+
+      await mountPopup();
+
+      expect(
+        dom.window.document.querySelector<HTMLInputElement>(
+          '[data-testid="create-link-url"]'
+        )?.value
+      ).toBe("https://example.com/path?q=1");
+      expect(dom.window.document.body.textContent).not.toContain(
+        "自動コピーできませんでした"
+      );
+      expect(chromeStub.storage.local.remove).toHaveBeenCalledWith(
+        "lastCopyTitleLinkFailure",
+        expect.any(Function)
+      );
+      expect(setBadgeText).toHaveBeenCalledWith({ tabId: 1, text: "" });
+    }
+  );
 
   it("uses initial link and format instead of active tab and stored format", async () => {
     const container = dom.window.document.createElement("div");

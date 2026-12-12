@@ -55,8 +55,6 @@ export const tablePane = {
     description:
       "タブを切り替えても、常に表示中として扱いたいサイトを登録できます",
     listAria: "フォーカス維持の登録済みパターン",
-    reloadHint:
-      "パターンを追加したあと、現在のタブが対象なら再読み込みすると反映されます",
     title: "フォーカス維持",
   },
   info: {

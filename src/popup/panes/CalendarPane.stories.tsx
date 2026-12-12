@@ -121,9 +121,9 @@ export const PageConfirmation: Story = {
     await expect(url).toHaveValue(pageUrl);
     expect(url.scrollHeight).toBeGreaterThan(url.clientHeight);
     expect(url.parentElement).toHaveAttribute("data-more", "true");
-    expect(
-      dialog.getByText("スクロールして URL の続きを確認できます。")
-    ).toBeInTheDocument();
+    await expect(url).toHaveAccessibleDescription(
+      "スクロールして URL の全文を確認できます。"
+    );
     await expect(send).toBeVisible();
     expect(summarizePage).not.toHaveBeenCalled();
     await userEvent.tab({ shift: true });
