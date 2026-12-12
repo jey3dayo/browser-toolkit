@@ -1,11 +1,16 @@
 import { Result } from "@praha/byethrow";
-import { act, createElement } from "react";
+import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { uninstrumentedUserEvent } from "storybook/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SettingsPane } from "@/popup/panes/SettingsPane";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";
-import { SettingsProviderSection } from "@/popup/panes/settings/SettingsProviderSection";
-import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import {
+  type UseChatGptAccount,
+  useChatGptAccount,
+} from "@/popup/panes/settings/useChatGptAccount";
 import type { ChatGptAuthState, PopupRuntime } from "@/popup/runtime";
+import type { ChatGptCredentials } from "@/schemas/chatgpt";
 import { flush } from "../helpers/async";
 
 (
@@ -51,10 +56,11 @@ function buildRuntime(overrides: Partial<PopupRuntime> = {}): PopupRuntime {
   };
 }
 
-function buildProps(runtime: PopupRuntime): PopupPaneBaseProps {
+function buildProps(runtime: PopupRuntime) {
   return {
     notify: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
     runtime,
+    testConnection: vi.fn(async () => {}),
   };
 }
 
@@ -79,7 +85,7 @@ function backgroundFor(handlers: Handlers) {
         ? message.action
         : null;
     if (action === "chatgptAuthState") {
-      return Result.succeed(handlers.authState());
+      return Result.succeed(await handlers.authState());
     }
     if (action === "chatgptSignIn") {
       return Result.succeed((await handlers.signIn?.()) ?? Result.succeed({}));
@@ -90,7 +96,9 @@ function backgroundFor(handlers: Handlers) {
       );
     }
     if (action === "testAiToken") {
-      return Result.succeed(handlers.testAiToken?.() ?? Result.succeed({}));
+      return Result.succeed(
+        (await handlers.testAiToken?.()) ?? Result.succeed({})
+      );
     }
     return Result.fail("unexpected");
   }
@@ -139,6 +147,36 @@ describe("SettingsChatGptAccountSection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("rejects direct account actions while settings are unavailable", async () => {
+    const bg = backgroundFor({ authState: () => Result.succeed(SIGNED_OUT) });
+    const props = buildProps(
+      buildRuntime({ sendMessageToBackground: bg.send })
+    );
+    const accounts: UseChatGptAccount[] = [];
+    function AccountProbe(): null {
+      const account = useChatGptAccount({
+        ...props,
+        settingsUnavailable: true,
+      });
+      useEffect(() => {
+        accounts.push(account);
+      }, [account]);
+      return null;
+    }
+    await render(createElement(AccountProbe));
+    const account = accounts.at(-1);
+    if (!account) {
+      throw new Error("missing ChatGPT account state");
+    }
+    await act(async () => {
+      await account.signIn();
+      await account.signOut();
+      await account.testConnection();
+    });
+
+    expect(bg.sent).toEqual([{ action: "chatgptAuthState" }]);
+  });
+
   it("signedOut: 説明と primary ボタンだけを描画し、legend と同じ見出しを重ねない", async () => {
     const bg = backgroundFor({ authState: () => Result.succeed(SIGNED_OUT) });
     const container = await mountSection(
@@ -170,6 +208,75 @@ describe("SettingsChatGptAccountSection", () => {
     });
     expect(bg.sent).toContainEqual({ action: "chatgptSignIn" });
   });
+
+  it.each([
+    { moveFocus: false, nextAction: "chatgpt-sign-in", status: "signedOut" },
+    { moveFocus: false, nextAction: "chatgpt-test", status: "signedIn" },
+    { moveFocus: true, nextAction: "chatgpt-test", status: "signedIn" },
+    {
+      moveFocus: false,
+      nextAction: "chatgpt-retry-auth",
+      status: "readFailed",
+    },
+  ])(
+    "prevents repeated keys from activating another action after retry ($status, focus moved: $moveFocus)",
+    async ({ status, nextAction, moveFocus }) => {
+      const response =
+        Promise.withResolvers<Result.Result<ChatGptAuthState, string>>();
+      const authState = vi
+        .fn(() => response.promise)
+        .mockResolvedValueOnce(Result.fail("dummy state read failure"));
+      const bg = backgroundFor({ authState });
+      const props = buildProps(
+        buildRuntime({ sendMessageToBackground: bg.send })
+      );
+      const container = await render(
+        createElement(SettingsChatGptAccountSection, {
+          ...props,
+          actionRef: vi.fn(),
+        })
+      );
+      const user = uninstrumentedUserEvent.setup();
+      const retry = query(container, "chatgpt-retry-auth");
+      retry.focus();
+      await act(async () => user.keyboard("{Enter}"));
+
+      expect(retry.getAttribute("aria-disabled")).toBe("true");
+      expect(retry.disabled).toBe(false);
+      expect(document.activeElement).toBe(retry);
+      await act(async () => user.keyboard("{Enter>3/}[Space]"));
+      expect(authState).toHaveBeenCalledTimes(2);
+
+      const outside = document.createElement("button");
+      if (moveFocus) {
+        document.body.append(outside);
+        outside.focus();
+      }
+      await act(async () => {
+        response.resolve(
+          status === "signedIn" || status === "signedOut"
+            ? Result.succeed({ ...SIGNED_OUT, status })
+            : Result.fail("dummy repeated read failure")
+        );
+        await flush(setTimeout);
+      });
+
+      const next = query(container, nextAction);
+      expect(next.disabled).toBe(false);
+      expect(next.getAttribute("aria-disabled")).not.toBe("true");
+      let expectedFocus: HTMLElement = retry;
+      if (status !== "readFailed") {
+        await act(async () => user.keyboard("{Enter>3/}[Space]"));
+        expectedFocus = query(container, "chatgpt-status");
+      }
+      expect(bg.sent).not.toContainEqual({ action: "chatgptSignIn" });
+      expect(props.testConnection).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(moveFocus ? outside : expectedFocus);
+      if (status !== "readFailed") {
+        expect(next).not.toBe(retry);
+      }
+    }
+  );
 
   it("signedIn: email・補足・外部リンク・操作ボタンを描画し、email が null なら省略する", async () => {
     const bg = backgroundFor({
@@ -319,29 +426,6 @@ describe("SettingsChatGptAccountSection", () => {
     );
   });
 
-  it("接続テストは token なしの testAiToken を送り、成功を通知する", async () => {
-    const bg = backgroundFor({
-      authState: () =>
-        Result.succeed({
-          email: null,
-          errorMessage: null,
-          status: "signedIn" as const,
-        }),
-    });
-    const props = buildProps(
-      buildRuntime({ sendMessageToBackground: bg.send })
-    );
-    const container = await render(
-      createElement(SettingsChatGptAccountSection, props)
-    );
-    await act(async () => {
-      query(container, "chatgpt-test").click();
-      await flush(setTimeout);
-    });
-    expect(bg.sent).toContainEqual({ action: "testAiToken" });
-    expect(props.notify.success).toHaveBeenCalledWith("トークンOK");
-  });
-
   it("storage 変更通知で状態を取り直し、無関係な変更は無視する", async () => {
     let listener: StorageListener | null = null;
     vi.stubGlobal("chrome", {
@@ -399,9 +483,156 @@ describe("SettingsChatGptAccountSection", () => {
     });
     expect(countStateRequests()).toBe(3);
   });
+
+  it.each([
+    { change: "sign-out", pending: true },
+    { change: "account change", pending: false },
+    { change: "account change", pending: false, readFails: true },
+    { change: "token refresh", pending: true },
+  ])(
+    "updates the connection result after $change (pending: $pending, read fails: $readFails)",
+    async ({ change, pending, readFails }) => {
+      const listeners = new Set<StorageListener>();
+      vi.stubGlobal("chrome", {
+        storage: {
+          onChanged: {
+            addListener: (listener: StorageListener) => listeners.add(listener),
+            removeListener: (listener: StorageListener) =>
+              listeners.delete(listener),
+          },
+        },
+      });
+      const credentials: ChatGptCredentials = {
+        accessToken: "dummy-access",
+        clientId: "dummy-client",
+        email: null,
+        expiresAtMs: 0,
+        idToken: "dummy-id",
+        refreshToken: "dummy-refresh",
+        scope: "openid",
+        subject: "dummy-first-account",
+      };
+      let auth: ChatGptAuthState = {
+        ...SIGNED_OUT,
+        email: "old@example.test",
+        status: "signedIn",
+      };
+      const refreshedAuth =
+        Promise.withResolvers<Result.Result<ChatGptAuthState, string>>();
+      let authResponse: unknown = Result.succeed(auth);
+      const response = Promise.withResolvers<Result.Result<object, string>>();
+      const bg = backgroundFor({
+        authState: () => authResponse,
+        testAiToken: () => response.promise,
+      });
+      const props = buildProps(
+        buildRuntime({
+          sendMessageToBackground: bg.send,
+          storageLocalGet: async () =>
+            Result.succeed({ aiProvider: "chatgpt" }),
+        })
+      );
+      const container = await render(createElement(SettingsPane, props));
+      const status = container.querySelector(
+        '[data-section="token"] [role="status"]'
+      );
+      const successText = "ChatGPT プランの接続を確認しました。";
+      const button = query(container, "chatgpt-test");
+      act(() => {
+        button.focus();
+        button.click();
+      });
+      if (change === "sign-out") {
+        expect(status?.textContent).toContain("ChatGPT プランの接続を確認中");
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(document.activeElement).toBe(button);
+        await act(async () => button.click());
+        expect(
+          bg.sent.filter(
+            (message) =>
+              typeof message === "object" &&
+              message !== null &&
+              "action" in message &&
+              message.action === "testAiToken"
+          )
+        ).toEqual([{ action: "testAiToken", provider: "chatgpt" }]);
+      }
+      if (!pending) {
+        await act(async () => response.resolve(Result.succeed({})));
+        expect(status?.textContent).toBe(successText);
+      }
+
+      if (change === "sign-out") {
+        auth = SIGNED_OUT;
+      } else if (change === "account change") {
+        auth = { ...auth, email: "new@example.test" };
+      }
+      const newValue =
+        change === "sign-out"
+          ? undefined
+          : {
+              ...credentials,
+              accessToken: "dummy-replacement-access",
+              subject:
+                change === "account change"
+                  ? "dummy-other-account"
+                  : credentials.subject,
+            };
+      authResponse = refreshedAuth.promise;
+      await act(async () => {
+        for (const listener of listeners) {
+          listener(
+            { chatgptCredentials: { newValue, oldValue: credentials } },
+            "local"
+          );
+        }
+        await flush(setTimeout);
+      });
+      const authStatus = query(container, "chatgpt-status");
+      if (change === "token refresh") {
+        expect(authStatus.textContent).toContain("old@example.test");
+      } else {
+        expect(authStatus.textContent).toContain("確認中です");
+        expect(authStatus.textContent).not.toContain("old@example.test");
+        expect(button.disabled).toBe(true);
+      }
+      if (pending) {
+        await act(async () => response.resolve(Result.succeed({})));
+      }
+      await act(async () =>
+        refreshedAuth.resolve(
+          readFails
+            ? Result.fail("dummy state read failure")
+            : Result.succeed(auth)
+        )
+      );
+      if (readFails) {
+        expect(authStatus.textContent).toContain(
+          "アカウントの状態を確認できませんでした"
+        );
+        expect(
+          container.querySelector('[data-testid="chatgpt-sign-in"]')
+        ).toBeNull();
+        authResponse = Result.succeed(auth);
+        await act(async () => query(container, "chatgpt-retry-auth").click());
+        expect(bg.sent.at(-1)).toEqual({ action: "chatgptAuthState" });
+        expect(bg.sent).not.toContainEqual({ action: "chatgptSignIn" });
+      }
+
+      expect(status?.textContent).toBe(
+        change === "token refresh" ? successText : ""
+      );
+      if (change === "sign-out") {
+        expect(query(container, "chatgpt-sign-in")).toBeTruthy();
+      } else if (change === "account change") {
+        expect(authStatus.textContent).toContain("new@example.test");
+        expect(query(container, "chatgpt-test").disabled).toBe(false);
+      }
+    }
+  );
 });
 
-describe("SettingsProviderSection with chatgpt", () => {
+describe("SettingsPane switching to ChatGPT", () => {
   afterEach(async () => {
     await act(async () => {
       for (const root of mountedRoots.splice(0)) {
@@ -412,22 +643,34 @@ describe("SettingsProviderSection with chatgpt", () => {
     document.body.innerHTML = "";
   });
 
-  it("chatgpt 選択時は token を空にし、トークン key を読まない", async () => {
-    const storageLocalGet = vi.fn(async () =>
-      Result.succeed({ openaiApiToken: "sk-existing" })
+  it("ChatGPT への切替時は API トークンを隠し、保存まで接続テストを止める", async () => {
+    const tokenRead =
+      Promise.withResolvers<
+        Awaited<ReturnType<PopupRuntime["storageLocalGet"]>>
+      >();
+    const storageLocalGet = vi.fn<PopupRuntime["storageLocalGet"]>((keys) =>
+      keys.length === 1
+        ? tokenRead.promise
+        : Promise.resolve(Result.succeed({ openaiApiToken: "dummy-openai" }))
     );
-    const setToken = vi.fn();
-    const container = await render(
-      createElement(SettingsProviderSection, {
-        provider: "openai",
-        runtime: buildRuntime({ storageLocalGet }),
-        saveModel: async () => undefined,
-        saveProvider: async () => undefined,
-        setModel: vi.fn(),
-        setProvider: vi.fn(),
-        setToken,
+    const save = Promise.withResolvers<Result.Result<void, string>>();
+    const bg = backgroundFor({
+      authState: () =>
+        Result.succeed({ email: null, errorMessage: null, status: "signedIn" }),
+    });
+    const props = buildProps(
+      buildRuntime({
+        sendMessageToBackground: bg.send,
+        storageLocalGet,
+        storageLocalSet: () => save.promise,
       })
     );
+    const container = await render(createElement(SettingsPane, props));
+    const token = container.querySelector<HTMLInputElement>(
+      '[data-testid="ai-token"]'
+    );
+    expect(token?.value).toBe("dummy-openai");
+    storageLocalGet.mockClear();
     const radio = container.querySelector<HTMLElement>(
       'input[type="radio"][value="chatgpt"]'
     );
@@ -436,9 +679,35 @@ describe("SettingsProviderSection with chatgpt", () => {
       radio?.click();
       await flush(setTimeout);
     });
-    expect(setToken).toHaveBeenCalledWith("");
-    expect(setToken).not.toHaveBeenCalledWith("sk-existing");
+    expect(container.querySelector('[data-testid="ai-token"]')).toBe(token);
+    expect(token?.disabled).toBe(true);
+    expect(token?.value).toBe("");
     expect(storageLocalGet).not.toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-testid="chatgpt-status"]')
+    ).toBeNull();
+
+    await act(async () => {
+      save.resolve(Result.succeed());
+      await flush(setTimeout);
+    });
+    expect(container.querySelector('[data-testid="ai-token"]')).toBeNull();
+    expect(query(container, "chatgpt-test").disabled).toBe(false);
+    const usageLink = ".chatgpt-account-link";
+    expect(container.querySelector(usageLink)).not.toBeNull();
+    const openai = container.querySelector<HTMLInputElement>(
+      'input[type="radio"][value="openai"]'
+    );
+    await act(async () => openai?.click());
+    expect(
+      container.querySelector('[data-testid="chatgpt-status"]')
+    ).not.toBeNull();
+    expect(container.querySelector(usageLink)).toBeNull();
+    expect(query(container, "chatgpt-test").disabled).toBe(true);
+
+    await act(async () => tokenRead.resolve(Result.fail("dummy read failure")));
+    expect(container.querySelector(usageLink)).not.toBeNull();
+    expect(query(container, "chatgpt-test").disabled).toBe(false);
   });
 });
 

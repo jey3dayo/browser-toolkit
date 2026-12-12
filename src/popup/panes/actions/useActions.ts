@@ -1,11 +1,11 @@
-import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import {
   type ContextAction,
   DEFAULT_CONTEXT_ACTIONS,
   normalizeContextActions,
 } from "@/context_actions";
 import { t } from "@/i18n";
+import { type ListLoadState, useSyncList } from "@/popup/panes/SyncListPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import { persistWithRollback } from "@/popup/utils/persist";
 import type { Notifier } from "@/ui/toast";
@@ -15,6 +15,7 @@ export function useActions(params: {
   notify: Notifier;
   onEditorReset?: () => void;
 }): {
+  loadState: ListLoadState;
   actions: ContextAction[];
   actionsById: Map<string, ContextAction>;
   setActions: (actions: ContextAction[]) => void;
@@ -25,42 +26,21 @@ export function useActions(params: {
   ) => Promise<void>;
   resetActions: () => Promise<void>;
 } {
-  const [actions, setActions] = useState<ContextAction[]>([]);
+  const {
+    items: actions,
+    setItems: setActions,
+    loadState,
+  } = useSyncList(
+    params.runtime,
+    "contextActions",
+    DEFAULT_CONTEXT_ACTIONS,
+    normalizeContextActions
+  );
 
   const actionsById = useMemo(
     () => new Map(actions.map((action) => [action.id, action])),
     [actions]
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    const setActionsSafe = (next: ContextAction[]): void => {
-      if (!cancelled) {
-        setActions(next);
-      }
-    };
-
-    (async () => {
-      const data = await params.runtime.storageSyncGet(["contextActions"]);
-      if (Result.isSuccess(data)) {
-        const normalized = normalizeContextActions(data.value.contextActions);
-        if (normalized.length > 0) {
-          setActionsSafe(normalized);
-          return;
-        }
-      }
-
-      setActionsSafe(DEFAULT_CONTEXT_ACTIONS);
-      try {
-        await params.runtime.storageSyncSet({
-          contextActions: DEFAULT_CONTEXT_ACTIONS,
-        });
-      } catch {}
-    })().catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [params.runtime]);
 
   const persistActionsUpdate = useCallback(
     async (
@@ -103,6 +83,7 @@ export function useActions(params: {
   return {
     actions,
     actionsById,
+    loadState,
     persistActionsUpdate,
     resetActions,
     setActions,

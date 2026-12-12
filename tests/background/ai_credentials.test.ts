@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AiSettings, CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { isRecord } from "@/utils/guards";
 import {
   installChatGptChrome,
@@ -260,11 +261,26 @@ describe("background: ai_requests with chatgpt", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { testAiToken } = await import("@/background/ai_requests");
 
-    const result = await testAiToken("sk-override");
+    const result = await testAiToken("chatgpt", "sk-override");
 
     expect(Result.isSuccess(result)).toBe(true);
     const [, init] = fetchSpy.mock.calls[0] ?? [];
     expect(bearerOf(init)).toBe("Bearer access-1");
+  });
+
+  it("blocks a connection test when the selected provider differs from storage", async () => {
+    installChatGptChrome({
+      aiProvider: "openai",
+      openaiApiToken: "dummy-openai",
+    });
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response("{}")));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { testAiToken } = await import("@/background/ai_requests");
+
+    const result = await testAiToken("anthropic", "dummy-anthropic");
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result).toEqual(Result.fail(AI_TOKEN_PROVIDER_CHANGED));
   });
 
   it("fails with a sign-in message when chatgpt is selected but signed out", async () => {
@@ -276,11 +292,34 @@ describe("background: ai_requests with chatgpt", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { testAiToken } = await import("@/background/ai_requests");
 
-    const result = await testAiToken();
+    const result = await testAiToken("chatgpt");
 
     expect(Result.isFailure(result)).toBe(true);
     expect(Result.isFailure(result) && result.error).toBe(
       CHATGPT_NOT_SIGNED_IN_MESSAGE
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects the legacy OpenAI token test for another saved provider without fetching", async () => {
+    installChatGptChrome({
+      aiProvider: "anthropic",
+      anthropicApiToken: "dummy-anthropic",
+    });
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response("{}")));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { runtimeHandlers } = await import("@/background/runtime_handlers");
+    const response = await new Promise<unknown>((resolve) => {
+      runtimeHandlers.testOpenAiToken(
+        { action: "testOpenAiToken", token: "dummy-openai" },
+        resolve
+      );
+    });
+
+    expect(response).toEqual(
+      Result.fail(
+        "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。"
+      )
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });

@@ -19,6 +19,7 @@ import type {
 import type { BackgroundRequest } from "@/background/types";
 import type { SummaryTarget } from "@/content-script-messages";
 import type { DownloadImagePayload } from "@/image-zoom/download-url";
+import { AI_PROVIDERS } from "@/schemas/provider";
 
 export const SummaryTargetSchema: GenericSchema<SummaryTarget> = strictObject({
   source: picklist(["selection", "page"]),
@@ -62,10 +63,17 @@ export const DownloadImageRequestSchema = strictObject({
   url: string(),
 }) satisfies GenericSchema<DownloadImagePayload>;
 
-export const TestAiTokenRequestSchema = strictObject({
-  action: picklist(["testAiToken", "testOpenAiToken"]),
-  token: optional(string()),
-});
+export const TestAiTokenRequestSchema = variant("action", [
+  strictObject({
+    action: literal("testAiToken"),
+    provider: picklist(AI_PROVIDERS),
+    token: optional(string()),
+  }),
+  strictObject({
+    action: literal("testOpenAiToken"),
+    token: optional(string()),
+  }),
+]);
 
 export const ChatGptSignInRequestSchema = strictObject({
   action: literal("chatgptSignIn"),

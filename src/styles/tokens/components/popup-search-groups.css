@@ -89,7 +89,9 @@
 }
 
 .chatgpt-account-status {
+  min-block-size: 3.1em;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .chatgpt-account-state {

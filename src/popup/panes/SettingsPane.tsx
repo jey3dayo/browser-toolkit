@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Accordion } from "@/components/shared/Accordion";
 import { PaneCard } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
@@ -15,14 +16,89 @@ import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
 
 export type SettingsPaneProps = PopupPaneBaseProps & {
-  tokenInputRef: React.RefObject<HTMLInputElement | null>;
+  tokenFocusRequest?: { target: "token" } | null;
 };
 
 export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
+  const { tokenFocusRequest } = props;
+  const tokenInputRef = useRef<HTMLInputElement | null>(null);
+  const reloadButtonRef = useRef<HTMLElement | null>(null);
+  const providerGroupRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocus = useRef<"auth" | "provider" | null>(null);
+  const [accountAction, setAccountAction] = useState<HTMLElement | null>(null);
   const state = useSettingsState({
     notify: props.notify,
     runtime: props.runtime,
   });
+  const {
+    aiControlsDisabled,
+    authProvider,
+    modelReloadRequired,
+    reloadSettings,
+    settingsStatus,
+  } = state;
+
+  useEffect(() => {
+    pendingFocus.current = tokenFocusRequest ? "auth" : null;
+  }, [tokenFocusRequest]);
+
+  useEffect(() => {
+    const cancel = (event: FocusEvent) => {
+      if (
+        event.target !== reloadButtonRef.current &&
+        event.target !== document.body
+      ) {
+        pendingFocus.current = null;
+      }
+    };
+    document.addEventListener("focusin", cancel);
+    return () => document.removeEventListener("focusin", cancel);
+  }, []);
+
+  const handleReload = useCallback(() => {
+    if (document.activeElement === reloadButtonRef.current) {
+      pendingFocus.current ??= modelReloadRequired ? "auth" : "provider";
+    }
+    reloadSettings();
+  }, [modelReloadRequired, reloadSettings]);
+
+  useEffect(() => {
+    if (!pendingFocus.current) {
+      return;
+    }
+    if (settingsStatus === "loadFailed") {
+      reloadButtonRef.current?.focus();
+      return;
+    }
+    if (aiControlsDisabled) {
+      return;
+    }
+    const authAction =
+      authProvider === "chatgpt" ? accountAction : tokenInputRef.current;
+    const target =
+      pendingFocus.current === "provider"
+        ? providerGroupRef.current?.querySelector<HTMLElement>(
+            '[role="radio"][aria-checked="true"]'
+          )
+        : authAction;
+    if (target) {
+      target.focus();
+      if (document.activeElement === target) {
+        pendingFocus.current = null;
+      }
+    }
+  }, [
+    accountAction,
+    aiControlsDisabled,
+    authProvider,
+    settingsStatus,
+    tokenFocusRequest,
+  ]);
+
+  const settingsBusy =
+    state.settingsStatus === "loading" ||
+    state.settingsStatus === "readingToken" ||
+    state.settingsStatus === "savingProvider";
 
   return (
     <PaneCard className="settings-surface settings-pane">
@@ -31,55 +107,83 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       </SettingsPaneOverview>
 
       <SettingsProviderSection
+        changeProvider={state.changeProvider}
+        disabled={state.providerSelectionDisabled}
+        failure={state.providerFailure}
+        groupRef={providerGroupRef}
+        modelReloadRequired={modelReloadRequired}
         provider={state.provider}
-        runtime={props.runtime}
-        saveModel={state.saveModel}
-        saveProvider={state.saveProvider}
-        setModel={state.setModel}
-        setProvider={state.setProvider}
-        setToken={state.setToken}
+        providerMismatch={state.providerMismatch}
+        reloadButtonRef={reloadButtonRef}
+        reloadDisabled={
+          settingsBusy || state.modelSaving || state.settingsWritePending
+        }
+        reloadSettings={handleReload}
+        reloading={state.reloadingSettings}
+        selectionKnown={!state.settingsUnavailable}
+        status={state.settingsStatus}
       />
 
-      {state.provider === "chatgpt" ? (
+      {authProvider === "chatgpt" ? (
         <SettingsChatGptAccountSection
+          actionRef={setAccountAction}
+          busy={settingsBusy}
+          connection={state.connection}
+          disabled={state.aiControlsDisabled}
           notify={props.notify}
+          onAuthChange={state.discardConnection}
           runtime={props.runtime}
+          testConnection={state.testToken}
+          testDisabled={state.testDisabled}
         />
       ) : (
         <SettingsTokenSection
+          busy={settingsBusy}
           clearToken={state.clearToken}
-          provider={state.provider}
+          connection={state.connection}
+          disabled={state.aiControlsDisabled}
+          provider={authProvider}
           providerConfigs={PROVIDER_CONFIGS}
+          providerKnown={!(state.settingsUnavailable || settingsBusy)}
           saveToken={state.saveToken}
           setShowToken={state.setShowToken}
           setToken={state.setToken}
           showToken={state.showToken}
           testToken={state.testToken}
+          testDisabled={state.testDisabled}
           token={state.token}
           tokenInputId={state.tokenInputId}
-          tokenInputRef={props.tokenInputRef}
+          tokenInputRef={tokenInputRef}
+          writeDisabled={state.providerMismatch}
+          writePending={state.tokenWritePending}
         />
       )}
 
       <SettingsModelSection
+        busy={settingsBusy}
+        disabled={state.aiControlsDisabled}
+        locked={modelReloadRequired}
         model={state.model}
         provider={state.provider}
         providerConfigs={PROVIDER_CONFIGS}
         saveModel={state.saveModel}
-        setModel={state.setModel}
+        saveFailed={state.modelSaveFailed}
+        saving={state.modelSaving}
       />
 
       <SettingsPromptSection
         clearPrompt={state.clearPrompt}
         customPrompt={state.customPrompt}
+        disabled={state.settingsUnavailable}
         promptInputId={state.promptInputId}
         savePrompt={state.savePrompt}
         setCustomPrompt={state.setCustomPrompt}
+        writePending={state.promptWritePending}
       />
 
       <SettingsThemeSection
+        disabled={state.settingsUnavailable}
         saveTheme={state.saveTheme}
-        setTheme={state.setTheme}
         theme={state.theme}
       />
 

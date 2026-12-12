@@ -25,6 +25,7 @@ import type {
 import { t } from "@/i18n";
 import { validateTwimgMediaUrl } from "@/image-zoom/download-url";
 import { coercePaneId, getPaneSurfacePage } from "@/popup/panes";
+import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { debugLog } from "@/utils/debug_log";
 import { showErrorNotification } from "@/utils/notifications";
 
@@ -138,9 +139,16 @@ function handleTestAiTokenRequest(
 ): boolean {
   (async () => {
     try {
-      const result = await testAiToken(request.token);
+      const provider =
+        request.action === "testAiToken" ? request.provider : "openai";
+      const result = await testAiToken(provider, request.token);
       if (Result.isFailure(result)) {
-        sendResponse(Result.fail(result.error));
+        const error =
+          request.action === "testOpenAiToken" &&
+          result.error === AI_TOKEN_PROVIDER_CHANGED
+            ? t("settings.errors.providerChanged")
+            : result.error;
+        sendResponse(Result.fail(error));
         return;
       }
       sendResponse(Result.succeed({}));

@@ -87,6 +87,9 @@ export const common = {
   dragRowToReorder: "「{{name}}」をドラッグして並び替え",
   dragToReorder: "ドラッグして並び替え",
   edit: "編集",
+  listLoadFailed: "一覧を読み込めませんでした。",
+  listLoading: "一覧を読み込んでいます…",
+  reload: "再読み込み",
   resetToDefaults: "デフォルトに戻す",
   save: "保存",
   unknownError: "不明なエラー",
@@ -226,6 +229,8 @@ export const popup = {
 
 export const settings = {
   apiToken: "{{provider}} API トークン",
+  apiTokenGeneric: "API トークン",
+  auth: "認証",
   chatgpt: {
     errors: {
       failedFallback: "サインインに失敗しました",
@@ -237,7 +242,9 @@ export const settings = {
     manageUsageLabel: "利用状況を管理（新しいタブで開く）",
     openingBrowser: "ブラウザを開いています…",
     pendingTitle: "ブラウザでサインインを続けてください",
+    readFailedTitle: "アカウントの状態を確認できませんでした",
     reopenSignIn: "サインイン画面を開く",
+    retryAuth: "状態を再確認",
     retrySignIn: "もう一度サインイン",
     signedInHint: "利用状況と上限は ChatGPT の設定で管理できます。",
     signedInTitle: "ChatGPT プランを使用中",
@@ -250,17 +257,37 @@ export const settings = {
     signOutSuccess: "サインアウトしました",
     testConnection: "接続テスト",
   },
+  connectionTestDiscarded:
+    "プロバイダーの切替により、進行中の接続テストの結果表示を取り消しました。",
   customPrompt: "追加指示",
   customPromptLegend: "追加指示（オプション）",
   debugSection: "デバッグ",
   description: "AI設定はこの端末のみに保存され、同期されません。",
   errors: {
+    connectionRequiresReload: "設定の再読み込みが必要です。",
     deleteFailed: "削除に失敗しました",
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
+    loadFailed:
+      "端末に保存されたAI設定を読み込めませんでした。再読み込みしてください。",
+    modelReloadRequired:
+      "モデルを変更するには、保存済みの設定を再読み込みしてください。",
+    modelSaveFailed:
+      "モデルを保存できなかったため、元の選択に戻しました。もう一度選択してください。",
+    providerChanged:
+      "保存済みのプロバイダーが変更されました。設定画面を開き直してから接続をテストしてください。",
+    providerMismatch:
+      "別の画面で保存済みのプロバイダーが変更されました。設定を再読み込みしてください。",
+    providerSaveFailed:
+      "{{attempted}}への切替を保存できなかったため、{{restored}}に戻しました。もう一度選択してください。",
+    reloadDiscardsToken: "再読み込みすると、入力中のトークンは破棄されます。",
     saveFailed: "保存に失敗しました",
+    tokenLoadFailed:
+      "{{attempted}}のトークンを読み込めなかったため、{{restored}}に戻しました。もう一度選択してください。",
+    tokenTestFailed: "{{provider}}の接続テストに失敗しました。",
   },
   hideToken: "トークンを隠す",
   model: "モデル",
+  modelUnknown: "未確定",
   notion: {
     addBlock: "ブロックを追加",
     addField: "フィールドを追加",
@@ -407,12 +434,21 @@ export const settings = {
       page: "ページから取得",
     },
   },
+  progress: {
+    loading: "AI設定を読み込み中",
+    readingToken: "{{provider}}のトークンを読み込み中",
+    savingModel: "モデルを保存中",
+    savingProvider: "{{provider}}への切替を保存中",
+    testingConnection: "{{provider}}の接続を確認中",
+    waitingForAuth: "設定を更新中",
+  },
   provider: "AIプロバイダー",
+  reload: "再読み込み",
   showToken: "トークンを表示",
   success: {
     deleted: "削除しました",
     saved: "保存しました",
-    tokenOk: "トークンOK",
+    tokenOk: "{{provider}}の接続を確認しました。",
   },
   testToken: "トークン確認",
   theme: "テーマ",
