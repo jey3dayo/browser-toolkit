@@ -1,3 +1,4 @@
+import type { Result } from "@praha/byethrow";
 import type { ExtractedEvent, SummarySource } from "@/shared_types";
 
 export type SummaryTarget = {
@@ -20,9 +21,10 @@ export type GetSummaryTargetTextMessage = {
 
 export type GetSummaryDocumentIdMessage = { action: "getSummaryDocumentId" };
 
-export type TrackedSummaryTargetResponse =
-  | { ok: true; documentId: string; target: SummaryTarget }
-  | { ok: false };
+export type TrackedSummaryTargetResponse = Result.Result<
+  { documentId: string; target: SummaryTarget },
+  "fetchFailed"
+>;
 
 type CopyToClipboardMessage = {
   action: "copyToClipboard";

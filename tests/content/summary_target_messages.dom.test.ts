@@ -32,9 +32,11 @@ describe("summary document messages", () => {
     document.body.innerText = "Page text";
     const probe = request({ action: "getSummaryDocumentId" });
     expect(probe).toEqual({
-      documentId: expect.any(String),
-      url: location.href,
+      type: "Success",
+      value: { documentId: expect.any(String), url: location.href },
     });
+    const identity = isRecord(probe) ? probe.value : undefined;
+    const documentId = isRecord(identity) ? identity.documentId : undefined;
     const response = request({
       action: "getSummaryTargetText",
       ignoreSelection: true,
@@ -42,20 +44,22 @@ describe("summary document messages", () => {
     });
 
     expect(response).toEqual({
-      documentId: isRecord(probe) ? probe.documentId : undefined,
-      ok: true,
-      target: {
-        source: "page",
-        text: "Page text",
-        title: document.title,
-        url: location.href,
+      type: "Success",
+      value: {
+        documentId,
+        target: {
+          source: "page",
+          text: "Page text",
+          title: document.title,
+          url: location.href,
+        },
       },
     });
 
     history.pushState(null, "", "?article=next");
     expect(request({ action: "getSummaryDocumentId" })).toEqual({
-      documentId: isRecord(probe) ? probe.documentId : undefined,
-      url: location.href,
+      type: "Success",
+      value: { documentId, url: location.href },
     });
   });
 
@@ -66,7 +70,7 @@ describe("summary document messages", () => {
 
     expect(
       request({ action: "getSummaryTargetText", includeDocumentId: true })
-    ).toEqual({ ok: false });
+    ).toEqual({ error: "fetchFailed", type: "Failure" });
     document.body.innerText = "Legacy text";
     expect(
       request({ action: "getSummaryTargetText", ignoreSelection: true })

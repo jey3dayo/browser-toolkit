@@ -171,11 +171,12 @@ describe("popup context actions (React UI)", () => {
   ): void {
     chromeStub.tabs.sendMessage.mockImplementationOnce((...args: unknown[]) => {
       const callback = args.find((item) => typeof item === "function");
-      callback?.({
-        documentId: "stub-document",
-        ok: true,
-        target: { source, text, url },
-      });
+      callback?.(
+        Result.succeed({
+          documentId: "stub-document",
+          target: { source, text, url },
+        })
+      );
     });
   }
 
@@ -265,15 +266,16 @@ describe("popup context actions (React UI)", () => {
           respond?.([{ id: 1, url: "https://example.com/other-article" }]);
         }
       );
-      callback?.({
-        documentId: "stub-document",
-        ok: true,
-        target: {
-          source: "page",
-          text: "target text",
-          url: "https://example.com/",
-        },
-      });
+      callback?.(
+        Result.succeed({
+          documentId: "stub-document",
+          target: {
+            source: "page",
+            text: "target text",
+            url: "https://example.com/",
+          },
+        })
+      );
     });
 
     await runSummary();
@@ -331,7 +333,7 @@ describe("popup context actions (React UI)", () => {
       chromeStub.tabs.sendMessage.mockImplementationOnce(
         (...args: unknown[]) => {
           const callback = args.find((item) => typeof item === "function");
-          callback?.(currentIdentity);
+          callback?.(Result.succeed(currentIdentity));
         }
       );
 
@@ -357,7 +359,7 @@ describe("popup context actions (React UI)", () => {
         (...args: unknown[]) => {
           const callback = args.find((item) => typeof item === "function");
           currentTab({ id: 2, url });
-          callback?.({ documentId: "stub-document", url });
+          callback?.(Result.succeed({ documentId: "stub-document", url }));
         }
       );
 
@@ -423,13 +425,14 @@ describe("popup context actions (React UI)", () => {
         expect(await run).toEqual(Result.fail(error));
         expect(reply).toBeDefined();
         reply?.(
-          probe
-            ? { documentId: "stub-document", url }
-            : {
-                documentId: "stub-document",
-                ok: true,
-                target: { source: "selection", text: "late reply", url },
-              }
+          Result.succeed(
+            probe
+              ? { documentId: "stub-document", url }
+              : {
+                  documentId: "stub-document",
+                  target: { source: "selection", text: "late reply", url },
+                }
+          )
         );
         await Promise.resolve();
 
@@ -487,7 +490,7 @@ describe("popup context actions (React UI)", () => {
       await runSummary(selector);
 
       await act(async () => {
-        reply?.({ documentId: "stub-document", url });
+        reply?.(Result.succeed({ documentId: "stub-document", url }));
         await flush(dom.window);
       });
 
@@ -558,28 +561,67 @@ describe("popup context actions (React UI)", () => {
   it.each([
     {
       guidance: "ページを再読み込みしてください。",
+      label: "untracked target",
       response: { source: "page", text: "legacy", url: "https://example.com/" },
+      status: "complete",
+    },
+    {
+      guidance: "ページを再読み込みしてください。",
+      label: "old tracked target",
+      response: {
+        documentId: "stub-document",
+        ok: true,
+        target: { source: "page", text: "legacy", url: "https://example.com/" },
+      },
+      status: "complete",
+    },
+    {
+      guidance: "ページを再読み込みしてください。",
+      label: "invalid tracked target payload",
+      response: Result.succeed({
+        documentId: "stub-document",
+        target: { source: "page", text: 3, url: "https://example.com/" },
+      }),
+      status: "complete",
+    },
+    {
+      guidance: "ページを再読み込みしてください。",
+      label: "old document probe",
+      probe: true,
+      response: { documentId: "stub-document", url: "https://example.com/" },
+      status: "complete",
+    },
+    {
+      guidance: "ページを再読み込みしてください。",
+      label: "invalid document probe payload",
+      probe: true,
+      response: Result.succeed({ documentId: "", url: "https://example.com/" }),
       status: "complete",
     },
     {
       guidance:
         "対象テキストを読み取れませんでした。テキストを選択し直して実行してください。",
-      response: { ok: false },
+      label: "read failure",
+      response: Result.fail("fetchFailed"),
       status: "complete",
     },
     {
       guidance: "ページの読み込みが終わってから、もう一度実行してください。",
-      response: { ok: false },
+      label: "read failure while loading",
+      response: Result.fail("fetchFailed"),
       status: "loading",
     },
   ])(
-    "stops before confirmation when the document cannot be verified or the page read fails",
-    async ({ response, guidance, status }) => {
+    "stops before confirmation on $label",
+    async ({ response, guidance, status, probe }) => {
       chromeStub.tabs.query.mockImplementation(
         (_query: unknown, callback: (tabs: unknown[]) => void) => {
           callback([{ id: 1, status, url: "https://example.com/" }]);
         }
       );
+      if (probe) {
+        replyWithTarget("https://example.com/", "page");
+      }
       chromeStub.tabs.sendMessage.mockImplementationOnce(
         (...args: unknown[]) => {
           const callback = args.find((item) => typeof item === "function");
@@ -590,6 +632,7 @@ describe("popup context actions (React UI)", () => {
 
       await runSummary();
 
+      expect(chromeStub.tabs.sendMessage).toHaveBeenCalledTimes(probe ? 2 : 1);
       expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
       expect(
         dom.window.document.querySelector(".summary-run-status")?.textContent

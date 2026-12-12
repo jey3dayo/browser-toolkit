@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import { vi } from "vitest";
 
 export type PopupChromeStub = {
@@ -127,23 +128,26 @@ export function createPopupChromeStub(): PopupChromeStub {
           return;
         }
         if (message.action === "getSummaryDocumentId") {
-          callback({
-            documentId: "stub-document",
-            url: "https://example.com/",
-          });
+          callback(
+            Result.succeed({
+              documentId: "stub-document",
+              url: "https://example.com/",
+            })
+          );
           return;
         }
-        if (message?.action === "getSummaryTargetText") {
-          callback({
-            documentId: "stub-document",
-            ok: true,
-            target: {
-              source: "selection",
-              text: "stub selection",
-              title: "stub title",
-              url: "https://example.com/",
-            },
-          });
+        if (message.action === "getSummaryTargetText") {
+          const target = {
+            source: "selection",
+            text: "stub selection",
+            title: "stub title",
+            url: "https://example.com/",
+          };
+          callback(
+            "includeDocumentId" in message && message.includeDocumentId
+              ? Result.succeed({ documentId: "stub-document", target })
+              : target
+          );
           return;
         }
         callback({ ok: true });

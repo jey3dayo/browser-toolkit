@@ -1,13 +1,5 @@
 import { Result } from "@praha/byethrow";
-import {
-  literal,
-  minLength,
-  object,
-  pipe,
-  safeParse,
-  string,
-  variant,
-} from "valibot";
+import { literal, minLength, object, pipe, safeParse, string } from "valibot";
 import type {
   GetSummaryDocumentIdMessage,
   GetSummaryTargetTextMessage,
@@ -17,6 +9,7 @@ import type {
   PopupRuntime,
   SummaryTarget,
 } from "@/popup/runtime";
+import { isResultType } from "@/schemas/result";
 import { SummaryTargetSchema } from "@/schemas/runtime_requests";
 
 type WebTab = ActiveTabInfo & { url: string };
@@ -37,18 +30,15 @@ type TargetError =
   | "targetReadTimedOut";
 
 const DocumentIdSchema = pipe(string(), minLength(1));
-const DocumentIdentitySchema = object({
-  documentId: DocumentIdSchema,
-  url: string(),
+const DocumentIdentityResponseSchema = object({
+  type: literal("Success"),
+  value: object({ documentId: DocumentIdSchema, url: string() }),
 });
-const TrackedTargetSchema = variant("ok", [
-  object({
-    documentId: DocumentIdSchema,
-    ok: literal(true),
-    target: SummaryTargetSchema,
-  }),
-  object({ ok: literal(false) }),
-]);
+const TrackedTargetSchema = object({
+  documentId: DocumentIdSchema,
+  target: SummaryTargetSchema,
+});
+const TrackedTargetErrorSchema = literal("fetchFailed");
 
 const SUMMARY_TIMEOUTS = {
   getSummaryDocumentId: { error: "documentCheckTimedOut", ms: 3000 },
@@ -146,13 +136,13 @@ async function withVerifiedSummaryDocument(
   if (Result.isFailure(response)) {
     return response;
   }
-  const identity = safeParse(DocumentIdentitySchema, response.value);
+  const identity = safeParse(DocumentIdentityResponseSchema, response.value);
   if (!identity.success) {
     return Result.fail("reloadPage");
   }
   if (
-    identity.output.documentId !== documentId ||
-    identity.output.url !== tab.url
+    identity.output.value.documentId !== documentId ||
+    identity.output.value.url !== tab.url
   ) {
     return Result.fail("targetChanged");
   }
@@ -182,15 +172,15 @@ export async function runWithSummaryTarget(
   if (Result.isFailure(response)) {
     return response;
   }
-  const parsed = safeParse(TrackedTargetSchema, response.value);
-  if (!parsed.success) {
+  const reply = response.value;
+  if (!isResultType(reply, TrackedTargetSchema, TrackedTargetErrorSchema)) {
     return Result.fail("reloadPage");
   }
-  if (!parsed.output.ok) {
-    return readFailure(params, tab, "fetchFailed");
+  if (Result.isFailure(reply)) {
+    return readFailure(params, tab, reply.error);
   }
 
-  const { target, documentId } = parsed.output;
+  const { target, documentId } = reply.value;
   if (target.url !== tab.url) {
     return Result.fail("targetChanged");
   }

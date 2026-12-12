@@ -130,16 +130,19 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
     _tabId: number,
     message: unknown
   ): Result.ResultAsync<unknown, string> {
-    const action = isRecord(message) ? message.action : undefined;
     const documentId = "storybook-document";
-    if (action === "getSummaryDocumentId") {
+    if (isRecord(message) && message.action === "getSummaryDocumentId") {
       return Promise.resolve(
-        Result.succeed({ documentId, url: summaryTarget.url })
+        Result.succeed(Result.succeed({ documentId, url: summaryTarget.url }))
       );
     }
-    if (action === "getSummaryTargetText") {
+    if (
+      isRecord(message) &&
+      message.action === "getSummaryTargetText" &&
+      message.includeDocumentId
+    ) {
       return Promise.resolve(
-        Result.succeed({ documentId, ok: true, target: summaryTarget })
+        Result.succeed(Result.succeed({ documentId, target: summaryTarget }))
       );
     }
     return Promise.resolve(Result.succeed(summaryTarget));

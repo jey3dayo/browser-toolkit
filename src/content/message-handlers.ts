@@ -163,7 +163,7 @@ function handleGetSummaryTargetText(
     target = getSummaryTargetText({ ignoreSelection: request.ignoreSelection });
   } catch {
     if (request.includeDocumentId) {
-      sendResponse({ ok: false });
+      sendResponse(Result.fail("fetchFailed"));
       return;
     }
     sendResponse({
@@ -176,7 +176,7 @@ function handleGetSummaryTargetText(
   }
   sendResponse(
     request.includeDocumentId
-      ? { documentId: summaryDocumentId, ok: true, target }
+      ? Result.succeed({ documentId: summaryDocumentId, target })
       : target
   );
 }
@@ -228,10 +228,12 @@ export function createMessageListener(deps: MessageHandlerDeps) {
         return;
       }
       case "getSummaryDocumentId": {
-        sendResponse({
-          documentId: summaryDocumentId,
-          url: window.location.href,
-        });
+        sendResponse(
+          Result.succeed({
+            documentId: summaryDocumentId,
+            url: window.location.href,
+          })
+        );
         return;
       }
       case "showActionOverlay": {
