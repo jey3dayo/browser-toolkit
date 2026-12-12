@@ -436,10 +436,12 @@ export const LongNames: Story = {
       "title",
       expect.stringContaining(LONG_NAME)
     );
-    const label = chips[0].querySelector(
-      ".notion-destination-chip-label > span"
+    const label = required(
+      chips[0].querySelector(".notion-destination-chip-label > span"),
+      "destination chip label"
     );
-    await expect(label?.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    await expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
     const root = canvasElement.ownerDocument.documentElement;
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
     const rowRight = (row?.getBoundingClientRect().right ?? 0) + 1;
@@ -589,6 +591,7 @@ export const SingleForm: Story = {
       level: 1,
       name: "Web Clips",
     });
+    await expect(heading).toBeVisible();
     await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
     await expect(
       canvas.queryByRole("group", { name: CHIP_GROUP })
