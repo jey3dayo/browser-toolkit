@@ -7,7 +7,7 @@ const EMPTY_NA_REGEX = /^(n\/a|null|undefined|—)$/i;
  * フィルタリング条件:
  * - ゼロ値: parseNumericValue() が 0 を返す
  * - ハイフン: "-" または "−" (Unicode U+2212)
- * - 空白/N/A: 空文字、"N/A", "null", "undefined"
+ * - 空白/N/A: 空文字、"N/A", "null", "undefined", "—" (U+2014)
  *
  * @param cellText - セルのテキスト内容
  * @param parseNumericValue - 数値パース関数（依存性注入）

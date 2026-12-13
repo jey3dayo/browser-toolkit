@@ -11,7 +11,7 @@ import { generateId } from "@/utils/id_generator";
  */
 export type TextTemplate = {
   /**
-   * テンプレートID (例: "template:lgtm")
+   * テンプレートID (例: "template:lgtm-0023a134")
    */
   id: string;
 
