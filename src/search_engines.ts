@@ -171,7 +171,8 @@ export function isValidUrlTemplate(urlTemplate: string): boolean {
 }
 
 /**
- * Replaces {query} placeholder with encoded search text
+ * Replaces {query} with encoded search text ({title}/{url} are also
+ * replaced, always URI-encoded; `encoding` applies only to {query})
  */
 export function buildSearchUrl(
   urlTemplate: string,

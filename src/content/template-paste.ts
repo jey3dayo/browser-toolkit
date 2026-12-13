@@ -26,7 +26,7 @@ export function pasteToInputElement(
 
 /**
  * contenteditable要素にテキストを挿入
- * @throws Error Selection APIが利用できない場合
+ * @throws Error Selection APIが利用できない、または有効な選択範囲がない場合
  */
 export function pasteToContentEditable(
   element: HTMLElement,

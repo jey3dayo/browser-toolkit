@@ -11,7 +11,7 @@ function simpleHash(str: string): string {
 /**
  * 名前の衝突を防ぐため、slugの末尾にハッシュsuffixを追加する。
  * 日本語などslug化できない名前は `prefix:hash` になる。
- * 例: generateId("お買い物", "group") → "group:9f3b2d1a"
+ * 例: generateId("お買い物", "group") → "group:<8桁ハッシュ>"
  */
 export function generateId(name: string, prefix: string): string {
   const slug = name

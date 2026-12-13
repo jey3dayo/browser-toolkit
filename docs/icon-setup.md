@@ -22,7 +22,7 @@ browser-toolkit/
 └── images/            # 拡張機能アイコンと元画像
     ├── icon16.png     # ツールバー用（16x16、manifest.json 参照）
     ├── icon48.png     # 拡張機能管理画面・ポップアップサイドバー用（48x48）
-    ├── icon128.png    # Chrome Web Store 用（128x128）
+    ├── icon128.png    # Chrome Web Store・通知アイコン用（128x128）
     ├── logo.png       # 各サイズ生成のベースとなる透過済み PNG
     ├── icon.svg       # ベクター素材（参考）
     └── original.png   # 加工前の元画像（参考）
@@ -143,7 +143,7 @@ optipng -o7 images/icon*.png
 | --- | --- | --- | --- | --- |
 | ツールバーアイコン | 16x16 | PNG | 必須 | - |
 | 拡張機能管理画面・サイドバー | 48x48 | PNG | 必須 | ポップアップのサイドバーでも使用 |
-| Chrome Web Store | 128x128 | PNG | 必須 | ストア掲載時に使用 |
+| Chrome Web Store・通知 | 128x128 | PNG | 必須 | ストア掲載と既定の通知アイコンに使用 |
 
 ## 参考リンク
 

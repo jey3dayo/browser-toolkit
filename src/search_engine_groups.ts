@@ -16,7 +16,7 @@ import { normalizeOptionalText } from "@/utils/text";
  */
 export type SearchEngineGroup = {
   /**
-   * グループID (例: "group:shopping")
+   * グループID (例: "group:shopping-e8c8a7d5")
    */
   id: string;
 
@@ -98,7 +98,7 @@ export const MAX_SEARCH_ENGINE_GROUPS = 10;
  * @returns "group:xxx" 形式のID
  *
  * 名前の衝突を防ぐため、slugの末尾にハッシュsuffixを追加します。
- * 例: "お買い物" → "group:9f3b2d1a"
+ * 例: "お買い物" → "group:<8桁ハッシュ>"
  */
 export function generateGroupId(name: string): string {
   return generateId(name, "group");

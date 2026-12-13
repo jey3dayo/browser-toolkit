@@ -1,5 +1,7 @@
 # Notion Web クリップ MVP 実装プラン
 
+> **ARCHIVED:** この計画は当時の実行用チェックリストであり、未チェックの checkbox は未実施を意味しない。現在の正本は実装と `plans/README.md` を参照すること。
+
 [設計](../specs/2026-11-29-notion-clip-design.md) の導線、プロパティ仕様、エラー時の表示を基準にします。[Issue #247](https://github.com/jey3dayo/browser-toolkit/issues/247) の受け入れ条件はタスク6で確認します。2026年11月30日の決定に沿い、URL 列のない DB ではタイトルに元ページへのリンクを付けます。Notion 側でリンクが保持され、開けることはタスク1で検証します。
 
 ## File Map

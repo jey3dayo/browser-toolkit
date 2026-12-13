@@ -97,7 +97,7 @@ import { matchesAnyPattern, patternToRegex } from "@/utils/url-pattern";
 
   // ここから下は content script の再注入時に実行されない。
   // 再注入ごとにリスナやタイマーを増やさないため、副作用の登録はすべてこの
-  // ガードより後ろに置く（plan 009 の preload gating を含む）。
+  // ガードより後ろに置く（overlay/toast の preload gating を含む）。
 
   // overlay/toastのpreloadは最初のユーザー操作をトリガーに行う（HTMLドキュメントのみ）
   function preloadInteractiveModules(): void {
@@ -178,7 +178,7 @@ import { matchesAnyPattern, patternToRegex } from "@/utils/url-pattern";
   setupSelectionCache();
 
   // ========================================
-  // 6. Overlay (React + Shadow DOM)（モジュール化済み）
+  // Overlay (React + Shadow DOM)（モジュール化済み）
   // ========================================
 
   async function getOrCreateOverlayMount(): Promise<OverlayMount | null> {

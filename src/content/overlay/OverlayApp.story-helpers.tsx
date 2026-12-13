@@ -12,7 +12,7 @@ import { applyTheme, isTheme, type Theme } from "@/ui/theme";
 // URLパラメータ例:
 // - Storybookの`args`はXSS対策で英数字/スペース/_/-のみが許可されます（日本語は無視されます）
 //   `?path=/story/<story-id>&globals=theme:dark&args=primary:Hello%20world`
-// - 日本語などを渡したい場合は`mbuPrimary`を使います（preview iframeにそのまま引き継がれます）
+// - 日本語などを渡したい場合は`mbuPrimary`を使います（`OverlayAppStory` のみ。`OverlayAppFallbackStory` は `args.primary` を直接渡します）（preview iframeにそのまま引き継がれます）
 //   `?path=/story/<story-id>&globals=theme:dark&mbuPrimary=要約結果（storybook）`
 const COMPONENTS_CSS_PATH = "src/styles/tokens/components.css";
 
