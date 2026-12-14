@@ -88,15 +88,7 @@ identify images/icon16.png
 
 ## アイコン更新フロー
 
-既存のアイコンを差し替えるときは、元画像から再生成してリロードで見た目を確認します。
-
-```bash
-# 新しいロゴからベース透過 PNG と各サイズを再生成
-magick new-logo.jpg -fuzz 10% -transparent white images/logo.png
-magick images/logo.png -resize 16x16 images/icon16.png
-magick images/logo.png -resize 48x48 images/icon48.png
-magick images/logo.png -resize 128x128 images/icon128.png
-```
+[ロゴから透過アイコンを作成する手順](#ロゴから透過アイコンを作成する手順)で `logo-source.jpg` を新しい元画像（例: `new-logo.jpg`）に読み替えます。各サイズを再生成したら、手順 4 に沿って拡張機能を再読み込みし、表示を確認します。
 
 ## トラブルシューティング
 
