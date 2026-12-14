@@ -93,7 +93,6 @@
 - `pnpm run test` — Vitest ユニットテスト
 - `pnpm run test:storybook` — Storybook / Vitest テスト
 - `pnpm run test:e2e` — Playwright E2E テスト
-- `pnpm run test:visual` — Visual Regression Testing
 - `pnpm run package:cws` / `pnpm run publish:cws` — Chrome Web Store 提出用 zip 生成とアップロード・審査提出
 - `mise run ci` — format + actions lint/lock + lint + test + storybook test + build
 
