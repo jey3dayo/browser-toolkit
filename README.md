@@ -266,11 +266,9 @@ select と multi_select の欄では、候補にない名前を入力して、�
 
 1. `mise` を使う場合は、`mise trust` を実行してリポジトリを信頼させます。
 2. `pnpm install` で依存関係をインストールします。
-3. ローカル検証時は、目的に応じて以下のいずれかを起動します。
-   - `pnpm run dev`（開発サーバー: 自動ビルド + 拡張機能の自動リロード）
-   - `pnpm run watch`（自動ビルドのみ、リロードは手動）
-   - `pnpm run storybook`（UI をブラウザで確認）
-4. 準備ができたら `pnpm run build` を実行し、`manifest.json` のあるリポジトリ直下（`browser-toolkit/`）を Chrome に読み込みます。
+3. `pnpm run build` を実行し、`manifest.json` のあるリポジトリ直下（`browser-toolkit/`）を Chrome に読み込みます。
+
+開発中は[自動リロード](#開発モード自動リロード)、`pnpm run watch`（自動ビルドのみ、リロードは手動）、`pnpm run storybook`（UI の確認、`http://localhost:6006`）を使い分けます。
 
 ### コマンド
 
@@ -288,26 +286,15 @@ select と multi_select の欄では、候補にない名前を入力して、�
 
 その他の `pnpm` スクリプト:
 
-- `pnpm run dev`: 開発サーバー（自動ビルド + 拡張機能の自動リロード）
-- `pnpm run watch`: バンドルの監視ビルド
-- `pnpm run storybook`: Storybook の起動（`http://localhost:6006`）
 - `pnpm run test:unit:node`: Node 環境のユニットテスト
 - `pnpm run test:unit:dom`: jsdom 環境のユニットテスト
-- `pnpm run test:e2e`: Playwright E2E テストの実行
-- `pnpm run test:e2e:ui`: E2E テストを UI モードで実行
-- `pnpm run test:e2e:debug`: E2E テストをデバッグモードで実行
+- [E2E テスト](#e2e-テスト): 通常・UI・デバッグモードの実行手順
 - `pnpm run package:cws`: Chrome Web Store 提出用 zip（`tmp/browser-toolkit-<version>.zip`）を生成
 - `pnpm run publish:cws`: Chrome Web Store API v2 へアップロード・審査提出（`--dry-run` / `--skip-publish` 対応）
 
 ### 開発モード（自動リロード）
 
-`pnpm run dev` を使うと、ソースコードの変更に合わせて拡張機能が自動でリロードされます。
-
-1. 通常どおり拡張機能を Chrome に読み込みます。
-2. ターミナルで `pnpm run dev` を実行します。
-3. ソースコードを編集して保存すると、自動でビルドされ拡張機能がリロードされます。
-
-仕組みと注意点:
+拡張機能を Chrome に読み込んでから `pnpm run dev` を実行します。ソースコードを保存すると、自動でビルドされ、拡張機能がリロードされます。
 
 - WebSocket サーバー（`ws://localhost:8090`）がファイル変更を検知し、開発ビルドの background script が通知を受けて `chrome.runtime.reload()` を呼び出します。
 - 本番ビルド（`pnpm run build`）には自動リロード用のコードを含めません。
@@ -331,56 +318,19 @@ pnpm run test:e2e:debug
 
 注意点:
 
-- `headless: false` で動作するため、実行時に Chrome ウィンドウが開きます（CI には組み込んでいません）。
+- `headless: false` で動作するため、実行時に Chromium のウィンドウが開きます（CI には組み込んでいません）。
 - テスト実行中、拡張機能は自動で読み込まれます。テスト用の fixture は `tests/e2e/fixtures/` に配置しています。
 - 手動 E2E テストのチェック項目は [docs/e2e-test-checklist.md](docs/e2e-test-checklist.md) にまとめています。
 
 ## プロジェクト構成
 
-```
-browser-toolkit/
-├── dist/                      # バンドル出力（生成物）
-├── docs/                      # ドキュメント
-│   ├── architecture.md        # アーキテクチャ設計
-│   ├── context-actions.md     # Context Actions ガイド
-│   ├── e2e-test-checklist.md  # 手動 E2E テストチェックリスト
-│   ├── icon-setup.md          # アイコン作成・更新手順
-│   ├── knip.md                # Knip のエントリ設定と分類記録
-│   ├── privacy-policy.html    # プライバシーポリシー
-│   └── style-management.md    # Design Tokens / テーマ管理
-├── manifest.json              # 拡張機能マニフェスト（MV3）
-├── popup.html                 # ポップアップのエントリ（popup_bootstrap.js 経由で dist/popup.js を読み込み）
-├── options.html               # オプションページのエントリ（options_bootstrap.js 経由で dist/options.js を読み込み）
-├── scripts/                   # ビルド・開発サーバー・Chrome Web Store 提出スクリプト
-├── src/
-│   ├── background.ts          # Service Worker エントリ
-│   ├── content.ts             # コンテンツスクリプトエントリ（全ページ）
-│   ├── search-blocklist.ts    # コンテンツスクリプトエントリ（Google 検索、document_start）
-│   ├── image-zoom.ts          # コンテンツスクリプトエントリ（X の画像ズーム）
-│   ├── focus-override.ts      # フォーカス維持スクリプトエントリ
-│   ├── popup.ts               # ポップアップ（React root）
-│   ├── options.ts             # オプションページ（React root）
-│   ├── ai/                    # AI アダプター（OpenAI / ChatGPT プラン / Anthropic / z.ai）と共通設定
-│   ├── background/            # Service Worker モジュール（contextMenus / runtime / storage / AI 実行）
-│   ├── components/            # 共有 React コンポーネント
-│   ├── constants/             # API エンドポイント・モデル一覧・タイムアウト定数
-│   ├── content/               # コンテンツスクリプトモジュール（overlay / table-sort / template-paste / search-blocklist-ui）
-│   ├── focus-override/        # フォーカス維持の実装とパターン管理
-│   ├── i18n/                  # 表示文言（resources/ 機能別分割＋resources.ts 集約）と軽量ローダー（lite.ts）
-│   ├── image-zoom/            # X 画像ズームビューアとダウンロード URL 検証
-│   ├── popup/                 # ポップアップ／オプションページ UI（pane ベース、React + Base UI）
-│   ├── prompts/               # 組み込みアクションプロンプト（TOML）
-│   ├── schemas/               # Valibot スキーマ（プロバイダー・設定・認証等）
-│   ├── search-blocklist/      # 検索結果ブロックリストのルール解析・マッチング・エンジンアダプター
-│   ├── storage/               # ストレージ型定義とマイグレーション
-│   ├── styles/                # Design Tokens・基本スタイル
-│   ├── types/                 # グローバル型定義
-│   ├── ui/                    # 共通 UI（theme / styles / modal-controller / toast）
-│   └── utils/                 # ユーティリティ
-└── tests/                     # Vitest（Node / jsdom + chrome stub）+ Playwright E2E
-```
+- [ランタイム境界](docs/architecture.md#ランタイム境界): Service Worker、各コンテンツスクリプト、ポップアップとオプションページの役割
+- [llms.txt](llms.txt): 主要なソースパス、モジュールの責務、開発ツールの索引
+- [ドキュメントの正本一覧](AGENTS.md#source-of-truth): 仕様、デザイン、テスト、ストア提出の参照先
 
-詳しいアーキテクチャは [docs/architecture.md](docs/architecture.md) を参照してください。
+[manifest.json](manifest.json) が拡張機能の定義です。`popup.html` と `options.html` は、それぞれ `popup_bootstrap.js` と `options_bootstrap.js` を経由して `dist/popup.js` と `dist/options.js` を読み込みます。`dist/` はビルド生成物です。
+
+`src/components/` は共有 React コンポーネント、`src/styles/` はデザイントークンと基本スタイル、`src/ui/` はテーマ・スタイル・モーダル・トーストを管理します。`src/types/` はグローバル型定義、`src/utils/` は共通処理です。`tests/` には Vitest（Node、jsdom、Chrome API のスタブ）と Playwright のテストがあります。
 
 ## プライバシーとセキュリティ
 
