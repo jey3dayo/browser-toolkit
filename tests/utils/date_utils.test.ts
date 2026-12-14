@@ -92,6 +92,18 @@ describe("src/utils/date_utils.ts", () => {
     ]);
   });
 
+  it("parses a 日本時間 suffix as local time", () => {
+    for (const input of [
+      "2026-12-04 14:30 日本時間",
+      "2026-12-04 14:30日本時間",
+      "日本時間 2026-12-04 14:30",
+    ]) {
+      expect(localParts(parseDateTimeLoose(input)), input).toEqual([
+        2026, 12, 4, 14, 30, 0,
+      ]);
+    }
+  });
+
   it("parses a timezone offset separated from the time by a space", () => {
     expect(parseDateTimeLoose("2026-12-04 14:30 +09:00")?.toISOString()).toBe(
       "2026-12-04T05:30:00.000Z"

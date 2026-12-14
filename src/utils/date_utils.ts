@@ -34,7 +34,7 @@ function normalizeDateTimeInput(value: string): string {
     .replace(TIME_BEFORE_TZ_OFFSET_REGEX, "$1$2")
     .replace(/[分秒]/g, "")
     .replace(/\bJST\b/gi, "")
-    .replace(/\b日本時間\b/g, "")
+    .replace(/日本時間/g, "")
     .trim();
 }
 
