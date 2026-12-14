@@ -35,9 +35,11 @@ const config: StorybookConfig = {
     "@storybook/addon-a11y",
     "@storybook/addon-docs",
   ],
+  features: { docgenServer: false },
   framework: "@storybook/react-vite",
   staticDirs,
   stories: ["../src/**/*.stories.@(js|jsx|mjs|ts|tsx)"],
+  typescript: { reactDocgen: false },
   viteFinal(viteConfig) {
     const plugins: Plugin[] = [];
     if (Array.isArray(viteConfig.plugins)) {

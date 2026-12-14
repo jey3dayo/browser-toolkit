@@ -296,8 +296,6 @@ select と multi_select の欄では、候補にない名前を入力して、�
 - `pnpm run test:e2e`: Playwright E2E テストの実行
 - `pnpm run test:e2e:ui`: E2E テストを UI モードで実行
 - `pnpm run test:e2e:debug`: E2E テストをデバッグモードで実行
-- `pnpm run test:visual`: Visual Regression Testing の実行
-- `pnpm run test:visual:update`: Visual スナップショットの更新
 - `pnpm run package:cws`: Chrome Web Store 提出用 zip（`tmp/browser-toolkit-<version>.zip`）を生成
 - `pnpm run publish:cws`: Chrome Web Store API v2 へアップロード・審査提出（`--dry-run` / `--skip-publish` 対応）
 
@@ -336,27 +334,6 @@ pnpm run test:e2e:debug
 - `headless: false` で動作するため、実行時に Chrome ウィンドウが開きます（CI には組み込んでいません）。
 - テスト実行中、拡張機能は自動で読み込まれます。テスト用の fixture は `tests/e2e/fixtures/` に配置しています。
 - 手動 E2E テストのチェック項目は [docs/e2e-test-checklist.md](docs/e2e-test-checklist.md) にまとめています。
-
-### Visual Regression Testing
-
-Storybook Test Runner と Playwright のスナップショットを組み合わせ、UI の視覚的な変化を検出します。
-
-```bash
-# 別ターミナルで Storybook を起動
-pnpm run storybook
-
-# Visual Regression Testing を実行
-pnpm run test:visual
-
-# 意図的な UI 変更後にスナップショットを更新
-pnpm run test:visual:update
-```
-
-注意点:
-
-- すべての Story でライト・ダーク両テーマのスナップショットを取得します（許容誤差 1%）。
-- スナップショットは `__snapshots__/` に保存され、`.gitignore` により Git には追跡されません。
-- 初回実行時はすべてのスナップショットが新規作成されます。意図的に UI を変更した後は `pnpm run test:visual:update` で基準を更新してください。
 
 ## プロジェクト構成
 

@@ -8,7 +8,14 @@ import "@/styles/tokens/components.css";
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useCallback, useLayoutEffect, useState } from "react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import {
+  expect,
+  fn,
+  type Mock,
+  userEvent,
+  waitFor,
+  within,
+} from "storybook/test";
 import { Button } from "@/components/shared/Button";
 import { TabsPanel, TabsRoot } from "@/components/shared/Tabs";
 import {
@@ -242,7 +249,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 type Canvas = ReturnType<typeof within>;
-type RequestLog = ReturnType<typeof fn<(request: NotionRequest) => void>>;
+type RequestLog = Mock<(request: NotionRequest) => void>;
 
 function paneArgs(
   runtime: PopupRuntime,

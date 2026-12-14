@@ -23,7 +23,6 @@ const preview: Preview = {
   ],
   globalTypes: {
     theme: {
-      defaultValue: "auto",
       description: "UI theme",
       toolbar: {
         dynamicTitle: true,
@@ -36,6 +35,7 @@ const preview: Preview = {
       },
     },
   },
+  initialGlobals: { theme: "auto" },
   parameters: {
     a11y: {
       // 'todo' - show a11y violations in the test UI only

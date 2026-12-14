@@ -4,7 +4,14 @@ import "@/styles/tokens/components.css";
 
 import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import {
+  expect,
+  fn,
+  type Mock,
+  userEvent,
+  waitFor,
+  within,
+} from "storybook/test";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import {
@@ -1985,7 +1992,7 @@ export const ExistingPageLookupFailed: Story = {
   },
 };
 
-type RequestLog = ReturnType<typeof fn<(request: NotionRequest) => void>>;
+type RequestLog = Mock<(request: NotionRequest) => void>;
 
 const readyRequests: RequestLog = fn();
 const emptyRequests: RequestLog = fn();
