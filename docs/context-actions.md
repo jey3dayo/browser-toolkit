@@ -1,6 +1,6 @@
 ---
 type: reference
-title: Context Actions
+title: Context Actions（AI プロバイダー連携）
 description: AI プロバイダーを使った Context Actions の実行対象、実行経路、組み込みアクション、プライバシー上の注意点を説明する。
 resource: urn:browser-toolkit:docs:context-actions
 tags:
