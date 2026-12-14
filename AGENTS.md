@@ -4,15 +4,7 @@
 
 ## プロジェクト概要
 
-Browser Toolkit は、個人用の Chrome 拡張機能（Manifest V3）です。日々のブラウザ作業でよく使う機能をひとつの拡張機能にまとめています。
-
-### 主な機能
-
-- Notion クリップ: ポップアップの初期画面。登録したフォームの設定に沿って、タブのタイトルと URL などを Notion のデータベースに保存（ページ本文も保存できる）
-- サイト別機能: テーブルソート（動的テーブル対応・行フィルタリング）とフォーカス維持
-- AI 連携: Context Actions（要約・翻訳・コードレビュー・カスタムアクション）、カレンダー登録、Gemini で要約
-- 日常ユーティリティ: リンク作成、QR コード生成、検索エンジン／まとめて検索、テキストテンプレート、アクション履歴
-- ページ体験の改善: Google 検索結果ブロックリスト、X の画像ズーム・元画像保存
+Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[README の機能一覧](README.md#機能一覧)と [Notion に保存](README.md#notion-に保存)で、利用者の操作を確認できます。
 
 ## 開発前に必読
 
@@ -80,45 +72,10 @@ Browser Toolkit は、個人用の Chrome 拡張機能（Manifest V3）です。
 - `content_scripts` は 3 エントリ構成です。全ページ向けの `dist/content.js`（`document_idle`）に加え、検索結果ブロックリスト用の `dist/search-blocklist.js` を `*://www.google.com/search*` と `*://www.google.co.jp/search*` に限定して `document_start` で注入しています。`<all_urls>` の `host_permissions` はこの 2 本目のために広げたものではなく、既存の全ページ機能向けです。
 - 3 エントリ目は画像ズーム用の `dist/image-zoom.js` で、`*://x.com/*` と `*://twitter.com/*` に限定して既定の `document_idle` で注入しています。元画像の保存には既存の `downloads` 権限を使い、background 側で `https://pbs.twimg.com/media/` 以外の URL を拒否します。新たな権限は追加していません。
 
-## 技術スタック（概要）
-
-- プラットフォーム: Chrome Extension（Manifest V3）
-- 言語: TypeScript（strict mode）
-- UI: React + Base UI（`@base-ui/react`）
-- ビルド: esbuild
-- テスト: Vitest（ユニットテスト + Storybook テスト）、Playwright（E2E）
-- フォーマット・Lint: Ultracite（Biome）
-
-詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
-
-## コードベース構造（概要）
-
-### ランタイム境界
-
-- コンテンツスクリプト: ページの DOM 操作、オーバーレイ表示、テーブルソート、検索結果ブロック、X の画像ズーム
-- Background Worker: 特権 API（`chrome.contextMenus`、AI API への `fetch`、ストレージ・認証管理など）
-- ポップアップ / オプションページ: 日常操作、設定画面、カスタムアクション・検索先・テンプレート管理
-
-詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
-
 ## 開発時の注意点
 
-### Chrome 拡張機能特有の制約
-
-- ランタイム境界: コンテンツスクリプト・Background・ポップアップ／オプションページはそれぞれ独立した実行環境
-- メッセージパッシング: ランタイム間は `chrome.runtime.sendMessage` で通信
-- Storage API: `chrome.storage.sync`（同期対象）と `chrome.storage.local`（端末ローカル）を用途に応じて使い分け
-- Manifest V3: Service Worker ベースのバックグラウンド処理
-
-### コーディング規約
-
-- TypeScript strict mode: 型安全性を優先
-- エラーハンドリング: `@praha/byethrow` の `Result` / `ResultAsync` パターンを使用
-- 非同期処理: `async` / `await` を優先
-- UI テキスト: 日本語で統一
-- フォーマット: Ultracite（Biome）
-
-詳細は [.claude/rules/development.md](.claude/rules/development.md) を参照してください。
+- [ランタイム境界](docs/architecture.md#ランタイム境界)を守り、独立した実行環境の間では `chrome.runtime.sendMessage` で通信します。同期するデータは `chrome.storage.sync`、端末に限定するデータは `chrome.storage.local` に保存します。
+- [開発規約](.claude/rules/development.md)に従い、UI の文言は日本語で統一します。技術スタックと主要なソースパスは [llms.txt](llms.txt) で確認できます。
 
 ## コード変更時のチェックリスト
 
@@ -133,23 +90,4 @@ UI、ポップアップ、オーバーレイ、Design Token、共有コンポー
 
 ## 開発フロー
 
-```bash
-# 1. 依存関係のインストール
-pnpm install
-
-# 2. ウォッチビルド（開発中）
-pnpm run watch
-
-# 3. Storybook（UI 開発）
-pnpm run storybook
-
-# 4. 品質チェック（ローカル）
-mise run ci
-
-# 5. ビルド（リリース前）
-mise run build
-```
-
----
-
-重要: このドキュメントは全体の概要です。詳細は Source Of Truth 表で該当する正本を確認してください。
+[セットアップ](README.md#セットアップ)の後、上のチェックリストに沿って検証し、リリース前に `mise run build` を実行します。[開発コマンド](README.md#コマンド)も参照してください。
