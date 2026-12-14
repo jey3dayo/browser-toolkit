@@ -33,6 +33,8 @@
     "test:storybook": "vitest run --project=storybook",
     "test:unit:dom": "vitest run --project=dom --maxWorkers=1",
     "test:unit:node": "vitest run --project=node --maxWorkers=1",
+    "test:visual": "pnpm run build-storybook && playwright test --config playwright.visual.config.ts",
+    "test:visual:update": "pnpm run test:visual --update-snapshots=all",
     "test:watch": "vitest --project=node --project=dom --maxWorkers=1",
     "test-storybook": "pnpm run test:storybook",
     "typecheck": "tsc --noEmit",

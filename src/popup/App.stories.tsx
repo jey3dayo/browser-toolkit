@@ -78,5 +78,6 @@ export const Options: Story = {
       expect(debugTrigger.getAttribute("aria-expanded")).toBe("true");
       expect(canvas.getByTestId("debug-mode-switch")).toBeTruthy();
     });
+    debugTrigger.scrollIntoView({ block: "center" });
   },
 };

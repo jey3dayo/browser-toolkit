@@ -37,7 +37,10 @@ const config: StorybookConfig = {
   ],
   features: { docgenServer: false },
   framework: "@storybook/react-vite",
-  staticDirs,
+  staticDirs: (_, { configType }) =>
+    configType === "PRODUCTION"
+      ? [...staticDirs, { from: "../src/styles", to: "/src/styles" }]
+      : staticDirs,
   stories: ["../src/**/*.stories.@(js|jsx|mjs|ts|tsx)"],
   typescript: { reactDocgen: false },
   viteFinal(viteConfig) {

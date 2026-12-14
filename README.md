@@ -322,6 +322,23 @@ pnpm run test:e2e:debug
 - テスト実行中、拡張機能は自動で読み込まれます。テスト用の fixture は `tests/e2e/fixtures/` に配置しています。
 - 手動 E2E テストのチェック項目は [docs/e2e-test-checklist.md](docs/e2e-test-checklist.md) にまとめています。
 
+### Storybook の画像比較
+
+Playwright の Chromium で、各 Story のページ全体をライトとダークの両テーマで撮影します。差分が画像の 1% を超えるとテストが失敗します。各コマンドが Storybook をビルドしてローカルで配信するため、事前のサーバー起動は不要です。
+
+```bash
+# 初回のみ Chromium をインストール
+pnpm exec playwright install chromium
+
+# 初回、または意図した UI 変更を確認した後に全基準画像を更新
+pnpm run test:visual:update
+
+# 基準画像を変更せずに比較
+pnpm run test:visual
+```
+
+基準画像はリポジトリ直下の `__snapshots__/<Story ID>-light.png` と `__snapshots__/<Story ID>-dark.png` に保存し、Git では管理しません。比較時に基準画像がない場合も失敗します。差分が出たら `test-results/visual/` の画像を確認し、意図した変更だけであることを確かめてから更新してください。
+
 ## プロジェクト構成
 
 - [ランタイム境界](docs/architecture.md#ランタイム境界): Service Worker、各コンテンツスクリプト、ポップアップとオプションページの役割
