@@ -86,7 +86,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 5. **品質**: 単独作業なら `mise run ci` を通したか。並行セッションがある場合はツリー全体を整形し直す `mise run ci` を避け、個別の lint・テストと差分に限ったフォーマットで確認したか
 6. **ドキュメント**: 仕様や構成が変わった場合に関連する正本を更新したか
 
-UI、ポップアップ、オーバーレイ、Design Token、共有コンポーネントを変更した場合は、PR 前に `mise run test:storybook` の実行も必須とします。GitHub Actions では Storybook やブラウザ系のチェックは手動実行が中心になっているため、PR 時点での UI 回帰はローカル検証で補います。
+UI、ポップアップ、オーバーレイ、Design Token、共有コンポーネントを変更した場合は、PR 前に `mise run test:storybook` の実行も必須とします。[GitHub Actions の Storybook ジョブ](.github/workflows/ci.yml)は通常の PR では実行されません。手動実行時と、ドキュメント以外の変更を含むマージキュー（`merge_group`）で実行されます。[ライト・ダーク両テーマの画像比較](README.md#storybook-の画像比較)は別のローカルテストです。
 
 ## 開発フロー
 
