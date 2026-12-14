@@ -350,7 +350,7 @@ pnpm run test:visual:update
 pnpm run test:visual
 ```
 
-基準画像はリポジトリ直下の `__snapshots__/<Story ID>-light.png` と `__snapshots__/<Story ID>-dark.png` に保存し、Git では管理しません。比較時に基準画像がない場合も失敗します。差分が出たら `test-results/` の画像を確認し、意図した変更だけであることを確かめてから更新してください。
+基準画像はリポジトリ直下の `__snapshots__/<Story ID>-light.png` と `__snapshots__/<Story ID>-dark.png` に保存し、Git では管理しません。比較時に基準画像がない場合も失敗します。差分が出たら `test-results/visual/` の画像を確認し、意図した変更だけであることを確かめてから更新してください。
 
 ## プロジェクト構成
 

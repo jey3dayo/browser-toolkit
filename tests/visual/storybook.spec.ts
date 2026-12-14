@@ -29,6 +29,26 @@ for (const { id, type } of Object.values(index.entries)) {
     await expect(
       page.locator(".sb-show-main #storybook-root .mbu-surface").first()
     ).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const stylesheets = page.locator('link[rel~="stylesheet"]');
+    await expect
+      .poll(() =>
+        stylesheets.evaluateAll((links) => {
+          function loaded(sheet: CSSStyleSheet | null): boolean {
+            return (
+              sheet !== null &&
+              Array.from(sheet.cssRules).every(
+                (rule) =>
+                  !(rule instanceof CSSImportRule) || loaded(rule.styleSheet)
+              )
+            );
+          }
+          return links.every(
+            (link) => link instanceof HTMLLinkElement && loaded(link.sheet)
+          );
+        })
+      )
+      .toBe(true);
     if (await page.locator("#mbu-ui-token-semantic").count()) {
       await expect(page.locator("body")).toHaveCSS(
         "--color-surface",
@@ -37,8 +57,9 @@ for (const { id, type } of Object.values(index.entries)) {
     }
     const capture = async (colorScheme: "light" | "dark") => {
       await page.emulateMedia({ colorScheme });
-      await page.evaluate((theme) => {
+      await page.evaluate(async (theme) => {
         document.documentElement.dataset.theme = theme;
+        await document.fonts.ready;
       }, colorScheme);
       await expect.soft(page).toHaveScreenshot([`${id}-${colorScheme}.png`]);
     };

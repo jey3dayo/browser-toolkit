@@ -6,6 +6,7 @@ export default defineConfig({
   expect: {
     toHaveScreenshot: { fullPage: true, maxDiffPixelRatio: 0.01 },
   },
+  outputDir: "test-results/visual",
   snapshotPathTemplate: "__snapshots__/{arg}{ext}",
   testDir: "./tests/visual",
   updateSnapshots: "none",
