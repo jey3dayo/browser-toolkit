@@ -629,6 +629,16 @@ describe("background: guarded runtime actions", () => {
     });
   });
 
+  it("rejects a registered handler without a guard before dispatch", () => {
+    vi.spyOn(RUNTIME_GUARDS, "get").mockReturnValueOnce(undefined);
+    expectRejected(
+      "clearDebugLogs",
+      { action: "clearDebugLogs" },
+      POPUP,
+      t("background.runtime.unknownAction")
+    );
+  });
+
   it("registers a guard for every runtime handler", () => {
     for (const action of Object.keys(runtimeHandlers)) {
       expect(RUNTIME_GUARDS.has(action), action).toBe(true);

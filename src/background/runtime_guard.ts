@@ -68,7 +68,7 @@ export function guardRuntimeRequest(
 ): Result.Result<unknown, string> {
   const guard = RUNTIME_GUARDS.get(request.action);
   if (!guard) {
-    return Result.succeed(request);
+    return Result.fail(t("background.runtime.unknownAction"));
   }
   if (!guard.isAllowedSender(sender)) {
     return Result.fail(t("background.runtime.forbiddenSender"));
