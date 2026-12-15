@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 
+import { APP_NAME } from "@/app_meta";
 import {
   OverlayAppFallbackStory,
   OverlayAppStory,
 } from "@/content/overlay/OverlayApp.story-helpers";
+import { t } from "@/i18n";
 import { overlayClassNames } from "./overlayClassNames";
 
 const LONG_PRIMARY_TEXT = [
@@ -97,6 +99,17 @@ export const Loading: Story = {
     expect(shadow).not.toBeNull();
     expect(shadow?.textContent).toContain("処理中…");
     expect(shadow?.querySelector('[data-testid="overlay-copy"]')).toBeNull();
+  },
+};
+
+export const ActionNotFound: Story = {
+  args: {
+    mode: "text",
+    primary: t("background.contextActions.actionMissing"),
+    secondary: "",
+    source: "page",
+    status: "error",
+    title: APP_NAME,
   },
 };
 
