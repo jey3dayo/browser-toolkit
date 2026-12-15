@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { t } from "@/i18n";
-import type { NotionEditSection } from "@/popup/panes";
 import { sameFieldSettings } from "@/popup/panes/notion/notionFieldRows";
 import { readFormEditorInput } from "@/popup/panes/notion/notionFormAssignments";
 import {
@@ -25,6 +24,7 @@ import {
   destinationChangeNames,
   getReloadError,
 } from "@/popup/panes/notion/notionFormEditorState";
+import type { NotionFormEditorProps } from "@/popup/panes/notion/notionPaneProps";
 import {
   EMPTY_NOTION_INPUT,
   readNotionPropertyInput,
@@ -42,7 +42,6 @@ import {
   sameDestination,
   useNotionFormSchema,
 } from "@/popup/panes/notion/useNotionFormSchema";
-import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionClipAction,
   NotionCreatePageInput,
@@ -51,27 +50,11 @@ import type {
   NotionError,
   NotionFieldMapping,
   NotionFieldSetting,
-  NotionForm,
   NotionFormContent,
   NotionPropertyValue,
 } from "@/schemas/notion";
 
-export type NotionFormEditorProps = {
-  form?: NotionForm;
-  initialSection?: NotionEditSection;
-  knownDestination?: NotionDatabaseOption;
-  savedToken: string | null;
-  stale: boolean;
-  onReload: () => void;
-  confirmDestinationChange: (proceed: () => void, description: string) => void;
-  onCancel: () => void;
-  onDirtyChange: (dirty: boolean) => void;
-  onOpenTokenSettings: () => void;
-  onSaved: (forms: NotionForm[], focusId: string) => void;
-  onTryClip?: () => void;
-  runtime: PopupRuntime;
-  tryClipDisabled?: boolean;
-};
+export type { NotionFormEditorProps } from "@/popup/panes/notion/notionPaneProps";
 
 export function useNotionFormEditor({
   confirmDestinationChange,

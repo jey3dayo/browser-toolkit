@@ -23,6 +23,14 @@ export type TokenGuard = () => Promise<
   Result.Result<string, "storage" | "token-missing">
 >;
 
+export function blockedSave(
+  editing: EditingClip,
+  recoveryError: NotionError | undefined,
+  kind: NotionError["kind"]
+): EditingClip {
+  return { ...editing, error: recoveryError ?? { kind } };
+}
+
 export async function restoreSchemaAfterFailure(
   runtime: PopupRuntime,
   draft: NotionClipDraft,

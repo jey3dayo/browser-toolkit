@@ -1,237 +1,43 @@
 import { Result } from "@praha/byethrow";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { getAiProviderTokenKey } from "@/ai/provider-token";
-import { DEFAULT_OPENAI_MODEL } from "@/constants/models";
 import { t } from "@/i18n";
+import {
+  attempt,
+  type ConnectionTest,
+  getSettingsStatus,
+  IDLE_CONNECTION,
+  INITIAL_SETTINGS,
+  isReady,
+  type LocalField,
+  loadProviderToken,
+  MISMATCH,
+  type ProviderChange,
+  readToken,
+  resolveProvider,
+  SETTINGS_KEYS,
+  type Settings,
+  savedTextPatch,
+  settingsFromStorageChange,
+  textStorageKey,
+} from "@/popup/panes/settings/settingsState";
 import { requestAiConnection } from "@/popup/panes/settings/testAiConnection";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import type { PopupRuntime, TestAiTokenResponse } from "@/popup/runtime";
 import {
   type AiProvider,
-  isApiKeyProvider,
   normalizeAiModel,
   PROVIDER_CONFIGS,
-  safeParseAiProvider,
 } from "@/schemas/provider";
 import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import type { LocalStorageData } from "@/storage/types";
 import { applyTheme, isTheme, type Theme } from "@/ui/theme";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
+export type {
+  ConnectionTest,
+  ProviderChange,
+  SettingsStatus,
+} from "@/popup/panes/settings/settingsState";
 export type UseSettingsState = ReturnType<typeof useSettingsState>;
-
-export type ConnectionTest =
-  | { status: "idle" }
-  | { status: "running"; provider: AiProvider }
-  | { status: "complete"; provider: AiProvider; result: TestAiTokenResponse };
-
-export type SettingsStatus =
-  | "loading"
-  | "loadFailed"
-  | "readingToken"
-  | "savingProvider"
-  | "ready";
-
-export type ProviderChange = {
-  phase: "loading" | "saving";
-  provider: AiProvider;
-};
-
-type Load =
-  | { request: { reloading: boolean }; observedProvider?: AiProvider }
-  | Result.Result<void, string>;
-type LocalField = "token" | "prompt";
-type Completed = Result.Result<void, string>;
-
-type Settings = {
-  load: Load;
-  provider: AiProvider;
-  providerSync: "current" | "mismatch" | "reloadRequired";
-  providerChange: ProviderChange | Result.Result<void, ProviderChange>;
-  model: { value: string | undefined };
-  modelWrite: { saving: true } | Completed;
-  legacyModel?: string;
-  token: string;
-  showToken: boolean;
-  prompt: { value: string; dirty: boolean };
-  theme: Theme;
-  connection: ConnectionTest;
-  writes: Partial<Record<LocalField, symbol>>;
-};
-
-const IDLE_CONNECTION: ConnectionTest = { status: "idle" };
-const INITIAL_SETTINGS: Settings = {
-  connection: IDLE_CONNECTION,
-  load: { request: { reloading: false } },
-  model: { value: DEFAULT_OPENAI_MODEL },
-  modelWrite: Result.succeed(),
-  prompt: { dirty: false, value: "" },
-  provider: "openai",
-  providerChange: Result.succeed(),
-  providerSync: "current",
-  showToken: false,
-  theme: "auto",
-  token: "",
-  writes: {},
-};
-
-const SETTINGS_KEYS: (keyof LocalStorageData)[] = [
-  "aiProvider",
-  "aiModel",
-  "aiCustomPrompt",
-  "openaiApiToken",
-  "anthropicApiToken",
-  "zaiApiToken",
-  "openaiCustomPrompt",
-  "openaiModel",
-  "theme",
-];
-
-function resolveProvider(value: unknown): AiProvider {
-  return safeParseAiProvider(value) ?? "openai";
-}
-
-function readToken(
-  raw: Partial<LocalStorageData>,
-  provider: AiProvider
-): string {
-  const value = isApiKeyProvider(provider)
-    ? raw[getAiProviderTokenKey(provider)]
-    : undefined;
-  return typeof value === "string" ? value : "";
-}
-
-async function attempt<T>(
-  run: () => Result.ResultAsync<T, string>,
-  error: string
-): Result.ResultAsync<T, string> {
-  const result = await Result.try({ catch: () => error, try: run });
-  return Result.isSuccess(result) ? result.value : result;
-}
-
-function loadProviderToken(
-  runtime: PopupRuntime,
-  provider: AiProvider
-): Result.ResultAsync<string, string> {
-  if (!isApiKeyProvider(provider)) {
-    return Promise.resolve(Result.succeed(""));
-  }
-  return Result.pipe(
-    attempt(
-      () => runtime.storageLocalGet([getAiProviderTokenKey(provider)]),
-      t("settings.errors.loadFailed")
-    ),
-    Result.map((raw) => readToken(raw, provider))
-  );
-}
-
-function isReady(load: Load): boolean {
-  return !("request" in load) && Result.isSuccess(load);
-}
-
-const MISMATCH: Partial<Settings> = {
-  connection: IDLE_CONNECTION,
-  providerSync: "mismatch",
-};
-
-function settingsFromStorageChange(
-  settings: Settings,
-  {
-    aiProvider,
-    aiModel,
-    ...changes
-  }: Record<string, chrome.storage.StorageChange>
-): Partial<Settings> | undefined {
-  const { load, provider, providerChange, providerSync } = settings;
-  const observedProvider = aiProvider
-    ? resolveProvider(aiProvider.newValue)
-    : undefined;
-  const modelChange = aiModel && {
-    connection: IDLE_CONNECTION,
-    model: {
-      value:
-        typeof aiModel.newValue === "string" ? aiModel.newValue : undefined,
-    },
-  };
-  if ("request" in load) {
-    return observedProvider
-      ? { ...modelChange, load: { ...load, observedProvider } }
-      : modelChange;
-  }
-  if (Result.isFailure(load)) {
-    return;
-  }
-  if ("phase" in providerChange && providerChange.phase === "saving") {
-    return observedProvider && observedProvider !== providerChange.provider
-      ? MISMATCH
-      : modelChange;
-  }
-  if (observedProvider && observedProvider !== provider) {
-    return MISMATCH;
-  }
-  if (modelChange) {
-    return providerSync === "mismatch"
-      ? { connection: IDLE_CONNECTION }
-      : modelChange;
-  }
-  if (
-    isApiKeyProvider(provider) &&
-    settings.token.trim() === "" &&
-    getAiProviderTokenKey(provider) in changes
-  ) {
-    return { connection: IDLE_CONNECTION };
-  }
-}
-
-function getSettingsStatus({ load, providerChange }: Settings): SettingsStatus {
-  if ("request" in load) {
-    return "loading";
-  }
-  if (Result.isFailure(load)) {
-    return "loadFailed";
-  }
-  if ("phase" in providerChange) {
-    return providerChange.phase === "loading"
-      ? "readingToken"
-      : "savingProvider";
-  }
-  return "ready";
-}
-
-function textStorageKey(
-  field: LocalField,
-  settings: Settings
-): keyof LocalStorageData | undefined {
-  if (field === "prompt") {
-    return "aiCustomPrompt";
-  }
-  const { provider, providerChange, providerSync } = settings;
-  if (
-    !("phase" in providerChange) &&
-    providerSync !== "mismatch" &&
-    isApiKeyProvider(provider)
-  ) {
-    return getAiProviderTokenKey(provider);
-  }
-}
-
-function savedTextPatch(
-  field: LocalField,
-  clear: boolean,
-  before: Settings,
-  latest: Settings
-): Partial<Settings> {
-  if (field === "prompt") {
-    return latest.prompt === before.prompt
-      ? { prompt: { dirty: false, value: clear ? "" : before.prompt.value } }
-      : {};
-  }
-  return clear &&
-    before.provider === latest.provider &&
-    before.token === latest.token
-    ? { token: "" }
-    : {};
-}
 
 export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
   const [state, render] = useState(INITIAL_SETTINGS);

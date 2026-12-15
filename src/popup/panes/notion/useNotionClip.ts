@@ -4,6 +4,7 @@ import type { PaneSurface } from "@/popup/panes";
 import { canUseNotionUrlColumn } from "@/popup/panes/notion/notionClipInput";
 import { loadClipDraft } from "@/popup/panes/notion/notionClipLoad";
 import {
+  blockedSave,
   resolveClipOverwrite,
   resolveClipSave,
   restoreSchemaAfterFailure,
@@ -38,7 +39,7 @@ import { useNotionClipRefresh } from "@/popup/panes/notion/useNotionClipRefresh"
 import { useNotionDestinations } from "@/popup/panes/notion/useNotionDestinations";
 import { useNotionFormComparisons } from "@/popup/panes/notion/useNotionFormComparisons";
 import type { PopupRuntime } from "@/popup/runtime";
-import type { NotionError, NotionForm } from "@/schemas/notion";
+import type { NotionForm } from "@/schemas/notion";
 
 import { notionDestinationId } from "@/utils/notion_destination";
 
@@ -46,14 +47,6 @@ export type {
   EditingClip,
   LocalClipState,
 } from "@/popup/panes/notion/notionClipState";
-
-function blockedSave(
-  editing: EditingClip,
-  recoveryError: NotionError | undefined,
-  kind: NotionError["kind"]
-): EditingClip {
-  return { ...editing, error: recoveryError ?? { kind } };
-}
 
 export function useNotionClip(
   runtime: PopupRuntime,
