@@ -1,4 +1,3 @@
-/* Search Engine Settings UI */
 .search-engine-item {
   display: flex;
   gap: 12px;
@@ -35,7 +34,6 @@
   align-items: center;
 }
 
-/* Notion Clip UI */
 :root:has(.notion-editor),
 .content-body:has(.notion-editor) {
   scroll-padding-bottom: calc(var(--spacing-xl) * 7);

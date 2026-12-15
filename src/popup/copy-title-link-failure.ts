@@ -6,41 +6,31 @@ import {
 } from "@/popup/chrome-action-utils";
 import type { createPopupRuntime } from "@/popup/runtime";
 import type { CopyTitleLinkFailure } from "@/storage/types";
+import { isRecord } from "@/utils/guards";
 import { coerceLinkFormat, type LinkFormat } from "@/utils/link_format";
 
 export function coerceCopyTitleLinkFailure(
   value: unknown
 ): Result.Result<CopyTitleLinkFailure, "invalid"> {
-  if (typeof value !== "object" || value === null) {
+  if (
+    !isRecord(value) ||
+    typeof value.occurredAt !== "number" ||
+    typeof value.tabId !== "number" ||
+    typeof value.pageTitle !== "string" ||
+    typeof value.pageUrl !== "string" ||
+    typeof value.text !== "string" ||
+    typeof value.error !== "string"
+  ) {
     return Result.fail("invalid");
   }
-  const v = value as Record<string, unknown>;
-  if (typeof v.occurredAt !== "number") {
-    return Result.fail("invalid");
-  }
-  if (typeof v.tabId !== "number") {
-    return Result.fail("invalid");
-  }
-  if (typeof v.pageTitle !== "string") {
-    return Result.fail("invalid");
-  }
-  if (typeof v.pageUrl !== "string") {
-    return Result.fail("invalid");
-  }
-  if (typeof v.text !== "string") {
-    return Result.fail("invalid");
-  }
-  if (typeof v.error !== "string") {
-    return Result.fail("invalid");
-  }
-  const format = coerceLinkFormat(v.format);
+  const format = coerceLinkFormat(value.format);
   return Result.succeed({
-    error: v.error as string,
-    occurredAt: v.occurredAt as number,
-    pageTitle: v.pageTitle as string,
-    pageUrl: v.pageUrl as string,
-    tabId: v.tabId as number,
-    text: v.text as string,
+    error: value.error,
+    occurredAt: value.occurredAt,
+    pageTitle: value.pageTitle,
+    pageUrl: value.pageUrl,
+    tabId: value.tabId,
+    text: value.text,
     ...(format ? { format } : {}),
   });
 }

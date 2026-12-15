@@ -1,14 +1,5 @@
-/**
- * テキストテンプレート機能
- *
- * 右クリックメニューから定型文を貼り付けるための機能です。
- */
-
 import { generateId } from "@/utils/id_generator";
 
-/**
- * テキストテンプレート型
- */
 export type TextTemplate = {
   /**
    * テンプレートID (例: "template:lgtm-0023a134")
@@ -19,10 +10,6 @@ export type TextTemplate = {
    * コンテキストメニューに表示する名前
    */
   title: string;
-
-  /**
-   * 挿入するテキスト内容
-   */
   content: string;
 
   /**
@@ -31,9 +18,6 @@ export type TextTemplate = {
   hidden: boolean;
 };
 
-/**
- * デフォルトのテキストテンプレート
- */
 export const DEFAULT_TEXT_TEMPLATES: TextTemplate[] = [
   {
     content: "@greptileai review",

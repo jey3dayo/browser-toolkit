@@ -1,6 +1,3 @@
-/* Content Script用のスタイル */
-
-/* ソート可能なテーブルヘッダーのスタイル */
 table[data-sortable] th {
   position: relative;
   padding-right: 20px !important;
@@ -28,7 +25,6 @@ table[data-sortable][data-sort-order="desc"] th:hover::after {
   opacity: 0.7;
 }
 
-/* Overlay/Toast hosts (ShadowRoot containers) */
 #browser-toolkit-overlay,
 #browser-toolkit-toast-host {
   position: fixed;

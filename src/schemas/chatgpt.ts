@@ -13,6 +13,7 @@ import {
   string,
   variant,
 } from "valibot";
+import { isRecord } from "@/utils/guards";
 
 const ChatGptCredentialsSchema = object({
   accessToken: string(),
@@ -53,17 +54,14 @@ export function safeParseChatGptCredentials(
 }
 
 function normalizeLegacy(value: unknown): unknown {
-  if (typeof value !== "object" || value === null) {
+  if (
+    !isRecord(value) ||
+    typeof value.expiresAtMs === "number" ||
+    typeof value.expiresAt !== "number"
+  ) {
     return value;
   }
-  const record = value as Record<string, unknown>;
-  if (typeof record.expiresAtMs === "number") {
-    return value;
-  }
-  if (typeof record.expiresAt !== "number") {
-    return value;
-  }
-  const { expiresAt, ...rest } = record;
+  const { expiresAt, ...rest } = value;
   return { ...rest, expiresAtMs: expiresAt };
 }
 

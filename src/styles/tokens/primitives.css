@@ -1,10 +1,5 @@
 :root,
 :host {
-  /* ========================================
-   * Primitive Tokens (physical values)
-   * ====================================== */
-
-  /* Color palette */
   --primitive-color-neutral-950: #141518;
   --primitive-color-neutral-900: #1e1f24;
   --primitive-color-neutral-850: #2a2b31;
@@ -30,7 +25,6 @@
   /* Scrims keep their own base so they stay darker than every neutral surface. */
   --primitive-color-scrim-base: #0c0d10;
 
-  /* Alpha helpers */
   --primitive-alpha-white-03: rgba(255, 255, 255, 0.03);
   --primitive-alpha-white-04: rgba(255, 255, 255, 0.04);
   --primitive-alpha-white-06: rgba(255, 255, 255, 0.06);
@@ -54,7 +48,6 @@
   --primitive-alpha-ink-06: rgba(16, 18, 24, 0.06);
   --primitive-alpha-ink-12: rgba(16, 18, 24, 0.12);
 
-  /* Spacing scale */
   --primitive-space-0: 0;
   --primitive-space-1: 4px;
   --primitive-space-2: 6px;
@@ -67,18 +60,15 @@
   --primitive-space-9: 20px;
   --primitive-space-10: 24px;
 
-  /* Radius */
   --primitive-radius-10: 10px;
   --primitive-radius-12: 12px;
   --primitive-radius-14: 14px;
   --primitive-radius-999: 999px;
 
-  /* Shadows */
   --primitive-shadow-dark: 0 12px 40px var(--primitive-alpha-black-35);
   --primitive-shadow-light: 0 16px 44px var(--primitive-alpha-black-28);
   --primitive-shadow-popover: 0 22px 60px rgba(0, 0, 0, 0.42);
 
-  /* Typography */
   --primitive-font-sans: "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
 }
 

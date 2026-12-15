@@ -1,10 +1,5 @@
-/* ========================================
- * Component Tokens (component-specific)
- * ====================================== */
-
 :root,
 :host {
-  /* Buttons */
   --button-radius: var(--radius-md);
   --button-disabled-opacity: 0.6;
   --button-padding-inline: 14px;
@@ -29,7 +24,6 @@
   --notion-chip-height: 30px;
   --notion-row-button-size: calc(var(--spacing-xl) + var(--spacing-md));
 
-  /* Inputs */
   --input-padding: 10px 12px;
   --input-radius: var(--radius-md);
   --input-border: 1px solid var(--color-border);
@@ -41,14 +35,12 @@
     transparent
   );
 
-  /* Cards */
   --card-bg: var(--color-surface);
   --card-border: 1px solid var(--color-border);
   --card-radius: var(--radius-lg);
   --card-shadow: var(--shadow-elevation);
   --card-padding: 16px;
 
-  /* Actions pane */
   --actions-ink: var(--color-text);
   --actions-muted: var(--color-text-muted);
   --actions-surface: var(--color-surface);
@@ -58,7 +50,6 @@
   --actions-success: var(--color-primary);
   --actions-shadow: var(--shadow-elevation);
 
-  /* Overlays */
   --overlay-shadow: var(--shadow-elevation);
 }
 

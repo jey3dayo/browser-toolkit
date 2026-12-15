@@ -1,19 +1,9 @@
-/**
- * 検索エンジングループ機能
- *
- * 複数の検索エンジンをまとめて検索するグループ機能です。
- * 例: 「通販・価格比較」グループでAmazon、楽天、価格.comなどを一括検索
- */
-
 import type { SearchEngine } from "@/search_engine_types";
 import { BUILTIN_SEARCH_ENGINE_IDS } from "@/search_engines";
 import { isRecord } from "@/utils/guards";
 import { generateId } from "@/utils/id_generator";
 import { normalizeOptionalText } from "@/utils/text";
 
-/**
- * 検索エンジングループ型
- */
 export type SearchEngineGroup = {
   /**
    * グループID (例: "group:shopping-e8c8a7d5")
@@ -24,10 +14,6 @@ export type SearchEngineGroup = {
    * コンテキストメニューに表示する名前
    */
   name: string;
-
-  /**
-   * グループに含まれる検索エンジンのIDリスト
-   */
   engineIds: string[];
 
   /**
@@ -87,9 +73,6 @@ export const DEFAULT_SEARCH_ENGINE_GROUPS: SearchEngineGroup[] = [
   },
 ];
 
-/**
- * 最大グループ数
- */
 export const MAX_SEARCH_ENGINE_GROUPS = 10;
 
 /**
@@ -139,12 +122,11 @@ function coerceSearchEngineGroup(value: unknown): SearchEngineGroup | null {
   if (!isRecord(value)) {
     return null;
   }
-  const raw = value as Partial<SearchEngineGroup>;
 
   // engineIds のバリデーション
   let engineIds: string[] | undefined;
-  if (Array.isArray(raw.engineIds)) {
-    engineIds = raw.engineIds.filter(
+  if (Array.isArray(value.engineIds)) {
+    engineIds = value.engineIds.filter(
       (id): id is string => typeof id === "string" && id.length > 0
     );
     if (engineIds.length === 0) {
@@ -153,10 +135,10 @@ function coerceSearchEngineGroup(value: unknown): SearchEngineGroup | null {
   }
 
   return buildSearchEngineGroup({
-    enabled: raw.enabled !== false,
+    enabled: value.enabled !== false,
     engineIds,
-    id: normalizeOptionalText(raw.id),
-    name: normalizeOptionalText(raw.name),
+    id: normalizeOptionalText(value.id),
+    name: normalizeOptionalText(value.name),
   });
 }
 
