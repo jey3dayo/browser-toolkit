@@ -1,11 +1,11 @@
 .stack {
   display: grid;
-  gap: 10px;
+  gap: var(--spacing-md);
 }
 
 .stack-sm {
   display: grid;
-  gap: 8px;
+  gap: var(--spacing-sm);
 }
 
 .row-between {
@@ -18,21 +18,21 @@
 .button-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--spacing-sm);
   align-items: center;
 }
 
 .action-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--spacing-md);
   margin-top: 0;
 }
 
 .action-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--spacing-md);
   align-items: center;
   margin-top: 12px;
 }
@@ -45,7 +45,7 @@
 
 .sortable-item {
   display: flex;
-  gap: 8px;
+  gap: var(--spacing-sm);
   align-items: center;
   min-height: 48px;
   padding: var(--spacing-sm) var(--spacing-xs);
@@ -110,7 +110,7 @@
 
 .action-item {
   display: flex;
-  gap: 8px;
+  gap: var(--spacing-sm);
   align-items: center;
   justify-content: space-between;
   width: 100%;
