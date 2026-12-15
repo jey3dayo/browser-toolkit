@@ -1,4 +1,4 @@
-import type { Result } from "@praha/byethrow";
+import type { AiResult } from "@/ai/error-kind";
 import type { SummaryTarget as SharedSummaryTarget } from "@/content-script-messages";
 import type { ExtractedEvent, SummarySource } from "@/shared_types";
 
@@ -20,10 +20,7 @@ export type RunContextActionSuccessPayload =
   | { resultType: "text"; text: string; source: SummarySource }
   | { resultType: "event"; eventText: string; source: SummarySource };
 
-export type RunContextActionResponse = Result.Result<
-  RunContextActionSuccessPayload,
-  string
->;
+export type RunContextActionResponse = AiResult<RunContextActionSuccessPayload>;
 
 export type SummarizeEventSuccessPayload = {
   event: ExtractedEvent;
@@ -32,10 +29,7 @@ export type SummarizeEventSuccessPayload = {
   calendarError?: string;
 };
 
-export type SummarizeEventResponse = Result.Result<
-  SummarizeEventSuccessPayload,
-  string
->;
+export type SummarizeEventResponse = AiResult<SummarizeEventSuccessPayload>;
 
 export type ContextMenuTabParams = {
   tabId: number;

@@ -173,6 +173,7 @@ export async function handleCalendarContextMenuClick(
     ignoreRejection(
       sendMessageToTab(params.tabId, {
         action: "showActionOverlay",
+        errorKind: result.errorKind,
         mode: "event",
         primary: result.error,
         secondary: context.selectionSecondary,
@@ -252,6 +253,7 @@ export async function handleContextMenuClick(
     ignoreRejection(
       sendMessageToTab(params.tabId, {
         action: "showActionOverlay",
+        errorKind: result.errorKind,
         mode: action.kind,
         primary: result.error,
         secondary: context.selectionSecondary,

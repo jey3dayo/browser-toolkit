@@ -227,9 +227,11 @@ ai_credentials.ts  送信経路の振り分け
 
 ### Context Actions の実行フロー
 
-`src/background/action_executor.ts` の `executeContextAction({ action, target })` が、解決済みの対象テキストに対する `text` / `event` アクションの実行を担当します。プロンプトの検証、イベント抽出用の追加指示テンプレート、プロバイダー呼び出し、イベント結果の表示用整形をここに集約し、`Result<ContextActionOutput, string>` を返します。成功時は共通の `text`・`source`・`kind` を持ち、`kind: "event"` の場合のみ構造化された `event` も含みます。
+`src/background/action_executor.ts` の `executeContextAction({ action, target })` が、解決済みの対象テキストに対する `text` / `event` アクションの実行を担当します。プロンプトの検証、イベント抽出用の追加指示テンプレート、プロバイダー呼び出し、イベント結果の表示用整形をここに集約し、`AiResult<ContextActionOutput>` を返します。成功時は共通の `text`・`source`・`kind` を持ち、`kind: "event"` の場合のみ構造化された `event` も含みます。
 
 対象テキストの解決、通知、ランタイム間メッセージのペイロード整形は呼び出し側が担当します。ランタイムのイベント応答は `eventText` のみを返し、右クリックからの直接実行では構造化された `event` もオーバーレイへ渡します。専用のカレンダー登録経路とプロバイダーアダプターはそれぞれ独立した構成を保っています。
+
+アクションとカレンダー抽出の失敗応答は、表示用の文字列 `error` に加えて任意の `errorKind` を持ちます。API トークン未設定を設定読み込み時に検出した場合は `errorKind: "token-missing"` を付け、ポップアップ応答とオーバーレイに渡します。
 
 ### 型定義
 
@@ -311,10 +313,10 @@ export async function prepareAiInput(params: {
   target: SummaryTarget;
   missingTextMessage: string;
   includeMissingMeta?: boolean;
-}): Promise<Result.Result<PreparedAiInput, string>> {
+}): Promise<AiResult<PreparedAiInput>> {
   const settingsResult = loadAiSettings(storage);
   if (Result.isFailure(settingsResult)) {
-    return Result.fail(settingsResult.error);
+    return settingsResult;
   }
 
   const clippedText = clipInputText(params.target.text);

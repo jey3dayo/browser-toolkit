@@ -1,6 +1,29 @@
 import { Result } from "@praha/byethrow";
 import { describe, expect, it } from "vitest";
-import { isRunContextActionResponse } from "@/schemas/context-action-response";
+import {
+  isRunContextActionResponse,
+  isSummarizeEventResponse,
+} from "@/schemas/context-action-response";
+
+describe.each([isRunContextActionResponse, isSummarizeEventResponse])(
+  "AI response failure metadata (%s)",
+  (validate) => {
+    it("accepts failures with and without a known error kind", () => {
+      const failure = Result.fail("Error message");
+      expect(validate(failure)).toBe(true);
+      expect(validate({ ...failure, errorKind: "token-missing" })).toBe(true);
+    });
+
+    it("rejects unrecognized error kinds", () => {
+      expect(
+        validate({
+          ...Result.fail("Error message"),
+          errorKind: "provider-error",
+        })
+      ).toBe(false);
+    });
+  }
+);
 
 describe("isRunContextActionResponse", () => {
   it("accepts valid text response", () => {

@@ -38,7 +38,7 @@ async function handleSummarizeEventInMessage(
     targets: ["google"],
   });
   if (Result.isFailure(result)) {
-    sendResponse(Result.fail(result.error));
+    sendResponse(result);
     return;
   }
 
@@ -92,6 +92,7 @@ function handleRunContextActionRequest(
 
           await sendMessageToTab(request.tabId, {
             action: "showActionOverlay",
+            errorKind: result.errorKind,
             mode: "event",
             primary: result.error,
             secondary: tokenHint,
@@ -100,7 +101,7 @@ function handleRunContextActionRequest(
             title: action.title,
           }).catch(() => {});
         }
-        sendResponse(Result.fail(result.error));
+        sendResponse(result);
         return;
       }
 

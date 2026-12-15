@@ -2,31 +2,10 @@ import { Result } from "@praha/byethrow";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GlobalContentState } from "@/content/types";
+import type { ContentRequest } from "@/content-script-messages";
 import { flush } from "../helpers/async";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 import { inputValue } from "../helpers/forms";
-
-type ContentRequest =
-  | {
-      action: "showActionOverlay";
-      status: "loading" | "ready" | "error";
-      mode: "text" | "event";
-      source: "selection" | "page";
-      title: string;
-      primary?: string;
-      secondary?: string;
-      calendarUrl?: string;
-      ics?: string;
-      event?: {
-        title: string;
-        start: string;
-        end?: string;
-        allDay?: boolean;
-        location?: string;
-        description?: string;
-      };
-    }
-  | { action: "enableTableSort" };
 
 const ELAPSED_LABEL_REGEX = /^\d+\.\d秒$/;
 
@@ -164,6 +143,47 @@ describe("content overlay (React + Shadow DOM)", () => {
       dom.window.document.querySelectorAll("#browser-toolkit-overlay").length
     ).toBe(1);
   });
+
+  it.each([
+    {
+      errorKind: "token-missing",
+      primary: "Missing credential",
+      showsButton: true,
+    },
+    { primary: "Invalid Token", showsButton: false },
+    { primary: "APIトークンが設定されていません", showsButton: false },
+  ] as const)(
+    "shows settings action: $showsButton for $primary",
+    async ({ showsButton, ...failure }) => {
+      await import("@/content.ts");
+      const [listener] = listeners;
+      if (!listener) {
+        throw new Error("missing message listener");
+      }
+
+      await dispatchMessage(
+        listener,
+        {
+          action: "showActionOverlay",
+          mode: "text",
+          source: "page",
+          status: "error",
+          title: "Test",
+          ...failure,
+        },
+        dom.window
+      );
+
+      const shadow = dom.window.document.querySelector(
+        "#browser-toolkit-overlay"
+      )?.shadowRoot;
+      const settingsButton = shadow?.querySelector<HTMLButtonElement>(
+        "button.mbu-overlay-settings-link"
+      );
+      expect(shadow?.textContent).toContain(failure.primary);
+      expect(Boolean(settingsButton)).toBe(showsButton);
+    }
+  );
 
   it("shows an error toast in the shadow root when clipboard write fails", async () => {
     await import("@/content.ts");

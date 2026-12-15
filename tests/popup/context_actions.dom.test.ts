@@ -180,6 +180,51 @@ describe("popup context actions (React UI)", () => {
     });
   }
 
+  describe.each([
+    {
+      pane: "pane-actions",
+      selector: 'button[data-action-id="builtin:summarize"]',
+    },
+    {
+      pane: "pane-calendar",
+      selector: '[data-testid="calendar-run"]',
+    },
+  ])("$pane error feedback", ({ pane, selector }) => {
+    it.each([
+      {
+        error: "Missing credential",
+        errorKind: "token-missing",
+        showsButton: true,
+      },
+      { error: "Invalid API Key", showsButton: false },
+      { error: "AI sign-in required", showsButton: false },
+    ])("shows settings action: $showsButton for $error", async (scenario) => {
+      await act(async () => {
+        dom.window.location.hash = pane;
+        await flush(dom.window);
+      });
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_message: unknown, callback: (response: unknown) => void) => {
+          const failure = Result.fail(scenario.error);
+          callback(
+            "errorKind" in scenario
+              ? { ...failure, errorKind: scenario.errorKind }
+              : failure
+          );
+        }
+      );
+
+      await runSummary(selector);
+
+      const doc = dom.window.document;
+      const settingsButton = doc.querySelector<HTMLButtonElement>(
+        "button.mbu-toast-action-link"
+      );
+      expect(doc.body.textContent).toContain(scenario.error);
+      expect(Boolean(settingsButton)).toBe(scenario.showsButton);
+    });
+  });
+
   it("stops the AI request when the tab replies with a different page URL", async () => {
     replyWithTarget("https://example.com/other-article", "selection");
     chromeStub.runtime.sendMessage.mockClear();

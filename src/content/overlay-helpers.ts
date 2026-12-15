@@ -145,6 +145,7 @@ export function showActionOverlay(
     {
       anchorRect: anchorRectBySource(request.source),
       calendarUrl: optionalTrimmed(request.calendarUrl),
+      errorKind: request.errorKind,
       event: actionOverlayEventPayload(
         request.mode,
         request.status,

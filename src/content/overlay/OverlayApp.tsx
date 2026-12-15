@@ -1,4 +1,5 @@
 import { useCallback, useId, useMemo, useRef, useState } from "react";
+import type { AiErrorKind } from "@/ai/error-kind";
 import type { ExtractedEvent, SummarySource } from "@/shared_types";
 import { applyTheme } from "@/ui/theme";
 import { nextTheme } from "@/ui/themeCycle";
@@ -36,6 +37,7 @@ export type OverlayViewModel = {
   source: SummarySource;
   title: string;
   primary: string;
+  errorKind?: AiErrorKind;
   secondary: string;
   event?: ExtractedEvent;
   calendarUrl?: string;
@@ -151,6 +153,7 @@ export function OverlayApp(props: Props): React.JSX.Element | null {
           canCopyPrimary={canCopyPrimary}
           canDownloadIcs={canDownloadIcs}
           canOpenCalendar={canOpenCalendar}
+          errorKind={viewModel.errorKind}
           markdownView={markdownView}
           mode={viewModel.mode}
           onCopyPrimary={onCopyPrimary}

@@ -1,4 +1,5 @@
 import type { Result } from "@praha/byethrow";
+import type { AiErrorKind } from "@/ai/error-kind";
 import type { ExtractedEvent, SummarySource } from "@/shared_types";
 
 export type SummaryTarget = {
@@ -44,6 +45,7 @@ export type ActionOverlayRequest = {
   source: SummarySource;
   title: string;
   primary?: string;
+  errorKind?: AiErrorKind;
   secondary?: string;
   calendarUrl?: string;
   ics?: string;

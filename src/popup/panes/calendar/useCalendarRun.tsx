@@ -1,12 +1,18 @@
-import { useCallback, useMemo, useState } from "react";
+import { Result } from "@praha/byethrow";
+import { useMemo, useState } from "react";
+import type { AiErrorKind } from "@/ai/error-kind";
 import type { SummarizeEventSuccessPayload } from "@/background/types";
-import { Button } from "@/components/shared/Button";
 import { t } from "@/i18n";
 import type { PaneNavigator } from "@/popup/panes";
 import type { PopupRuntime, SummaryTarget } from "@/popup/runtime";
-import { sendBackgroundResult } from "@/popup/utils/background_result";
+import { sendBackgroundResponse } from "@/popup/utils/background_result";
+import { createErrorReporter } from "@/popup/utils/error_reporter";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
 import { useSummaryTargetRun } from "@/popup/utils/useSummaryTargetRun";
+import {
+  isLegacySummarizeEventFailure,
+  isSummarizeEventResponse,
+} from "@/schemas/context-action-response";
 import type { CalendarRegistrationTarget } from "@/shared_types";
 import type { Notifier } from "@/ui/toast";
 import { buildIcs, sanitizeFileName } from "@/utils/ics";
@@ -71,32 +77,9 @@ export function useCalendarRun(params: {
     }
   }, [output]);
 
-  const handleOpenSettingsClick = useCallback(() => {
-    navigate("pane-settings", { focus: "token" });
-  }, [navigate]);
-
-  const reportError = (message: string): void => {
-    if (
-      message.includes("Token") ||
-      message.includes("トークン") ||
-      message.includes("未設定") ||
-      message.includes("API Key")
-    ) {
-      notify.error({
-        description: (
-          <Button
-            onClick={handleOpenSettingsClick}
-            type="button"
-            variant="toastActionLink"
-          >
-            {t("calendarPane.openSettings")}
-          </Button>
-        ),
-        title: message,
-      });
-    } else {
-      notify.error(message);
-    }
+  const baseReportError = createErrorReporter({ navigate, notify });
+  const reportError = (message: string, errorKind?: AiErrorKind): void => {
+    baseReportError(message, errorKind);
     setOutput({ message, status: "error" });
   };
 
@@ -110,12 +93,31 @@ export function useCalendarRun(params: {
 
   const requestEventSummary = async (
     target: SummaryTarget
-  ): Promise<SummarizeEventSuccessPayload | null> =>
-    await sendBackgroundResult({
+  ): Promise<SummarizeEventSuccessPayload | null> => {
+    const transport = await sendBackgroundResponse({
       message: { action: "summarizeEvent", target },
-      onError: reportError,
       runtime,
     });
+    if (Result.isFailure(transport)) {
+      reportError(transport.error);
+      return null;
+    }
+
+    const response = transport.value;
+    if (isLegacySummarizeEventFailure(response)) {
+      reportError(response.error);
+      return null;
+    }
+    if (!isSummarizeEventResponse(response)) {
+      reportError(t("popup.actions.invalidBackgroundResponse"));
+      return null;
+    }
+    if (Result.isFailure(response)) {
+      reportError(response.error, response.errorKind);
+      return null;
+    }
+    return response.value;
+  };
 
   const sendCalendar = async ({
     target,

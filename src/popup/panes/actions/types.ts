@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import type { AiResult } from "@/ai/error-kind";
 import { t } from "@/i18n";
 import { coerceSummarySourceLabel } from "@/popup/utils/summary_source_label";
 import { isRunContextActionResponse } from "@/schemas/context-action-response";
@@ -14,19 +15,17 @@ export type OutputState =
     }
   | { status: "error"; title: string; message: string };
 
-type ParseRunContextActionResponseError = string;
-
 export function parseRunContextActionResponseToOutput(params: {
   actionTitle: string;
   responseUnknown: unknown;
-}): Result.Result<OutputState, ParseRunContextActionResponseError> {
+}): AiResult<OutputState> {
   if (!isRunContextActionResponse(params.responseUnknown)) {
     return Result.fail(t("popup.actions.invalidBackgroundResponse"));
   }
 
   const response = params.responseUnknown;
   if (Result.isFailure(response)) {
-    return Result.fail(response.error);
+    return response;
   }
 
   const payload = response.value;

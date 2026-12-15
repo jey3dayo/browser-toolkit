@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import type { AiResult } from "@/ai/error-kind";
 import {
   renderInstructionTemplate,
   runPromptActionWithAi,
@@ -26,9 +27,7 @@ type ContextActionOutput = {
 export async function executeContextAction({
   action,
   target,
-}: ContextActionExecutionParams): Promise<
-  Result.Result<ContextActionOutput, string>
-> {
+}: ContextActionExecutionParams): Promise<AiResult<ContextActionOutput>> {
   const prompt = action.prompt.trim();
 
   if (action.kind === "event") {
@@ -41,7 +40,7 @@ export async function executeContextAction({
       targets: [],
     });
     if (Result.isFailure(result)) {
-      return Result.fail(result.error);
+      return result;
     }
 
     return Result.succeed({
@@ -58,7 +57,7 @@ export async function executeContextAction({
 
   const result = await runPromptActionWithAi(target, prompt);
   if (Result.isFailure(result)) {
-    return Result.fail(result.error);
+    return result;
   }
 
   return Result.succeed({

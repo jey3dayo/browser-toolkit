@@ -1,5 +1,6 @@
 import { Result } from "@praha/byethrow";
 import type { ChatRequestBody } from "@/ai/adapter";
+import type { AiResult } from "@/ai/error-kind";
 import { getAiProviderTokenKey } from "@/ai/provider-token";
 import { loadAiSettings } from "@/ai/settings";
 import {
@@ -43,16 +44,14 @@ type AiTextRequest = {
   };
 };
 
-async function requestAiText(
-  params: AiTextRequest
-): Promise<Result.Result<string, string>> {
+async function requestAiText(params: AiTextRequest): Promise<AiResult<string>> {
   const preparedResult = await prepareAiInput({
     includeMissingMeta: params.includeMissingMeta,
     missingTextMessage: params.missingTextMessage,
     target: params.target,
   });
   if (Result.isFailure(preparedResult)) {
-    return Result.fail(preparedResult.error);
+    return preparedResult;
   }
 
   const { settings, clippedText, meta } = preparedResult.value;
@@ -68,7 +67,7 @@ async function requestAiText(
 export async function runPromptActionWithAi(
   target: SummaryTarget,
   promptTemplate: string
-): Promise<Result.Result<string, string>> {
+): Promise<AiResult<string>> {
   return await requestAiText({
     buildBody: ({ settings, clippedText, meta }) => {
       const variables = buildTemplateVariables(target, clippedText);
@@ -177,7 +176,7 @@ export async function testAiToken(
 export async function extractEventWithAi(
   target: SummaryTarget,
   extraInstruction?: string
-): Promise<Result.Result<ExtractedEvent, string>> {
+): Promise<AiResult<ExtractedEvent>> {
   const contentResult = await requestAiText({
     buildBody: ({ settings, clippedText, meta }) => {
       const baseSystemContent = [
@@ -231,7 +230,7 @@ export async function extractEventWithAi(
     target,
   });
   if (Result.isFailure(contentResult)) {
-    return Result.fail(contentResult.error);
+    return contentResult;
   }
 
   const eventResult = safeParseJsonObject(
