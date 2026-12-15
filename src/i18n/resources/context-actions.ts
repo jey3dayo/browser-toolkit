@@ -72,7 +72,6 @@ export const calendarPane = {
   },
   eventOutputTitle: "イベント内容",
   googleCalendar: "Googleカレンダー",
-  openSettings: "→ 設定を開く",
   outputTitle: "出力",
   run: "抽出する",
   running: "抽出中…",

@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { AI_TOKEN_MISSING, type AiResult } from "@/ai/error-kind";
 import { getAiProviderToken } from "@/ai/provider-token";
 import { safeParseChatGptCredentials } from "@/schemas/chatgpt";
 import {
@@ -25,7 +26,7 @@ export const CHATGPT_NOT_SIGNED_IN_MESSAGE =
 
 export function loadAiSettings(
   storage: LocalStorageData
-): Result.Result<AiSettings, string> {
+): AiResult<AiSettings> {
   const providerValue = storage.aiProvider ?? "openai";
   const provider = safeParseAiProvider(providerValue) ?? "openai";
 
@@ -33,7 +34,11 @@ export function loadAiSettings(
     ? getAiProviderToken(storage, provider).trim()
     : null;
   if (token === "") {
-    return Result.fail("APIトークンが設定されていません");
+    const failure = {
+      ...Result.fail("APIトークンが設定されていません"),
+      errorKind: AI_TOKEN_MISSING,
+    } as const;
+    return failure;
   }
   if (
     token === null &&

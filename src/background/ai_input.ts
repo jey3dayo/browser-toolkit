@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import type { AiResult } from "@/ai/error-kind";
 import { type AiSettings, loadAiSettings } from "@/ai/settings";
 import { storageLocalGetTyped } from "@/background/storage";
 import type { SummaryTarget } from "@/background/types";
@@ -74,7 +75,7 @@ export async function prepareAiInput(params: {
   target: SummaryTarget;
   missingTextMessage: string;
   includeMissingMeta?: boolean;
-}): Promise<Result.Result<PreparedAiInput, string>> {
+}): Promise<AiResult<PreparedAiInput>> {
   const storage = await storageLocalGetTyped([
     "aiProvider",
     "aiModel",
@@ -88,7 +89,7 @@ export async function prepareAiInput(params: {
   ]);
   const settingsResult = loadAiSettings(storage);
   if (Result.isFailure(settingsResult)) {
-    return Result.fail(settingsResult.error);
+    return settingsResult;
   }
   const settings = settingsResult.value;
 

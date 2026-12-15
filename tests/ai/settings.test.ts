@@ -37,6 +37,7 @@ describe("ai/settings", () => {
       });
 
       expect(Result.isFailure(result)).toBe(true);
+      expect(result).not.toHaveProperty("errorKind");
     });
 
     it("rejects chatgpt when stored credentials are malformed", () => {
@@ -141,6 +142,7 @@ describe("ai/settings", () => {
 
       if (Result.isFailure(result)) {
         expect(result.error).toBe("APIトークンが設定されていません");
+        expect(result.errorKind).toBe("token-missing");
       }
     });
 

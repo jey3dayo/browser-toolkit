@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import type { AiResult } from "@/ai/error-kind";
 import { extractEventWithAi } from "@/background/ai_requests";
 import {
   buildCalendarArtifacts,
@@ -26,13 +27,13 @@ export async function extractCalendarArtifacts(params: {
   target: SummaryTarget;
   targets?: CalendarRegistrationTarget[];
   extraInstruction?: string;
-}): Promise<Result.Result<ExtractedCalendarArtifacts, string>> {
+}): Promise<AiResult<ExtractedCalendarArtifacts>> {
   const result = await extractEventWithAi(
     params.target,
     params.extraInstruction
   );
   if (Result.isFailure(result)) {
-    return Result.fail(result.error);
+    return result;
   }
 
   const targets = params.targets ?? (await loadCalendarTargets());

@@ -1,4 +1,5 @@
 import React from "react";
+import { type AiErrorKind, isAiTokenMissing } from "@/ai/error-kind";
 import { Button } from "@/components/shared/Button";
 import { t } from "@/i18n";
 import type { PaneNavigator } from "@/popup/panes";
@@ -9,19 +10,14 @@ export type ErrorReporterOptions = {
   navigate?: PaneNavigator;
 };
 
-function isTokenRelatedError(message: string): boolean {
-  return (
-    message.includes("Token") ||
-    message.includes("トークン") ||
-    message.includes("未設定") ||
-    message.includes("API Key")
-  );
-}
-
-function reportError(message: string, options: ErrorReporterOptions): void {
+function reportError(
+  message: string,
+  errorKind: AiErrorKind | undefined,
+  options: ErrorReporterOptions
+): void {
   const { notify, navigate } = options;
 
-  if (isTokenRelatedError(message) && navigate) {
+  if (isAiTokenMissing(errorKind) && navigate) {
     notify.error({
       description: React.createElement(
         Button,
@@ -43,6 +39,6 @@ function reportError(message: string, options: ErrorReporterOptions): void {
 
 export function createErrorReporter(
   options: ErrorReporterOptions
-): (message: string) => void {
-  return (message: string) => reportError(message, options);
+): (message: string, errorKind?: AiErrorKind) => void {
+  return (message, errorKind) => reportError(message, errorKind, options);
 }

@@ -1,5 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { useState } from "react";
+import type { AiErrorKind } from "@/ai/error-kind";
 import type { ContextAction } from "@/context_actions";
 import { t } from "@/i18n";
 import type { PaneNavigator } from "@/popup/panes";
@@ -79,8 +80,12 @@ export function useActionRunner(params: {
     notify: params.notify,
   });
 
-  const reportError = (title: string, message: string): void => {
-    baseReportError(message);
+  const reportError = (
+    title: string,
+    message: string,
+    errorKind?: AiErrorKind
+  ): void => {
+    baseReportError(message, errorKind);
     setOutput({ message, status: "error", title });
   };
 
@@ -111,7 +116,7 @@ export function useActionRunner(params: {
       responseUnknown: responseUnknown.value,
     });
     if (Result.isFailure(parsed)) {
-      reportError(action.title, parsed.error);
+      reportError(action.title, parsed.error, parsed.errorKind);
       return;
     }
 

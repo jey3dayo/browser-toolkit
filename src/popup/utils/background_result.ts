@@ -21,39 +21,46 @@ function resolveTimeout(timeoutMs: TimeoutConfig): number | null {
   return timeoutMs ?? CLIENT_MESSAGE_TIMEOUT_MS;
 }
 
-export async function sendBackgroundResult<TRequest, TResponse>(params: {
+type BackgroundResponseOptions<TRequest> = {
   runtime: Pick<PopupRuntime, "sendMessageToBackground">;
   message: TRequest;
-  onError: ErrorHandler;
   timeoutMs?: TimeoutConfig;
-}): Promise<TResponse | null> {
+};
+
+export async function sendBackgroundResponse<TRequest>(
+  params: BackgroundResponseOptions<TRequest>
+): Promise<Result.Result<unknown, string>> {
   const timeout = resolveTimeout(params.timeoutMs);
 
-  const responseUnknown =
-    timeout === null
-      ? await params.runtime
-          .sendMessageToBackground<TRequest, unknown>(params.message)
-          .catch((error: unknown) =>
-            Result.fail(
-              error instanceof Error ? error.message : t("common.unknownError")
-            )
-          )
-      : await Promise.race([
-          params.runtime.sendMessageToBackground<TRequest, unknown>(
-            params.message
-          ),
-          new Promise<Result.Result<never, string>>((_, reject) =>
-            setTimeout(() => reject(new ClientTimeoutError(timeout)), timeout)
-          ),
-        ]).catch((error: unknown) => {
-          if (error instanceof ClientTimeoutError) {
-            return Result.fail(error.message);
-          }
-          return Result.fail(
+  return timeout === null
+    ? await params.runtime
+        .sendMessageToBackground<TRequest, unknown>(params.message)
+        .catch((error: unknown) =>
+          Result.fail(
             error instanceof Error ? error.message : t("common.unknownError")
-          );
-        });
+          )
+        )
+    : await Promise.race([
+        params.runtime.sendMessageToBackground<TRequest, unknown>(
+          params.message
+        ),
+        new Promise<Result.Result<never, string>>((_, reject) =>
+          setTimeout(() => reject(new ClientTimeoutError(timeout)), timeout)
+        ),
+      ]).catch((error: unknown) => {
+        if (error instanceof ClientTimeoutError) {
+          return Result.fail(error.message);
+        }
+        return Result.fail(
+          error instanceof Error ? error.message : t("common.unknownError")
+        );
+      });
+}
 
+export async function sendBackgroundResult<TRequest, TResponse>(
+  params: BackgroundResponseOptions<TRequest> & { onError: ErrorHandler }
+): Promise<TResponse | null> {
+  const responseUnknown = await sendBackgroundResponse(params);
   if (Result.isFailure(responseUnknown)) {
     params.onError(responseUnknown.error);
     return null;

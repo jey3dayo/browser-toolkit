@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { isAiTokenMissing } from "@/ai/error-kind";
 import { AuxTextDisclosure } from "@/components/AuxTextDisclosure";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/shared/Button";
@@ -159,6 +160,7 @@ type OverlayTextDetailsProps = {
   statusLabel: string;
   canCopyPrimary: boolean;
   primary: string;
+  errorKind: OverlayViewModel["errorKind"];
   secondaryText: string;
   selectionText: string;
   markdownView: boolean;
@@ -175,11 +177,7 @@ function openSettings(): void {
 
 function OverlayTextDetails(props: OverlayTextDetailsProps): React.JSX.Element {
   const isTokenError =
-    props.status === "error" &&
-    (props.primary.includes("Token") ||
-      props.primary.includes("トークン") ||
-      props.primary.includes("未設定") ||
-      props.primary.includes("API Key"));
+    props.status === "error" && isAiTokenMissing(props.errorKind);
 
   const showCopyButton = props.mode !== "event" && props.canCopyPrimary;
   const primaryBlockClassName = [
@@ -286,6 +284,7 @@ export function OverlayBody(props: OverlayBodyProps): React.JSX.Element {
       ) : (
         <OverlayTextDetails
           canCopyPrimary={props.canCopyPrimary}
+          errorKind={props.errorKind}
           markdownView={props.markdownView}
           mode={props.mode}
           onCopyPrimary={props.onCopyPrimary}

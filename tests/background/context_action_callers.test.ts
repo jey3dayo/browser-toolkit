@@ -106,6 +106,39 @@ describe("Context Action caller contracts: one response per async runtime channe
     }
   );
 
+  it("propagates the missing token to runtime responses and the context menu overlay", async () => {
+    harness.chrome.storage.local.get.mockImplementation(
+      (_keys: unknown, callback: (items: unknown) => void) => callback({})
+    );
+    const failure = {
+      error: "APIトークンが設定されていません",
+      errorKind: "token-missing",
+      type: "Failure",
+    };
+
+    expect(await runRuntimeRequest()).toEqual(failure);
+
+    const sendResponse = vi.fn();
+    runtimeHandlers.summarizeEvent(
+      { action: "summarizeEvent", target: actionTarget },
+      sendResponse
+    );
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith(failure));
+
+    await handleContextMenuClick(menuParams, [textAction]);
+    expect(harness.chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({
+        action: "showActionOverlay",
+        errorKind: failure.errorKind,
+        primary: failure.error,
+        status: "error",
+      }),
+      expect.any(Function)
+    );
+    expect(harness.fetch).not.toHaveBeenCalled();
+  });
+
   it("returns missing actions without executing them", async () => {
     expect(await runRuntimeRequest({ actionId: "missing" })).toStrictEqual(
       Result.fail(t("background.runtime.actionMissing"))
