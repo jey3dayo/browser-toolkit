@@ -52,6 +52,12 @@ const SEARCH_SETTINGS_SYNC_KEYS: (keyof SyncStorageData)[] = [
   ...SEARCH_ENGINE_GROUPS_SYNC_KEYS,
 ];
 
+const LEGACY_SELECTION_KEYS = [
+  "selectedText",
+  "selectedTextOrigin",
+  "selectedTextUpdatedAt",
+];
+
 const CREDENTIAL_LOCAL_KEYS: ReadonlySet<string> = new Set<
   keyof LocalStorageData
 >([
@@ -397,6 +403,13 @@ const migrations: Migration[] = [
     syncKeys: SEARCH_ENGINE_GROUPS_SYNC_KEYS,
     version: 5,
   },
+  {
+    description: "Remove the retired local selection cache",
+    localKeys: LEGACY_SELECTION_KEYS,
+    migrate: () => storageLocalRemove(LEGACY_SELECTION_KEYS),
+    syncKeys: [],
+    version: 6,
+  },
 ];
 
 interface MigrationLogEntry {
@@ -424,7 +437,8 @@ function collectBackupKeys(
   select: (migration: Migration) => readonly string[]
 ): string[] {
   return [...new Set(migrations.flatMap(select))].filter(
-    (key) => !CREDENTIAL_LOCAL_KEYS.has(key)
+    (key) =>
+      !(CREDENTIAL_LOCAL_KEYS.has(key) || LEGACY_SELECTION_KEYS.includes(key))
   );
 }
 
