@@ -5,7 +5,6 @@
  * - systemメッセージは別パラメータとして送信
  * - max_completion_tokens → max_tokens
  * - 構造化出力は output_config.format（OpenAI 互換の response_format は非対応）
- * - レスポンスは content[0].text
  * - temperature / top_p / top_k は非対応（Claude 4.6 以降で削除。送ると 400）
  */
 
@@ -59,13 +58,18 @@ export const anthropicAdapter: ChatCompletionAdapter = {
       return null;
     }
     const { content } = json;
-    if (!Array.isArray(content) || content.length === 0) {
+    if (!Array.isArray(content)) {
       return null;
     }
-    const [first] = content;
-    if (!isRecord(first) || typeof first.text !== "string") {
-      return null;
+    for (const block of content) {
+      if (
+        isRecord(block) &&
+        (block.type === "text" || block.type === undefined) &&
+        typeof block.text === "string"
+      ) {
+        return block.text.trim();
+      }
     }
-    return first.text.trim();
+    return null;
   },
 };

@@ -53,6 +53,7 @@ function isAllowedSearchBlocklistSender(
     return false;
   }
   return (
+    sender.frameId === 0 &&
     url.protocol === "https:" &&
     !url.port &&
     !url.username &&

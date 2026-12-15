@@ -16,6 +16,7 @@ const OPTIONS = {
   url: `${EXTENSION_ROOT}/options.html#pane`,
 };
 const SEARCH_PAGE = {
+  frameId: 0,
   id: EXTENSION_ID,
   tab: { id: 7 },
   url: "https://www.google.com/search?q=example",
@@ -385,6 +386,8 @@ const NON_SEARCH_SENDERS: Record<string, Record<string, unknown>> = {
     ...SEARCH_PAGE,
     url: "https://www.google.com/maps?q=example",
   },
+  "google search subframe": { ...SEARCH_PAGE, frameId: 4 },
+  "google search without frame id": { ...SEARCH_PAGE, frameId: undefined },
   "google.co.jp subdomain lookalike": {
     ...SEARCH_PAGE,
     url: "https://www.google.co.jp.evil.test/search",
