@@ -5,9 +5,7 @@ export function hasChromeApi<T extends keyof typeof chrome>(
   isExtensionPage: boolean,
   apiName: T
 ): boolean {
-  return (
-    isExtensionPage && apiName in (chrome as unknown as Record<string, unknown>)
-  );
+  return isExtensionPage && apiName in chrome;
 }
 
 export async function wrapChromeApi<T>(

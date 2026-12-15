@@ -40,17 +40,16 @@ function coerceContextAction(value: unknown): ContextAction | null {
   if (!isRecord(value)) {
     return null;
   }
-  const raw = value as Partial<ContextAction>;
-  const id = normalizeOptionalText(raw.id);
-  const title = normalizeOptionalText(raw.title);
+  const id = normalizeOptionalText(value.id);
+  const title = normalizeOptionalText(value.title);
   if (!(id && title)) {
     return null;
   }
-  const prompt = typeof raw.prompt === "string" ? raw.prompt : "";
-  switch (raw.kind) {
+  const prompt = typeof value.prompt === "string" ? value.prompt : "";
+  switch (value.kind) {
     case "event":
     case "text":
-      return { id, kind: raw.kind, prompt, title };
+      return { id, kind: value.kind, prompt, title };
     default:
       return null;
   }
@@ -63,13 +62,9 @@ export function normalizeContextActions(value: unknown): ContextAction[] {
   const actions: ContextAction[] = [];
   for (const item of value) {
     const action = coerceContextAction(item);
-    if (!action) {
-      continue;
+    if (action && action.id !== "builtin:calendar") {
+      actions.push(action);
     }
-    if (action.id === "builtin:calendar") {
-      continue;
-    }
-    actions.push(action);
   }
   return actions;
 }

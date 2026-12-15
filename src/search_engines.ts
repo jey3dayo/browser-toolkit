@@ -237,13 +237,12 @@ function coerceSearchEngine(value: unknown): SearchEngine | null {
   if (!isRecord(value)) {
     return null;
   }
-  const raw = value as Partial<SearchEngine>;
   return buildSearchEngine({
-    enabled: raw.enabled !== false,
-    encoding: normalizeSearchEngineEncoding(raw.encoding),
-    id: normalizeOptionalText(raw.id),
-    name: normalizeOptionalText(raw.name),
-    urlTemplate: coerceUrlTemplate(raw.urlTemplate),
+    enabled: value.enabled !== false,
+    encoding: normalizeSearchEngineEncoding(value.encoding),
+    id: normalizeOptionalText(value.id),
+    name: normalizeOptionalText(value.name),
+    urlTemplate: coerceUrlTemplate(value.urlTemplate),
   });
 }
 

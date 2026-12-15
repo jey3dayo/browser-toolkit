@@ -78,9 +78,7 @@ export async function debugLog(
   level: "debug" | "info" | "warn" | "error" = "debug",
   isEnabled?: () => boolean
 ): Promise<void> {
-  const isTest =
-    (globalThis as unknown as { __MBU_IS_VITEST__?: boolean })
-      .__MBU_IS_VITEST__ === true;
+  const isTest = globalThis.__MBU_IS_VITEST__ === true;
   if (
     isEnabled?.() === false ||
     (isTest && (level === "debug" || level === "info"))

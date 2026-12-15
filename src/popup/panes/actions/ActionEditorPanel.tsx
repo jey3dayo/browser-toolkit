@@ -47,7 +47,7 @@ export function ActionEditorPanel(props: Props): React.JSX.Element {
   const promptInputId = useId();
 
   const actions = [
-    { label: t("actions.editor.newAction"), value: null as string | null },
+    { label: t("actions.editor.newAction"), value: null },
     ...props.actions.map((action) => ({
       label: action.title,
       value: action.id,

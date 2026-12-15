@@ -6,7 +6,7 @@ export function canUseChromeAction(runtime: {
   return (
     runtime.isExtensionPage &&
     typeof chrome !== "undefined" &&
-    Boolean((chrome as unknown as { action?: unknown }).action)
+    Boolean(chrome.action)
   );
 }
 

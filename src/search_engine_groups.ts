@@ -122,12 +122,11 @@ function coerceSearchEngineGroup(value: unknown): SearchEngineGroup | null {
   if (!isRecord(value)) {
     return null;
   }
-  const raw = value as Partial<SearchEngineGroup>;
 
   // engineIds のバリデーション
   let engineIds: string[] | undefined;
-  if (Array.isArray(raw.engineIds)) {
-    engineIds = raw.engineIds.filter(
+  if (Array.isArray(value.engineIds)) {
+    engineIds = value.engineIds.filter(
       (id): id is string => typeof id === "string" && id.length > 0
     );
     if (engineIds.length === 0) {
@@ -136,10 +135,10 @@ function coerceSearchEngineGroup(value: unknown): SearchEngineGroup | null {
   }
 
   return buildSearchEngineGroup({
-    enabled: raw.enabled !== false,
+    enabled: value.enabled !== false,
     engineIds,
-    id: normalizeOptionalText(raw.id),
-    name: normalizeOptionalText(raw.name),
+    id: normalizeOptionalText(value.id),
+    name: normalizeOptionalText(value.name),
   });
 }
 
