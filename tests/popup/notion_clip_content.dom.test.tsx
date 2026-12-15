@@ -108,7 +108,6 @@ describe("Notion Save Webpage clip", () => {
       expect(status?.textContent).toBe(
         "本文を読み込みました。保存する本文の抜粋：一段落目本文の設定を編集"
       );
-      expect(status?.textContent).not.toContain("件のブロックを保存します");
       expect(status?.previousElementSibling?.contains(group)).toBe(true);
       expect(group.contains(status)).toBe(false);
       expect(form?.contains(group)).toBe(true);

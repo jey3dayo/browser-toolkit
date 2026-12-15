@@ -407,6 +407,7 @@ describe("createPopupRuntime", () => {
     });
 
     it.each([
+      "chrome-extension://test/options.html",
       "chrome-extension://test/options.html#pane-actions",
       "chrome-extension://another-extension/index.html",
       "chrome://settings",
@@ -451,6 +452,7 @@ describe("createPopupRuntime", () => {
 
         const runtime = createPopupRuntime();
         expect(await runtime.getActiveTab()).toEqual(Result.succeed({ id: 1 }));
+        expect(chromeStub.tabs.query).toHaveBeenCalledTimes(1);
         expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
         expect(Result.isFailure(await runtime.reloadTab(3))).toBe(true);
         expect(chromeStub.tabs.query).toHaveBeenCalledTimes(3);
@@ -492,21 +494,6 @@ describe("createPopupRuntime", () => {
           Result.succeed(expected)
         );
         expect(chromeStub.tabs.query).toHaveBeenCalledWith({ windowId: 19 });
-      }
-    );
-
-    it.each(["chrome://settings", undefined])(
-      "keeps only the active tab ID when page metadata is unavailable (%s)",
-      async (url) => {
-        chromeStub.tabs.query.mockImplementation(
-          (_queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
-            chromeStub.runtime.lastError = null;
-            callback?.([{ id: 1, title: "Internal page", url }]);
-          }
-        );
-        const runtime = createPopupRuntime();
-        expect(await runtime.getActiveTab()).toEqual(Result.succeed({ id: 1 }));
-        expect(chromeStub.tabs.query).toHaveBeenCalledTimes(1);
       }
     );
 
@@ -643,29 +630,6 @@ describe("createPopupRuntime", () => {
       expect(await runtime.getTab(42)).toEqual(
         Result.fail("No tab with id: 42")
       );
-    });
-
-    it("keeps the options tab ID when no Web page is active", async () => {
-      chromeStub.tabs.query.mockImplementation(
-        (queryInfo: unknown, callback?: (tabs: unknown[]) => void) => {
-          chromeStub.runtime.lastError = null;
-          const info = queryInfo as { active?: boolean };
-          if (info.active) {
-            callback?.([
-              { id: 1, url: "chrome-extension://test/options.html" },
-            ]);
-            return;
-          }
-          callback?.([
-            { id: 1, url: "chrome-extension://test/options.html" },
-            { id: 4, url: "chrome://extensions" },
-          ]);
-        }
-      );
-
-      const runtime = createPopupRuntime();
-      expect(await runtime.getActiveTab()).toEqual(Result.succeed({ id: 1 }));
-      expect(await runtime.getActiveTabId()).toEqual(Result.succeed(null));
     });
 
     it("returns a failure when Chrome storage set reports lastError", async () => {
