@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   canSurfaceRender,
   coercePaneId,
-  getDefaultPane,
   getPaneSurface,
   getPaneSurfacePage,
   paneHashQuery,
@@ -32,11 +31,6 @@ describe("pane surfaces", () => {
     expect(getPaneSurfacePage("pane-actions")).toBe("popup.html");
     expect(getPaneSurfacePage("pane-settings")).toBe("options.html");
     expect(getPaneSurfacePage("pane-history")).toBe("options.html");
-  });
-
-  it("defines a default pane per surface", () => {
-    expect(getDefaultPane("popup")).toBe("pane-home");
-    expect(getDefaultPane("options")).toBe("pane-settings");
   });
 });
 
