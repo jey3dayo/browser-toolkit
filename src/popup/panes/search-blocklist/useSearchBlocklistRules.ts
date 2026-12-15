@@ -14,7 +14,10 @@ import {
   normalizeSearchBlocklistPattern,
   validateSearchBlocklistRules,
 } from "@/search-blocklist/rules";
-import type { SearchBlocklistRule } from "@/search-blocklist/types";
+import type {
+  SearchBlocklistMutatePayload,
+  SearchBlocklistRule,
+} from "@/search-blocklist/types";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
 export type UseSearchBlocklistRulesResult = {
@@ -44,12 +47,6 @@ function patternsAreEquivalent(left: string, right: string): boolean {
     leftNormalized.value === rightNormalized.value
   );
 }
-
-type SearchBlocklistMutatePayload = {
-  rules: SearchBlocklistRule[];
-  revision: number;
-  skippedCount: number;
-};
 
 function hasCorruptedPattern(rule: SearchBlocklistRule): boolean {
   const normalized = normalizeSearchBlocklistPattern(rule.pattern);

@@ -10,6 +10,12 @@ export type SearchBlocklistRule = {
   createdAt: number;
 };
 
+export type SearchBlocklistMutatePayload = {
+  rules: SearchBlocklistRule[];
+  revision: number;
+  skippedCount: number;
+};
+
 export type SearchResultEntry = {
   container: HTMLElement;
   url: string;

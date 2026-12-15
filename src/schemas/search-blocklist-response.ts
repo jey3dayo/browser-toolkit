@@ -2,16 +2,10 @@ import type { Result } from "@praha/byethrow";
 import { custom, string } from "valibot";
 import { isResultType } from "@/schemas/result";
 import { isSearchBlocklistRuleList } from "@/search-blocklist/rules";
-import type { SearchBlocklistRule } from "@/search-blocklist/types";
+import type { SearchBlocklistMutatePayload } from "@/search-blocklist/types";
 import { isRecord } from "@/utils/guards";
 
-type MutationPayload = {
-  rules: SearchBlocklistRule[];
-  revision: number;
-  skippedCount: number;
-};
-
-const MutationPayloadSchema = custom<MutationPayload>(
+const MutationPayloadSchema = custom<SearchBlocklistMutatePayload>(
   (value) =>
     isRecord(value) &&
     isSearchBlocklistRuleList(value.rules) &&
@@ -25,6 +19,6 @@ const MutationPayloadSchema = custom<MutationPayload>(
 
 export function isSearchBlocklistMutationResponse(
   value: unknown
-): value is Result.Result<MutationPayload, string> {
+): value is Result.Result<SearchBlocklistMutatePayload, string> {
   return isResultType(value, MutationPayloadSchema, string());
 }
