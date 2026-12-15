@@ -34,16 +34,8 @@
   backdrop-filter: blur(10px);
 }
 
-.mbu-toast-root[data-type="info"] {
-  --toast-accent: var(--color-primary);
-}
-
 .mbu-toast-root[data-type="error"] {
   --toast-accent: var(--color-danger);
-}
-
-.mbu-toast-root[data-type="success"] {
-  --toast-accent: var(--color-primary);
 }
 
 .mbu-toast-viewport[data-placement="surface"] .mbu-toast-root {
