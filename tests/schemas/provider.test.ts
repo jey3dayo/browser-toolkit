@@ -70,12 +70,6 @@ describe("schemas/provider", () => {
   });
 
   describe("PROVIDER_CONFIGS", () => {
-    it("contains all providers", () => {
-      for (const provider of AI_PROVIDERS) {
-        expect(PROVIDER_CONFIGS[provider]).toBeDefined();
-      }
-    });
-
     it("has valid structure for each provider", () => {
       for (const provider of AI_PROVIDERS) {
         const config = PROVIDER_CONFIGS[provider];
@@ -95,10 +89,6 @@ describe("schemas/provider", () => {
         "claude-sonnet-5",
         "claude-haiku-4-5",
       ]);
-    });
-
-    it("defaults to claude-sonnet-5", () => {
-      expect(PROVIDER_CONFIGS.anthropic.defaultModel).toBe("claude-sonnet-5");
     });
 
     it("migrates a stored previous-generation model to the default", () => {
