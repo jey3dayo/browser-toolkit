@@ -1,6 +1,6 @@
 import type { JSDOM } from "jsdom";
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
+import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { useSearchGroupsState } from "@/popup/panes/useSearchGroupsState";
@@ -14,9 +14,9 @@ import {
 } from "@/search_engines";
 import { flush } from "../helpers/async";
 import { createPopupDom } from "../helpers/popupDom";
+import { createPopupStateHookMount } from "../helpers/popupStateHook";
 import {
-  createNotifierStub,
-  createPopupRuntimeStub,
+  type createNotifierStub,
   createSyncStorageStub,
   type PopupSyncStorageStub,
 } from "../helpers/popupSyncStorageStub";
@@ -39,32 +39,7 @@ const Probe = (props: {
   return null;
 };
 
-async function mountHook(params: {
-  dom: JSDOM;
-  storageStub: PopupSyncStorageStub;
-}): Promise<{ output: { current: SearchGroupsProbe | null }; root: Root }> {
-  const container = params.dom.window.document.createElement("div");
-  params.dom.window.document.body.append(container);
-  const root = createRoot(container);
-
-  const runtime = createPopupRuntimeStub({
-    storageSyncGet: params.storageStub.get,
-    storageSyncSet: params.storageStub.set,
-  });
-
-  const output: { current: SearchGroupsProbe | null } = { current: null };
-  await act(async () => {
-    root.render(
-      createElement(Probe, {
-        notify: createNotifierStub(),
-        output,
-        runtime,
-      })
-    );
-    await flush(params.dom.window);
-  });
-  return { output, root };
-}
+const mountHook = createPopupStateHookMount(Probe);
 
 async function unmountHook(params: { dom: JSDOM; root: Root }): Promise<void> {
   await act(async () => {

@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TemplatesPane } from "@/popup/panes/TemplatesPane";
 import { useTemplatesState } from "@/popup/panes/templates/useTemplatesState";
@@ -14,11 +14,11 @@ import {
 import { flush } from "../helpers/async";
 import { inputValue } from "../helpers/forms";
 import { createPopupDom } from "../helpers/popupDom";
+import { createPopupStateHookMount } from "../helpers/popupStateHook";
 import {
   createNotifierStub,
   createPopupRuntimeStub,
   createSyncStorageStub,
-  type PopupSyncStorageStub,
 } from "../helpers/popupSyncStorageStub";
 
 (
@@ -51,34 +51,7 @@ function createInitialTemplates(): TextTemplate[] {
   return [template("first"), template("second")];
 }
 
-async function mountHook(params: {
-  dom: JSDOM;
-  notify: NotifierStub;
-  storageStub: PopupSyncStorageStub;
-  storageSyncSet?: PopupSyncStorageStub["set"];
-}): Promise<{ output: { current: TemplatesProbe | null }; root: Root }> {
-  const container = params.dom.window.document.createElement("div");
-  params.dom.window.document.body.append(container);
-  const root = createRoot(container);
-
-  const runtime = createPopupRuntimeStub({
-    storageSyncGet: params.storageStub.get,
-    storageSyncSet: params.storageSyncSet ?? params.storageStub.set,
-  });
-
-  const output: { current: TemplatesProbe | null } = { current: null };
-  await act(async () => {
-    root.render(
-      createElement(Probe, {
-        notify: params.notify,
-        output,
-        runtime,
-      })
-    );
-    await flush(params.dom.window);
-  });
-  return { output, root };
-}
+const mountHook = createPopupStateHookMount(Probe);
 
 describe("popup templates state inventory (characterization)", () => {
   let dom: JSDOM;
