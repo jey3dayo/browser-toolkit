@@ -1,6 +1,3 @@
-/* ========================================
- * Toast Component
- * ====================================== */
 .mbu-toast-viewport {
   position: fixed;
   inset: var(--toast-screen-inset, 12px 12px auto auto);

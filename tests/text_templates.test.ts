@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { generateTemplateId } from "@/text_templates";
 
-// Pattern for slug-based IDs with hash suffix: template:slug-hash
 const SLUG_HASH_PATTERN = /^template:[a-z0-9-]+-[0-9a-f]{8}$/;
-// Pattern for hash-only IDs (non-ASCII titles): template:hash
 const HASH_ONLY_PATTERN = /^template:[0-9a-f]{8}$/;
-// Patterns for specific templates
 const LGTM_PATTERN = /^template:lgtm-/;
 const GREPTILEAI_REVIEW_PATTERN = /^template:greptileai-review-/;
 const CODE_REVIEW_PATTERN = /^template:code-review-/;

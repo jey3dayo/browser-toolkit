@@ -5,33 +5,28 @@
    * - When data-theme is absent, prefers-color-scheme is used (dark fallback)
    * ====================================== */
 
-  /* Layout sizing */
   --layout-popup-width: 800px;
   --layout-popup-height: 600px;
   --layout-rail: 96px;
   --layout-options-width: 1040px;
 
-  /* Spacing semantics */
   --spacing-xs: var(--primitive-space-2);
   --spacing-sm: var(--primitive-space-3);
   --spacing-md: var(--primitive-space-4);
   --spacing-lg: var(--primitive-space-6);
   --spacing-xl: var(--primitive-space-8);
 
-  /* Radii semantics */
   --radius-sm: var(--primitive-radius-10);
   --radius-md: var(--primitive-radius-12);
   --radius-lg: var(--primitive-radius-14);
   --radius-pill: var(--primitive-radius-999);
 
-  /* Typography semantics */
   --font-size-xs: 11px;
   --font-size-sm: 12px;
   --font-size-md: 13px;
   --font-size-lg: 16px;
   --font-size-xl: 18px;
 
-  /* Motion semantics */
   --motion-duration-fast: 120ms;
   --motion-duration: 200ms;
   --motion-delay-status: 150ms;

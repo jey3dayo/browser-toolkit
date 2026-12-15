@@ -17,7 +17,6 @@ import { runMigrations } from "@/storage/migrations";
 import { debugLog } from "@/utils/debug_log";
 import { debugLogSilently, ignoreRejection } from "@/utils/ignore_rejection";
 
-// Development-only auto-reload
 if (process.env.NODE_ENV === "development") {
   import("@/background/dev-reload");
 }
@@ -31,7 +30,6 @@ chrome.runtime.onInstalled.addListener((details) => {
     "background: extension installed"
   );
 
-  // 拡張機能インストール・更新時にストレージマイグレーションを実行
   if (details.reason === "install" || details.reason === "update") {
     runMigrations()
       .then(() => {
