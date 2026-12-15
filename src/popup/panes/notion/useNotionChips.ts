@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { PaneSurface } from "@/popup/panes";
 import {
   destinationChipForms,
@@ -113,8 +113,7 @@ function useChipAnswers({
     answers?.connection === connection && answers.runtime === runtime
       ? answers
       : null;
-  const known = useRef<Answers | null>(current);
-  known.current = current;
+  const getKnown = useEffectEvent(() => current);
   useEffect(() => {
     if (connection && base) {
       setAnswers((previous) =>
@@ -132,13 +131,12 @@ function useChipAnswers({
       return;
     }
     let active = true;
+    const known = getKnown();
     const wanted = new Map(
       forms
         .filter((form) => {
           const pair = notionDestinationId(form);
-          return !(
-            known.current?.options.has(pair) || known.current?.omitted.has(pair)
-          );
+          return !(known?.options.has(pair) || known?.omitted.has(pair));
         })
         .map((form) => [
           notionDestinationId(form),

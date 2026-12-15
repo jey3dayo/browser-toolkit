@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 import {
   canUseChromeAction,
   clearActionBadgeForTab,
@@ -130,11 +131,15 @@ export async function takeCopyTitleLinkRecovery(
       url: failure.pageUrl,
     },
     message: [
-      "このページでは自動コピーできませんでした。",
-      failure.pageTitle ? `タイトル: ${failure.pageTitle}` : null,
-      failure.pageUrl ? `URL: ${failure.pageUrl}` : null,
+      t("popup.copyTitleLinkRecovery.failed"),
+      failure.pageTitle
+        ? t("popup.copyTitleLinkRecovery.title", { title: failure.pageTitle })
+        : null,
+      failure.pageUrl
+        ? t("popup.copyTitleLinkRecovery.url", { url: failure.pageUrl })
+        : null,
       "",
-      "このポップアップ「リンク作成」からコピーできます。",
+      t("popup.copyTitleLinkRecovery.hint"),
     ]
       .filter(Boolean)
       .join("\n"),

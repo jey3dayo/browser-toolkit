@@ -26,6 +26,7 @@ import {
   revokeRefreshToken,
 } from "@/background/chatgpt_session_tokens";
 import { storageLocalGetTyped, storageLocalRemove } from "@/background/storage";
+import { t } from "@/i18n";
 import { safeParseChatGptCredentials } from "@/schemas/chatgpt";
 import { debugLog } from "@/utils/debug_log";
 import { toErrorMessage } from "@/utils/errors";
@@ -176,8 +177,8 @@ async function completeSignIn(
       await ifAttemptStillCurrent(pending.state, async () => {
         await clearSignInState();
         await showNotification({
-          message: value.email ?? "ChatGPT プランを利用できます",
-          title: "ChatGPT にサインインしました",
+          message: value.email ?? t("notifications.chatgptPlanAvailable"),
+          title: t("notifications.chatgptSignedIn"),
         });
       });
     }
@@ -186,7 +187,7 @@ async function completeSignIn(
       await writeSignInState({ message: outcome.error, status: "failed" });
       await showErrorNotification({
         errorMessage: outcome.error,
-        title: "ChatGPT へのサインインに失敗しました",
+        title: t("notifications.chatgptSignInFailed"),
       });
     });
   }

@@ -201,7 +201,7 @@ export function useNotionClip(
       const draft = result.value;
       setView({ draft, initialInput: draft.input, screen: "editing" });
     },
-    [clipTabId, guardToken, runtime, surface]
+    [clipTabId, guardToken, resetContent, runtime, surface]
   );
 
   useEffect(() => {
@@ -258,13 +258,16 @@ export function useNotionClip(
   });
 
   const editor = view.screen === "editing" ? view : undefined;
-  const saveConnection =
-    !stale &&
-    destination &&
-    local.status === "ready" &&
-    (!editor || canUseNotionUrlColumn(editor.draft))
-      ? { ...local, connectionId: destination.connectionId }
-      : undefined;
+  const saveConnection = useMemo(
+    () =>
+      !stale &&
+      destination &&
+      local.status === "ready" &&
+      (!editor || canUseNotionUrlColumn(editor.draft))
+        ? { ...local, connectionId: destination.connectionId }
+        : undefined,
+    [destination, editor, local, stale]
+  );
   const recoveryError =
     editor?.error?.kind === "unknown-outcome" ? editor.error : undefined;
   const submit = useCallback(

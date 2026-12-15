@@ -163,7 +163,7 @@ export const NOTION_OPTION_COLORS = [
   "pink",
   "red",
 ] as const;
-export const NotionOptionColorSchema = picklist(NOTION_OPTION_COLORS);
+const NotionOptionColorSchema = picklist(NOTION_OPTION_COLORS);
 export type NotionOptionColor = InferOutput<typeof NotionOptionColorSchema>;
 export const OptionSchema = object({
   ...NamedPropertySchema,

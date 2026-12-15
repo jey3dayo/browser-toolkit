@@ -15,7 +15,7 @@ describe("i18n", () => {
   });
 
   it("resolves create link pane labels from ja resources", () => {
-    expect(i18n.t("createLink.title")).toBe("リンク作成");
+    expect(i18n.t("navigation.createLink")).toBe("リンク作成");
     expect(i18n.t("createLink.fields.format")).toBe("形式");
     expect(i18n.t("linkFormat.text")).toBe("テキスト（タイトル + URL）");
   });
@@ -59,8 +59,8 @@ describe("i18n", () => {
   });
 
   it("resolves remaining popup and background labels from ja resources", () => {
-    expect(i18n.t("searchEngines.title")).toBe("検索エンジン");
-    expect(i18n.t("searchGroups.title")).toBe("まとめて検索");
+    expect(i18n.t("navigation.searchEngines")).toBe("検索エンジン");
+    expect(i18n.t("navigation.searchGroups")).toBe("まとめて検索");
     expect(i18n.t("settings.testToken")).toBe("トークン確認");
     expect(i18n.t("templatesPane.new")).toBe("新規追加");
     expect(i18n.t("calendarPane.run")).toBe("抽出する");

@@ -1,3 +1,5 @@
+import { linkFormat } from "@/i18n/resources/utilities";
+
 const LINK_FORMATS = [
   "url",
   "text",
@@ -35,15 +37,7 @@ export const CONTEXT_MENU_LINK_FORMATS: readonly LinkFormat[] = [
 export const LINK_FORMAT_OPTIONS: ReadonlyArray<{
   value: LinkFormat;
   label: string;
-}> = [
-  { label: "URL", value: "url" },
-  { label: "テキスト（タイトル + URL）", value: "text" },
-  { label: "Markdown", value: "markdown" },
-  { label: "GitHub（#番号 + タイトル）", value: "github" },
-  { label: "HTML <a>", value: "html" },
-  { label: "Org-mode", value: "org" },
-  { label: "BBCode", value: "bbcode" },
-];
+}> = LINK_FORMATS.map((value) => ({ label: linkFormat[value], value }));
 
 function escapeHtmlText(value: string): string {
   return value

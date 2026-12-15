@@ -101,7 +101,6 @@ export {
   NOTION_TEXT_LIMIT,
   NotionDatabaseUrlSchema,
   NotionExternalFileUrlSchema,
-  NotionOptionColorSchema,
   NotionTextSchema,
   NotionWebUrlSchema,
 } from "./notion-shared";

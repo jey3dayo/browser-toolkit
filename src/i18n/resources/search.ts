@@ -75,7 +75,6 @@ export const searchEngines = {
     reordered: "並び替えを保存しました",
     reset: "デフォルトに戻しました",
   },
-  title: "検索エンジン",
   urlTemplateHint:
     "URLテンプレートには {{query}} を含めてください。必要に応じて {url} と {title} も使えます。",
   urlTemplatePlaceholder:
@@ -121,7 +120,6 @@ export const searchGroups = {
     reordered: "並び替えを保存しました",
     reset: "デフォルトに戻しました",
   },
-  title: "まとめて検索",
   usageHint:
     "グループをクリックすると、含める検索エンジンを選べます。OFFにしたグループは表示されません。",
 } as const;

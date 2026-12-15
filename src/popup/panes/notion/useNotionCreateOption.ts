@@ -82,6 +82,6 @@ export function useNotionCreateOption({
       }
       return Result.succeed();
     },
-    [replaceProperties, runtime, selection]
+    [replaceProperties, runtime, selection, setInputDraft]
   );
 }

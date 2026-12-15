@@ -224,7 +224,7 @@ export function ChoiceSelect(props: ChoiceSelectProps): React.JSX.Element {
         props.onSelect(value);
       }
     },
-    [create, props, typed]
+    [create, props.multiple, props.onSelect, typed]
   );
   const chipsFrame = useRef<HTMLDivElement | null>(null);
   const input = (

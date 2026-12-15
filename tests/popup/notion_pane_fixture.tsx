@@ -522,7 +522,7 @@ export async function edit(label: string, value: string) {
   });
 }
 
-export async function openCover() {
+async function openCover() {
   if (!dom.window.document.querySelector(".notion-image-url-edit")) {
     await click("表紙を変更");
   }

@@ -108,7 +108,7 @@ type StoryDestination = Pick<
   "databaseId" | "dataSourceId"
 > & { label: string };
 
-export type ErrorSequence = { errors: NotionError[]; sent: number };
+type ErrorSequence = { errors: NotionError[]; sent: number };
 
 function failureFromSequence(sequence: ErrorSequence): NotionError | undefined {
   const { errors } = sequence;

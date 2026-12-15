@@ -1,5 +1,6 @@
 import { Toast } from "@base-ui/react/toast";
 import { cloneElement, useMemo } from "react";
+import { t } from "@/i18n";
 
 type NotifyOptions = {
   title: string;
@@ -84,7 +85,10 @@ function ToastList(): React.JSX.Element {
                   </Toast.Description>
                 ) : null}
               </div>
-              <Toast.Close aria-label="閉じる" className="mbu-toast-close">
+              <Toast.Close
+                aria-label={t("common.close")}
+                className="mbu-toast-close"
+              >
                 ×
               </Toast.Close>
             </Toast.Content>
