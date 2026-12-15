@@ -10,13 +10,7 @@ import { is } from "valibot";
 import { PaneCard } from "@/components/shared/Layout";
 import { ProgressStatus } from "@/components/shared/ProgressStatus";
 import { t } from "@/i18n";
-import type {
-  HomeFocusRequest,
-  NotionEditSection,
-  NotionFocusTarget,
-  PaneNavigator,
-  PaneSurface,
-} from "@/popup/panes";
+import type { NotionEditSection, NotionFocusTarget } from "@/popup/panes";
 import {
   destinationDetails,
   displayDestinationLabel,
@@ -40,95 +34,26 @@ import {
   clipSaveTarget,
   settledFlags,
 } from "@/popup/panes/notion/notionClipDestination";
-import type {
-  ClipTarget,
-  ClipView,
-} from "@/popup/panes/notion/notionClipState";
 import { rememberNotionForm } from "@/popup/panes/notion/notionLocalState";
+import type {
+  NotionClipNavigationGuard,
+  NotionPaneProps,
+} from "@/popup/panes/notion/notionPaneProps";
 import { shownSelection, useHeldCard } from "@/popup/panes/notion/useHeldCard";
 import { useNotionClip } from "@/popup/panes/notion/useNotionClip";
 import { useNotionConfirmation } from "@/popup/panes/notion/useNotionConfirmation";
 import { useNotionTokenGuard } from "@/popup/panes/notion/useNotionTokenGuard";
-import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import {
+  type RefreshFocus,
+  useRefocusAfterRefresh,
+} from "@/popup/panes/notion/useRefocusAfterRefresh";
 import {
   type NotionCreatedPage,
   NotionCreatePageSuccessSchema,
   type NotionForm,
 } from "@/schemas/notion";
 
-export type NotionClipNavigationGuard = (
-  proceed: () => void,
-  returnTo?: HTMLElement
-) => void;
-
-type NotionPaneProps = PopupPaneBaseProps & {
-  clipIntent?: HomeFocusRequest | null;
-  clipTabId?: number | null;
-  direct?: boolean;
-  headingLevel?: 1 | 2;
-  initialForm?: NotionForm;
-  isActive?: boolean;
-  onBack?: () => void;
-  onDirtyChange?: (dirty: boolean) => void;
-  onEditForm?: (
-    form: NotionForm,
-    target: ClipTarget | null,
-    section?: NotionEditSection
-  ) => void;
-  navigate: PaneNavigator;
-  resumeTarget?: ClipTarget;
-  navigationGuard?: React.RefObject<NotionClipNavigationGuard | null>;
-  surface: PaneSurface;
-};
-
-type RefreshFocus = "review" | "conflict";
-
-function useRefocusAfterRefresh({
-  headingRef,
-  refresh,
-  requestHeadingFocus,
-  shown,
-  editorFocusPending,
-}: {
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
-  shown: ClipView;
-  refresh: () => Promise<boolean>;
-  requestHeadingFocus: (target?: RefreshFocus) => void;
-  editorFocusPending: React.RefObject<boolean | RefreshFocus>;
-}) {
-  const leavesExisting = shown.screen === "editing" && Boolean(shown.existing);
-  const reloadsConflict =
-    shown.screen === "editing" &&
-    !shown.existing &&
-    shown.error?.kind === "conflict";
-  return useCallback(async () => {
-    const headingHidden =
-      headingRef.current?.classList.contains("mbu-visually-hidden") ?? false;
-    const focusTitle = leavesExisting && headingHidden;
-    if (focusTitle) {
-      editorFocusPending.current = true;
-    }
-    const refreshed = await refresh();
-    if (!refreshed) {
-      if (focusTitle) {
-        editorFocusPending.current = false;
-      } else if (reloadsConflict && document.activeElement === document.body) {
-        requestHeadingFocus("conflict");
-      }
-    } else if (reloadsConflict) {
-      requestHeadingFocus("review");
-    } else if (leavesExisting && !focusTitle) {
-      requestHeadingFocus();
-    }
-  }, [
-    editorFocusPending,
-    headingRef,
-    leavesExisting,
-    refresh,
-    reloadsConflict,
-    requestHeadingFocus,
-  ]);
-}
+export type { NotionClipNavigationGuard } from "@/popup/panes/notion/notionPaneProps";
 
 export function NotionPane({
   clipIntent = null,
