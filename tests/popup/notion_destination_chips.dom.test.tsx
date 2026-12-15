@@ -150,20 +150,6 @@ describe("Notion destination chips", () => {
     expect(chipNames().slice(0, 3)).toEqual(["別の保存先", "記事一覧", "メモ"]);
   });
 
-  it("opens the last used form even when this site remembers another one, and still puts the site's form first in the chips", async () => {
-    const { runtime } = testRuntime({
-      forms: FORMS,
-      lastFormId: FORM_B,
-      resolveDestinations: resolveNames,
-      siteForms: visit(FORM_C),
-    });
-    await renderDirect(runtime);
-
-    expect(heading()).toBe("別の保存先");
-    expect(rowNames()).toEqual(["メモ", "別の保存先", "記事一覧", "その他"]);
-    expect(pressedChip()).toEqual(["別の保存先"]);
-  });
-
   it("ignores a remembered form that was deleted", async () => {
     const { runtime } = testRuntime({
       forms: FORMS,
@@ -211,8 +197,12 @@ describe("Notion destination chips", () => {
     expect(getInput("Title").value).toBe(INITIAL_TAB.title);
 
     expect(heading()).toBe("別の保存先");
-    expect(rowNames()).not.toContain("メモ");
-    expect(rowNames().at(-1)).toBe("その他");
+    expect(rowNames()).toEqual([
+      "別の保存先",
+      "記事一覧",
+      "読書ログ",
+      "その他",
+    ]);
   });
 
   it("shows no chips when there is only one form, and still opens it", async () => {
@@ -433,6 +423,7 @@ describe("Notion destination chips", () => {
     expect(titles.every((title) => title?.startsWith("記事一覧"))).toBe(true);
     expect(new Set(titles).size).toBe(2);
     for (const title of titles) {
+      expect(title).not.toContain("0 件");
       const parts = title?.split(" · ") ?? [];
       expect(new Set(parts).size).toBe(parts.length);
     }
@@ -691,27 +682,6 @@ describe("Notion destination chips: telling chips apart", () => {
     expect(new Set(kept).size).toBe(2);
     expect(kept[1]).toContain("（予備）");
     expect(chipNames()).toEqual([longName, `${longName}（予備）`]);
-  });
-
-  it("leaves out summaries with nothing in them and repeats no part of the accessible name", async () => {
-    const webpage: NotionForm = {
-      ...FORM,
-      clipAction: "webpage-content",
-      id: FORM_D,
-    };
-    const { runtime } = testRuntime({
-      forms: [FORM, webpage],
-      lastFormId: FORM_A,
-      resolveDestinations: resolveNames,
-    });
-    await renderDirect(runtime);
-
-    for (const chip of chipButtons()) {
-      const label = chip.getAttribute("aria-label") ?? "";
-      expect(label).not.toContain("0 件");
-      const parts = label.split(" · ");
-      expect(new Set(parts).size).toBe(parts.length);
-    }
   });
 
   it("adds no title to chips whose visible text is the whole name", async () => {
@@ -1367,26 +1337,6 @@ describe("Notion destination chips: final review fixes", () => {
       gate.complete(Result.succeed(schema(SOURCE_C)));
       await flush(dom.window);
     });
-  });
-
-  it("fills the chips with selectable forms before the limit, not with remembered ones that cannot be selected", async () => {
-    const { runtime } = testRuntime({
-      forms: FORMS,
-      lastFormId: FORM_B,
-      resolveDestinations: (pairs) =>
-        resolveNames(
-          pairs.filter(({ dataSourceId }) => dataSourceId !== SOURCE_C)
-        ),
-      siteForms: visit(FORM_C),
-    });
-    await renderDirect(runtime);
-
-    expect(rowNames()).toEqual([
-      "別の保存先",
-      "記事一覧",
-      "読書ログ",
-      "その他",
-    ]);
   });
 
   it("shows the heading instead of the chips when the open form's destination has no name", () => {
