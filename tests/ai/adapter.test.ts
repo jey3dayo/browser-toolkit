@@ -210,6 +210,19 @@ describe("ai/adapter", () => {
       expect(anthropicAdapter.extractText(response)).toBe("Hello");
     });
 
+    it("extracts only the first text block after non-text content", () => {
+      const blocks = [
+        { type: "thinking" },
+        { text: "ignore", type: "tool_use" },
+      ];
+      expect(anthropicAdapter.extractText({ content: blocks })).toBeNull();
+      expect(
+        anthropicAdapter.extractText({
+          content: [...blocks, { text: "  Hello  ", type: "text" }],
+        })
+      ).toBe("Hello");
+    });
+
     it("returns null for invalid response", () => {
       expect(anthropicAdapter.extractText(null)).toBeNull();
       expect(anthropicAdapter.extractText({})).toBeNull();
