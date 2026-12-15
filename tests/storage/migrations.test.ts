@@ -433,6 +433,46 @@ describe("Storage Migrations", () => {
     });
   });
 
+  describe("Migration v6: legacy selection", () => {
+    it("removes only the old local keys without backing up their values", async () => {
+      await setSchemaVersion(5);
+      mockStorage.set("selectedText", "old selection");
+      mockStorage.set("selectedTextOrigin", "https://example.test");
+      mockStorage.set("selectedTextUpdatedAt", 123);
+      mockStorage.set("selectedTextOther", "keep");
+
+      await runMigrations();
+      await runMigrations();
+
+      expect(await getCurrentSchemaVersion()).toBe(6);
+      expect(mockStorage.get("selectedTextOther")).toBe("keep");
+      const [backup] = listStoredBackups();
+      for (const key of [
+        "selectedText",
+        "selectedTextOrigin",
+        "selectedTextUpdatedAt",
+      ]) {
+        expect(mockStorage.has(key)).toBe(false);
+        expect(backup.localData).not.toHaveProperty(key);
+      }
+      expect(chrome.storage.local.remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps v5 on removal failure and retries on the next run", async () => {
+      await setSchemaVersion(5);
+      mockStorage.set("selectedText", "old selection");
+      vi.mocked(chrome.storage.local.remove).mockImplementationOnce(() => {
+        throw new Error("remove failed");
+      });
+
+      await expect(runMigrations()).rejects.toThrow("Migration v6 failed");
+      expect(await getCurrentSchemaVersion()).toBe(5);
+      await runMigrations();
+      expect(mockStorage.has("selectedText")).toBe(false);
+      expect(await getCurrentSchemaVersion()).toBe(6);
+    });
+  });
+
   describe("Migration v1: AI Settings", () => {
     it("should migrate openaiModel to aiModel", async () => {
       mockStorage.set("openaiModel", "gpt-4");
@@ -441,7 +481,7 @@ describe("Storage Migrations", () => {
 
       expect(mockStorage.get("aiModel")).toBe("gpt-4");
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(5);
+      expect(version).toBe(6);
     });
 
     it("should migrate openaiCustomPrompt to aiCustomPrompt", async () => {
@@ -451,7 +491,7 @@ describe("Storage Migrations", () => {
 
       expect(mockStorage.get("aiCustomPrompt")).toBe("Custom prompt");
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(5);
+      expect(version).toBe(6);
     });
 
     it("should set aiProvider to openai when openaiApiToken exists", async () => {
@@ -461,7 +501,7 @@ describe("Storage Migrations", () => {
 
       expect(mockStorage.get("aiProvider")).toBe("openai");
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(5);
+      expect(version).toBe(6);
     });
 
     it("should not overwrite existing aiModel", async () => {
@@ -502,7 +542,7 @@ describe("Storage Migrations", () => {
       await expect(runMigrations()).resolves.not.toThrow();
 
       const version = await getCurrentSchemaVersion();
-      expect(version).toBe(5);
+      expect(version).toBe(6);
     });
   });
 
@@ -541,7 +581,7 @@ describe("Storage Migrations", () => {
         id: "group:shopping-e8c8a7d5",
         name: "お買い物",
       });
-      expect(mockStorage.get("schemaVersion")).toBe(5);
+      expect(mockStorage.get("schemaVersion")).toBe(6);
     });
 
     it("does not duplicate SoundHouse in existing settings", async () => {
@@ -623,7 +663,7 @@ describe("Storage Migrations", () => {
         name: "Yandex",
         urlTemplate: "https://yandex.com/search/?text={query}",
       });
-      expect(mockStorage.get("schemaVersion")).toBe(5);
+      expect(mockStorage.get("schemaVersion")).toBe(6);
     });
 
     it("does not duplicate Yandex in existing settings", async () => {
@@ -699,7 +739,7 @@ describe("Storage Migrations", () => {
       ]);
       expect(groups[0].engineIds).not.toContain("builtin:mercari");
       expect(groups[1].engineIds).toContain("builtin:rakuma");
-      expect(mockStorage.get("schemaVersion")).toBe(5);
+      expect(mockStorage.get("schemaVersion")).toBe(6);
     });
 
     it("leaves a customized shopping group untouched", async () => {
@@ -786,7 +826,7 @@ describe("Storage Migrations", () => {
         "builtin:amazon-jp",
         "builtin:rakuten",
       ]);
-      expect(mockStorage.get("schemaVersion")).toBe(5);
+      expect(mockStorage.get("schemaVersion")).toBe(6);
     });
 
     it("preserves user-renamed groups and avoids duplicate group names", async () => {
@@ -823,7 +863,7 @@ describe("Storage Migrations", () => {
         "徹底比較",
         "通販・フリマ比較",
       ]);
-      expect(mockStorage.get("schemaVersion")).toBe(5);
+      expect(mockStorage.get("schemaVersion")).toBe(6);
     });
   });
 });
