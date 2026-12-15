@@ -23,7 +23,7 @@ import type {
   SearchBlocklistMutateRequest,
   TestAiTokenRequest,
 } from "@/schemas/runtime_requests";
-import type { SearchBlocklistRule } from "@/search-blocklist/types";
+import type { SearchBlocklistMutatePayload } from "@/search-blocklist/types";
 
 export type {
   ChatGptSignInRequest,
@@ -50,7 +50,7 @@ export type OpenPopupPaneRequest = {
 };
 
 export type SearchBlocklistMutateResponse = Result.Result<
-  { rules: SearchBlocklistRule[]; revision: number; skippedCount: number },
+  SearchBlocklistMutatePayload,
   string
 >;
 
