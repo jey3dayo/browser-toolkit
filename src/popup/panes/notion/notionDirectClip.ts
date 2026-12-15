@@ -4,7 +4,7 @@ import type { NotionFormComparison } from "@/popup/panes/notion/useNotionFormCom
 import type { NotionError, NotionForm } from "@/schemas/notion";
 import { notionDestinationId } from "@/utils/notion_destination";
 
-export function directClipCandidate(
+function directClipCandidate(
   forms: readonly NotionForm[],
   lastFormId: string | undefined
 ): NotionForm | undefined {

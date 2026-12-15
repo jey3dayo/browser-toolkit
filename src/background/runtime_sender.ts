@@ -45,7 +45,7 @@ export function isAllowedExtensionPageSender(
   }
 }
 
-export function isAllowedSearchBlocklistSender(
+function isAllowedSearchBlocklistSender(
   sender: chrome.runtime.MessageSender
 ): boolean {
   const url = parseSenderUrl(sender);

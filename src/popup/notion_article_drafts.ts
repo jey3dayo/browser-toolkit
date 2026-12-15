@@ -135,17 +135,17 @@ function listDrafts(node: ElementNode): Draft[] {
 }
 
 function figureDrafts(node: ElementNode): Draft[] {
-  const captions = node.children.filter(
-    (child) => typeof child !== "string" && child.tag === "figcaption"
-  );
-  const drafts = convertChildren(
-    node.children.filter((child) => !captions.includes(child))
-  );
-  const caption = inlineRichText(
-    captions.flatMap((child) =>
-      typeof child === "string" ? [] : child.children
-    )
-  );
+  const body: NotionArticleBodyNode[] = [];
+  const captions: ElementNode[] = [];
+  for (const child of node.children) {
+    if (typeof child !== "string" && child.tag === "figcaption") {
+      captions.push(child);
+    } else {
+      body.push(child);
+    }
+  }
+  const drafts = convertChildren(body);
+  const caption = inlineRichText(captions.flatMap((child) => child.children));
   if (caption.length === 0) {
     return drafts;
   }

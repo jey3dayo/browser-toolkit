@@ -70,7 +70,7 @@ export function useNotionFieldOperations({
       }
       setInputDraft(next);
     },
-    [fieldRows, rowFieldSources]
+    [fieldRows, rowFieldSources, setFieldSources, setInputDraft]
   );
   const rowIds = useMemo(
     () => fieldRows.map(({ id: propertyId }) => propertyId),
@@ -88,7 +88,14 @@ export function useNotionFieldOperations({
       );
       setInputDraft({ ...input, values: next.values });
     },
-    [fieldSettings, input, urlPropertyId]
+    [
+      fieldSettings,
+      input,
+      setFieldSettings,
+      setFieldSources,
+      setInputDraft,
+      urlPropertyId,
+    ]
   );
   const currentAssignment = useCallback(
     (): FieldAssignment => ({
@@ -117,7 +124,14 @@ export function useNotionFieldOperations({
         )
       );
     },
-    [fieldSettings, recommendedSources, rowIds, urlPropertyId]
+    [
+      fieldSettings,
+      recommendedSources,
+      rowIds,
+      setFieldSettings,
+      setFieldSources,
+      urlPropertyId,
+    ]
   );
   const reorderFields = useCallback(
     (orderedIds: string[], draggedId?: string) => {
@@ -141,7 +155,13 @@ export function useNotionFieldOperations({
         )
       );
     },
-    [fieldSettings, recommendedSources, urlPropertyId]
+    [
+      fieldSettings,
+      recommendedSources,
+      setFieldSettings,
+      setFieldSources,
+      urlPropertyId,
+    ]
   );
   const addField = useCallback(
     (property: NotionProperty) =>
@@ -156,7 +176,7 @@ export function useNotionFieldOperations({
         setDismissedRecommended((current) => new Set(current).add(property.id));
       }
     },
-    [form]
+    [form, setDismissedRecommended]
   );
   const replaceField = useCallback(
     (from: NotionProperty, to: NotionProperty) => {
@@ -220,7 +240,7 @@ export function useNotionFieldOperations({
         values,
       });
     },
-    [input]
+    [input, setFieldSources, setInputDraft]
   );
 
   return {

@@ -33,7 +33,6 @@ export const createLink = {
     copied: "コピーしました",
   },
   tabUnavailable: "このタブはリンク情報の自動取得に対応していません。",
-  title: "リンク作成",
 } as const;
 
 export const linkFormat = {
@@ -69,7 +68,6 @@ export const templatesPane = {
     reorderFailed: "並び替えの保存に失敗しました",
     resetFailed: "デフォルトに戻せませんでした",
     saveFailed: "保存に失敗しました",
-    targetNotFound: "編集対象のテンプレートが見つかりません",
     titleRequired: "タイトルを入力してください",
   },
   hiddenDescription: "非表示にしたテンプレートはメニューに表示されません。",

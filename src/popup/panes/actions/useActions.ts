@@ -69,7 +69,7 @@ export function useActions(params: {
         },
       });
     },
-    [actions, params.notify, params.onEditorReset, params.runtime]
+    [actions, params.notify, params.onEditorReset, params.runtime, setActions]
   );
 
   const resetActions = useCallback(async (): Promise<void> => {

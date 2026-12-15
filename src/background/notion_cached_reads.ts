@@ -291,15 +291,19 @@ async function recordLiveDestinations(
   { options, unlabeledDatabases, unreachableDatabases }: NotionNamedDestinations
 ): Promise<string[]> {
   const resolved = new Set(options.map(notionDestinationId));
-  const missing = pending.filter(
-    (destination) => !resolved.has(notionDestinationId(destination))
-  );
-  const unresolved = missing
-    .filter(({ databaseId }) => unreachableDatabases.has(databaseId))
-    .map(notionDestinationId);
-  const lost = new Set(
-    missing.map(notionDestinationId).filter((id) => !unresolved.includes(id))
-  );
+  const unresolved: string[] = [];
+  const lost = new Set<string>();
+  for (const destination of pending) {
+    const id = notionDestinationId(destination);
+    if (resolved.has(id)) {
+      continue;
+    }
+    if (unreachableDatabases.has(destination.databaseId)) {
+      unresolved.push(id);
+    } else {
+      lost.add(id);
+    }
+  }
   const fetchedAt = Date.now();
   const settled = options
     .filter(({ databaseId }) => !unlabeledDatabases.has(databaseId))

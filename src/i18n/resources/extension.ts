@@ -175,6 +175,9 @@ export const navigation = {
 } as const;
 
 export const notifications = {
+  chatgptPlanAvailable: "ChatGPT プランを利用できます",
+  chatgptSignedIn: "ChatGPT にサインインしました",
+  chatgptSignInFailed: "ChatGPT へのサインインに失敗しました",
   copyFailed: "コピーに失敗しました",
   copySuccess: "コピーしました",
   downloadFailed: "ダウンロードに失敗しました",
@@ -185,6 +188,12 @@ export const popup = {
   actions: {
     invalidBackgroundResponse: "バックグラウンドの応答が不正です",
     invalidResultFormat: "結果の形式が不正です",
+  },
+  copyTitleLinkRecovery: {
+    failed: "このページでは自動コピーできませんでした。",
+    hint: "このポップアップ「リンク作成」からコピーできます。",
+    title: "タイトル: {{title}}",
+    url: "URL: {{url}}",
   },
   currentTabReadFailed: "現在のタブの情報を取得できませんでした。",
   currentTabReading: "現在のタブの情報を確認しています…",
@@ -352,13 +361,11 @@ export const settings = {
       "フォームはまだありません。フォームは、保存先のデータベースと、各列に入れる値の組み合わせです。",
     fieldSource: "「{{name}}」の値の取得元",
     firstForm: "最初のフォームを作成",
-    fixedValue: "固定値を設定",
     formCreated: "「{{name}}」を作成しました",
     formCreatedWithoutName: "フォームを作成しました",
     formSettings: "フォーム設定",
     forms: "フォーム",
     heading: "Notion",
-    initialValues: "初期値",
     mappings: "フィールド",
     menu: {
       edit: "値を編集",
@@ -376,7 +383,6 @@ export const settings = {
     pageContentRow: "ページ本文",
     pageContentRowOn: "記事の本文",
     pageTitle: "ページタイトル",
-    pageUrl: "ページ URL",
     refresh: "再取得",
     repairDestination: "保存先の確認が必要です",
     retryCreatedDestination:
