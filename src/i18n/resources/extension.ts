@@ -200,6 +200,21 @@ export const popup = {
   currentTabUnavailable:
     "対象ページを開いて、ポップアップを開き直してください。",
   retryTabRead: "タブ情報を再取得",
+  runtime: {
+    backgroundSendFailed: "バックグラウンドへのメッセージ送信に失敗しました",
+    diagnosticMissing: "診断結果を取得できませんでした",
+    extensionRequired: "拡張機能として開いてください（chrome-extension://...）",
+    localReadFailed: "ローカルストレージの読み込みに失敗しました",
+    localRemoveFailed: "ローカルストレージの削除に失敗しました",
+    localSaveFailed: "ローカルストレージの保存に失敗しました",
+    openOptionsFailed: "設定ページを開けませんでした",
+    reloadFailed: "タブの再読み込みに失敗しました",
+    searchTabsReadFailed: "検索結果タブの取得に失敗しました",
+    syncReadFailed: "同期ストレージの読み込みに失敗しました",
+    syncSaveFailed: "同期ストレージの保存に失敗しました",
+    tabReadFailed: "タブ情報の取得に失敗しました",
+    tabSendFailed: "タブへのメッセージ送信に失敗しました",
+  },
   summaryTarget: {
     activeTabMissing:
       "対象の Web ページを表示して、ポップアップを開き直してください。",

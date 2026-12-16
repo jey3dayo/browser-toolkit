@@ -113,7 +113,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
           resolve({ id, ...(isWebPageUrl(pendingUrl) && { pendingUrl }) });
         }
       );
-    }, "タブ情報の取得に失敗しました");
+    }, t("popup.runtime.tabReadFailed"));
   };
 
   const getTab: PopupRuntime["getTab"] = async (tabId) => {
@@ -121,7 +121,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       return Result.succeed(null);
     }
     return await Result.try({
-      catch: (error) => toErrorMessage(error, "タブ情報の取得に失敗しました"),
+      catch: (error) => toErrorMessage(error, t("popup.runtime.tabReadFailed")),
       try: async () => tabInfo(await chrome.tabs.get(tabId), tabId),
     });
   };
@@ -131,7 +131,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       return Result.succeed(null);
     }
     return await Result.try({
-      catch: (error) => toErrorMessage(error, "タブ情報の取得に失敗しました"),
+      catch: (error) => toErrorMessage(error, t("popup.runtime.tabReadFailed")),
       try: async () => {
         const origin = await chrome.tabs.getCurrent();
         if (!origin) {
@@ -187,14 +187,12 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
             resolve(pickMostRecentlyAccessedTabId(result));
           }
         );
-      }, "検索結果タブの取得に失敗しました");
+      }, t("popup.runtime.searchTabsReadFailed"));
     };
 
   const reloadTab: PopupRuntime["reloadTab"] = async (tabId) => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
-      return Result.fail(
-        "拡張機能として開いてください（chrome-extension://...）"
-      );
+      return Result.fail(t("popup.runtime.extensionRequired"));
     }
 
     const activeTabId = await getActiveTabId();
@@ -214,7 +212,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
         }
         resolve();
       });
-    }, "タブの再読み込みに失敗しました");
+    }, t("popup.runtime.reloadFailed"));
   };
 
   const sendMessageToBackground: PopupRuntime["sendMessageToBackground"] =
@@ -222,9 +220,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
       message: TRequest
     ): Promise<Result.Result<TResponse, string>> => {
       if (!hasChromeApi(isExtensionPage, "runtime")) {
-        return Result.fail(
-          "拡張機能として開いてください（chrome-extension://...）"
-        );
+        return Result.fail(t("popup.runtime.extensionRequired"));
       }
       return await wrapChromeApi<TResponse>((resolve, reject) => {
         chrome.runtime.sendMessage(message, (response) => {
@@ -235,7 +231,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
           }
           resolve(response as TResponse);
         });
-      }, "バックグラウンドへのメッセージ送信に失敗しました");
+      }, t("popup.runtime.backgroundSendFailed"));
     };
 
   const sendMessageToTab: PopupRuntime["sendMessageToTab"] = async <
@@ -246,9 +242,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     message: TRequest
   ): Promise<Result.Result<TResponse, string>> => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
-      return Result.fail(
-        "拡張機能として開いてください（chrome-extension://...）"
-      );
+      return Result.fail(t("popup.runtime.extensionRequired"));
     }
     return await wrapChromeApi<TResponse>((resolve, reject) => {
       chrome.tabs.sendMessage(tabId, message, (response) => {
@@ -259,7 +253,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
         }
         resolve(response as TResponse);
       });
-    }, "タブへのメッセージ送信に失敗しました");
+    }, t("popup.runtime.tabSendFailed"));
   };
 
   const openOptionsPane: PopupRuntime["openOptionsPane"] = async (
@@ -267,9 +261,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
     options
   ) => {
     if (!hasChromeApi(isExtensionPage, "tabs")) {
-      return Result.fail(
-        "拡張機能として開いてください（chrome-extension://...）"
-      );
+      return Result.fail(t("popup.runtime.extensionRequired"));
     }
 
     const focusQuery = paneHashQuery(options);
@@ -289,7 +281,7 @@ export function createPopupTabs(isExtensionPage: boolean): PopupTabsRuntime {
           resolve();
         }
       );
-    }, "設定ページを開けませんでした");
+    }, t("popup.runtime.openOptionsFailed"));
   };
 
   const openUrl: PopupRuntime["openUrl"] = (url) => {
