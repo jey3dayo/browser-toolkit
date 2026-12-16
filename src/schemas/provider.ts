@@ -7,6 +7,7 @@ import {
   ZAI_MODEL_LIST,
   ZAI_MODELS,
 } from "@/constants/models";
+import { settings } from "@/i18n/resources/extension";
 
 export const AI_PROVIDERS = ["openai", "chatgpt", "anthropic", "zai"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
@@ -37,7 +38,7 @@ export const PROVIDER_CONFIGS: Record<
   chatgpt: {
     baseUrl: "https://api.openai.com/v1",
     defaultModel: DEFAULT_OPENAI_MODEL,
-    label: "ChatGPT プラン",
+    label: settings.chatgpt.legend,
     models: OPENAI_MODEL_LIST,
   },
   openai: {
