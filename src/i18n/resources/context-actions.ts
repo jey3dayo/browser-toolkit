@@ -57,6 +57,15 @@ export const actions = {
 } as const;
 
 export const calendarPane = {
+  artifacts: {
+    description: "概要:",
+    icsFailed: ".ics の生成に失敗しました",
+    invalidDate:
+      "日時の解析に失敗しました（Googleカレンダーリンクを生成できません）",
+    location: "場所: {{location}}",
+    time: "日時: {{time}}",
+    title: "タイトル: {{title}}",
+  },
   description:
     "選択したテキストからイベントを抽出します。ページ本文を使う場合は、AI に送信する前に確認します。",
   errors: {
