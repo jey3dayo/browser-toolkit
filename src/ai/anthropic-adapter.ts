@@ -8,6 +8,7 @@
  * - temperature / top_p / top_k は非対応（Claude 4.6 以降で削除。送ると 400）
  */
 
+import { t } from "@/i18n";
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
 import { isRecord } from "@/utils/guards";
 import type { ChatCompletionAdapter, ChatRequestBody } from "./adapter";
@@ -50,7 +51,10 @@ export const anthropicAdapter: ChatCompletionAdapter = {
   },
 
   extractError(json: unknown, status: number): string {
-    return extractApiErrorMessage(json) ?? `Anthropic APIエラー: ${status}`;
+    return (
+      extractApiErrorMessage(json) ??
+      t("background.api.providerError", { provider: "Anthropic", status })
+    );
   },
 
   extractText(json: unknown): string | null {

@@ -11,6 +11,7 @@ import {
 import { getAdapter } from "@/ai/get-adapter";
 import type { AiSettings } from "@/ai/settings";
 import { getChatGptAccessToken } from "@/background/chatgpt_session";
+import { t } from "@/i18n";
 
 async function requestChatGptText(
   body: ChatRequestBody,
@@ -64,7 +65,10 @@ export async function requestAiCompletionOk(
   body: ChatRequestBody
 ): Promise<Result.Result<void, string>> {
   if (settings.provider === "chatgpt") {
-    const result = await requestChatGptText(body, "応答が空でした");
+    const result = await requestChatGptText(
+      body,
+      t("background.api.emptyResponse")
+    );
     return Result.isFailure(result)
       ? Result.fail(result.error)
       : Result.succeed();

@@ -5,6 +5,7 @@ import {
   isAllowedApiOrigin,
 } from "@/constants/api-endpoints";
 import { API_FETCH_TIMEOUT_MS } from "@/constants/timeouts";
+import { t } from "@/i18n";
 import { FetchTimeoutError } from "@/utils/custom-errors";
 import { toErrorMessage } from "@/utils/errors";
 import { fetchWithTimeout } from "@/utils/fetch-with-timeout";
@@ -89,7 +90,7 @@ function fetchChatCompletionJson(
   return Result.pipe(
     Result.try({
       catch: (error) =>
-        handleFetchError(error, "APIへのリクエストに失敗しました"),
+        handleFetchError(error, t("background.api.requestFailed")),
       try: () => fetchWithTimeout(fetchFn, url, init, API_FETCH_TIMEOUT_MS),
     }),
     Result.andThen(async (response) => {

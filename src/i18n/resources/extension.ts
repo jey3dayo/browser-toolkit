@@ -1,7 +1,10 @@
+import { api } from "@/i18n/resources/api";
+
 export const background = {
   actionExecutor: {
     emptyPrompt: "プロンプトが空です",
   },
+  api,
   contextActions: {
     actionFailedTitle: "{{title}}に失敗しました",
     actionMissing:

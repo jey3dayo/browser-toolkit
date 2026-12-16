@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { ChatCompletionAdapter, ChatRequestBody } from "./adapter";
 import { extractApiErrorMessage } from "./adapter-helpers";
 
@@ -48,7 +49,8 @@ export function createOpenAiCompatibleAdapter(config: {
 
     extractError(json: unknown, status: number): string {
       return (
-        extractApiErrorMessage(json) ?? `${config.label} APIエラー: ${status}`
+        extractApiErrorMessage(json) ??
+        t("background.api.providerError", { provider: config.label, status })
       );
     },
 
