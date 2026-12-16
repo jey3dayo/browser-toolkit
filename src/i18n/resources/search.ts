@@ -32,9 +32,21 @@ export const searchBlocklist = {
     corruptedCount:
       "{{count}}件のルールが読み取れず、検索結果には適用されていません。一覧に表示されるルールは削除するか正しいパターンへ修正してください。一覧に表示されないルールは一括削除で取り除けます。",
     deleteFailed: "削除に失敗しました",
+    hostRequired: "ホストを含むパターンを入力してください",
+    hostWildcardFormat:
+      "ホストのワイルドカードは *.example.com 形式のみ対応しています",
+    invalidSchemeFormat: "スキームを含む形式で解釈できませんでした",
+    pathFormat: "パスは / から始まる形式で入力してください",
     patternRequired: "パターンを入力してください",
+    patternTooLong: "パターンは{{max}}文字以内で入力してください",
+    portUnsupported: "ポート指定は未対応です",
     purgeFailed: "読めないルールの削除に失敗しました",
+    regexUnsupported: "正規表現ルールは v1 未対応です",
     saveFailed: "保存に失敗しました",
+    schemeUnsupported: "スキームは http/https のみ対応しています",
+    tooManyRules: "ルール件数が上限({{max}}件)を超えています",
+    tooManyWildcards: "ワイルドカード(*)は{{max}}個までです",
+    userInfoUnsupported: "ユーザー情報を含むパターンは未対応です",
   },
   info: {
     duplicate: "同じパターンがすでに登録されています",

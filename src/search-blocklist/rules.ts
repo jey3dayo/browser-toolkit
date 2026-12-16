@@ -262,7 +262,9 @@ export function validateSearchBlocklistRules(
 ): Result.Result<SearchBlocklistRule[], string> {
   if (rules.length > SEARCH_BLOCKLIST_RULE_LIMIT) {
     return Result.fail(
-      `ルール件数が上限(${SEARCH_BLOCKLIST_RULE_LIMIT}件)を超えています`
+      t("searchBlocklist.errors.tooManyRules", {
+        max: SEARCH_BLOCKLIST_RULE_LIMIT,
+      })
     );
   }
   return Result.succeed(rules);

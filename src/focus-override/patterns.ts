@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 
 const OPTIONAL_PROTOCOL_REGEX = /^(https?|[*]):\/\//;
 const INVALID_HOST_CHARS_REGEX = /[/?#:]/;
@@ -55,17 +56,15 @@ export function toFocusOverrideMatchPattern(
 ): Result.Result<string, string> {
   const trimmed = pattern.trim();
   if (!trimmed) {
-    return Result.fail("パターンを入力してください");
+    return Result.fail(t("tablePane.errors.patternRequired"));
   }
 
   const withoutProtocol = trimmed.replace(OPTIONAL_PROTOCOL_REGEX, "");
   if (!withoutProtocol) {
-    return Result.fail("ホストを含むパターンを入力してください");
+    return Result.fail(t("tablePane.errors.hostRequired"));
   }
   if (QUERY_OR_HASH_REGEX.test(withoutProtocol)) {
-    return Result.fail(
-      "フォーカス維持はクエリ・ハッシュ付きパターンに未対応です"
-    );
+    return Result.fail(t("tablePane.errors.queryOrHashUnsupported"));
   }
 
   const slashIndex = withoutProtocol.indexOf("/");
@@ -75,12 +74,10 @@ export function toFocusOverrideMatchPattern(
     slashIndex === -1 ? "/*" : withoutProtocol.slice(slashIndex) || "/*";
 
   if (!isSupportedHostPattern(host)) {
-    return Result.fail(
-      "フォーカス維持は example.com または *.example.com 形式のホストに対応しています"
-    );
+    return Result.fail(t("tablePane.errors.hostFormat"));
   }
   if (!path.startsWith("/")) {
-    return Result.fail("パスは / から始まる形式で入力してください");
+    return Result.fail(t("tablePane.errors.pathFormat"));
   }
 
   return Result.succeed(`*://${host}${path}`);

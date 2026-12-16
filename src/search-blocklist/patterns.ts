@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 
 const SEARCH_BLOCKLIST_PATTERN_MAX_LENGTH = 255;
 const SEARCH_BLOCKLIST_PATTERN_MAX_WILDCARDS = 3;
@@ -30,7 +31,7 @@ function splitPattern(
 ): Result.Result<{ scheme: string; host: string; path: string }, string> {
   const schemeSeparatorIndex = pattern.indexOf("://");
   if (schemeSeparatorIndex === -1) {
-    return Result.fail("スキームを含む形式で解釈できませんでした");
+    return Result.fail(t("searchBlocklist.errors.invalidSchemeFormat"));
   }
 
   const scheme = pattern.slice(0, schemeSeparatorIndex);
@@ -46,22 +47,20 @@ function normalizeSearchBlocklistHost(
   host: string
 ): Result.Result<string, string> {
   if (!host) {
-    return Result.fail("ホストを含むパターンを入力してください");
+    return Result.fail(t("searchBlocklist.errors.hostRequired"));
   }
   if (host.includes("@")) {
-    return Result.fail("ユーザー情報を含むパターンは未対応です");
+    return Result.fail(t("searchBlocklist.errors.userInfoUnsupported"));
   }
   if (host.includes(":")) {
-    return Result.fail("ポート指定は未対応です");
+    return Result.fail(t("searchBlocklist.errors.portUnsupported"));
   }
 
   const hostLabels = host.split(".");
   for (const [index, label] of hostLabels.entries()) {
     const isLeadingWildcardLabel = index === 0 && label === "*";
     if (label.includes("*") && !isLeadingWildcardLabel) {
-      return Result.fail(
-        "ホストのワイルドカードは *.example.com 形式のみ対応しています"
-      );
+      return Result.fail(t("searchBlocklist.errors.hostWildcardFormat"));
     }
   }
 
@@ -75,15 +74,17 @@ export function normalizeSearchBlocklistPattern(
 ): Result.Result<string, string> {
   const trimmed = input.trim();
   if (!trimmed) {
-    return Result.fail("パターンを入力してください");
+    return Result.fail(t("searchBlocklist.errors.patternRequired"));
   }
   if (trimmed.length > SEARCH_BLOCKLIST_PATTERN_MAX_LENGTH) {
     return Result.fail(
-      `パターンは${SEARCH_BLOCKLIST_PATTERN_MAX_LENGTH}文字以内で入力してください`
+      t("searchBlocklist.errors.patternTooLong", {
+        max: SEARCH_BLOCKLIST_PATTERN_MAX_LENGTH,
+      })
     );
   }
   if (isRegexLiteral(trimmed)) {
-    return Result.fail("正規表現ルールは v1 未対応です");
+    return Result.fail(t("searchBlocklist.errors.regexUnsupported"));
   }
 
   const hasScheme = trimmed.includes("://");
@@ -96,7 +97,7 @@ export function normalizeSearchBlocklistPattern(
   const { scheme, host, path } = splitResult.value;
 
   if (!ALLOWED_SCHEMES.has(scheme)) {
-    return Result.fail("スキームは http/https のみ対応しています");
+    return Result.fail(t("searchBlocklist.errors.schemeUnsupported"));
   }
   const hostResult = normalizeSearchBlocklistHost(host);
   if (Result.isFailure(hostResult)) {
@@ -104,14 +105,16 @@ export function normalizeSearchBlocklistPattern(
   }
   const normalizedHost = hostResult.value;
   if (!path.startsWith("/")) {
-    return Result.fail("パスは / から始まる形式で入力してください");
+    return Result.fail(t("searchBlocklist.errors.pathFormat"));
   }
 
   const normalizedPattern = `${scheme}://${normalizedHost}${path}`;
   const wildcardCount = (normalizedPattern.match(/\*/g) ?? []).length;
   if (wildcardCount > SEARCH_BLOCKLIST_PATTERN_MAX_WILDCARDS) {
     return Result.fail(
-      `ワイルドカード(*)は${SEARCH_BLOCKLIST_PATTERN_MAX_WILDCARDS}個までです`
+      t("searchBlocklist.errors.tooManyWildcards", {
+        max: SEARCH_BLOCKLIST_PATTERN_MAX_WILDCARDS,
+      })
     );
   }
 
@@ -128,10 +131,10 @@ export function compileSearchBlocklistPattern(
   const { scheme, host, path } = splitResult.value;
 
   if (!ALLOWED_SCHEMES.has(scheme)) {
-    return Result.fail("スキームは http/https のみ対応しています");
+    return Result.fail(t("searchBlocklist.errors.schemeUnsupported"));
   }
   if (!host) {
-    return Result.fail("ホストを含むパターンを入力してください");
+    return Result.fail(t("searchBlocklist.errors.hostRequired"));
   }
 
   const hostWildcard = host.startsWith("*.");
@@ -147,7 +150,7 @@ export function compileSearchBlocklistPattern(
   } else if (scheme === "https") {
     compiledScheme = "https";
   } else {
-    return Result.fail("スキームは http/https のみ対応しています");
+    return Result.fail(t("searchBlocklist.errors.schemeUnsupported"));
   }
 
   return Result.succeed({
