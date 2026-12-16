@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { t as i18nextT } from "@/i18n";
 import type { TranslationKey } from "@/i18n/keys";
-import { t } from "@/i18n/lite";
+import { t, tImageZoom } from "@/i18n/lite";
 import { resources } from "@/i18n/resources";
 import { isRecord } from "@/utils/guards";
 
@@ -28,8 +28,10 @@ function resolvesToStringLeaf(key: string): boolean {
   return typeof node === "string";
 }
 
-function assertIsTranslationKey(key: string): asserts key is TranslationKey {
-  if (!resolvesToStringLeaf(key)) {
+function assertIsImageZoomKey(
+  key: string
+): asserts key is Extract<TranslationKey, `imageZoom.${string}`> {
+  if (!(key.startsWith("imageZoom.") && resolvesToStringLeaf(key))) {
     throw new Error(`"${key}" does not resolve to a resources string leaf`);
   }
 }
@@ -53,15 +55,15 @@ describe("i18n lite resolver", () => {
 
   it("returns the same strings as the i18next-backed t for every imageZoom leaf", () => {
     for (const key of imageZoomKeys) {
-      assertIsTranslationKey(key);
-      expect(t(key)).toBe(i18nextT(key));
+      assertIsImageZoomKey(key);
+      expect(tImageZoom(key)).toBe(i18nextT(key));
     }
   });
 
   it("has no interpolation placeholders in imageZoom strings", () => {
     for (const key of imageZoomKeys) {
-      assertIsTranslationKey(key);
-      expect(t(key)).not.toContain("{{");
+      assertIsImageZoomKey(key);
+      expect(tImageZoom(key)).not.toContain("{{");
     }
   });
 });
