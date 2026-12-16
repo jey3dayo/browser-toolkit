@@ -19,21 +19,13 @@ import {
   describeDisallowedApiEndpoint,
   isAllowedApiOrigin,
 } from "@/constants/api-endpoints";
+import { t } from "@/i18n";
 import type { ChatGptCredentials, ChatGptSignInState } from "@/schemas/chatgpt";
 import { toErrorMessage } from "@/utils/errors";
 import { fetchWithTimeout } from "@/utils/fetch-with-timeout";
 
 const ACCESS_TOKEN_SKEW_MS = 60_000;
 const REVOKE_BACKOFF_MS = [300, 900];
-
-const SESSION_EXPIRED_MESSAGE =
-  "ChatGPT のセッションが切れました。設定画面から再度サインインしてください";
-const ACCOUNT_MISMATCH_MESSAGE =
-  "前回と別の ChatGPT アカウントが選ばれました。もう一度サインインすると、このアカウント用に新しく登録します";
-const CODE_EXPIRED_MESSAGE =
-  "サインインの有効期限が切れました。もう一度サインインしてください";
-const PLAN_REQUIRED_MESSAGE =
-  "このアカウントでは ChatGPT プランを利用できません（Plus / Pro が必要です）";
 
 type FormResponse = { status: number; json: unknown };
 
@@ -64,7 +56,9 @@ async function postForm(
     }
     return Result.succeed({ json, status: response.status });
   } catch (error) {
-    return Result.fail(toErrorMessage(error, "ChatGPT への接続に失敗しました"));
+    return Result.fail(
+      toErrorMessage(error, t("chatgptAuth.connectionFailed"))
+    );
   }
 }
 
@@ -102,7 +96,7 @@ async function requestChatGptTokens(
       if (pending.clientId === null) {
         await keepIssuedClientId(clientId, startGeneration);
       }
-      return Result.fail(CODE_EXPIRED_MESSAGE);
+      return Result.fail(t("chatgptAuth.codeExpired"));
     }
     return Result.fail(tokens.error.message);
   }
@@ -131,13 +125,10 @@ async function verifyChatGptTokenSet(
 ): Promise<Result.Result<TokenVerification, string>> {
   const grant = { clientId, refreshToken: tokenSet.refreshToken };
   if (tokenSet.scope === null || !hasChatGptPlanScope(tokenSet.scope)) {
-    return await rejectAndRevoke(grant, PLAN_REQUIRED_MESSAGE);
+    return await rejectAndRevoke(grant, t("chatgptAuth.planRequired"));
   }
   if (tokenSet.idToken === null) {
-    return await rejectAndRevoke(
-      grant,
-      "ChatGPT のトークン応答に ID トークンが含まれていません"
-    );
+    return await rejectAndRevoke(grant, t("chatgptAuth.missingIdToken"));
   }
 
   const now = Date.now();
@@ -220,7 +211,7 @@ export async function exchangeAuthorizationCode(
   if (persisted.kind === "cancelled") {
     return Result.succeed({ kind: "cancelled" });
   }
-  return Result.fail(ACCOUNT_MISMATCH_MESSAGE);
+  return Result.fail(t("chatgptAuth.accountMismatch"));
 }
 
 export function isFresh(credentials: ChatGptCredentials): boolean {
@@ -246,7 +237,7 @@ export async function refreshCredentials(
   if (Result.isFailure(tokens)) {
     if (tokens.error.requiresReauth) {
       await storageLocalRemove("chatgptCredentials");
-      return Result.fail(SESSION_EXPIRED_MESSAGE);
+      return Result.fail(t("chatgptAuth.sessionExpired"));
     }
     return Result.fail(tokens.error.message);
   }
@@ -259,7 +250,7 @@ export async function refreshCredentials(
       refreshToken: tokenSet.refreshToken,
     });
     await storageLocalRemove("chatgptCredentials");
-    return Result.fail(PLAN_REQUIRED_MESSAGE);
+    return Result.fail(t("chatgptAuth.planRequired"));
   }
   const renewed: ChatGptCredentials = {
     ...credentials,
