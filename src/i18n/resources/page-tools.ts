@@ -47,7 +47,13 @@ export const tablePane = {
   errors: {
     addFailed: "追加に失敗しました",
     deleteFailed: "削除に失敗しました",
+    hostFormat:
+      "フォーカス維持は example.com または *.example.com 形式のホストに対応しています",
+    hostRequired: "ホストを含むパターンを入力してください",
+    pathFormat: "パスは / から始まる形式で入力してください",
     patternRequired: "パターンを入力してください",
+    queryOrHashUnsupported:
+      "フォーカス維持はクエリ・ハッシュ付きパターンに未対応です",
     reloadTabMissing: "再読み込みできるタブが見つかりません",
     saveFailed: "保存に失敗しました",
   },
