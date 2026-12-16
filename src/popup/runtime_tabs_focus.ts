@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 import type {
   FocusOverrideDiagnosticSnapshot,
   PopupRuntime,
@@ -25,14 +26,12 @@ export function createFocusOverrideTabs(
     tabId
   ) => {
     if (!hasChromeApi(isExtensionPage, "scripting")) {
-      return Result.fail(
-        "拡張機能として開いてください（chrome-extension://...）"
-      );
+      return Result.fail(t("popup.runtime.extensionRequired"));
     }
 
     return await Result.try({
       catch: (error) =>
-        toErrorMessage(error, "フォーカス維持の診断に失敗しました"),
+        toErrorMessage(error, t("tablePane.diagnostic.descriptions.failed")),
       try: async () => {
         const injected = await chrome.scripting.executeScript<
           [],
@@ -53,7 +52,7 @@ export function createFocusOverrideTabs(
 
         const snapshot = injected.at(0)?.result;
         if (!snapshot) {
-          throw new Error("診断結果を取得できませんでした");
+          throw new Error(t("popup.runtime.diagnosticMissing"));
         }
         return snapshot;
       },

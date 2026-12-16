@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
 import { hasChromeApi, wrapChromeApi } from "@/popup/runtime_chrome";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
@@ -178,27 +179,27 @@ export function createPopupStorage(
   return {
     storageLocalGet: createStorageGetter<LocalStorageData>({
       area: "local",
-      errorMessage: "ローカルストレージの読み込みに失敗しました",
+      errorMessage: t("popup.runtime.localReadFailed"),
       isExtensionPage,
     }),
     storageLocalRemove: createStorageRemover({
       area: "local",
-      errorMessage: "ローカルストレージの削除に失敗しました",
+      errorMessage: t("popup.runtime.localRemoveFailed"),
       isExtensionPage,
     }),
     storageLocalSet: createStorageSetter<LocalStorageData>({
       area: "local",
-      errorMessage: "ローカルストレージの保存に失敗しました",
+      errorMessage: t("popup.runtime.localSaveFailed"),
       isExtensionPage,
     }),
     storageSyncGet: createStorageGetter<SyncStorageData>({
       area: "sync",
-      errorMessage: "同期ストレージの読み込みに失敗しました",
+      errorMessage: t("popup.runtime.syncReadFailed"),
       isExtensionPage,
     }),
     storageSyncSet: createStorageSetter<SyncStorageData>({
       area: "sync",
-      errorMessage: "同期ストレージの保存に失敗しました",
+      errorMessage: t("popup.runtime.syncSaveFailed"),
       isExtensionPage,
     }),
   };
