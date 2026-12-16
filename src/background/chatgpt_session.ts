@@ -91,7 +91,7 @@ async function openSignInTab(): Promise<Result.Result<void, string>> {
   const tab = await chrome.tabs.create({ url: "about:blank" });
   const tabId = tab.id;
   if (tabId === undefined) {
-    return Result.fail("サインイン用のタブを開けませんでした");
+    return Result.fail(t("chatgptAuth.openTabFailed"));
   }
   await writeSignInState({
     clientId,
@@ -107,7 +107,7 @@ async function openSignInTab(): Promise<Result.Result<void, string>> {
     await clearSignInState();
     await closeSignInTab(tabId);
     return Result.fail(
-      toErrorMessage(error, "サインイン画面へ移動できませんでした")
+      toErrorMessage(error, t("chatgptAuth.navigationFailed"))
     );
   }
   return Result.succeed();
@@ -122,9 +122,7 @@ async function startOrFocusSignIn(): Promise<Result.Result<void, string>> {
     }
     return await openSignInTab();
   } catch (error) {
-    return Result.fail(
-      toErrorMessage(error, "サインインを開始できませんでした")
-    );
+    return Result.fail(toErrorMessage(error, t("chatgptAuth.startFailed")));
   }
 }
 
@@ -168,7 +166,9 @@ async function completeSignIn(
   try {
     outcome = await exchangeAuthorizationCode(pending, url, startGeneration);
   } catch (error) {
-    outcome = Result.fail(toErrorMessage(error, "サインインに失敗しました"));
+    outcome = Result.fail(
+      toErrorMessage(error, t("settings.chatgpt.errors.failedFallback"))
+    );
   }
 
   if (Result.isSuccess(outcome)) {
@@ -244,9 +244,7 @@ export function getChatGptAccessToken(options?: {
       }
       return await refreshCredentials(credentials);
     } catch (error) {
-      return Result.fail(
-        toErrorMessage(error, "ChatGPT のトークン更新に失敗しました")
-      );
+      return Result.fail(toErrorMessage(error, t("chatgptAuth.refreshFailed")));
     }
   });
 }
@@ -269,6 +267,6 @@ export async function signOutChatGpt(): Promise<
       revokeConfirmed: await revokeRefreshToken(credentials),
     });
   } catch (error) {
-    return Result.fail(toErrorMessage(error, "サインアウトに失敗しました"));
+    return Result.fail(toErrorMessage(error, t("chatgptAuth.signOutFailed")));
   }
 }

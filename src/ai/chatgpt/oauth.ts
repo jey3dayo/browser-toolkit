@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 import { isRecord } from "@/utils/guards";
 
 const CHATGPT_AUTHORIZE_URL = "https://auth.openai.com/api/accounts/authorize";
@@ -90,42 +91,36 @@ export function parseChatGptCallback(
   try {
     params = new URL(url).searchParams;
   } catch {
-    return Result.fail("サインインの応答URLを解釈できませんでした");
+    return Result.fail(t("chatgptAuth.invalidCallbackUrl"));
   }
 
   if (params.get("state") !== expected.state) {
-    return Result.fail(
-      "サインインの state が一致しません。もう一度サインインしてください"
-    );
+    return Result.fail(t("chatgptAuth.stateMismatch"));
   }
 
   const error = params.get("error");
   if (error) {
     if (error === "access_denied") {
-      return Result.fail(
-        "ChatGPT プランの利用が許可されませんでした。サインインをやり直してください"
-      );
+      return Result.fail(t("chatgptAuth.planDenied"));
     }
     return Result.fail(params.get("error_description") || error);
   }
 
   const code = params.get("code");
   if (!code) {
-    return Result.fail("サインインの応答に認可コードが含まれていません");
+    return Result.fail(t("chatgptAuth.missingCode"));
   }
 
   const callbackClientId = params.get("client_id");
   if (expected.clientId !== null) {
     if (callbackClientId && callbackClientId !== expected.clientId) {
-      return Result.fail(
-        "サインインの応答が別のクライアント登録のものでした。もう一度サインインしてください"
-      );
+      return Result.fail(t("chatgptAuth.clientMismatch"));
     }
     return Result.succeed({ clientId: expected.clientId, code });
   }
 
   if (!callbackClientId || callbackClientId === DYNAMIC_CLIENT_ID) {
-    return Result.fail("サインインの応答にクライアント登録が含まれていません");
+    return Result.fail(t("chatgptAuth.missingClient"));
   }
   return Result.succeed({ clientId: callbackClientId, code });
 }
@@ -153,7 +148,7 @@ export function parseChatGptTokenResponse(
   if (status < 200 || status >= 300) {
     const code = readNonEmptyString(record, "error") ?? `http_${status}`;
     const description = readNonEmptyString(record, "error_description");
-    const base = `ChatGPT のトークン取得に失敗しました (${code})`;
+    const base = t("chatgptAuth.tokenRequestFailed", { code });
     return Result.fail({
       code,
       message: description ? `${base}: ${description}` : base,
@@ -173,7 +168,7 @@ export function parseChatGptTokenResponse(
   ) {
     return Result.fail({
       code: "invalid_token_response",
-      message: "ChatGPT のトークン応答の形式が不正です",
+      message: t("chatgptAuth.invalidTokenResponse"),
       requiresReauth: false,
     });
   }
@@ -240,11 +235,11 @@ export function validateChatGptIdToken(
   // 署名検証は省略: OIDC Core 1.0 §3.1.3.7 により、token endpoint から TLS で直接受け取った ID トークンは TLS による検証で代替できる
   const payload = decodeJwtPayload(jwt);
   if (payload === null) {
-    return Result.fail("ID トークンの形式が不正です");
+    return Result.fail(t("chatgptAuth.invalidIdToken"));
   }
 
   if (payload.iss !== CHATGPT_ISSUER) {
-    return Result.fail("ID トークンの発行元が一致しません");
+    return Result.fail(t("chatgptAuth.issuerMismatch"));
   }
 
   const { aud } = payload;
@@ -252,21 +247,21 @@ export function validateChatGptIdToken(
     ? aud.includes(expected.clientId)
     : aud === expected.clientId;
   if (!audienceMatches) {
-    return Result.fail("ID トークンの対象クライアントが一致しません");
+    return Result.fail(t("chatgptAuth.audienceMismatch"));
   }
 
   const { exp } = payload;
   if (typeof exp !== "number" || exp * 1000 <= expected.nowMs) {
-    return Result.fail("ID トークンの有効期限が切れています");
+    return Result.fail(t("chatgptAuth.idTokenExpired"));
   }
 
   if (payload.nonce !== expected.nonce) {
-    return Result.fail("ID トークンの nonce が一致しません");
+    return Result.fail(t("chatgptAuth.nonceMismatch"));
   }
 
   const subject = readNonEmptyString(payload, "sub");
   if (subject === null) {
-    return Result.fail("ID トークンにユーザー識別子が含まれていません");
+    return Result.fail(t("chatgptAuth.missingUserId"));
   }
 
   return Result.succeed({ email: readString(payload, "email"), subject });

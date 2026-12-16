@@ -10,6 +10,7 @@ import type {
   ChatGptSignOutRequest,
   RuntimeSendResponse,
 } from "@/background/runtime_types";
+import { t } from "@/i18n";
 import { debugLog } from "@/utils/debug_log";
 
 async function failChatGptRequest(
@@ -41,7 +42,7 @@ function handleChatGptAuthStateRequest(
       failChatGptRequest(
         "chatgptAuthState",
         error,
-        "ChatGPT のサインイン状態を取得できませんでした",
+        t("chatgptAuth.readStateFailed"),
         sendResponse
       )
     );
@@ -64,7 +65,7 @@ function handleChatGptSignInRequest(
       failChatGptRequest(
         "chatgptSignIn",
         error,
-        "サインインを開始できませんでした",
+        t("chatgptAuth.startFailed"),
         sendResponse
       )
     );
@@ -83,7 +84,7 @@ function handleChatGptSignOutRequest(
       failChatGptRequest(
         "chatgptSignOut",
         error,
-        "サインアウトに失敗しました",
+        t("chatgptAuth.signOutFailed"),
         sendResponse
       )
     );

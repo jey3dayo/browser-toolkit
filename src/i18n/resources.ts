@@ -1,3 +1,4 @@
+import { chatgptAuth } from "@/i18n/resources/chatgpt";
 import {
   actions,
   calendarPane,
@@ -39,6 +40,7 @@ export const resources = {
       actions,
       background,
       calendarPane,
+      chatgptAuth,
       clipboard,
       common,
       content,
