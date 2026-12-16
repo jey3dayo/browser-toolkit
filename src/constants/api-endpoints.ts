@@ -1,3 +1,5 @@
+import { t } from "@/i18n";
+
 export const NOTION_API_ORIGIN = "https://api.notion.com";
 
 export const ALLOWED_API_ORIGINS = [
@@ -20,6 +22,8 @@ export function isAllowedApiOrigin(url: string): boolean {
 }
 
 export function describeDisallowedApiEndpoint(url: string): string {
-  const origin = URL.canParse(url) ? new URL(url).origin : "不正なURL";
-  return `セキュリティエラー: 許可されていないAPIエンドポイント (${origin})`;
+  const origin = URL.canParse(url)
+    ? new URL(url).origin
+    : t("background.api.invalidUrl");
+  return t("background.api.disallowedEndpoint", { origin });
 }

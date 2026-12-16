@@ -3,6 +3,7 @@ import type { ChatRequestBody } from "@/ai/adapter";
 import { CHATGPT_RESOURCE, CHATGPT_USAGE_URL } from "@/ai/chatgpt/oauth";
 import { isAllowedApiOrigin } from "@/constants/api-endpoints";
 import { API_FETCH_TIMEOUT_MS } from "@/constants/timeouts";
+import { t } from "@/i18n";
 import { isRecord } from "@/utils/guards";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
@@ -48,7 +49,10 @@ function readString(record: Record<string, unknown>, key: string) {
 }
 
 function parseErrorBody(status: number, text: string): ChatGptResponsesError {
-  const fallback = `OpenAI APIエラー: ${status}`;
+  const fallback = t("background.api.providerError", {
+    provider: "OpenAI",
+    status,
+  });
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -259,13 +263,13 @@ async function readUntilCompleted(
     return Result.succeed();
   }
   if (done) {
-    return plainFailure("応答が途中で終了しました");
+    return plainFailure(t("background.api.incompleteResponse"));
   }
   return readUntilCompleted(state);
 }
 
 function timeoutFailure(): Result.Result<never, ChatGptResponsesError> {
-  return plainFailure("ChatGPT への接続がタイムアウトしました", "timeout");
+  return plainFailure(t("background.api.connectionTimeout"), "timeout");
 }
 
 export function fetchChatGptResponsesText(
@@ -279,7 +283,7 @@ export function fetchChatGptResponsesText(
   if (!isAllowedApiOrigin(url)) {
     return Promise.resolve(
       plainFailure(
-        `セキュリティエラー: 許可されていないAPIエンドポイント (${new URL(url).origin})`
+        t("background.api.disallowedEndpoint", { origin: new URL(url).origin })
       )
     );
   }
@@ -301,7 +305,7 @@ export function fetchChatGptResponsesText(
       return plainFailure(
         error instanceof Error && error.message
           ? error.message
-          : "APIへのリクエストに失敗しました"
+          : t("background.api.requestFailed")
       );
     })
     .finally(guard.clear);
@@ -357,26 +361,28 @@ export function formatChatGptResponsesError(
 ): string {
   switch (error.code) {
     case "subscription_sharing_usage_limit_exceeded":
-      return `ChatGPT プランの利用上限に達しました。${CHATGPT_USAGE_URL} で利用状況を確認してください`;
+      return t("background.api.usageLimit", { url: CHATGPT_USAGE_URL });
     case "subscription_sharing_user_not_eligible":
-      return "このアカウントまたはワークスペースでは ChatGPT プランを利用できません";
+      return t("background.api.ineligible");
     case "subscription_sharing_usage_unavailable":
     case "subscription_sharing_user_unavailable":
-      return "ChatGPT プランを一時的に利用できません。時間をおいて再試行してください";
+      return t("background.api.unavailable");
     case "subscription_sharing_unsupported_capability":
-      return `未対応のモデルまたは機能です: ${error.message}`;
+      return t("background.api.unsupportedCapability", {
+        message: error.message,
+      });
     case "subscription_sharing_invalid_user":
-      return "ChatGPT の再サインインが必要です";
+      return t("background.api.reauthRequired");
     case "timeout":
-      return "ChatGPT への接続がタイムアウトしました。時間をおいて再試行してください";
+      return t("background.api.retryAfterTimeout");
     default:
       break;
   }
   if (error.status === 401) {
-    return "ChatGPT の再サインインが必要です";
+    return t("background.api.reauthRequired");
   }
   if (error.status === 503) {
-    return "ChatGPT プランを一時的に利用できません。時間をおいて再試行してください";
+    return t("background.api.unavailable");
   }
   return error.message;
 }
