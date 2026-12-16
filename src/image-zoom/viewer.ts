@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { t } from "@/i18n/lite";
+import { tImageZoom as t } from "@/i18n/lite";
 import { requestImageDownload } from "@/image-zoom/download-request";
 import { ensureViewerShadowMount } from "@/image-zoom/mount";
 import {
