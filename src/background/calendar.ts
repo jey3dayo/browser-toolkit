@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { t } from "@/i18n";
 import type {
   CalendarRegistrationTarget,
   ExtractedEvent,
@@ -114,14 +115,20 @@ export function normalizeEvent(event: ExtractedEvent): ExtractedEvent {
 
 function formatEventText(event: ExtractedEvent): string {
   const lines: string[] = [];
-  lines.push(`タイトル: ${event.title}`);
-  lines.push(`日時: ${event.start}${event.end ? ` 〜 ${event.end}` : ""}`);
+  lines.push(t("calendarPane.artifacts.title", { title: event.title }));
+  lines.push(
+    t("calendarPane.artifacts.time", {
+      time: event.end ? `${event.start} 〜 ${event.end}` : event.start,
+    })
+  );
   if (event.location) {
-    lines.push(`場所: ${event.location}`);
+    lines.push(
+      t("calendarPane.artifacts.location", { location: event.location })
+    );
   }
   if (event.description) {
     lines.push("");
-    lines.push("概要:");
+    lines.push(t("calendarPane.artifacts.description"));
     lines.push(event.description);
   }
   return lines.join("\n");
@@ -130,7 +137,7 @@ function formatEventText(event: ExtractedEvent): string {
 export function buildGoogleCalendarUrlFailureMessage(
   event: ExtractedEvent
 ): string {
-  return `日時の解析に失敗しました（Googleカレンダーリンクを生成できません）\nstart: ${event.start}${
+  return `${t("calendarPane.artifacts.invalidDate")}\nstart: ${event.start}${
     event.end ? `\nend: ${event.end}` : ""
   }`;
 }
@@ -158,7 +165,7 @@ export function buildCalendarArtifacts(
     if (icsText) {
       ics = icsText;
     } else {
-      errors.push(".ics の生成に失敗しました");
+      errors.push(t("calendarPane.artifacts.icsFailed"));
     }
   }
 
