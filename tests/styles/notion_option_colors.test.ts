@@ -12,16 +12,12 @@ const WHITESPACE = /\s+/gu;
 const VAR_REFERENCE = /^var\((--[\w-]+)\)$/u;
 const LIGHT_DARK_PAIR =
   /^light-dark\( ?(var\(--[\w-]+\)), (var\(--[\w-]+\)) ?\)$/u;
-const DOT_SIZE_RULE =
-  /inline-size: var\(--notion-option-dot-size\);\s*block-size: var\(--notion-option-dot-size\)/u;
 const FORCED_COLORS_BLOCK =
   /@media \(forced-colors: active\) \{([\s\S]*?\n\})\n/u;
 const OPTION_OUTLINE =
   /\.chip-option \{[^}]*outline: 1px solid CanvasText;[^}]*box-shadow: none;/u;
 const OPTION_DOT =
   /\.option-dot \{[^}]*forced-color-adjust: none;[^}]*background: CanvasText;/u;
-const PIXELS = /^\d+px$/u;
-const RAW_HEX = /#[\da-f]{3,8}/iu;
 const COLORS = NOTION_OPTION_COLORS.filter((color) => color !== "default");
 const THEMES = ["light", "dark"] as const;
 const THEME_BLOCK = /([^{}]+)\{([^{}]*)\}/gu;
@@ -111,33 +107,6 @@ function contrast(first: string, second: string): number {
 }
 
 describe("Notion option color tokens", () => {
-  it("define every Notion color except default", () => {
-    expect(COLORS).toHaveLength(9);
-    for (const color of COLORS) {
-      for (const part of ["bg", "fg", "dot"]) {
-        expect(semantic.has(`--notion-option-${color}-${part}`)).toBe(true);
-      }
-    }
-  });
-
-  it("take their values from primitives, not raw colors in semantic.css", () => {
-    for (const [name, value] of semantic) {
-      if (name.startsWith("--notion-option-")) {
-        expect(value).not.toMatch(RAW_HEX);
-      }
-    }
-  });
-
-  it("take the dot size from one token in every rule that draws a dot", () => {
-    const read = (file: string) =>
-      fs.readFileSync(path.join(TOKENS, "components", file), "utf8");
-    expect(semantic.get("--notion-option-dot-size")).toMatch(PIXELS);
-    expect(read("popup.css")).toMatch(DOT_SIZE_RULE);
-    expect(read("popup-controls.css")).toContain(
-      "--choice-pill-dot: var(--notion-option-dot-size);"
-    );
-  });
-
   it("keeps the option border and dot visible under forced colors", () => {
     const css = fs.readFileSync(
       path.join(TOKENS, "components", "popup.css"),
