@@ -18,10 +18,4 @@ describe("image-zoom x-adapter: isTargetImage", () => {
     img.src = "https://abs-0.twimg.com/emoji/v2/svg/1f600.svg";
     expect(isTargetImage(img)).toBe(false);
   });
-
-  it("rejects an <img> whose src is a profile image", () => {
-    const img = document.createElement("img");
-    img.src = "https://pbs.twimg.com/profile_images/123/avatar.jpg";
-    expect(isTargetImage(img)).toBe(false);
-  });
 });

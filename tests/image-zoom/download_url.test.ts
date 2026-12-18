@@ -77,6 +77,17 @@ describe("image-zoom download-url: validateTwimgMediaUrl (rejected)", () => {
     expectRejected("https://pbs.twimg.com/media/AbCdEfGh?format=svg");
   });
 
+  it.each(["%E0%A4%A", "", ".jpg", "AbCd.svg"])(
+    "rejects an unusable media path suffix (%j)",
+    (suffix) => {
+      expect(
+        Result.isFailure(
+          validateTwimgMediaUrl(`https://pbs.twimg.com/media/${suffix}`)
+        )
+      ).toBe(true);
+    }
+  );
+
   it("rejects a malformed URL", () => {
     expectRejected("not a url");
   });

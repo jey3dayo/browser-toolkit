@@ -120,6 +120,58 @@ describe("utils/debug_log", () => {
     expect(consoleOutput).toContain('"b":"[REDACTED]"');
   });
 
+  it("keeps recent debug entries when the log is full", async () => {
+    const stored = Array.from({ length: 1000 }, (_, index) => ({
+      message: `previous entry ${index}`,
+    }));
+    const retained = stored.slice(1);
+    const set = vi.fn((_data: unknown, callback: () => void) => callback());
+    vi.stubGlobal("chrome", {
+      storage: {
+        local: {
+          get: vi.fn((_keys: unknown, callback: (value: unknown) => void) =>
+            callback({ debugLogs: stored })
+          ),
+          set,
+        },
+      },
+    });
+    try {
+      await debugLog("test", "latest entry", undefined, "debug", () => true);
+
+      expect(set.mock.calls[0]?.[0]).toEqual({
+        debugLogs: [
+          ...retained,
+          expect.objectContaining({ message: "latest entry" }),
+        ],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("redacts credentials and preserves useful data in a circular array", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const details: unknown[] = [
+      {
+        apiKey: "fixture-key",
+        authorization: "fixture-auth",
+        password: "fixture-password",
+        secret: "fixture-secret",
+      },
+      "request failed",
+    ];
+    details.push(details);
+
+    await debugLog("test", "operation failed", details, "error");
+
+    const output = consoleError.mock.calls[0]?.[0];
+    expect(output).toContain("request failed");
+    expect(output).not.toContain("fixture-");
+  });
+
   it("機微でないフィールドはそのまま残る", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")

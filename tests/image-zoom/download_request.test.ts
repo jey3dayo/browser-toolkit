@@ -2,6 +2,8 @@ import { Result } from "@praha/byethrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestImageDownload } from "@/image-zoom/download-request";
 
+const NON_BLANK_TEXT = /\S/u;
+
 describe("image-zoom download-request: requestImageDownload", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -34,6 +36,24 @@ describe("image-zoom download-request: requestImageDownload", () => {
     if (Result.isFailure(result)) {
       expect(result.error).toBe("boom");
     }
+  });
+
+  it.each([
+    { reason: "missing response", response: undefined },
+    { reason: "unknown result type", response: { type: "Pending" } },
+    { reason: "unusable error", response: { error: 42, type: "Failure" } },
+  ])("returns a displayable failure for $reason", async ({ response }) => {
+    vi.stubGlobal("chrome", {
+      runtime: { sendMessage: vi.fn().mockResolvedValue(response) },
+    });
+
+    const result = await requestImageDownload(
+      "https://pbs.twimg.com/media/AbCd.jpg"
+    );
+    expect(result).toMatchObject({
+      error: expect.stringMatching(NON_BLANK_TEXT),
+      type: "Failure",
+    });
   });
 
   it("fails when chrome.runtime.sendMessage throws", async () => {

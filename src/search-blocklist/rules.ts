@@ -12,7 +12,6 @@ export type { CompiledSearchBlocklistPattern } from "./patterns";
 // biome-ignore lint/performance/noBarrelFile: Preserve the existing rules import path for pattern matching.
 export {
   compileSearchBlocklistPattern,
-  matchesCompiledSearchBlocklistPattern,
   matchesCompiledSearchBlocklistSchemeAndPath,
   matchesSearchBlocklistPattern,
   normalizeSearchBlocklistPattern,

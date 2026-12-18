@@ -19,6 +19,15 @@ describe("Storage Quota Management", () => {
   });
 
   describe("checkStorageQuota", () => {
+    it("allows a UTF-8 value at the byte limit and rejects an additional character", () => {
+      const text = "あ".repeat((QUOTA_BYTES_PER_ITEM - 2) / 3);
+      expect(checkStorageQuota({ text }).ok).toBe(true);
+      expect(checkStorageQuota({ text: `${text}a` })).toMatchObject({
+        key: "text",
+        ok: false,
+      });
+    });
+
     it("should return ok:true for small data", () => {
       const items = { key1: "small value" };
       const result = checkStorageQuota(items);

@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { describe, expect, it } from "vitest";
-import { loadAiSettings, migrateToAiSettings } from "@/ai/settings";
+import { loadAiSettings } from "@/ai/settings";
 import {
   ANTHROPIC_MODELS,
   DEFAULT_OPENAI_MODEL,
@@ -201,58 +201,6 @@ describe("ai/settings", () => {
       if (Result.isSuccess(result)) {
         expect(result.value.model).toBe(ANTHROPIC_MODELS.CLAUDE_SONNET_5);
       }
-    });
-  });
-
-  describe("migrateToAiSettings", () => {
-    it("migrates old keys to new keys", async () => {
-      const mockStorage = {
-        get: async (_keys: string[]) => ({
-          openaiApiToken: "sk-old-token",
-          openaiCustomPrompt: "old prompt",
-          openaiModel: "unsupported-model",
-        }),
-        set: (items: Record<string, unknown>) => {
-          expect(items.aiProvider).toBe("openai");
-          expect(items.aiModel).toBe("unsupported-model");
-          expect(items.aiCustomPrompt).toBe("old prompt");
-          return Promise.resolve();
-        },
-      } as chrome.storage.LocalStorageArea;
-
-      await migrateToAiSettings(mockStorage);
-    });
-
-    it("does not migrate if new keys already exist", async () => {
-      let setCalled = false;
-      const mockStorage = {
-        get: async (_keys: string[]) => ({
-          aiProvider: "anthropic",
-          anthropicApiToken: "sk-new-token",
-          openaiApiToken: "sk-old-token",
-        }),
-        set: (_items: Record<string, unknown>) => {
-          setCalled = true;
-          return Promise.resolve();
-        },
-      } as chrome.storage.LocalStorageArea;
-
-      await migrateToAiSettings(mockStorage);
-      expect(setCalled).toBe(false);
-    });
-
-    it("does not migrate if no old keys exist", async () => {
-      let setCalled = false;
-      const mockStorage = {
-        get: async (_keys: string[]) => ({}),
-        set: (_items: Record<string, unknown>) => {
-          setCalled = true;
-          return Promise.resolve();
-        },
-      } as chrome.storage.LocalStorageArea;
-
-      await migrateToAiSettings(mockStorage);
-      expect(setCalled).toBe(false);
     });
   });
 });

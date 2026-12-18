@@ -34,6 +34,10 @@ describe("shouldHideRow", () => {
       expect(shouldHideRow("−", parseNumericValue)).toBe(true);
     });
 
+    it("em dash だけで欠損値を表す行を非表示にする", () => {
+      expect(shouldHideRow(" — ", parseNumericValue)).toBe(true);
+    });
+
     it("前後の空白を含むハイフンを非表示対象とする", () => {
       expect(shouldHideRow("  -  ", parseNumericValue)).toBe(true);
     });

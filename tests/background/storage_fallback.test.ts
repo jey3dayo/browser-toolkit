@@ -103,6 +103,21 @@ describe("storage fallback cleanup", () => {
     vi.clearAllMocks();
   });
 
+  it("reads an oversized setting back from local storage instead of returning its stale sync value", async () => {
+    const data = "あ".repeat(3000);
+    syncStorage.set("linkFormat", "previous value");
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await storageSyncSet({ linkFormat: data });
+      expect(syncStorage.get("linkFormat")).toBe("previous value");
+      await expect(storageSyncGet(["linkFormat"])).resolves.toEqual({
+        linkFormat: data,
+      });
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
   it("should stop shadowing sync values after fallback key is synced again", async () => {
     localStorage.set(FALLBACK_KEYS_MARKER, ["linkFormat"]);
     localStorage.set("linkFormat", "stale-local");

@@ -6,6 +6,8 @@ import {
   storageSyncGet,
 } from "@/storage/helpers";
 
+const NON_BLANK_TEXT = /\S/u;
+
 type StorageArea = {
   get: ReturnType<typeof vi.fn>;
   set: ReturnType<typeof vi.fn>;
@@ -71,6 +73,34 @@ describe("storage helpers", () => {
       expect(await storageLocalSet({ theme: "dark" })).toEqual(
         Result.fail({ type: "unavailable" })
       );
+    });
+  });
+
+  it("詳細のない同期読み取り障害を診断可能な失敗として返す", async () => {
+    vi.stubGlobal("chrome", {
+      runtime: { lastError: {} },
+      storage: { sync: createArea({ linkFormat: "html" }) },
+    });
+    const result = await storageSyncGet(["linkFormat"]);
+    expect(result).toMatchObject({
+      error: {
+        message: expect.stringMatching(NON_BLANK_TEXT),
+        type: "runtime-error",
+      },
+      type: "Failure",
+    });
+  });
+
+  it("ローカル保存の失敗理由を呼び出し側に伝える", async () => {
+    const message = "Storage unavailable";
+    vi.stubGlobal("chrome", {
+      runtime: { lastError: { message } },
+      storage: { local: createArea({}) },
+    });
+    const result = await storageLocalSet({ theme: "dark" });
+    expect(result).toMatchObject({
+      error: { message, type: "runtime-error" },
+      type: "Failure",
     });
   });
 
