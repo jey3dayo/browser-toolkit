@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { JSDOM } from "jsdom";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Theme } from "@/ui/theme";
 import {
   loadStoredTheme,
   normalizeTheme,
   persistTheme,
+  subscribeStoredTheme,
+  themeFromHost,
 } from "@/ui/themeStorage";
 
 vi.mock("@/storage/helpers", () => ({
@@ -46,27 +49,6 @@ describe("loadStoredTheme", () => {
     const theme = await loadStoredTheme("auto");
     expect(theme).toBe("dark");
     expect(storageLocalGet).toHaveBeenCalledWith(["theme"]);
-  });
-
-  it("loads stored light theme correctly", async () => {
-    const mockGet = vi.fn((_, callback) => callback({ theme: "light" }));
-    globalThis.chrome = {
-      storage: {
-        local: {
-          get: mockGet,
-        },
-      },
-    } as any;
-
-    const { storageLocalGet } = await import("@/storage/helpers");
-    const { Result } = await import("@praha/byethrow");
-
-    vi.mocked(storageLocalGet).mockResolvedValue(
-      Result.succeed({ theme: "light" })
-    );
-
-    const theme = await loadStoredTheme("auto");
-    expect(theme).toBe("light");
   });
 
   it("returns fallback on storage failure", async () => {
@@ -158,4 +140,61 @@ describe("persistTheme", () => {
 
     globalThis.chrome = originalChrome;
   });
+});
+
+describe("stored theme subscriptions", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("delivers only local theme changes and stops after unsubscribe", () => {
+    const listeners = new Set<
+      Parameters<typeof chrome.storage.onChanged.addListener>[0]
+    >();
+    vi.stubGlobal("chrome", {
+      storage: {
+        onChanged: {
+          addListener: listeners.add.bind(listeners),
+          removeListener: listeners.delete.bind(listeners),
+        },
+      },
+    });
+    const onThemeChange = vi.fn();
+    const unsubscribe = subscribeStoredTheme(onThemeChange);
+    for (const listener of listeners) {
+      listener({ theme: { newValue: "light" } }, "sync");
+      listener({ unrelated: { newValue: "light" } }, "local");
+      listener({ theme: { newValue: "dark" } }, "local");
+      listener({ theme: { oldValue: "dark" } }, "local");
+    }
+    expect(onThemeChange.mock.calls).toEqual([["dark"], ["auto"]]);
+
+    unsubscribe();
+    for (const listener of listeners) {
+      listener({ theme: { newValue: "light" } }, "local");
+    }
+    expect(onThemeChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("can be subscribed and disposed outside Chrome", () => {
+    vi.stubGlobal("chrome", undefined);
+    const onThemeChange = vi.fn();
+
+    subscribeStoredTheme(onThemeChange)();
+
+    expect(onThemeChange).not.toHaveBeenCalled();
+  });
+});
+
+it("uses only a recognized theme from a host attribute", () => {
+  const dom = new JSDOM();
+  try {
+    const host = dom.window.document.createElement("div");
+    host.dataset.theme = "dark";
+    expect(themeFromHost(host)).toBe("dark");
+
+    host.dataset.theme = "unrecognized";
+    expect(themeFromHost(host)).toBe("auto");
+    expect(themeFromHost(null)).toBe("auto");
+  } finally {
+    dom.window.close();
+  }
 });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncStorageData } from "@/background/types";
+import { DEFAULT_TEXT_TEMPLATES } from "@/text_templates";
 import { createChromeStub } from "../helpers/chromeStub";
 
 describe("background: text templates initialization", () => {
@@ -69,26 +70,7 @@ describe("background: text templates initialization", () => {
     );
     await expect(refreshContextMenus()).resolves.toBe(true);
 
-    expect(chrome.storage.sync.set).toHaveBeenCalledWith(
-      expect.objectContaining({
-        textTemplates: expect.arrayContaining([
-          expect.objectContaining({ id: "template:lgtm-0023a134" }),
-          expect.objectContaining({
-            id: "template:greptileai-review-390917b4",
-          }),
-          expect.objectContaining({
-            id: "template:coderabbit-review-0f6905e9",
-          }),
-          expect.objectContaining({
-            id: "template:greptileai-improve-49248104",
-          }),
-          expect.objectContaining({
-            id: "template:greptileai-accept-56305a04",
-          }),
-        ]),
-      }),
-      expect.any(Function)
-    );
+    expect(mockStorage.textTemplates).toEqual(DEFAULT_TEXT_TEMPLATES);
   });
 
   it("preserves empty array when user deleted all templates", async () => {

@@ -1,50 +1,87 @@
-import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PatternAddForm } from "@/components/shared/PatternAddForm";
-import { flush } from "../helpers/async";
-import { inputValue } from "../helpers/forms";
-import { createPopupDom } from "../helpers/popupDom";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-function noop(): void {}
 
 describe("PatternAddForm", () => {
-  it("reports submit failures to the caller", async () => {
-    const dom = createPopupDom();
-    vi.stubGlobal("window", dom.window);
-    vi.stubGlobal("document", dom.window.document);
-    vi.stubGlobal("navigator", dom.window.navigator);
+  let container: HTMLDivElement;
+  let root: Root;
 
-    const container = dom.window.document.createElement("div");
-    dom.window.document.body.append(container);
-    const onSubmit = vi.fn(() => Promise.reject(new Error("save failed")));
-    const onError = vi.fn();
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
 
-    createRoot(container).render(
-      <PatternAddForm
-        inputTestId="pattern-input"
-        onSubmit={onSubmit}
-        onSubmitError={onError}
-        onValueChange={noop}
-        placeholder="example.com/*"
-        value="example.com/*"
-      />
-    );
-    await flush(dom.window);
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
 
-    const input = dom.window.document.querySelector<HTMLInputElement>(
-      '[data-testid="pattern-input"]'
-    );
-    expect(input).not.toBeNull();
+  function renderForm(
+    overrides: Partial<React.ComponentProps<typeof PatternAddForm>>
+  ) {
+    act(() => {
+      root.render(
+        <PatternAddForm
+          onSubmit={vi.fn()}
+          onSubmitError={vi.fn()}
+          onValueChange={vi.fn()}
+          placeholder="example.com/*"
+          value="example.com/*"
+          {...overrides}
+        />
+      );
+    });
+  }
 
-    inputValue(dom.window, input as HTMLInputElement, "example.com/*");
-    dom.window.document.querySelector("form")?.requestSubmit();
-    await flush(dom.window);
+  async function submitForm() {
+    const form = container.querySelector("form");
+    if (!form) {
+      throw new Error("Missing pattern form");
+    }
+    await act(async () => form.requestSubmit());
+  }
 
-    expect(onSubmit).toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith(expect.any(Error));
+  it.each([
+    { mode: "asynchronous", submit: (error: Error) => Promise.reject(error) },
+    {
+      mode: "synchronous",
+      submit: (error: Error) => {
+        throw error;
+      },
+    },
+  ])("reports $mode submit failures to the caller", async ({ submit }) => {
+    const error = new Error("save failed");
+    const onSubmitError = vi.fn();
+    renderForm({ onSubmit: () => submit(error), onSubmitError });
+
+    await submitForm();
+
+    expect(onSubmitError).toHaveBeenCalledExactlyOnceWith(error);
+  });
+
+  it("does not submit while disabled", async () => {
+    const onSubmit = vi.fn();
+    renderForm({ disabled: true, onSubmit });
+
+    await submitForm();
+
+    expect(container.querySelector("button")?.disabled).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("associates the visible validation error with the input", () => {
+    const message = "Invalid pattern";
+    renderForm({ errorMessage: message });
+
+    const input = container.querySelector("input");
+    const alert = container.querySelector('[role="alert"]');
+    expect(input?.getAttribute("aria-invalid")).toBe("true");
+    expect(alert?.textContent).toBe(message);
+    expect(alert?.id).toBeTruthy();
+    expect(input?.getAttribute("aria-describedby")).toBe(alert?.id);
   });
 });

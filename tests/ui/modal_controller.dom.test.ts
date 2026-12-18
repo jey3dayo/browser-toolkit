@@ -76,4 +76,75 @@ describe("modal-controller cycleFocus", () => {
 
     expect(shadow.activeElement).toBe(buttons[0]);
   });
+
+  it("wraps backward from the first control to the last", () => {
+    const { shadow, buttons } = setup(3);
+    buttons[0]?.focus();
+    deactivate = activateModal({
+      getActiveElement: () => shadow.activeElement,
+      getFocusables: () => buttons,
+      onClose: vi.fn(),
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        cancelable: true,
+        key: "Tab",
+        shiftKey: true,
+      })
+    );
+
+    expect(shadow.activeElement).toBe(buttons.at(-1));
+  });
+
+  it("keeps Tab from moving to the page even when the modal has no controls", () => {
+    const onClose = vi.fn();
+    deactivate = activateModal({
+      getActiveElement: () => null,
+      getFocusables: () => [],
+      onClose,
+    });
+
+    const tab = new KeyboardEvent("keydown", { cancelable: true, key: "Tab" });
+    window.dispatchEvent(tab);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    expect(tab.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("cancels opted-in defaults and keeps keyup and keypress inside the modal", () => {
+    deactivate = activateModal({
+      getActiveElement: () => null,
+      getFocusables: () => [],
+      onClose: vi.fn(),
+      preventDefaultKeys: ["ArrowDown"],
+    });
+
+    const down = new KeyboardEvent("keydown", {
+      cancelable: true,
+      key: "ArrowDown",
+    });
+    const other = new KeyboardEvent("keydown", { cancelable: true, key: "a" });
+    const page = vi.fn();
+    document.addEventListener("keyup", page);
+    document.addEventListener("keypress", page);
+    try {
+      window.dispatchEvent(down);
+      window.dispatchEvent(other);
+      document.body.dispatchEvent(
+        new KeyboardEvent("keyup", { bubbles: true, key: "a" })
+      );
+      document.body.dispatchEvent(
+        new KeyboardEvent("keypress", { bubbles: true, key: "a" })
+      );
+
+      expect(down.defaultPrevented).toBe(true);
+      expect(other.defaultPrevented).toBe(false);
+      expect(page).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keyup", page);
+      document.removeEventListener("keypress", page);
+    }
+  });
 });

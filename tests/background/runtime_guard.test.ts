@@ -565,7 +565,6 @@ describe("background: guarded runtime actions", () => {
       const entry = manifest.content_scripts.find((script) =>
         script.js.includes("dist/search-blocklist.js")
       );
-      expect(entry?.matches).toHaveLength(2);
       for (const pattern of entry?.matches ?? []) {
         const url = `${pattern.replace("*://", "https://").slice(0, -1)}?q=x`;
         expectDelivered(

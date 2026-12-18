@@ -1,9 +1,21 @@
+import { DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SortableList } from "@/components/SortableList";
+import { t } from "@/i18n";
 import { flush } from "../helpers/async";
+
+vi.mock("@dnd-kit/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@dnd-kit/core")>();
+  return {
+    ...actual,
+    DndContext: vi.fn((props: ComponentProps<typeof actual.DndContext>) => (
+      <actual.DndContext {...props} />
+    )),
+  };
+});
 
 vi.mock("@dnd-kit/sortable", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@dnd-kit/sortable")>();
@@ -31,7 +43,7 @@ function stubReducedMotion(matches: boolean) {
   );
 }
 
-async function renderList(withLabels = false) {
+async function renderList(withLabels = false, onReorder = vi.fn()) {
   await act(async () => {
     root.render(
       <SortableList
@@ -39,7 +51,7 @@ async function renderList(withLabels = false) {
           withLabels ? ({ name }) => `${name}の並び替え` : undefined
         }
         items={ITEMS}
-        onReorder={vi.fn()}
+        onReorder={onReorder}
       >
         {({ name }) => <span>{name}</span>}
       </SortableList>
@@ -53,6 +65,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   vi.mocked(useSortable).mockClear();
+  vi.mocked(DndContext).mockClear();
 });
 
 afterEach(async () => {
@@ -94,6 +107,52 @@ describe("SortableList", () => {
     const labels = [...container.querySelectorAll("button")].map((button) =>
       button.getAttribute("aria-label")
     );
-    expect(labels).toEqual(["ドラッグして並び替え", "ドラッグして並び替え"]);
+    expect(labels).toEqual(ITEMS.map(() => t("common.dragToReorder")));
   });
+
+  it.each([
+    { expected: [ITEMS[1], ITEMS[0]], targetId: "second" },
+    { expected: null, targetId: "first" },
+    { expected: null, targetId: null },
+  ])(
+    "persists a new order only after dropping onto a different row: $targetId",
+    async ({ targetId, expected }) => {
+      const onReorder = vi.fn();
+      await renderList(false, onReorder);
+      const onDragEnd = vi.mocked(DndContext).mock.lastCall?.[0].onDragEnd;
+      if (!onDragEnd) {
+        throw new Error("SortableList did not register a drop handler");
+      }
+      const event: DragEndEvent = {
+        activatorEvent: new Event("pointerdown"),
+        active: {
+          data: { current: undefined },
+          id: "first",
+          rect: { current: { initial: null, translated: null } },
+        },
+        collisions: null,
+        delta: { x: 0, y: 25 },
+        over:
+          targetId === null
+            ? null
+            : {
+                data: { current: undefined },
+                disabled: false,
+                id: targetId,
+                rect: new DOMRect(0, 25, 100, 25),
+              },
+      };
+
+      onDragEnd(event);
+
+      if (expected) {
+        expect(onReorder).toHaveBeenCalledExactlyOnceWith(
+          expected,
+          event.active.id
+        );
+      } else {
+        expect(onReorder).not.toHaveBeenCalled();
+      }
+    }
+  );
 });
