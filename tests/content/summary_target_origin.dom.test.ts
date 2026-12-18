@@ -30,74 +30,36 @@ describe("legacy selection storage", () => {
     );
   }
 
-  function freshPayload(extra: Record<string, unknown> = {}): {
-    selectedText: string;
-    selectedTextUpdatedAt: number;
-    selectedTextOrigin?: string;
-  } {
-    return {
-      selectedText: "fresh selection",
-      selectedTextUpdatedAt: Date.now(),
-      ...extra,
-    };
-  }
-
-  it("does not reuse legacy selection even when the origin matches", async () => {
-    stubCachedSelection(
-      freshPayload({ selectedTextOrigin: "https://viewer.example" })
-    );
-
-    const target = await getSummaryTargetText();
-
-    expect(target.source).toBe("page");
-    expect(target.url).toBe("https://viewer.example/page");
-  });
-
-  it("falls back to the page body on origin mismatch", async () => {
-    stubCachedSelection(
-      freshPayload({ selectedTextOrigin: "https://attacker.example" })
-    );
-
-    const target = await getSummaryTargetText();
-
-    expect(target.source).toBe("page");
-    expect(target.url).toBe("https://viewer.example/page");
-  });
-
-  it("falls back to the page body when selectedTextOrigin is missing", async () => {
-    stubCachedSelection(freshPayload());
-
-    const target = await getSummaryTargetText();
-
-    expect(target.source).toBe("page");
-    expect(target.url).toBe("https://viewer.example/page");
-  });
-
-  it("falls back to the page body when cached payload is invalid", async () => {
-    stubCachedSelection(
-      freshPayload({
-        selectedTextOrigin: "https://viewer.example",
-        selectedTextUpdatedAt: "invalid",
-      })
-    );
-
-    const target = await getSummaryTargetText();
-
-    expect(target.source).toBe("page");
-  });
-
-  it("falls back to the page body on a file: URL with a cached opaque origin", async () => {
-    dom.window.close();
-    dom = new JSDOM("<!doctype html><html><body>page body</body></html>", {
+  it.each([
+    { name: "matching origin", selectedTextOrigin: "https://viewer.example" },
+    { name: "another origin", selectedTextOrigin: "https://other.example" },
+    { name: "missing origin" },
+    {
+      name: "malformed timestamp",
+      selectedTextOrigin: "https://viewer.example",
+      timestamp: "invalid",
+    },
+    {
+      name: "opaque file origin",
+      selectedTextOrigin: "null",
       url: "file:///tmp/a.html",
-    });
-    vi.stubGlobal("window", dom.window);
-    vi.stubGlobal("document", dom.window.document);
-    stubCachedSelection(freshPayload({ selectedTextOrigin: "null" }));
+    },
+  ])(
+    "ignores legacy selection storage with $name",
+    ({ selectedTextOrigin, url, timestamp }) => {
+      if (url) {
+        dom.reconfigure({ url });
+      }
+      stubCachedSelection({
+        selectedText: "legacy selection",
+        selectedTextUpdatedAt: timestamp ?? Date.now(),
+        ...(selectedTextOrigin === undefined ? {} : { selectedTextOrigin }),
+      });
 
-    const target = await getSummaryTargetText();
-
-    expect(target.source).toBe("page");
-    expect(target.url).toBe("file:///tmp/a.html");
-  });
+      expect(getSummaryTargetText()).toMatchObject({
+        source: "page",
+        url: url ?? "https://viewer.example/page",
+      });
+    }
+  );
 });

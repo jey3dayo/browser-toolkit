@@ -23,4 +23,12 @@ describe("deriveSecondaryText", () => {
       selectionText: "サンプル本文",
     });
   });
+
+  it("keeps ordinary supplementary text outside the selection quote", () => {
+    const result = deriveSecondaryText("  追加の説明  ");
+    expect(result).toEqual({
+      secondaryText: "追加の説明",
+      selectionText: "",
+    });
+  });
 });

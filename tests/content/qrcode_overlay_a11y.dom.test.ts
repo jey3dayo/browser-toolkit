@@ -1,8 +1,11 @@
+import QRCode from "qrcode";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   closeQrCodeOverlay,
   showQrCodeOverlay,
 } from "@/content/qrcode-overlay";
+
+import { t } from "@/i18n";
 
 vi.mock("qrcode", () => ({
   default: {
@@ -113,5 +116,36 @@ describe("QR code overlay accessibility", () => {
     );
 
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("replaces an unusable QR canvas with a visible generation error", async () => {
+    vi.mocked(QRCode.toCanvas).mockRejectedValueOnce(
+      new Error("Cannot encode")
+    );
+
+    showQrCodeOverlay("https://example.com", "light");
+
+    const dialog = document
+      .getElementById("browser-toolkit-qrcode")
+      ?.shadowRoot?.querySelector('[role="dialog"]');
+    await vi.waitFor(() => {
+      expect(dialog?.querySelector("canvas")).toBeNull();
+      expect(dialog?.textContent).toContain(
+        t("qrCodeOverlay.errors.generation")
+      );
+    });
+  });
+
+  it("closes on a backdrop click while leaving clicks inside the dialog alone", () => {
+    showQrCodeOverlay("https://example.com", "light");
+    const host = document.getElementById("browser-toolkit-qrcode");
+    const dialog =
+      host?.shadowRoot?.querySelector<HTMLElement>('[role="dialog"]');
+
+    dialog?.click();
+    expect(host?.isConnected).toBe(true);
+
+    dialog?.parentElement?.click();
+    expect(host?.isConnected).toBe(false);
   });
 });

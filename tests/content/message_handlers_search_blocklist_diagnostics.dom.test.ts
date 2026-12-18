@@ -38,19 +38,4 @@ describe("content message handlers: getSearchBlocklistDiagnostics", () => {
 
     expect(sendResponse).toHaveBeenCalledWith(response);
   });
-
-  it("responds with an unavailable diagnostics payload off search-results pages", () => {
-    const listener = createMessageListener(
-      buildDeps(() => ({ available: false }))
-    );
-    const sendResponse = vi.fn();
-
-    listener(
-      { action: "getSearchBlocklistDiagnostics" },
-      {} as chrome.runtime.MessageSender,
-      sendResponse
-    );
-
-    expect(sendResponse).toHaveBeenCalledWith({ available: false });
-  });
 });

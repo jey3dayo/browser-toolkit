@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import { describe, expect, it } from "vitest";
 import { enableSingleTable } from "@/content/table-sort";
 
@@ -43,6 +44,21 @@ describe("table sort accessibility", () => {
     expect(firstColumn).toEqual(["A", "B"]);
     expect(headers[0]?.getAttribute("aria-sort")).toBe("ascending");
     expect(headers[1]?.getAttribute("aria-sort")).toBe("none");
+  });
+
+  it("sorts on Space without allowing the key to scroll the page", () => {
+    const table = createTable();
+    enableSingleTable(table);
+
+    const space = new KeyboardEvent("keydown", {
+      bubbles: true,
+      cancelable: true,
+      key: " ",
+    });
+    table.querySelector("th")?.dispatchEvent(space);
+
+    expect(columnValues(table, 0)).toEqual(["A", "B"]);
+    expect(space.defaultPrevented).toBe(true);
   });
 });
 
@@ -144,5 +160,23 @@ describe("table sort ordering", () => {
     // OLD comparator: missing cell -> "" ; "".localeCompare("b","ja") < 0,
     // so the row with the missing cell sorts first ascending.
     expect(columnValues(table, 0)).toEqual(["a-only-cell", "b"]);
+  });
+
+  it("restores filtered rows without revealing a row hidden by the page", () => {
+    const table = buildTable(`
+      <tr style="display: none"><td>Page-hidden row</td><td>0</td></tr>
+      <tr><td>Filterable row</td><td>0</td></tr>
+    `);
+    const [pageHidden, filterable] = table.querySelectorAll("tbody tr");
+    let filtering = true;
+    enableSingleTable(table, () => Result.succeed(filtering));
+
+    clickHeader(table, 1);
+    expect(filterable?.style.display).toBe("none");
+
+    filtering = false;
+    clickHeader(table, 1);
+    expect(filterable?.style.display).toBe("");
+    expect(pageHidden?.style.display).toBe("none");
   });
 });

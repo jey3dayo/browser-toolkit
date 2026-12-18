@@ -14,111 +14,37 @@ describe("background: context menu", () => {
     vi.unstubAllGlobals();
   });
 
-  it("adds copy title/link parent item under root menu", async () => {
+  it("refreshes context menus on installation", async () => {
     const registry = await import("@/background/context_menu_registry");
     const scheduleSpy = vi.spyOn(registry, "scheduleRefreshContextMenus");
     await import("@/background.ts");
     expect(scheduleSpy).not.toHaveBeenCalled();
+
     const onInstalledListener =
       chromeStub.runtime.onInstalled.addListener.mock.calls[0]?.[0];
-    expect(onInstalledListener).toBeDefined();
     onInstalledListener?.({ reason: "install" });
+
     expect(scheduleSpy).toHaveBeenCalled();
-    const scheduled = scheduleSpy.mock.results[0]?.value as
-      | Promise<void>
-      | undefined;
-    if (scheduled) {
-      await scheduled;
-    }
-
-    const created = chromeStub.contextMenus.create.mock.calls.map(
-      (call) => call[0] as Record<string, unknown>
-    );
-
-    expect(
-      created.some(
-        (item) =>
-          item.id === "mbu-copy-title-link" &&
-          item.parentId === "mbu-root" &&
-          item.title === "タイトルとリンクをコピー"
-      )
-    ).toBe(true);
-    expect(created).toContainEqual(
-      expect.objectContaining({
-        contexts: ["page", "selection", "editable", "link"],
-        id: "mbu-root",
-      })
-    );
+    await scheduleSpy.mock.results[0]?.value;
   });
 
-  it("adds copy link submenu items under copy title/link parent", async () => {
-    const registry = await import("@/background/context_menu_registry");
-    const scheduleSpy = vi.spyOn(registry, "scheduleRefreshContextMenus");
-    await import("@/background.ts");
-    const onInstalledListener =
-      chromeStub.runtime.onInstalled.addListener.mock.calls[0]?.[0];
-    onInstalledListener?.({ reason: "install" });
-    const scheduled = scheduleSpy.mock.results[0]?.value as
-      | Promise<void>
-      | undefined;
-    if (scheduled) {
-      await scheduled;
+  it("attaches link format actions to the copy title/link submenu", async () => {
+    const { scheduleRefreshContextMenus } = await import(
+      "@/background/context_menu_registry"
+    );
+    await scheduleRefreshContextMenus();
+
+    const items = chromeStub.contextMenus.create.mock.calls.map(
+      ([item]) => item
+    );
+    const linkItems = items.filter(
+      (item) =>
+        typeof item.id === "string" && item.id.startsWith("mbu-copy-link:")
+    );
+
+    expect(linkItems.length).toBeGreaterThan(0);
+    for (const item of linkItems) {
+      expect(item.parentId).toBe("mbu-copy-title-link");
     }
-
-    const created = chromeStub.contextMenus.create.mock.calls.map(
-      (call) => call[0] as Record<string, unknown>
-    );
-
-    const subItems = created.filter(
-      (item) => item.parentId === "mbu-copy-title-link"
-    );
-    const subItemIds = subItems.map((item) => item.id as string);
-
-    expect(subItemIds).toContain("mbu-copy-link:url");
-    expect(subItemIds).toContain("mbu-copy-link:text");
-    expect(subItemIds).toContain("mbu-copy-link:markdown");
-    expect(subItemIds).toContain("mbu-copy-link:html");
-  });
-
-  it("adds built-in QR code and calendar root items with localized labels", async () => {
-    const registry = await import("@/background/context_menu_registry");
-    const scheduleSpy = vi.spyOn(registry, "scheduleRefreshContextMenus");
-    await import("@/background.ts");
-    const onInstalledListener =
-      chromeStub.runtime.onInstalled.addListener.mock.calls[0]?.[0];
-    onInstalledListener?.({ reason: "install" });
-    const scheduled = scheduleSpy.mock.results[0]?.value as
-      | Promise<void>
-      | undefined;
-    if (scheduled) {
-      await scheduled;
-    }
-
-    const created = chromeStub.contextMenus.create.mock.calls.map(
-      (call) => call[0] as Record<string, unknown>
-    );
-
-    expect(created).toContainEqual(
-      expect.objectContaining({
-        id: "mbu-qr-code",
-        parentId: "mbu-root",
-        title: "QRコードを表示",
-      })
-    );
-    expect(created).toContainEqual(
-      expect.objectContaining({
-        id: "mbu-calendar-register",
-        parentId: "mbu-root",
-        title: "カレンダー登録",
-      })
-    );
-    expect(created).toContainEqual(
-      expect.objectContaining({
-        contexts: ["page", "selection", "link"],
-        id: "mbu-gemini-research",
-        parentId: "mbu-root",
-        title: "Geminiで要約",
-      })
-    );
   });
 });

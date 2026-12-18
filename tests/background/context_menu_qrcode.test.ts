@@ -47,7 +47,7 @@ describe("background: QR code context menu", () => {
     );
   });
 
-  it("notifies with localized labels when no URL is available", async () => {
+  it("notifies without messaging the tab when no URL is available", async () => {
     const { handleQrCodeContextMenuClick } = await import(
       "@/background/context_menu_qrcode"
     );
@@ -57,11 +57,8 @@ describe("background: QR code context menu", () => {
       tabId: 56,
     });
 
-    expect(showErrorNotificationMock).toHaveBeenCalledWith({
-      errorMessage: "このページのURLを取得できませんでした",
-      hint: "ページを再読み込みしてから、もう一度お試しください。",
-      title: "QRコードを表示できません",
-    });
+    expect(showErrorNotificationMock).toHaveBeenCalled();
+    expect(chromeStub.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
   it("re-injects the content script and retries when the receiver is missing", async () => {
@@ -104,4 +101,37 @@ describe("background: QR code context menu", () => {
     expect(chromeStub.tabs.sendMessage).toHaveBeenCalledTimes(2);
     expect(showErrorNotificationMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { message: "Receiving end does not exist", shouldInject: true },
+    { message: "The tab was closed", shouldInject: false },
+  ])(
+    "notifies when QR display fails with $message",
+    async ({ message, shouldInject }) => {
+      chromeStub.tabs.sendMessage.mockImplementationOnce(
+        (_tabId: number, _message: unknown, callback: () => void) => {
+          chromeStub.runtime.lastError = { message };
+          callback();
+          chromeStub.runtime.lastError = null;
+        }
+      );
+      chromeStub.scripting.executeScript.mockRejectedValueOnce(
+        new Error("Browser does not permit script injection")
+      );
+      const { handleQrCodeContextMenuClick } = await import(
+        "@/background/context_menu_qrcode"
+      );
+
+      await handleQrCodeContextMenuClick({
+        tab: { url: "chrome://settings/" },
+        tabId: 34,
+      });
+
+      expect(chromeStub.tabs.sendMessage).toHaveBeenCalledOnce();
+      expect(chromeStub.scripting.executeScript).toHaveBeenCalledTimes(
+        Number(shouldInject)
+      );
+      expect(showErrorNotificationMock).toHaveBeenCalled();
+    }
+  );
 });

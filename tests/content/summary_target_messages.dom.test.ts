@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMessageListener } from "@/content/message-handlers";
 import type { ContentRequest } from "@/content-script-messages";
+import { t } from "@/i18n";
 import { isRecord } from "@/utils/guards";
 
 const listener = createMessageListener({
@@ -71,6 +72,12 @@ describe("summary document messages", () => {
     expect(
       request({ action: "getSummaryTargetText", includeDocumentId: true })
     ).toEqual({ error: "fetchFailed", type: "Failure" });
+
+    expect(request({ action: "getSummaryTargetText" })).toMatchObject({
+      source: "page",
+      text: "",
+      url: location.href,
+    });
     document.body.innerText = "Legacy text";
     expect(
       request({ action: "getSummaryTargetText", ignoreSelection: true })
@@ -80,5 +87,21 @@ describe("summary document messages", () => {
       title: document.title,
       url: location.href,
     });
+  });
+
+  it("normalizes page paragraphs and marks omitted text in an oversized summary target", () => {
+    const heading = "Agenda";
+    const tail = "This tail exceeds the summary budget";
+    document.body.innerText = `  ${heading}\r\n\r\n\r\n${"x".repeat(70_000)}${tail}  `;
+
+    const response = request({ action: "getSummaryTargetText" });
+
+    expect(isRecord(response) && response.source).toBe("page");
+    const text = isRecord(response) ? response.text : undefined;
+    expect(text).toEqual(expect.stringContaining(`${heading}\n\nx`));
+    expect(text).not.toEqual(expect.stringContaining(tail));
+    expect(text).toEqual(
+      expect.stringContaining(t("content.summaryTarget.omitted"))
+    );
   });
 });
