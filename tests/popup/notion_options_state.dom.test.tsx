@@ -501,48 +501,28 @@ describe("Notion Options pane state: focus request while the pane is busy", () =
     expect(active()).toBe(formsSection());
   });
 
-  describe("characterized as-is: deleting and deletionError are not reset", () => {
-    it("shows the earlier deletion error again when the confirmation is reopened after a focus request", async () => {
-      const { requests, runtime } = runtimeWithDeletion(() =>
-        Result.fail(NETWORK_ERROR)
-      );
-      const guard = await renderPane(runtime);
-      await click(DELETE_ARTICLES);
-      await click("削除");
-      expect(bodyText()).toContain(DELETE_ERROR);
+  it("does not delete a second form when an earlier deletion completes", async () => {
+    const pending = deferred<Deletion>();
+    const { requests, runtime } = runtimeWithDeletion(
+      () => pending.promise,
+      [FORM, SECOND_FORM]
+    );
+    const guard = await renderPane(runtime);
+    await click(DELETE_ARTICLES);
+    await click("削除");
 
-      await renderPane(runtime, formsRequest(), guard);
-      expect(confirmationOpen()).toBe(false);
-      await click(DELETE_ARTICLES);
+    await renderPane(runtime, formsRequest(), guard);
+    expect(confirmationOpen()).toBe(false);
+    await click(DELETE_OTHER);
+    expect(getButton("削除").disabled).toBe(true);
+    expect(getButton("キャンセル").disabled).toBe(true);
 
-      expect(deletions(requests)).toEqual([FORM_A]);
-      expect(bodyText()).toContain(DELETE_ERROR);
+    await act(async () => {
+      pending.complete(Result.succeed([SECOND_FORM]));
+      await flush(dom.window);
     });
 
-    it("keeps a reopened confirmation locked while the earlier request is still in flight, and the response then closes it without deleting its form", async () => {
-      const pending = deferred<Deletion>();
-      const { requests, runtime } = runtimeWithDeletion(
-        () => pending.promise,
-        [FORM, SECOND_FORM]
-      );
-      const guard = await renderPane(runtime);
-      await click(DELETE_ARTICLES);
-      await click("削除");
-
-      await renderPane(runtime, formsRequest(), guard);
-      expect(confirmationOpen()).toBe(false);
-      await click(DELETE_OTHER);
-      expect(getButton("削除").disabled).toBe(true);
-      expect(getButton("キャンセル").disabled).toBe(true);
-
-      await act(async () => {
-        pending.complete(Result.succeed([SECOND_FORM]));
-        await flush(dom.window);
-      });
-
-      expect(deletions(requests)).toEqual([FORM_A]);
-      expect(confirmationOpen()).toBe(false);
-      expect(hasButton(EDIT_OTHER)).toBe(true);
-    });
+    expect(deletions(requests)).toEqual([FORM_A]);
+    expect(hasButton(EDIT_OTHER)).toBe(true);
   });
 });

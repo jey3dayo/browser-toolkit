@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { t } from "@/i18n";
 import {
   assignedFieldCount,
   destinationDetails,
@@ -9,6 +10,7 @@ import {
   formsSharingDestination,
   sharedDestinationDetail,
 } from "@/popup/panes/notion/destinationLabel";
+import { clipActionLabel } from "@/popup/panes/notion/notionFormContentSettings";
 import type { NotionForm } from "@/schemas/notion";
 
 const DATABASE_ID = "00000000-0000-4000-8000-000000000001";
@@ -42,16 +44,54 @@ describe("live Notion destination labels", () => {
       expect(displayDestinationLabel(label)).toBe("名称不明の保存先");
     }
   );
+});
 
-  it("keeps the source and parent as supplemental details", () => {
-    const option = {
-      databaseId: "00000000-0000-4000-8000-000000000001",
-      dataSourceId: "00000000-0000-4000-8000-000000001234",
+describe("destination details", () => {
+  it("leaves the detail empty when there is no resolved destination", () => {
+    expect(destinationDetails(undefined)).toBe("");
+  });
+
+  it("omits names already visible in the destination label or detail", () => {
+    const destination = {
+      databaseId: DATABASE_ID,
+      dataSourceId: DATA_SOURCE_ID,
       label: "資料",
-      parentLabel: "編集部",
-      sourceName: "記事",
     };
-    expect(destinationDetails(option)).toBe("記事 · 編集部");
+
+    expect(
+      destinationDetails({
+        ...destination,
+        parentLabel: "編集部",
+        sourceName: "資料",
+      })
+    ).toBe("編集部");
+    expect(
+      destinationDetails({
+        ...destination,
+        parentLabel: "編集部",
+        sourceName: "編集部",
+      })
+    ).toBe("編集部");
+  });
+
+  it("hides zero counts in compact summaries while still counting configured fields", () => {
+    const empty = createForm();
+    const configured = createForm({
+      defaults: [{ propertyId: "memo", type: "rich_text", value: "Notes" }],
+    });
+
+    expect(sharedDestinationDetail(empty, true)).not.toContain(
+      t("notionPane.fieldCount", { count: 0 })
+    );
+    expect(sharedDestinationDetail(configured, true)).toContain(
+      t("notionPane.fieldCount", { count: 1 })
+    );
+    expect(formMappingSummary(empty, true)).not.toContain(
+      t("notionPane.fixedValues", { count: 0 })
+    );
+    expect(formMappingSummary(configured, true)).toContain(
+      t("notionPane.fixedValues", { count: 1 })
+    );
   });
 });
 
@@ -116,31 +156,6 @@ describe("assigned field count", () => {
   });
 });
 
-describe("shared destination detail", () => {
-  it("joins the clip action name and the field count for a web page clip", () => {
-    const form = createForm({
-      clipAction: "webpage-content",
-      defaults: [
-        { propertyId: "a", type: "rich_text", value: "A" },
-        { propertyId: "b", type: "rich_text", value: "B" },
-      ],
-      fieldSources: [
-        { propertyId: "b", source: "fixed", type: "rich_text" },
-        { propertyId: "c", source: "publication-date", type: "date" },
-        { propertyId: "d", source: "publication-date", type: "date" },
-        { propertyId: "e", source: "publication-date", type: "date" },
-      ],
-    });
-    expect(sharedDestinationDetail(form)).toBe("Web ページ · フィールド 5 件");
-  });
-
-  it("names the bookmark action", () => {
-    expect(sharedDestinationDetail(createForm())).toBe(
-      "リンクのみ · フィールド 0 件"
-    );
-  });
-});
-
 describe("form summaries", () => {
   const destination = {
     databaseId: DATABASE_ID,
@@ -150,12 +165,6 @@ describe("form summaries", () => {
   };
   const form = createForm({
     defaults: [{ propertyId: "memo", type: "rich_text", value: "Notes" }],
-  });
-
-  it("keeps the clip action name at the head of the mapping summary", () => {
-    expect(formMappingSummary(form)).toBe(
-      "リンクのみ · タイトルに元 URL · 固定値 1 件"
-    );
   });
 
   it("counts the columns chosen at save time only when there are some", () => {
@@ -173,15 +182,21 @@ describe("form summaries", () => {
     );
   });
 
-  it("keeps the full summary for a form that does not share its destination", () => {
-    expect(formDestinationSummary(destination, form, "比較")).toBe(
-      "記事 · リンクのみ · タイトルに元 URL · 固定値 1 件 · 比較"
+  it("omits only the repeated clip action below the shared destination detail", () => {
+    const action = clipActionLabel(form.clipAction);
+    const summary = formDestinationSummaryWithoutClipAction(
+      destination,
+      form,
+      "比較"
     );
-  });
+    const withAction = formDestinationSummary(destination, form, "比較");
 
-  it("drops only the clip action name below the shared destination detail", () => {
-    expect(
-      formDestinationSummaryWithoutClipAction(destination, form, "比較")
-    ).toBe("記事 · タイトルに元 URL · 固定値 1 件 · 比較");
+    expect(summary).not.toContain(action);
+    expect(summary).toContain(destination.sourceName);
+    expect(summary).toContain("比較");
+    expect(withAction.split(" · ")).toContain(action);
+    expect(summary.split(" · ")).toEqual(
+      withAction.split(" · ").filter((part) => part !== action)
+    );
   });
 });

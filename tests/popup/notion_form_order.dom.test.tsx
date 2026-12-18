@@ -4,7 +4,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useNotionFormOrder } from "@/popup/panes/notion/useNotionFormOrder";
+import {
+  useFormsIgnoringOrder,
+  useNotionFormOrder,
+} from "@/popup/panes/notion/useNotionFormOrder";
 import { useNotionSettings } from "@/popup/panes/notion/useNotionSettings";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
@@ -202,4 +205,26 @@ describe("Notion form order", () => {
     expect(screen.forms).toEqual([SECOND, FIRST, THIRD]);
     expect(screen.error).toEqual({ kind: "storage" });
   });
+});
+
+it("keeps destination inputs stable through reordering and refreshes them after an edit", () => {
+  const observe = vi.fn<(forms: NotionForm[] | null) => void>();
+  function DestinationInputs({ forms }: { forms: NotionForm[] }): null {
+    observe(useFormsIgnoringOrder(forms));
+    return null;
+  }
+
+  const initial = [FIRST, SECOND];
+  act(() => root.render(<DestinationInputs forms={initial} />));
+  expect(observe).toHaveBeenLastCalledWith(initial);
+
+  act(() => root.render(<DestinationInputs forms={[SECOND, FIRST]} />));
+  expect(observe.mock.lastCall?.[0]).toBe(initial);
+
+  const edited = [
+    { ...SECOND, clipAction: "webpage-content" } satisfies NotionForm,
+    FIRST,
+  ];
+  act(() => root.render(<DestinationInputs forms={edited} />));
+  expect(observe.mock.lastCall?.[0]).toBe(edited);
 });

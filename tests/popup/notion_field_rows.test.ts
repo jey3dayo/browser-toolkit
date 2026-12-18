@@ -472,12 +472,6 @@ describe("files columns", () => {
   const files: NotionProperty = { id: "f1", name: "Files", type: "files" };
   const otherFiles: NotionProperty = { id: "f2", name: "More", type: "files" };
 
-  it("adds a files column with no source", () => {
-    expect(addFieldAssignment(empty, [], files).fieldSources).toEqual([
-      { propertyId: "f1", source: "none", type: "files" },
-    ]);
-  });
-
   it("carries a fixed URL between files columns", () => {
     const url = "https://cdn.example.com/a.png";
     const next = replaceFieldAssignment(

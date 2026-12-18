@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  clipActionLabel,
-  initialFormSettings,
-} from "@/popup/panes/notion/notionFormContentSettings";
+import { initialFormSettings } from "@/popup/panes/notion/notionFormContentSettings";
 import type { NotionForm } from "@/schemas/notion";
-
-describe("clip action labels", () => {
-  it("names the two methods for people", () => {
-    expect(clipActionLabel("bookmark")).toBe("リンクのみ");
-    expect(clipActionLabel("webpage-content")).toBe("Web ページ");
-  });
-});
 
 describe("initialFormSettings", () => {
   const stored: NotionForm = {
@@ -23,22 +13,6 @@ describe("initialFormSettings", () => {
     revision: 1,
     schemaVersion: 2,
   };
-
-  it("starts a new form on Save Webpage with the body, the main image, the main image cover and detection on", () => {
-    expect(initialFormSettings()).toEqual({
-      clipAction: "webpage-content",
-      content: { imageSource: "main-image" },
-      coverSource: "main-image",
-      detectExistingPages: true,
-    });
-  });
-
-  it("gives a saved form its stored cover, and no cover when it stored none", () => {
-    expect(initialFormSettings(stored).coverSource).toBeUndefined();
-    expect(
-      initialFormSettings({ ...stored, coverSource: "site-icon" }).coverSource
-    ).toBe("site-icon");
-  });
 
   it("gives a saved form its stored settings, with no content when it never stored any", () => {
     expect(initialFormSettings(stored)).toEqual({

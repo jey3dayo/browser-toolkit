@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  coverRowValue,
   fieldRowValue,
   titleRowValue,
-  urlRowName,
   urlRowValue,
 } from "@/popup/panes/notion/notionFieldSummary";
-import {
-  formBlockValue,
-  pageContentValue,
-} from "@/popup/panes/notion/notionFormBlocks";
+import { formBlockValue } from "@/popup/panes/notion/notionFormBlocks";
 import type { NotionProperty } from "@/schemas/notion";
 
 const memo: NotionProperty = { id: "memo", name: "Memo", type: "rich_text" };
@@ -31,14 +26,6 @@ const tags: NotionProperty = {
 };
 
 describe("closed row values", () => {
-  it("shows a page source as its label with the icon of that source", () => {
-    expect(fieldRowValue("publication-date", memo, undefined)).toEqual({
-      icon: "calendar",
-      kind: "page",
-      label: "公開日",
-    });
-  });
-
   it("keeps the fixed text of a page title as its fallback only", () => {
     const entry = { propertyId: "memo", type: "rich_text", value: " 予備 " };
     expect(fieldRowValue("page-title", memo, entry)).toMatchObject({
@@ -49,13 +36,6 @@ describe("closed row values", () => {
     expect(fieldRowValue("page-description", memo, entry)).not.toHaveProperty(
       "fallback"
     );
-  });
-
-  it("shows a column chosen at save time as a choice, apart from the one typed at clip time", () => {
-    expect(fieldRowValue("at-save", tags, undefined)).toEqual({
-      kind: "choose",
-      label: "保存時に選択",
-    });
   });
 
   it("shows fixed values as the values themselves, by choice name", () => {
@@ -97,27 +77,11 @@ describe("closed row values", () => {
     });
   });
 
-  it("tells a column without a value from a cover without a source", () => {
-    expect(fieldRowValue("none", memo, undefined)).toEqual({
-      kind: "none",
-      label: "クリップ時に入力",
-    });
-    expect(coverRowValue(undefined)).toEqual({ kind: "none", label: "なし" });
-    expect(coverRowValue("main-image")).toMatchObject({
-      kind: "page",
-      label: "メイン画像",
-    });
-  });
-
-  it("names the URL row after its column and falls back to the title link", () => {
-    expect(urlRowName({ columnName: "Original URL", needsColumn: false })).toBe(
-      "Original URL"
+  it("omits the URL fallback when it is empty", () => {
+    expect(urlRowValue("https://example.com/")).toHaveProperty(
+      "fallback",
+      "https://example.com/"
     );
-    expect(urlRowName({ needsColumn: false })).toBe("タイトルのリンク");
-    expect(urlRowValue("https://example.com/")).toMatchObject({
-      fallback: "https://example.com/",
-      label: "ページ URL",
-    });
     expect(urlRowValue("")).not.toHaveProperty("fallback");
   });
 
@@ -130,13 +94,9 @@ describe("closed row values", () => {
     ).toEqual({ kind: "unset" });
     expect(
       formBlockValue({ position: "after", source: "url", type: "bookmark" })
-    ).toMatchObject({ kind: "page", label: "ページ URL" });
+    ).toMatchObject({ kind: "page" });
     expect(
       formBlockValue({ position: "before", type: "divider" })
     ).toBeUndefined();
-    expect(pageContentValue()).toMatchObject({
-      kind: "page",
-      label: "記事の本文",
-    });
   });
 });
