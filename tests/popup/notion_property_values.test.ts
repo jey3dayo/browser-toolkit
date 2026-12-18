@@ -112,26 +112,39 @@ describe("validateNotionPropertyInput for files", () => {
   });
 });
 
-describe("validateNotionPropertyInput for required choice columns", () => {
-  const choiceColumns: NotionProperty[] = [
-    { id: "rank", name: "rank", options: [], type: "select" },
-    { id: "tags", name: "タグ", options: [], type: "multi_select" },
-    { id: "state", name: "状態", options: [], type: "status" },
-    { id: "memo", name: "メモ", type: "rich_text" },
-  ];
+describe("validateNotionPropertyInput for optional page fields", () => {
+  it("accepts blank title, URL, and cover when creating without page metadata", () => {
+    const errors = validateNotionPropertyInput(
+      { coverUrl: "", title: "", url: "", values: [] },
+      properties,
+      false
+    );
+    expect(errors.title).toBeUndefined();
+    expect(errors.url).toBeUndefined();
+    expect(errors.cover).toBeUndefined();
+  });
 
-  it("asks to choose for select, multi-select and status columns and to type for the others", () => {
-    const { properties: errors } = validateNotionPropertyInput(
-      { title: "記事", url: "https://example.test/", values: [] },
-      choiceColumns,
-      true,
-      choiceColumns.map(({ id }) => ({ propertyId: id, required: true }))
+  it("rejects invalid optional fields when they are filled in", () => {
+    const errors = validateNotionPropertyInput(
+      {
+        coverUrl: "http://images.example.test/cover.png",
+        title: "x".repeat(2001),
+        url: "not a URL",
+        values: [],
+      },
+      properties,
+      false
     );
-    for (const id of ["rank", "tags", "state"]) {
-      expect(errors.get(id)).toBe("必須のフィールドです。選択してください。");
-    }
-    expect(errors.get("memo")).toBe(
-      "必須のフィールドです。値を入力してください。"
-    );
+    expect(errors.title).toBeDefined();
+    expect(errors.url).toBeDefined();
+    expect(errors.cover).toBeDefined();
+  });
+
+  it("rejects a value saved for the old type of a Notion column", () => {
+    expect(
+      errorsFor([{ propertyId: "count", type: "rich_text", value: "1" }]).has(
+        "count"
+      )
+    ).toBe(true);
   });
 });

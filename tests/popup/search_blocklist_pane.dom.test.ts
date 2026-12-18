@@ -21,6 +21,11 @@ import {
   globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+type StorageListener = (
+  changes: Record<string, chrome.storage.StorageChange>,
+  areaName: string
+) => void;
+
 type StoredRule = { id: string; pattern: string; createdAt: number };
 
 function paneText(dom: JSDOM): string {
@@ -115,6 +120,7 @@ async function setupSearchBlocklistPane(
   dom: JSDOM;
   chromeStub: PopupChromeStub;
   store: ReturnType<typeof createLocalStore>;
+  storageListeners: Set<StorageListener>;
 }> {
   vi.resetModules();
 
@@ -128,7 +134,19 @@ async function setupSearchBlocklistPane(
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("document", dom.window.document);
   vi.stubGlobal("navigator", dom.window.navigator);
-  vi.stubGlobal("chrome", chromeStub);
+  const storageListeners = new Set<StorageListener>();
+  vi.stubGlobal("chrome", {
+    ...chromeStub,
+    storage: {
+      ...chromeStub.storage,
+      onChanged: {
+        addListener: (listener: StorageListener) =>
+          storageListeners.add(listener),
+        removeListener: (listener: StorageListener) =>
+          storageListeners.delete(listener),
+      },
+    },
+  });
   registerPopupTestHooks();
 
   await act(async () => {
@@ -136,7 +154,7 @@ async function setupSearchBlocklistPane(
     await flush(dom.window, 8);
   });
 
-  return { chromeStub, dom, store };
+  return { chromeStub, dom, storageListeners, store };
 }
 
 afterEach(async () => {
@@ -288,6 +306,95 @@ describe("popup Search Blocklist pane", { timeout: 15_000 }, () => {
     expect(patterns).toEqual(["*://*.example.com/*"]);
     expect(chromeStub.storage.local.set).not.toHaveBeenCalled();
     expect(store.rules).toHaveLength(0);
+  });
+
+  it.each([
+    {
+      inputTestId: "search-blocklist-input",
+      operation: "add",
+      submitTestId: "search-blocklist-add",
+    },
+    {
+      inputTestId: "search-blocklist-edit-input-search-blocklist:two",
+      operation: "edit",
+      submitTestId: "search-blocklist-save-search-blocklist:two",
+    },
+  ])(
+    "rejects a duplicate pattern on $operation after normalization",
+    async ({ operation, inputTestId, submitTestId }) => {
+      const { dom, chromeStub } = await setupSearchBlocklistPane([
+        {
+          createdAt: 1,
+          id: "search-blocklist:one",
+          pattern: "*://*.example.com/*",
+        },
+        {
+          createdAt: 2,
+          id: "search-blocklist:two",
+          pattern: "*://*.other.test/*",
+        },
+      ]);
+      if (operation === "edit") {
+        await act(async () => {
+          dom.window.document
+            .querySelector<HTMLElement>(
+              '[data-testid="search-blocklist-edit-search-blocklist:two"]'
+            )
+            ?.click();
+          await flush(dom.window);
+        });
+      }
+      const input = dom.window.document.querySelector<HTMLInputElement>(
+        `[data-testid="${inputTestId}"]`
+      );
+      const submit = dom.window.document.querySelector<HTMLButtonElement>(
+        `[data-testid="${submitTestId}"]`
+      );
+      if (!(input && submit)) {
+        throw new Error("Missing blocklist editor controls");
+      }
+      await act(async () => inputValue(dom.window, input, "example.com"));
+      await act(async () => {
+        submit.click();
+        await flush(dom.window);
+      });
+      expect(
+        chromeStub.runtime.sendMessage.mock.calls.map(([request]) => request)
+      ).not.toContainEqual(
+        expect.objectContaining({ action: "searchBlocklistMutate" })
+      );
+      expect(dom.window.document.body.textContent).toContain("同じパターン");
+    }
+  );
+
+  it("refreshes the visible rules when another view updates local storage", async () => {
+    const original = {
+      createdAt: 1,
+      id: "search-blocklist:one",
+      pattern: "*://*.example.com/*",
+    };
+    const replacement = { ...original, pattern: "*://*.other.test/*" };
+    const { dom, store, storageListeners } = await setupSearchBlocklistPane([
+      original,
+    ]);
+
+    expect(listedPatterns(dom)).toEqual([original.pattern]);
+    await act(async () => {
+      store.rules.splice(0, 1, replacement);
+      for (const listener of storageListeners) {
+        listener(
+          {
+            searchBlocklistRules: {
+              newValue: [replacement],
+              oldValue: [original],
+            },
+          },
+          "local"
+        );
+      }
+      await flush(dom.window);
+    });
+    expect(listedPatterns(dom)).toEqual([replacement.pattern]);
   });
 
   it("rejects invalid pattern syntax with an error message", async () => {

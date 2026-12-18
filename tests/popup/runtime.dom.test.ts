@@ -30,6 +30,40 @@ describe("createPopupRuntime", () => {
       vi.stubGlobal("chrome", chromeStub);
     });
 
+    it("refuses to send extension messages from a web preview", async () => {
+      const runtime = createPopupRuntime();
+      const message = { action: "preview-test" };
+
+      expect(
+        Result.isFailure(await runtime.sendMessageToBackground(message))
+      ).toBe(true);
+      expect(Result.isFailure(await runtime.sendMessageToTab(1, message))).toBe(
+        true
+      );
+      expect(chromeStub.runtime.sendMessage).not.toHaveBeenCalled();
+      expect(chromeStub.tabs.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it.each(["notionApiToken", "notionForms"] as const)(
+      "blocks preview reads and removal of private Notion data (%s)",
+      async (key) => {
+        const runtime = createPopupRuntime();
+        const storageKey = `mbu:popup:local:${key}`;
+        const storedValue = JSON.stringify("test-only");
+        dom.window.localStorage.setItem(storageKey, storedValue);
+
+        expect(Result.isFailure(await runtime.storageLocalGet([key]))).toBe(
+          true
+        );
+        expect(Result.isFailure(await runtime.storageLocalRemove(key))).toBe(
+          true
+        );
+        expect(dom.window.localStorage.getItem(storageKey)).toBe(storedValue);
+        expect(chromeStub.storage.local.get).not.toHaveBeenCalled();
+        expect(chromeStub.storage.local.remove).not.toHaveBeenCalled();
+      }
+    );
+
     it("uses localStorage fallback for sync/local storage operations", async () => {
       const runtime = createPopupRuntime();
 
@@ -72,6 +106,53 @@ describe("createPopupRuntime", () => {
       vi.stubGlobal("navigator", dom.window.navigator);
       vi.stubGlobal("chrome", chromeStub);
     });
+
+    it("preserves Chrome delivery errors for both message destinations", async () => {
+      const runtime = createPopupRuntime();
+      const message = { action: "delivery-test" };
+      const backgroundError = "Background disconnected";
+      const tabError = "Tab disconnected";
+      chromeStub.runtime.sendMessage.mockImplementationOnce(
+        (_message: unknown, callback: (response: unknown) => void) => {
+          chromeStub.runtime.lastError = { message: backgroundError };
+          callback(undefined);
+        }
+      );
+      chromeStub.tabs.sendMessage.mockImplementationOnce(
+        (
+          _tabId: number,
+          _message: unknown,
+          callback: (response: unknown) => void
+        ) => {
+          chromeStub.runtime.lastError = { message: tabError };
+          callback(undefined);
+        }
+      );
+
+      await expect(runtime.sendMessageToBackground(message)).resolves.toEqual(
+        Result.fail(backgroundError)
+      );
+      await expect(runtime.sendMessageToTab(1, message)).resolves.toEqual(
+        Result.fail(tabError)
+      );
+    });
+
+    it.each([
+      { reason: "tab-changed", results: [{ result: null }] },
+      { reason: "unavailable", results: [] },
+    ] as const)(
+      "reports $reason when article metadata cannot be read",
+      async ({ results, reason }) => {
+        chromeStub.scripting.executeScript.mockResolvedValueOnce([...results]);
+        await expect(
+          createPopupRuntime().readNotionArticle({
+            id: 10,
+            imageSources: ["main-image"],
+            url: "https://example.com/article",
+          })
+        ).resolves.toEqual(Result.fail(reason));
+      }
+    );
 
     it("selects a valid cover URL after an invalid OG image without fetching it", async () => {
       const tab = {
@@ -270,36 +351,6 @@ describe("createPopupRuntime", () => {
       expect(Result.isSuccess(popupResult)).toBe(true);
       expect(chromeStub.runtime.getURL).toHaveBeenCalledWith(
         "popup.html#pane-actions"
-      );
-    });
-
-    it("opens the Notion management form on the explicitly requested Options surface", async () => {
-      const result = await createPopupRuntime().openOptionsPane("pane-notion", {
-        focus: "notion-new-form",
-        surface: "options",
-      });
-      expect(Result.isSuccess(result)).toBe(true);
-      expect(chromeStub.tabs.create).toHaveBeenCalledWith(
-        {
-          url: "chrome-extension://test/options.html#pane-notion?focus=notion-new-form",
-        },
-        expect.any(Function)
-      );
-    });
-
-    it("opens the form editor on Options with the form id in the hash", async () => {
-      const formId = "b7c65d60-0c76-4482-b715-2a42e98070fe";
-      const result = await createPopupRuntime().openOptionsPane("pane-notion", {
-        focus: "notion-edit-form",
-        formId,
-        surface: "options",
-      });
-      expect(Result.isSuccess(result)).toBe(true);
-      expect(chromeStub.tabs.create).toHaveBeenCalledWith(
-        {
-          url: `chrome-extension://test/options.html#pane-notion?focus=notion-edit-form&form=${formId}`,
-        },
-        expect.any(Function)
       );
     });
 

@@ -1,3 +1,4 @@
+import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,6 +108,80 @@ describe("popup search groups state inventory (characterization)", () => {
       await root.unmount();
       await flush(dom.window);
     });
+  });
+
+  it("restores the group toggle when saving fails", async () => {
+    const group = syntheticGroup(1);
+    const storageStub = createSyncStorageStub({ searchEngineGroups: [group] });
+    const notify = createNotifierStub();
+    const storageSyncSet = vi.fn(async () =>
+      Result.fail("storage unavailable")
+    );
+    const { output, root } = await mountHook({
+      dom,
+      notify,
+      storageStub,
+      storageSyncSet,
+    });
+
+    try {
+      await act(async () => {
+        await output.current?.toggleGroupEnabled(group.id, false);
+      });
+      expect(storageSyncSet).toHaveBeenCalled();
+      expect(notify.error).toHaveBeenCalled();
+      expect(output.current?.groups[0]?.enabled).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it.each([
+    { name: "   ", rejection: "name", searchEngines: DEFAULT_SEARCH_ENGINES },
+    { name: "調べ物", rejection: "engines", searchEngines: [] },
+  ])(
+    "refuses to save a group with invalid $rejection",
+    async ({ name, searchEngines, rejection }) => {
+      const storageStub = createSyncStorageStub({
+        searchEngineGroups: [],
+        searchEngines: [...searchEngines],
+      });
+      const notify = createNotifierStub();
+      const storageSyncSet = vi.fn(storageStub.set);
+      const { output, root } = await mountHook({
+        dom,
+        notify,
+        storageStub,
+        storageSyncSet,
+      });
+
+      try {
+        await act(async () => output.current?.setNewGroupNameInput(name));
+        await act(async () => output.current?.addNewGroup());
+        expect(storageSyncSet).not.toHaveBeenCalled();
+        expect(output.current?.groups).toEqual([]);
+        if (rejection === "name") {
+          expect(output.current?.newGroupNameError).toBeTruthy();
+        } else {
+          expect(notify.error).toHaveBeenCalled();
+        }
+      } finally {
+        await act(async () => root.unmount());
+      }
+    }
+  );
+
+  it("loads usable built-in groups and engines when the initial read fails", async () => {
+    const storageStub = createSyncStorageStub({});
+    storageStub.get = async () => Result.fail("storage unavailable");
+    const { output, root } = await mountHook({ dom, storageStub });
+
+    try {
+      expect(output.current?.groups).toEqual(DEFAULT_SEARCH_ENGINE_GROUPS);
+      expect(output.current?.engines).toEqual(DEFAULT_SEARCH_ENGINES);
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 
   it("renames a group in place and clears the editing state", async () => {

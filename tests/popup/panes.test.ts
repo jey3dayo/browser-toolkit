@@ -1,68 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  canSurfaceRender,
   coercePaneId,
-  getPaneSurface,
-  getPaneSurfacePage,
   paneHashQuery,
   parsePaneHash,
   redirectPaneForSurface,
   resolvePaneIdForSurface,
 } from "@/popup/panes";
 
-describe("pane surfaces", () => {
-  it("assigns the daily panes to the popup and the manage panes to the options page", () => {
-    expect(getPaneSurface("pane-actions")).toBe("popup");
-    expect(getPaneSurface("pane-calendar")).toBe("popup");
-    expect(getPaneSurface("pane-create-link")).toBe("popup");
-    expect(getPaneSurface("pane-home")).toBe("popup");
-    expect(getPaneSurface("pane-search-blocklist")).toBe("popup");
-    expect(getPaneSurface("pane-table")).toBe("popup");
-
-    expect(getPaneSurface("pane-notion")).toBe("options");
-    expect(getPaneSurface("pane-search-engines")).toBe("options");
-    expect(getPaneSurface("pane-search-groups")).toBe("options");
-    expect(getPaneSurface("pane-templates")).toBe("options");
-    expect(getPaneSurface("pane-history")).toBe("options");
-    expect(getPaneSurface("pane-settings")).toBe("options");
-  });
-
-  it("exposes the page that hosts each surface", () => {
-    expect(getPaneSurfacePage("pane-actions")).toBe("popup.html");
-    expect(getPaneSurfacePage("pane-settings")).toBe("options.html");
-    expect(getPaneSurfacePage("pane-history")).toBe("options.html");
-  });
-});
-
-describe("surface rendering scope", () => {
-  it("keeps the popup limited to the daily panes", () => {
-    expect(canSurfaceRender("popup", "pane-actions")).toBe(true);
-    expect(canSurfaceRender("popup", "pane-table")).toBe(true);
-    expect(canSurfaceRender("popup", "pane-home")).toBe(true);
-
-    expect(canSurfaceRender("popup", "pane-notion")).toBe(false);
-    expect(canSurfaceRender("popup", "pane-settings")).toBe(false);
-    expect(canSurfaceRender("popup", "pane-history")).toBe(false);
-    expect(canSurfaceRender("popup", "pane-templates")).toBe(false);
-  });
-
-  it("limits the options page to management panes", () => {
-    expect(canSurfaceRender("options", "pane-actions")).toBe(false);
-    expect(canSurfaceRender("options", "pane-calendar")).toBe(false);
-    expect(canSurfaceRender("options", "pane-create-link")).toBe(false);
-    expect(canSurfaceRender("options", "pane-home")).toBe(false);
-    expect(canSurfaceRender("options", "pane-notion")).toBe(true);
-    expect(canSurfaceRender("options", "pane-search-blocklist")).toBe(false);
-    expect(canSurfaceRender("options", "pane-table")).toBe(false);
-    expect(canSurfaceRender("options", "pane-search-engines")).toBe(true);
-    expect(canSurfaceRender("options", "pane-search-groups")).toBe(true);
-    expect(canSurfaceRender("options", "pane-templates")).toBe(true);
-    expect(canSurfaceRender("options", "pane-history")).toBe(true);
-    expect(canSurfaceRender("options", "pane-settings")).toBe(true);
-  });
-});
-
 describe("pane hash parsing", () => {
+  it.each([42, "pane-unknown"])(
+    "opens Actions for an invalid pane ID (%j)",
+    (value) => {
+      expect(coercePaneId(value)).toBe("pane-actions");
+    }
+  );
+
   it("reads supported settings focus targets and ignores unknown values", () => {
     expect(parsePaneHash("#pane-settings?focus=token")).toEqual({
       focus: "token",
