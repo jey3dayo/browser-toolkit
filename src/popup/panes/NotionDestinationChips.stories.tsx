@@ -53,7 +53,7 @@ const LOADED_ICON = {
 } satisfies NotionDatabaseOption["icon"];
 const FAILED_ICON = {
   type: "external",
-  url: "https://icons.invalid/missing.png",
+  url: "data:image/png;base64,AAAA",
 } satisfies NotionDatabaseOption["icon"];
 const PENDING_URL = "https://icons.example.test/pending.png";
 const PENDING_ICON = {
