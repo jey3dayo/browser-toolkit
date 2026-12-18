@@ -1,25 +1,12 @@
 # Browser Toolkit 開発ガイド
 
-このドキュメントは、AI エージェントが Browser Toolkit の構成と開発方針を把握し、一貫した変更を行うための入口です。
-
 ## プロジェクト概要
 
 Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[README の機能一覧](README.md#機能一覧)と [Notion に保存](README.md#notion-に保存)で、利用者の操作を確認できます。
 
 ## 開発前に必読
 
-詳細な仕様やルールは `docs/`、`.claude/rules/`、`DESIGN.md` に分けて管理しています。**コードを変更する前に、該当する正本を必ず確認してください。**
-
-### 必読ドキュメント
-
-1. [docs/architecture.md](docs/architecture.md)
-   - ランタイム境界、AI 統一インターフェース、ストレージ書き込みとマイグレーション、主要コンポーネント
-   - Chrome Extension MV3 における Service Worker・コンテンツスクリプト・ポップアップ／オプションページの責務
-2. [docs/context-actions.md](docs/context-actions.md)
-   - Context Actions の対象テキスト解決、AI プロバイダーへの送信範囲、組み込みアクション
-   - カレンダー抽出の仕様とプライバシー上の注意点
-3. [.claude/rules/development.md](.claude/rules/development.md) / [.claude/rules/security.md](.claude/rules/security.md)
-   - TypeScript、`Result` 型、XSS 対策、機密情報の扱いなど実装時の安全ルール
+コードを変更する前に、[アーキテクチャ](docs/architecture.md)、[Context Actions の仕様](docs/context-actions.md)、[開発規約](.claude/rules/development.md)、[セキュリティガイドライン](.claude/rules/security.md)と、下の表にある変更対象の正本を確認してください。
 
 ## Source Of Truth
 
@@ -27,7 +14,6 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 
 | 対象 | 正本 | 用途 |
 | --- | --- | --- |
-| エージェントの入口（entrypoint） | `AGENTS.md` | AI エージェントが最初に読む入口。高レベルな案内を集約 |
 | 開発ワークフロー・参照先・正本一覧 | `AGENTS.md` | 開発時の基本ルール、正本表、ドキュメント間の案内 |
 | AI 向けリポジトリマップ | `llms.txt` | ランタイム境界・主要ソースパス・コマンドの簡潔な索引 |
 | 製品スコープ・利用者向け仕様 | `README.md`, `docs/context-actions.md` | 機能範囲、利用者向け説明、Context Actions の送信範囲とプライバシー方針 |
@@ -66,7 +52,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 - `commands` の `notion-clip`（Notion保存のクリップ画面を開くショートカット）は権限を要求しません。ポップアップは `chrome.action.openPopup()`（Chrome 127 以降）で開き、開けなかったときの案内に既存の `notifications` を使います。起動時の対象タブは `chrome.storage.session` に一時的に記録するだけで、`tabs` 権限は追加していません。
 - ChatGPT プラン（Sign in with ChatGPT）はトークン取得と失効処理に `https://auth.openai.com` を使います。認可コードはループバックリダイレクト（`http://127.0.0.1:1455/auth/callback`）のタブ URL を `tabs.onUpdated` で読み取って受け取っており、この読み取りは既存の `<all_urls>` に依存します（`tabs` 権限は追加していません）。
 - `https://gemini.google.com/*` は、右クリックメニューの「Geminiで要約」で `chrome.tabs.create` により開いたタブへ `chrome.scripting.executeScript` でプロンプトを注入するために使っています。拡張機能ページから `fetch` する経路はないため、`content_security_policy.connect-src` には含めません。
-- Notion クリップ画面の表紙欄とファイル欄は、保存時と同じ `NotionExternalFileUrlSchema` を通った公開 HTTPS の URL を、拡張機能ページの `<img referrerpolicy="no-referrer">` から読み込みます。公開先かどうかは URL のホスト名で判定し、DNS の解決先は検査対象外です。`content_security_policy.extension_pages` に `img-src` の指定がなく、画像のホストが転送すると転送先にも接続する場合があります。CSP に `img-src` や `default-src` を足すときは、プレビューが表示できることを確認してください。利用者への説明は `docs/privacy-policy.html` と `README.md` にあります。
+- Notion クリップ画面の表紙欄とファイル欄は、保存時と同じ `NotionExternalFileUrlSchema` を通った画像 URL を、拡張機能ページの `<img referrerpolicy="no-referrer">` から読み込みます。URL の検査と転送時の接続については[プライバシーポリシー](docs/privacy-policy.html)を参照してください。CSP に `img-src` や `default-src` を足すときは、プレビューが表示できることを確認してください。
 - AI プロバイダーの API エンドポイントを追加・変更するときは、`src/constants/api-endpoints.ts` の `ALLOWED_API_ORIGINS`、`manifest.json` の `host_permissions`、`content_security_policy.connect-src` を同じ差分で揃えてください。
 - Chrome Web Store へ外部配布する際は、強い権限を要求する理由をストアの説明や `docs/privacy-policy.html` へそのまま転記できる粒度で残してください。
 - `content_scripts` は 3 エントリ構成です。全ページ向けの `dist/content.js`（`document_idle`）に加え、検索結果ブロックリスト用の `dist/search-blocklist.js` を `*://www.google.com/search*` と `*://www.google.co.jp/search*` に限定して `document_start` で注入しています。`<all_urls>` の `host_permissions` はこの 2 本目のために広げたものではなく、既存の全ページ機能向けです。
@@ -74,7 +60,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 
 ## 開発時の注意点
 
-- [ランタイム境界](docs/architecture.md#ランタイム境界)を守り、独立した実行環境の間では `chrome.runtime.sendMessage` で通信します。同期するデータは `chrome.storage.sync`、端末に限定するデータは `chrome.storage.local` に保存します。
+- [ランタイム境界](docs/architecture.md#ランタイム境界)と[ストレージの扱い](docs/architecture.md#ストレージ書き込みとクォータフォールバック)に従います。
 - [開発規約](.claude/rules/development.md)に従い、UI の文言は日本語で統一します。技術スタックと主要なソースパスは [llms.txt](llms.txt) で確認できます。
 
 ## コード変更時のチェックリスト

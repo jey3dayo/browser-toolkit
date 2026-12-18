@@ -63,27 +63,7 @@
 
 ### Context Actions（AI 連携）
 
-- 対応プロバイダー:
-  - OpenAI（`gpt-6-luna` / `gpt-6.1-sol`）
-  - ChatGPT プラン（Sign in with ChatGPT、Plus / Pro の利用枠を使用・API キー不要）
-  - Anthropic（`claude-opus-5` / `claude-sonnet-5` / `claude-haiku-4-5`）
-  - z.ai（`glm-5` / `glm-4.7` / `glm-4.6` / `glm-4.5`）
-- 実行方法:
-  - ポップアップ → **アクション** タブ
-  - 右クリック → **Browser Toolkit** → アクション名
-- 組み込みアクション:
-  - 要約
-  - 日本語に翻訳
-  - コードレビュー
-- カスタムアクション:
-  - ポップアップの **アクション** タブから作成・編集・削除・リセットが可能
-  - [種別とテンプレート変数](docs/context-actions.md#カスタムアクション)を指定可能
-  - ドラッグ&ドロップで並び替え可能（右クリックメニューの順序にも反映）
-- 結果表示:
-  - ポップアップ内の出力パネル（コピー機能付き）
-  - 右クリック実行時はページ上にオーバーレイ表示（コピー・ピン留め・ドラッグ移動・フォローアップ質問に対応）
-
-[実行経路](docs/context-actions.md#実行経路)と[プライバシー上の注意点](docs/context-actions.md#プライバシーと注意点)も確認してください。
+要約・日本語への翻訳・コードレビューを、ポップアップの **アクション** タブか右クリックメニューから実行できます。[カスタムアクション](docs/context-actions.md#カスタムアクション)も作成できます。対応プロバイダーは [AI の設定](docs/context-actions.md#関連する設定)を参照してください。
 
 ### Gemini で要約
 
@@ -146,12 +126,9 @@
 
 ## インストール（パッケージ化されていない拡張機能）
 
-1. 依存関係をインストールし、ビルドを実行します。
-   - `pnpm install`
-   - `pnpm run build`（`dist/` が生成されます）
-2. Chrome で `chrome://extensions/` を開きます。
-3. 右上の「デベロッパーモード」を有効にします。
-4. 「パッケージ化されていない拡張機能を読み込む」をクリックし、`manifest.json` がある `browser-toolkit/` のルートディレクトリを選択します（`dist/` ではなくリポジトリ直下を選んでください）。
+1. `pnpm install` で依存関係をインストールし、`pnpm run build` で `dist/` を生成します。
+2. `chrome://extensions/` で「デベロッパーモード」を有効にします。
+3. 「パッケージ化されていない拡張機能を読み込む」をクリックし、`manifest.json` のあるリポジトリ直下を選択します。
 
 ## 使い方
 
@@ -165,8 +142,7 @@
 
 ### Context Actions
 
-- ポップアップ（**アクション**・**カレンダー**）では現在の HTTP・HTTPS タブの選択範囲を優先します。選択範囲を取得できないときは、同じ文書・同じ URL で選択してから 30 秒以内のテキストを再利用します。どちらも取得できないときは対象ページの URL を表示します。「本文を送信」を押すと、そのページの本文を使います。
-- 右クリックから実行: 右クリックメニュー → **Browser Toolkit** → アクション名 を選びます
+対象テキストの選び方と操作手順は、[実行経路](docs/context-actions.md#実行経路)を参照してください。
 
 ### Notion に保存
 
@@ -243,29 +219,19 @@ select と multi_select の欄では、候補にない名前を入力して、�
 
 ### 設定画面の主な項目
 
-- AI プロバイダー: OpenAI / ChatGPT プラン / Anthropic / z.ai を切り替え
-- API トークン: 選択中のプロバイダーのトークンを保存（`chrome.storage.local` に保存されるため同期されません）
-- ChatGPT プラン: 「ChatGPT で続行」を押すとブラウザのタブにサインイン画面が開き、完了後に通知が表示されます。利用状況と上限は [ChatGPT の設定](https://chatgpt.com/settings/usage) で確認できます。モデルは OpenAI と同じ選択肢を使います
-- モデル: プロバイダーごとの対応モデルから選択
-  - OpenAI / ChatGPT プラン: `gpt-6-luna`（既定）/ `gpt-6.1-sol`
-  - Anthropic: `claude-sonnet-5`（既定）/ `claude-opus-5` / `claude-haiku-4-5`
-  - z.ai: `glm-4.7`（既定）/ `glm-5` / `glm-4.6` / `glm-4.5`
-- 追加指示: 任意で指定でき、出力の口調や形式の好みを上乗せできます
+- [AI の設定](docs/context-actions.md#関連する設定)で、プロバイダー、認証情報、モデル、追加指示を管理します。
 - テーマ: 自動 / ライト / ダーク（ポップアップとページ内 UI の両方に反映されます）
 
 ## 開発
 
 ### 必要要件
 
-- Node 24 以上（`mise.toml` では Node 26 系を固定）
-- pnpm（バージョンは `package.json` の `packageManager` に従います）
+- Node と pnpm（対応範囲と利用バージョンは [`package.json`](package.json) の `engines` と `packageManager`、開発環境の Node は [`mise.toml`](mise.toml) を参照）
 - `mise`（任意・推奨）: Node や lint 関連ツールのバージョンを揃えるために使います
 
 ### セットアップ
 
-1. `mise` を使う場合は、`mise trust` を実行してリポジトリを信頼させます。
-2. `pnpm install` で依存関係をインストールします。
-3. `pnpm run build` を実行し、`manifest.json` のあるリポジトリ直下（`browser-toolkit/`）を Chrome に読み込みます。
+`mise` を使う場合は `mise trust` を実行し、[インストール手順](#インストールパッケージ化されていない拡張機能)に沿って Chrome に読み込みます。
 
 開発中は[自動リロード](#開発モード自動リロード)、`pnpm run watch`（自動ビルドのみ、リロードは手動）、`pnpm run storybook`（UI の確認、`http://localhost:6006`）を使い分けます。
 
@@ -288,8 +254,7 @@ select と multi_select の欄では、候補にない名前を入力して、�
 - `pnpm run test:unit:node`: Node 環境のユニットテスト
 - `pnpm run test:unit:dom`: jsdom 環境のユニットテスト
 - [E2E テスト](#e2e-テスト): 通常・UI・デバッグモードの実行手順
-- `pnpm run package:cws`: Chrome Web Store 提出用 zip（`tmp/browser-toolkit-<version>.zip`）を生成
-- `pnpm run publish:cws`: Chrome Web Store API v2 へアップロード・審査提出（`--dry-run` / `--skip-publish` 対応）
+- [Chrome Web Store 提出](.claude/rules/development.md#chrome-web-store-提出): zip の生成とアップロード・審査提出の手順
 
 ### 開発モード（自動リロード）
 
@@ -343,10 +308,6 @@ pnpm run test:visual
 - [ランタイム境界](docs/architecture.md#ランタイム境界): Service Worker、各コンテンツスクリプト、ポップアップとオプションページの役割
 - [llms.txt](llms.txt): 主要なソースパス、モジュールの責務、開発ツールの索引
 - [ドキュメントの正本一覧](AGENTS.md#source-of-truth): 仕様、デザイン、テスト、ストア提出の参照先
-
-[manifest.json](manifest.json) が拡張機能の定義です。`popup.html` と `options.html` は、それぞれ `popup_bootstrap.js` と `options_bootstrap.js` を経由して `dist/popup.js` と `dist/options.js` を読み込みます。`dist/` はビルド生成物です。
-
-`src/components/` は共有 React コンポーネント、`src/styles/` はデザイントークンと基本スタイル、`src/ui/` はテーマ・スタイル・モーダル・トーストを管理します。`src/types/` はグローバル型定義、`src/utils/` は共通処理です。`tests/` には Vitest（Node、jsdom、Chrome API のスタブ）と Playwright のテストがあります。
 
 ## プライバシーとセキュリティ
 

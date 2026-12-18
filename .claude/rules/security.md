@@ -53,6 +53,8 @@ element.innerHTML = userInput;
 
 `createElement()` と `appendChild()` を組み合わせて構築します。
 
+リンクを HTML 文字列として出力する箇所では、`src/utils/link_format.ts` のエスケープ関数を使います。
+
 ```typescript
 // 安全
 const div = document.createElement("div");
@@ -124,21 +126,11 @@ await chrome.storage.sync.set({ openaiApiToken });
 
 ### 2. Content Security Policy（CSP）の遵守
 
-`manifest.json` では以下のように厳格な CSP を設定しています。
-
-```json
-{
-  "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://api.openai.com https://api.anthropic.com https://api.z.ai https://auth.openai.com https://api.notion.com"
-  }
-}
-```
-
-`connect-src` は、拡張機能ページから `fetch` や `XMLHttpRequest` で接続できるホストを制限します。AI プロバイダーのエンドポイントを追加・変更する場合は、`src/constants/api-endpoints.ts` の `ALLOWED_API_ORIGINS`、`manifest.json` の `host_permissions`、`content_security_policy.connect-src` を必ず同じ差分で揃えてください（詳細は `AGENTS.md` の「Release / Permission Review」を参照）。
+[`manifest.json`](../../manifest.json) の CSP にある `connect-src` は、拡張機能ページから `fetch` や `XMLHttpRequest` で接続できるホストを制限します。エンドポイントや権限を変更するときは [Release / Permission Review](../../AGENTS.md#release--permission-review) に従ってください。
 
 ### 3. 入力検証
 
-外部入力やユーザー入力には、長さ・型・形式のチェックを入れます。
+外部入力やユーザー入力は、長さ・型・文字種・形式を検証します。許可リストを基本とし、エラー時はユーザーが状況を把握できるメッセージを返します。
 
 ```typescript
 // 長さ制限

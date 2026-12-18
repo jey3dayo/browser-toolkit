@@ -12,38 +12,7 @@ Browser Toolkit の開発における基本ルールとガイドラインをま�
 
 ## プロジェクト構造
 
-```
-browser-toolkit/
-├── .claude/
-│   └── rules/             # 開発ルール・セキュリティルール
-├── dist/                  # ビルド出力（自動生成）
-├── docs/                  # プロジェクトドキュメント
-├── images/                # 拡張機能アイコン・元画像
-├── manifest.json          # 拡張機能マニフェスト（MV3）
-├── content.css            # コンテンツスクリプト用スタイル
-├── popup.html             # ポップアップ UI
-├── popup_bootstrap.js     # ポップアップ読み込み（dist 未生成時のガードを含む）
-├── options.html           # オプションページ UI
-├── options_bootstrap.js   # オプションページ読み込み（dist 未生成時のガードを含む）
-├── scripts/               # ビルド・開発サーバー・Chrome Web Store 提出スクリプト
-└── src/                   # TypeScript ソース
-    ├── background.ts
-    ├── content.ts
-    ├── search-blocklist.ts
-    ├── image-zoom.ts
-    ├── focus-override.ts
-    ├── popup.ts
-    ├── options.ts
-    └── styles/            # ポップアップ・共通 UI スタイル（Design Tokens）
-        ├── base.css
-        ├── layout.css
-        ├── utilities.css
-        └── tokens/
-            ├── primitives.css
-            ├── semantic.css
-            ├── components.css    # components/ 配下を @import する集約
-            └── components/       # コンポーネント別 CSS
-```
+エントリポイントの役割は[ランタイム境界](../../docs/architecture.md#ランタイム境界)、主要なソースパスは [llms.txt](../../llms.txt)、CSS の構成は[スタイル管理](../../docs/style-management.md#スタイルシート構成)を参照してください。
 
 ## コーディング規約
 
@@ -67,23 +36,7 @@ browser-toolkit/
 
 ## セキュリティガイドライン
 
-### XSS 対策
-
-- ユーザー入力は DOM へ挿入する前に必ずエスケープする
-- `innerHTML` は使わず、`textContent` や `createElement` を使う
-- HTML 文字列を組み立てる箇所では `src/utils/link_format.ts` のエスケープ関数を使う
-
-### バリデーション
-
-- 入力値の長さ・文字種・形式を検証する
-- 許可する値のみを受け入れるホワイトリスト方式を基本とする
-- エラー時はユーザーが状況を把握しやすいメッセージを返す
-
-### ストレージ
-
-- `chrome.storage.sync`: デバイス間で同期したいユーザー設定（1 キーあたり 8,192 bytes 上限 / `QUOTA_BYTES_PER_ITEM`）
-- `chrome.storage.local`: API トークン・OAuth 認証情報と端末固有のデータ
-- API トークンや認証情報は必ず `chrome.storage.local` に保存し、`sync` には置かない（詳細は [security.md](security.md)）
+XSS 対策、入力検証、認証情報の保護は [security.md](security.md)、保存先とクォータの扱いは[ストレージ書き込みとクォータフォールバック](../../docs/architecture.md#ストレージ書き込みとクォータフォールバック)を参照してください。
 
 ## テスト方針
 
@@ -119,7 +72,7 @@ browser-toolkit/
 
 ### Chrome Web Store 提出
 
-GitHub Release を公開すると `.github/workflows/publish-cws.yml` が `pnpm run build` → `pnpm run package:cws` → `pnpm run publish:cws` を自動実行します。ローカルで提出用 zip を作成する場合は `pnpm run package:cws`（`tmp/browser-toolkit-<version>.zip` 出力）を使います。
+GitHub Release を公開すると [提出ワークフロー](../../.github/workflows/publish-cws.yml)がビルド、パッケージ化、アップロード・審査提出を行います。ローカルでは `pnpm run package:cws` で `tmp/browser-toolkit-<version>.zip` を生成します。`pnpm run publish:cws` は `--dry-run` と `--skip-publish` に対応します。
 
 ## 開発のヒント
 
@@ -137,7 +90,7 @@ Chrome で `chrome://extensions/` を開き、拡張機能の「更新」ボタ�
 
 #### `"Could not load icon"`
 
-`images/` ディレクトリに必要なアイコンファイル（`icon16.png`、`icon48.png`、`icon128.png`）が揃っているか確認してください。
+[アイコンの構成](../../docs/icon-setup.md#ディレクトリ構成)を参照し、必要なファイルが揃っているか確認してください。
 
 #### `"Extension context invalidated"`
 
