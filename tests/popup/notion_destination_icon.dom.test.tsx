@@ -112,7 +112,7 @@ describe("NotionDestinationIcon", () => {
     expect(image()?.getAttribute("src")).toBe(SECOND.url);
   });
 
-  it("treats an already complete image as loaded even without intrinsic size", () => {
+  function settleBefore(sizes: { height: number; width: number }) {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(
       true
     );
@@ -120,12 +120,50 @@ describe("NotionDestinationIcon", () => {
       FIRST.url
     );
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(
-      0
+      sizes.width
+    );
+    vi.spyOn(
+      HTMLImageElement.prototype,
+      "naturalHeight",
+      "get"
+    ).mockReturnValue(sizes.height);
+  }
+
+  it("marks an image that finished loading before listening as failed when it has no size", () => {
+    settleBefore({ height: 0, width: 0 });
+
+    show(FIRST);
+
+    expect(frame()?.getAttribute("data-state")).toBe("failed");
+    expect(image()).toBeNull();
+  });
+
+  it.each([
+    { height: 24, width: 24 },
+    { height: 0, width: 24 },
+    { height: 24, width: 0 },
+  ])(
+    "marks an image that finished loading before listening as loaded when it has a size ($width x $height)",
+    (sizes) => {
+      settleBefore(sizes);
+
+      show(FIRST);
+
+      expect(frame()?.getAttribute("data-state")).toBe("loaded");
+    }
+  );
+
+  it("keeps waiting while the image is not complete", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(
+      false
+    );
+    vi.spyOn(HTMLImageElement.prototype, "currentSrc", "get").mockReturnValue(
+      FIRST.url
     );
 
     show(FIRST);
 
-    expect(frame()?.getAttribute("data-state")).toBe("loaded");
+    expect(frame()?.getAttribute("data-state")).toBe("loading");
   });
 
   it("keeps waiting when the image has no source to report yet", () => {
@@ -139,5 +177,19 @@ describe("NotionDestinationIcon", () => {
     show(FIRST);
 
     expect(frame()?.getAttribute("data-state")).toBe("loading");
+  });
+
+  it("still fails on a later error event after waiting", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(
+      false
+    );
+    vi.spyOn(HTMLImageElement.prototype, "currentSrc", "get").mockReturnValue(
+      FIRST.url
+    );
+
+    show(FIRST);
+    fire("error");
+
+    expect(frame()?.getAttribute("data-state")).toBe("failed");
   });
 });

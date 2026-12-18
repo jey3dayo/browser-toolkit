@@ -14,7 +14,9 @@ function ExternalDestinationIcon({ url }: { url: string }): React.JSX.Element {
     const markLoaded = () => setState("loaded");
     const markFailed = () => setState("failed");
     if (node.complete && node.currentSrc) {
-      setState("loaded");
+      setState(
+        node.naturalWidth > 0 || node.naturalHeight > 0 ? "loaded" : "failed"
+      );
     }
     node.addEventListener("error", markFailed, { once: true });
     node.addEventListener("load", markLoaded, { once: true });
