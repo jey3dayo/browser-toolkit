@@ -26,6 +26,22 @@ describe("utils/encoding", () => {
     expect(encodeShiftJisQuery(query)).toBe(encodeURIComponent(query));
   });
 
+  it("encodes only the bytes belonging to the returned view", () => {
+    const bytes = Uint8Array.of(0xff, 0x82, 0xa0, 0xff);
+    vi.spyOn<{ convert: (...args: never[]) => unknown }, "convert">(
+      Encoding,
+      "convert"
+    ).mockReturnValue(bytes.subarray(1, 3));
+
+    expect(encodeShiftJisQuery("あ")).toBe("%82%A0");
+  });
+
+  it("keeps the search query when conversion returns only invalid bytes", () => {
+    vi.spyOn(Encoding, "convert").mockReturnValue([-1, 256]);
+    const query = "掃除機";
+    expect(encodeShiftJisQuery(query)).toBe(encodeURIComponent(query));
+  });
+
   it("filters invalid bytes from conversion result", () => {
     vi.spyOn(Encoding, "convert").mockReturnValue([
       0x82,

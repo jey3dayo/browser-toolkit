@@ -238,7 +238,7 @@ export function matchesCompiledSearchBlocklistSchemeAndPath(
   return globMatch(compiled.pathPattern, parsed.pathname);
 }
 
-export function matchesCompiledSearchBlocklistPattern(
+function matchesCompiledSearchBlocklistPattern(
   compiled: CompiledSearchBlocklistPattern,
   url: string
 ): boolean {

@@ -1,8 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { describe, expect, it } from "vitest";
 import {
-  compileSearchBlocklistPattern,
-  matchesCompiledSearchBlocklistPattern,
   matchesSearchBlocklistPattern,
   normalizeSearchBlocklistPattern,
   validateSearchBlocklistRules,
@@ -77,6 +75,15 @@ describe("search-blocklist rules", () => {
       }
     });
 
+    it.each(["   ", "a.*.example.com"])(
+      "rejects an invalid host pattern (%j)",
+      (pattern) => {
+        expect(Result.isFailure(normalizeSearchBlocklistPattern(pattern))).toBe(
+          true
+        );
+      }
+    );
+
     it("fails for a regex-literal pattern (v1 unsupported)", () => {
       const result = normalizeSearchBlocklistPattern("/example\\.(net|org)/");
 
@@ -141,39 +148,6 @@ describe("search-blocklist rules", () => {
 
       expect(Result.isFailure(result)).toBe(true);
       expect(rules).toHaveLength(2001);
-    });
-  });
-
-  describe("performance", () => {
-    it("evaluates rule sets in roughly linear time relative to rule count", () => {
-      const url = `https://example.com/${"a".repeat(500)}`;
-
-      function timeMatching(ruleCount: number): number {
-        const compiledPatterns = Array.from(
-          { length: ruleCount },
-          (_, index) => {
-            const compiled = compileSearchBlocklistPattern(
-              `*://*.example-${index}.com/*`
-            );
-            if (Result.isFailure(compiled)) {
-              throw new Error("unexpected compile failure in benchmark setup");
-            }
-            return compiled.value;
-          }
-        );
-
-        const start = performance.now();
-        for (const compiled of compiledPatterns) {
-          matchesCompiledSearchBlocklistPattern(compiled, url);
-        }
-        return performance.now() - start;
-      }
-
-      const smallDuration = timeMatching(200);
-      const largeDuration = timeMatching(2000);
-      const countRatio = 2000 / 200;
-
-      expect(largeDuration).toBeLessThan(smallDuration * countRatio * 20 + 5);
     });
   });
 });

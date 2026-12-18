@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ExtractedEvent } from "@/shared_types";
-import { buildIcs } from "@/utils/ics";
+import { buildIcs, sanitizeFileName } from "@/utils/ics";
+
+const RESERVED_FILENAME_CHARACTERS = /[\\/:*?"<>|]/u;
 
 const UID_REGEX =
   /^UID:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -269,5 +271,25 @@ describe("src/utils/ics.ts", () => {
     const ics = buildIcs(baseEvent());
     const uidLine = ics?.split("\r\n").find((line) => line.startsWith("UID:"));
     expect(uidLine).toMatch(UID_REGEX);
+  });
+});
+
+describe("sanitizeFileName", () => {
+  it("keeps the event name while removing filesystem-reserved characters", () => {
+    const name = sanitizeFileName('Planning\\/:*?"<>|meeting');
+    expect(name).toContain("Planning");
+    expect(name).toContain("meeting");
+    expect(name).not.toMatch(RESERVED_FILENAME_CHARACTERS);
+  });
+
+  it("provides a nonempty filename for a blank title", () => {
+    expect(sanitizeFileName(" \t ").trim()).not.toBe("");
+  });
+
+  it("truncates a long title before appending the file extension", () => {
+    const prefix = "Team meeting ".repeat(7);
+    const name = sanitizeFileName(`${prefix}end of title`);
+    expect(name).toHaveLength(80);
+    expect(prefix.startsWith(name)).toBe(true);
   });
 });

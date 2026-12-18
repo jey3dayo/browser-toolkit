@@ -32,6 +32,15 @@ describe("safeParseJsonObject", () => {
     }
   });
 
+  it.each(["prefix {bad} suffix", "} {", '{"title":"会議"}'])(
+    "rejects malformed or incomplete event data (%s)",
+    (input) => {
+      expect(safeParseJsonObject(ExtractedEventSchema, input).success).toBe(
+        false
+      );
+    }
+  );
+
   it("fails when JSON object is not found", () => {
     const result = safeParseJsonObject(ExtractedEventSchema, "not a json");
     expect(result.success).toBe(false);

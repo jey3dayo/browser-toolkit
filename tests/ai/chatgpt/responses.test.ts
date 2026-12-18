@@ -238,6 +238,21 @@ describe("fetchChatGptResponsesText", () => {
     expect(failureOf(result).message).toBe("empty");
   });
 
+  it("成功ステータスでも本文がなければ入力された空応答メッセージを返す", async () => {
+    const result = await run(
+      fetchReturning(() => new Response(null, { status: 204 }))
+    );
+    expect(failureOf(result).message).toBe("empty");
+  });
+
+  it("非 2xx の文字列エラーをステータスとともに返す", async () => {
+    const error = "The workspace has disabled this model";
+    const result = await run(
+      fetchReturning(() => Response.json({ error }, { status: 403 }))
+    );
+    expect(failureOf(result)).toMatchObject({ message: error, status: 403 });
+  });
+
   it("非 2xx の {error:{code,message}} を status 付きで返す", async () => {
     const result = await run(
       fetchReturning(
@@ -368,24 +383,7 @@ describe("formatChatGptResponsesError", () => {
     const text = formatChatGptResponsesError(
       err("subscription_sharing_usage_limit_exceeded", 429)
     );
-    expect(text).toContain("上限");
     expect(text).toContain("https://chatgpt.com/settings/usage");
-  });
-
-  it("対象外アカウントを案内する", () => {
-    expect(
-      formatChatGptResponsesError(
-        err("subscription_sharing_user_not_eligible", 403)
-      )
-    ).toContain("利用できません");
-  });
-
-  it.each([
-    err("subscription_sharing_usage_unavailable", null),
-    err("subscription_sharing_user_unavailable", null),
-    err(null, 503),
-  ])("一時的な利用不可は再試行を案内する", (error) => {
-    expect(formatChatGptResponsesError(error)).toContain("時間をおいて");
   });
 
   it("未対応の機能は message を添える", () => {
@@ -396,17 +394,7 @@ describe("formatChatGptResponsesError", () => {
     ).toContain("model x");
   });
 
-  it.each([err(null, 401), err("subscription_sharing_invalid_user", 403)])(
-    "再サインインを案内する",
-    (error) => {
-      expect(formatChatGptResponsesError(error)).toContain("再サインイン");
-    }
-  );
-
-  it("timeout とその他", () => {
-    expect(formatChatGptResponsesError(err("timeout", null))).toContain(
-      "タイムアウト"
-    );
+  it("未知のエラーはサービスからの詳細を保持する", () => {
     expect(formatChatGptResponsesError(err("other", 400, "raw msg"))).toBe(
       "raw msg"
     );

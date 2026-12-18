@@ -16,6 +16,17 @@ describe("image-zoom zoom-math: computeFitScale / computeZoomBounds", () => {
     expect(fitScale).toBeCloseTo(Math.min(1000 / 4000, 800 / 3000));
   });
 
+  it.each([
+    [0, 0],
+    [0, 300],
+    [400, -1],
+  ])(
+    "uses natural scale until both image dimensions are positive (%i × %i)",
+    (width, height) => {
+      expect(computeFitScale(width, height, 1000, 800)).toBe(1);
+    }
+  );
+
   it("clamps the minimum bound to 1 for a small image (never below natural size)", () => {
     const bounds = computeZoomBounds(100, 100, 1000, 800);
     expect(bounds.min).toBe(1);
@@ -109,8 +120,8 @@ describe("image-zoom zoom-math: panBy", () => {
 });
 
 describe("image-zoom zoom-math: exceedsDragThreshold", () => {
-  it("is false for movement within the threshold", () => {
-    expect(exceedsDragThreshold(2, 2)).toBe(false);
+  it("is false at the drag threshold", () => {
+    expect(exceedsDragThreshold(4, 0)).toBe(false);
   });
 
   it("is true for movement beyond the threshold", () => {

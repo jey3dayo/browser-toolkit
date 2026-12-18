@@ -62,16 +62,3 @@ export function loadAiSettings(
       : { ...common, provider: "chatgpt" }
   );
 }
-
-/**
- * @deprecated This function is now integrated into the Migration System (src/storage/migrations.ts).
- * See migration v1 for the implementation.
- */
-export function migrateToAiSettings(
-  _storage: chrome.storage.LocalStorageArea
-): Promise<void> {
-  console.warn(
-    "[migrateToAiSettings] This function is deprecated. Migration is now handled by the Migration System."
-  );
-  return Promise.resolve();
-}
