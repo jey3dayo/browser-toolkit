@@ -26,7 +26,8 @@ import {
   IdSchema,
   NamedPropertySchema,
   NotionDatabaseUrlSchema,
-  NotionDestinationIconSchema,
+  NotionDestinationEmojiIconSchema,
+  NotionExternalFileUrlSchema,
   NotionPageUrlSchema,
   OptionSchema,
   StatusGroupsSchema,
@@ -38,6 +39,20 @@ const ApiObjectSchema = custom<Record<string, unknown>>(
   (value) =>
     typeof value === "object" && value !== null && !Array.isArray(value)
 );
+
+const NotionApiDestinationIconSchema = union([
+  NotionDestinationEmojiIconSchema,
+  pipe(
+    object({
+      external: object({ url: NotionExternalFileUrlSchema }),
+      type: literal("external"),
+    }),
+    transform(({ external }) => ({
+      type: "external" as const,
+      url: external.url,
+    }))
+  ),
+]);
 
 export const NotionApiBotSchema = object({
   id: UuidSchema,
@@ -62,7 +77,7 @@ export const NotionApiSearchSchema = object({
   results: array(
     object({
       database_parent: fallback(optional(NotionApiParentSchema), undefined),
-      icon: fallback(optional(NotionDestinationIconSchema), undefined),
+      icon: fallback(optional(NotionApiDestinationIconSchema), undefined),
       id: UuidSchema,
       in_trash: optional(boolean()),
       object: literal("data_source"),
@@ -84,13 +99,13 @@ export const NotionApiDatabaseSchema = object({
   data_sources: optional(
     array(
       object({
-        icon: fallback(optional(NotionDestinationIconSchema), undefined),
+        icon: fallback(optional(NotionApiDestinationIconSchema), undefined),
         id: UuidSchema,
         name: optional(string()),
       })
     )
   ),
-  icon: fallback(optional(NotionDestinationIconSchema), undefined),
+  icon: fallback(optional(NotionApiDestinationIconSchema), undefined),
   id: UuidSchema,
   in_trash: optional(boolean()),
   object: literal("database"),

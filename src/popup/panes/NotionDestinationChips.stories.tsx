@@ -2,16 +2,8 @@ import "@/styles/tokens/primitives.css";
 import "@/styles/tokens/semantic.css";
 import "@/styles/tokens/components.css";
 
-import { Result } from "@praha/byethrow";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { safeParse } from "valibot";
-import {
-  PopupContent,
-  PopupContentBody,
-  PopupShell,
-} from "@/popup/components/PopupLayout";
-import { HomePane } from "@/popup/panes/HomePane";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   CONTRAST_AA,
   contrast,
@@ -19,30 +11,23 @@ import {
   required,
   tabTo,
 } from "@/popup/panes/notionStoryMeasure";
-import type { PopupRuntime } from "@/popup/runtime";
-import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";
 import {
-  type NotionDatabaseOption,
-  type NotionDatabaseSchema,
-  type NotionForm,
-  NotionRequestSchema,
-} from "@/schemas/notion";
+  CHIP_GROUP,
+  chipStoryMeta,
+  createChipRuntime,
+  destination,
+  ICON,
+  PIN,
+  type PopupHome,
+  schemaGate,
+  storyArgs,
+} from "./notionDestinationChipsStoryKit";
 
-const DATABASE = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
-const CONNECTION_ID = "a".repeat(64);
-const TAB_URL = "https://shop.example.test/products/lagavulin-8";
-const SITE_HOST = "shop.example.test";
-const CHIP_GROUP = "保存先の切り替え";
 const OTHER = "その他";
 const WEB_CLIPS_CHIP = /^Web Clips/u;
 const WEB_CLIPS_ROW = /^「Web Clips/u;
 const INBOX_LABEL = /^Inbox/u;
 const HELD_BODY = ".notion-clip-body[data-held]";
-const ICON = ".notion-destination-icon";
-const PIN = {
-  emoji: "📌",
-  type: "emoji",
-} satisfies NotionDatabaseOption["icon"];
 
 function opacityOf(element: Element): number {
   return Number(getComputedStyle(element).opacity);
@@ -53,169 +38,13 @@ const READING_LOG_CHIP = /^読書ログ/u;
 const LONG_NAME =
   "記事を読んだあとに書き残しておく感想とメモをためておく保存先";
 
-type Destination = { id: string } & Pick<
-  NotionDatabaseOption,
-  "icon" | "label" | "parentLabel"
->;
-
-const schemaGate = { delayMs: 0 };
-
-function destination(
-  index: number,
-  label: string,
-  parentLabel?: string
-): Destination {
-  return {
-    id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-    label,
-    ...(parentLabel && { parentLabel }),
-  };
-}
-
-function formFor({ id }: Destination, index: number): NotionForm {
-  return {
-    clipAction: "bookmark",
-    databaseId: DATABASE,
-    dataSourceId: id,
-    defaults: [],
-    defaultUrl: "https://example.test/default",
-    detectExistingPages: false,
-    id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
-    revision: 1,
-    schemaVersion: 2,
-  };
-}
-
-function createChipRuntime({
-  destinations,
-  lastFormIndex,
-  siteFormIndex,
-}: {
-  destinations: Destination[];
-  lastFormIndex: number;
-  siteFormIndex?: number;
-}): PopupRuntime {
-  const forms = destinations.map(formFor);
-  const base = createStoryPopupRuntime({
-    activeTab: { id: 17, title: "LAGAVULIN 8年", url: TAB_URL },
-    local: {
-      notionApiToken: "ntn_story_dummy",
-      notionForms: forms,
-      notionLastFormId: forms[lastFormIndex]?.id,
-      notionSiteForms:
-        siteFormIndex === undefined
-          ? undefined
-          : [{ formId: forms[siteFormIndex].id, host: SITE_HOST, usedAt: 1 }],
-    },
-  });
-  function sendMessageToBackground<TRequest, TResponse>(
-    message: TRequest
-  ): Promise<Result.Result<TResponse, string>>;
-  function sendMessageToBackground(
-    message: unknown
-  ): Promise<Result.Result<unknown, string>> {
-    const request = safeParse(NotionRequestSchema, message);
-    if (!request.success) {
-      return base.sendMessageToBackground(message);
-    }
-    switch (request.output.action) {
-      case "notionReadForms":
-        return Promise.resolve(Result.succeed(Result.succeed(forms)));
-      case "notionResolveDestinations":
-        return Promise.resolve(
-          Result.succeed(
-            Result.succeed(
-              request.output.destinations.flatMap((pair) => {
-                const match = destinations.find(
-                  ({ id }) => id === pair.dataSourceId
-                );
-                return match
-                  ? [
-                      {
-                        ...pair,
-                        connectionId: CONNECTION_ID,
-                        ...(match.icon && { icon: match.icon }),
-                        label: match.label,
-                        ...(match.parentLabel && {
-                          parentLabel: match.parentLabel,
-                        }),
-                      },
-                    ]
-                  : [];
-              })
-            )
-          )
-        );
-      case "notionGetDatabaseSchema": {
-        const schema: NotionDatabaseSchema = {
-          databaseId: request.output.databaseId,
-          dataSourceId: request.output.dataSourceId,
-          properties: [{ id: "title", name: "名前", type: "title" }],
-        };
-        return new Promise((resolve) => {
-          setTimeout(
-            () => resolve(Result.succeed(Result.succeed(schema))),
-            schemaGate.delayMs
-          );
-        });
-      }
-      default:
-        return Promise.resolve(Result.fail("Unexpected Notion story request"));
-    }
-  }
-  return { ...base, openUrl: fn(), sendMessageToBackground };
-}
-
-function PopupHome(
-  props: React.ComponentProps<typeof HomePane>
-): React.JSX.Element {
-  return (
-    <PopupShell>
-      <PopupContent>
-        <PopupContentBody>
-          <HomePane {...props} />
-        </PopupContentBody>
-      </PopupContent>
-    </PopupShell>
-  );
-}
-
 const meta = {
-  argTypes: {
-    navigate: { control: false },
-    notify: { control: false },
-    runtime: { control: false },
-  },
-  component: PopupHome,
-  globals: { viewport: { value: "popup" } },
-  parameters: {
-    layout: "fullscreen",
-    viewport: {
-      options: {
-        popup: {
-          name: "Popup 800×600",
-          styles: { height: "600px", width: "800px" },
-        },
-      },
-    },
-  },
-  tags: ["test"],
+  ...chipStoryMeta,
   title: "Popup/Panes/Notion/Destination chips",
 } satisfies Meta<typeof PopupHome>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-function storyArgs(runtime: PopupRuntime): Story["args"] {
-  return {
-    clipIntent: null,
-    clipTabId: null,
-    isActive: true,
-    navigate: fn(),
-    notify: { error: fn(), info: fn(), success: fn() },
-    runtime,
-  };
-}
 
 const THREE = [
   destination(1, "Web Clips"),
@@ -616,102 +445,5 @@ export const MoreFormsThanChips: Story = {
       pressed: true,
     });
     await waitFor(() => expect(selected).toHaveFocus());
-  },
-};
-
-function headingNameRange(heading: HTMLElement): Range {
-  const range = heading.ownerDocument.createRange();
-  range.selectNode(required(heading.lastChild, "destination name text"));
-  return range;
-}
-
-function verticalCenter({ top, height }: DOMRect): number {
-  return top + height / 2;
-}
-
-export const SingleForm: Story = {
-  args: storyArgs(
-    createChipRuntime({
-      destinations: [{ ...destination(1, "Web Clips"), icon: PIN }],
-      lastFormIndex: 0,
-    })
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const heading = await canvas.findByRole("heading", {
-      level: 1,
-      name: "Web Clips",
-    });
-    await expect(heading).toBeVisible();
-    await expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
-    const icon = required(
-      heading.querySelector<HTMLElement>(ICON),
-      "destination heading emoji"
-    );
-    await expect(icon).toHaveTextContent(PIN.emoji);
-    await expect(icon).toHaveAttribute("aria-hidden", "true");
-    const iconSlot = required(
-      icon.parentElement,
-      "destination heading emoji slot"
-    );
-    await expect(iconSlot).toBe(heading.firstElementChild);
-    await expect(heading).toHaveAccessibleName("Web Clips");
-    const nameBounds = headingNameRange(heading).getBoundingClientRect();
-    await expect(
-      Math.abs(
-        verticalCenter(nameBounds) -
-          verticalCenter(icon.getBoundingClientRect())
-      )
-    ).toBeLessThanOrEqual(1);
-    const headingHeight = heading.getBoundingClientRect().height;
-    iconSlot.style.display = "none";
-    const textHeight = heading.getBoundingClientRect().height;
-    iconSlot.style.removeProperty("display");
-    await expect(headingHeight).toBe(textHeight);
-    await expect(
-      canvas.queryByRole("group", { name: CHIP_GROUP })
-    ).not.toBeInTheDocument();
-    await expect(
-      canvas.queryByRole("button", { name: OTHER })
-    ).not.toBeInTheDocument();
-    await expect(canvas.queryByText("保存先")).not.toBeInTheDocument();
-    const switchDestination = canvas.getByRole("button", {
-      name: "保存先を切り替え",
-    });
-    await expect(switchDestination).toBeVisible();
-    await userEvent.click(switchDestination);
-    const row = await canvas.findByRole("button", { name: WEB_CLIPS_ROW });
-    await expect(row.querySelector(ICON)).not.toBeInTheDocument();
-    await userEvent.click(row);
-    const reopened = await canvas.findByRole("heading", {
-      level: 1,
-      name: "Web Clips",
-    });
-    await waitFor(() => expect(reopened).toHaveFocus());
-  },
-};
-
-export const WrappedHeading: Story = {
-  args: storyArgs(
-    createChipRuntime({
-      destinations: [{ ...destination(1, LONG_NAME), icon: PIN }],
-      lastFormIndex: 0,
-    })
-  ),
-  play: async ({ canvasElement }) => {
-    const heading = await within(canvasElement).findByRole("heading", {
-      level: 1,
-      name: LONG_NAME,
-    });
-    heading.style.maxInlineSize = "200px";
-    const lines = headingNameRange(heading).getClientRects();
-    await expect(lines.length).toBeGreaterThan(1);
-    const firstLine = required(lines[0], "first destination name line");
-    const icon = required(heading.querySelector(ICON), "destination emoji");
-    await expect(
-      Math.abs(
-        verticalCenter(firstLine) - verticalCenter(icon.getBoundingClientRect())
-      )
-    ).toBeLessThanOrEqual(2);
   },
 };
