@@ -4,9 +4,9 @@ description: "Complete Node.js environment setup with pnpm and caching"
 
 inputs:
   node-version-file:
-    description: "File to read Node.js version from (e.g. package.json engines.node)"
+    description: "File to read Node.js version from (e.g. mise.toml, package.json engines.node)"
     required: false
-    default: "package.json"
+    default: "mise.toml"
 
   skip-install:
     description: "Skip dependency installation"
