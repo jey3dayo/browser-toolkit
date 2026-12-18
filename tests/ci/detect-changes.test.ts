@@ -46,14 +46,18 @@ it("requires a nonempty, complete docs-only diff before skipping checks", () => 
     git("commit", "--message", message);
     return git("rev-parse", "HEAD").trim();
   };
-  const detect = (baseSha: string, headSha: string): string => {
+  const detect = (
+    baseSha: string,
+    headSha: string,
+    eventName = "pull_request"
+  ): string => {
     writeFileSync(outputPath, "");
     execFileSync("bash", [detectorScript], {
       cwd: repositoryDirectory,
       encoding: "utf8",
       env: {
         ...environment,
-        DETECT_EVENT_NAME: "pull_request",
+        DETECT_EVENT_NAME: eventName,
         DETECT_PULL_REQUEST_BASE_SHA: baseSha,
         GITHUB_OUTPUT: outputPath,
         GITHUB_SHA: headSha,
@@ -75,6 +79,12 @@ it("requires a nonempty, complete docs-only diff before skipping checks", () => 
     writeFile("docs/guide.md", "Updated guide.\n");
     const docsHeadSha = commit("documentation");
     expect(detect(baseSha, docsHeadSha)).toBe("docs-only=true\n");
+
+    expect(detect(docsHeadSha, docsHeadSha)).toBe("docs-only=false\n");
+    expect(detect("0".repeat(40), docsHeadSha)).toBe("docs-only=false\n");
+    expect(detect(baseSha, docsHeadSha, "workflow_dispatch")).toBe(
+      "docs-only=false\n"
+    );
 
     git("mv", "src/app.ts", "docs/app.md");
     const renameHeadSha = commit("rename source into docs");

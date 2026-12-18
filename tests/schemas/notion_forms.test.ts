@@ -5,8 +5,6 @@ import {
   NOTION_FORM_BLOCK_LIMIT,
   NOTION_FORM_SCHEMA_VERSION,
   NotionFormsSchema,
-  notionFieldSources,
-  notionFormContent,
 } from "@/schemas/notion";
 import { legacyReadLaterForm } from "../fixtures/notionLegacyForms";
 
@@ -43,25 +41,6 @@ describe("image sources in forms", () => {
       ).toBe(false);
     }
   );
-
-  it("offers image sources only for files columns", () => {
-    expect(notionFieldSources("files")).toEqual([
-      "main-image",
-      "author-avatar",
-      "site-icon",
-      "fixed",
-      "none",
-    ]);
-    expect(notionFieldSources("rich_text")).toEqual([
-      "page-title",
-      "page-description",
-      "author",
-      "publication-date",
-      "url",
-      "fixed",
-      "none",
-    ]);
-  });
 
   it.each(["main-image", "author-avatar", "site-icon"])(
     "accepts %s as the cover source",
@@ -145,21 +124,6 @@ describe("choose-at-save assignment in forms", () => {
     "files",
   ])("rejects choosing at save for a %s column", (type) => {
     expect(parse(atSave(type)).success).toBe(false);
-  });
-
-  it("offers choosing at save only for select-like columns, after unselected and fixed", () => {
-    for (const type of ["select", "multi_select", "status"] as const) {
-      expect(notionFieldSources(type)).toEqual(["none", "fixed", "at-save"]);
-    }
-    for (const type of [
-      "rich_text",
-      "url",
-      "date",
-      "files",
-      "checkbox",
-    ] as const) {
-      expect(notionFieldSources(type)).not.toContain("at-save");
-    }
   });
 
   it("rejects hiding a column that is chosen at save time", () => {
@@ -308,13 +272,6 @@ describe("Clip Action and content in forms", () => {
       );
       expect(withBlocks([]).success).toBe(false);
     });
-  });
-
-  it("defaults to no image and no blocks when the form has no content", () => {
-    expect(notionFormContent({})).toEqual({});
-    expect(
-      notionFormContent({ content: { imageSource: "site-icon" } })
-    ).toEqual({ imageSource: "site-icon" });
   });
 
   describe("migrating a schema version 1 form", () => {

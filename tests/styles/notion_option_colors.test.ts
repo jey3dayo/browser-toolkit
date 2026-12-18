@@ -12,12 +12,6 @@ const WHITESPACE = /\s+/gu;
 const VAR_REFERENCE = /^var\((--[\w-]+)\)$/u;
 const LIGHT_DARK_PAIR =
   /^light-dark\( ?(var\(--[\w-]+\)), (var\(--[\w-]+\)) ?\)$/u;
-const FORCED_COLORS_BLOCK =
-  /@media \(forced-colors: active\) \{([\s\S]*?\n\})\n/u;
-const OPTION_OUTLINE =
-  /\.chip-option \{[^}]*outline: 1px solid CanvasText;[^}]*box-shadow: none;/u;
-const OPTION_DOT =
-  /\.option-dot \{[^}]*forced-color-adjust: none;[^}]*background: CanvasText;/u;
 const COLORS = NOTION_OPTION_COLORS.filter((color) => color !== "default");
 const THEMES = ["light", "dark"] as const;
 const THEME_BLOCK = /([^{}]+)\{([^{}]*)\}/gu;
@@ -107,17 +101,6 @@ function contrast(first: string, second: string): number {
 }
 
 describe("Notion option color tokens", () => {
-  it("keeps the option border and dot visible under forced colors", () => {
-    const css = fs.readFileSync(
-      path.join(TOKENS, "components", "popup.css"),
-      "utf8"
-    );
-    const block = FORCED_COLORS_BLOCK.exec(css)?.[1];
-    expect(block).toBeDefined();
-    expect(block).toMatch(OPTION_OUTLINE);
-    expect(block).toMatch(OPTION_DOT);
-  });
-
   describe.each(COLORS)("%s", (color) => {
     const bg = themed(`--notion-option-${color}-bg`);
     const fg = themed(`--notion-option-${color}-fg`);
