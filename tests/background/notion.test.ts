@@ -336,9 +336,13 @@ describe("Notion destination discovery diagnostics", () => {
         Result.succeed({ incomplete: true, options: [] })
       );
       await vi.waitFor(() =>
-        expect(stored.debugLogs).toEqual(
-          expect.arrayContaining([expect.anything()])
-        )
+        expect(stored.debugLogs).toEqual([
+          expect.objectContaining({
+            data: expect.objectContaining({
+              diagnostics: expect.arrayContaining([expect.anything()]),
+            }),
+          }),
+        ])
       );
     }
   );
