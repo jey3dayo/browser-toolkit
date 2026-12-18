@@ -98,12 +98,24 @@ describe("takeNotionClipLaunch", () => {
     expect(await takeNotionClipLaunch()).toEqual(Result.succeed(LAUNCH.tabId));
   });
 
-  it("reports a storage failure instead of treating it as no launch", async () => {
-    const { session } = stubChrome(LAUNCH);
-    session.get.mockRejectedValue(new Error("session unavailable"));
+  it("discards the launch when there is no active tab", async () => {
+    const { session, tabs } = stubChrome(LAUNCH);
+    tabs.query.mockResolvedValue([]);
 
-    expect(await takeNotionClipLaunch()).toEqual(
-      Result.fail("session unavailable")
-    );
+    expect(await takeNotionClipLaunch()).toEqual(Result.succeed(null));
+    expect(session.remove).toHaveBeenCalledWith(NOTION_CLIP_LAUNCH_KEY);
   });
+
+  it.each(["get", "remove", "query"] as const)(
+    "reports a %s failure instead of treating it as no launch",
+    async (operation) => {
+      const { session, tabs } = stubChrome(LAUNCH);
+      const failingMethod =
+        operation === "query" ? tabs.query : session[operation];
+      const message = `${operation} unavailable`;
+      failingMethod.mockRejectedValue(new Error(message));
+
+      expect(await takeNotionClipLaunch()).toEqual(Result.fail(message));
+    }
+  );
 });

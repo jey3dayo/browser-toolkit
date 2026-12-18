@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { readNotionClipSchema } from "@/popup/panes/notion/notionClipInput";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
   NotionDatabaseSchema,
@@ -193,6 +194,23 @@ describe("Notion clip results that arrive after the pane closed", () => {
 });
 
 describe("Notion clip form refresh", () => {
+  it.each(["databaseId", "dataSourceId"] as const)(
+    "rejects a schema response with a different %s",
+    async (key) => {
+      const { runtime } = testRuntime({
+        respond: () =>
+          Result.succeed({
+            ...schema(),
+            [key]: "00000000-0000-4000-8000-000000000099",
+          }),
+      });
+
+      expect(await readNotionClipSchema(runtime, FORM)).toEqual(
+        Result.fail({ kind: "invalid-response" })
+      );
+    }
+  );
+
   function refreshRuntime(
     onRefresh: (
       runtime: PopupRuntime,

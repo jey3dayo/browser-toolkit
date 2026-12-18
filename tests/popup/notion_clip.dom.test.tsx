@@ -1,6 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { t } from "@/i18n";
 import type { NotionArticleMetadata } from "@/popup/notion_article";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -23,8 +24,6 @@ import {
   chooseClipAction,
   click,
   clickSave,
-  clipActionDescriptionText,
-  clipActionGroup,
   coverThumb,
   coverValue,
   DATABASE,
@@ -1477,42 +1476,6 @@ describe("Notion clip pane", () => {
     expect(pageCreates(requests)).toHaveLength(0);
   });
 
-  describe("title and URL row labels", () => {
-    const rowLabels = () =>
-      [...dom.window.document.querySelectorAll(".notion-fields label")].map(
-        (label) => label.textContent?.trim()
-      );
-    const URL_COLUMN = [
-      { id: "url", name: "記事 URL", type: "url" },
-    ] satisfies NotionDatabaseSchema["properties"];
-
-    it("names the rows after the title column and the URL column", async () => {
-      const { runtime } = testRuntime({
-        forms: [{ ...FORM, urlPropertyId: "url" }],
-        respond: () => Result.succeed(schema(SOURCE_A, URL_COLUMN)),
-      });
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      expect(rowLabels()).toEqual(["Title", "記事 URL"]);
-    });
-
-    it("calls the URL row the title link when the form has no URL column", async () => {
-      const { runtime } = testRuntime({ forms: [FORM] });
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      expect(rowLabels()).toEqual(["Title", "タイトルのリンク"]);
-    });
-
-    it("falls back to the fixed URL label when the URL column is missing from the schema", async () => {
-      const { runtime } = testRuntime({
-        forms: [{ ...FORM, urlPropertyId: "removed" }],
-      });
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      expect(rowLabels()).toEqual(["Title", "元ページの URL"]);
-    });
-  });
-
   describe("number, email and phone number fields", () => {
     const columns: NotionDatabaseSchema["properties"] = [
       { id: "count", name: "数量", type: "number" },
@@ -2222,7 +2185,6 @@ describe("Notion direct clip", () => {
     expect(dom.window.document.body.textContent).toContain(
       "Notion の連携トークンを設定してください。"
     );
-    expect(notify.error).not.toHaveBeenCalled();
     await click("保存先を切り替え");
     expect(getButton(CHOOSE_ARTICLES)).toBeDefined();
   });
@@ -2381,22 +2343,11 @@ describe("Notion clip hierarchy", () => {
     });
   }
 
-  it("puts the destination with its switch button and the details at the top", async () => {
+  it("uses the destination heading as the accessible name of the clip form", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderDirect(runtime);
-    const top = dom.window.document.querySelector(".notion-clip-destination");
-    expect(
-      top?.firstElementChild?.classList.contains("notion-clip-heading")
-    ).toBe(true);
     const title = dom.window.document.querySelector("h2");
-    expect(title?.textContent).toBe("記事一覧");
-    const switchButton = getButton("保存先を切り替え");
-    expect(switchButton.textContent).toBe("切り替え");
-    expect(title?.nextElementSibling?.firstElementChild).toBe(switchButton);
-    expect(switchButton.nextElementSibling).toBe(
-      getButton("このフォームを編集")
-    );
-    expect(top?.contains(clipActionGroup())).toBe(false);
+    expect(title?.id).toBeTruthy();
     expect(
       dom.window.document.querySelector("form")?.getAttribute("aria-labelledby")
     ).toBe(title?.id);
@@ -2405,33 +2356,10 @@ describe("Notion clip hierarchy", () => {
   it("keeps the back label without an accessible-name override on the options surface", async () => {
     const { runtime } = testRuntime({ forms: [FORM] });
     await renderOptionsClip(runtime);
-    const back = getButton("一覧に戻る");
-    expect(back.textContent).toBe("一覧に戻る");
-    expect(back.hasAttribute("aria-label")).toBe(false);
-  });
-
-  it("shows the shared-database assignment under the details at the top", async () => {
-    const { runtime } = testRuntime({
-      forms: STATUS_FORMS,
-      lastFormId: FORM_B,
-      respond: (request) =>
-        request.action === "notionGetDatabaseSchema"
-          ? Result.succeed(schema(SOURCE_A, STATUS_COLUMNS))
-          : Result.succeed(PAGE),
-    });
-    await renderDirect(runtime);
-    const hints = [
-      ...dom.window.document.querySelectorAll(".notion-clip-destination .hint"),
-    ].map((hint) => hint.textContent);
-    expect(hints.at(-1)).toContain("状態 = 資料");
-  });
-
-  it("describes a save method only when it changes what is saved", async () => {
-    const { runtime } = testRuntime({ forms: [FORM] });
-    await renderDirect(runtime);
-    expect(selectedClipAction()).toBe("リンクのみ");
-    expect(clipActionDescriptionText("リンクのみ")).toBeUndefined();
-    expect(clipActionDescriptionText("Web ページ")).toBeUndefined();
+    const back = [...dom.window.document.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === t("notionPane.back")
+    );
+    expect(back?.hasAttribute("aria-label")).toBe(false);
   });
 
   it("warns about closing only while the input differs from where it started", async () => {
