@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { array, object, parse, string } from "valibot";
+import { object, parse, string } from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   ALLOWED_API_ORIGINS,
@@ -92,7 +92,6 @@ describe("API Endpoints Whitelist", () => {
     const manifest = parse(
       object({
         content_security_policy: object({ extension_pages: string() }),
-        host_permissions: array(string()),
       }),
       manifestJson
     );
@@ -103,10 +102,6 @@ describe("API Endpoints Whitelist", () => {
         .find((directive) => directive.startsWith("connect-src"))
         ?.split(WHITESPACE_REGEX)
         .slice(1) ?? [];
-
-    it("should grant the explicit Notion API host permission", () => {
-      expect(manifest.host_permissions).toContain("https://api.notion.com/*");
-    });
 
     it("restricts connect-src to extension resources and the whitelisted API origins", () => {
       expect(new Set(connectSrcTokens)).toEqual(

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { safeParseChatGptCredentials } from "@/schemas/chatgpt";
+import {
+  safeParseChatGptCredentials,
+  safeParseChatGptSignInState,
+} from "@/schemas/chatgpt";
 
 const BASE = {
   accessToken: "access",
@@ -33,5 +36,35 @@ describe("safeParseChatGptCredentials", () => {
 
   it("rejects credentials without any expiry field", () => {
     expect(safeParseChatGptCredentials({ ...BASE })).toBeNull();
+  });
+});
+
+describe("safeParseChatGptSignInState", () => {
+  const pending = {
+    clientId: null,
+    nonce: "sample-nonce",
+    state: "sample-state",
+    status: "pending",
+    tabId: 42,
+    verifier: "sample-verifier",
+  };
+  const failed = { message: "Sign-in was cancelled", status: "failed" };
+
+  it.each(["clientId", "nonce", "state", "tabId", "verifier"])(
+    "rejects a pending state missing %s",
+    (field) => {
+      expect(
+        safeParseChatGptSignInState({ ...pending, [field]: undefined })
+      ).toBeNull();
+    }
+  );
+
+  it("rejects a failed state without a message and unknown statuses", () => {
+    expect(
+      safeParseChatGptSignInState({ ...failed, message: undefined })
+    ).toBeNull();
+    expect(
+      safeParseChatGptSignInState({ ...pending, status: "complete" })
+    ).toBeNull();
   });
 });

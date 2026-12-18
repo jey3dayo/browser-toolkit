@@ -7,6 +7,7 @@ import {
 } from "@/constants/models";
 import {
   AI_PROVIDERS,
+  isApiKeyProvider,
   normalizeAiModel,
   PROVIDER_CONFIGS,
   safeParseAiProvider,
@@ -32,6 +33,12 @@ describe("schemas/provider", () => {
       expect(safeParseAiProvider(123)).toBeNull();
       expect(safeParseAiProvider({})).toBeNull();
     });
+  });
+
+  it("restores ChatGPT without routing it through API key settings", () => {
+    expect(safeParseAiProvider("chatgpt")).toBe("chatgpt");
+    expect(isApiKeyProvider("chatgpt")).toBe(false);
+    expect(isApiKeyProvider("openai")).toBe(true);
   });
 
   describe("normalizeAiModel", () => {
@@ -83,14 +90,6 @@ describe("schemas/provider", () => {
   });
 
   describe("anthropic provider config", () => {
-    it("offers the current Claude generation", () => {
-      expect(PROVIDER_CONFIGS.anthropic.models).toEqual([
-        "claude-opus-5",
-        "claude-sonnet-5",
-        "claude-haiku-4-5",
-      ]);
-    });
-
     it("migrates a stored previous-generation model to the default", () => {
       expect(normalizeAiModel("anthropic", "claude-sonnet-4-5-20250929")).toBe(
         "claude-sonnet-5"

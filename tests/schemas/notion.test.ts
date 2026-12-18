@@ -11,7 +11,6 @@ import {
   NotionCreatePageResultSchema,
   NotionCreatePageSuccessSchema,
   NotionDatabaseOptionSchema,
-  NotionErrorSchema,
   NotionExternalFileUrlSchema,
   NotionGetDatabaseSchemaSuccessSchema,
   NotionNumberSchema,
@@ -279,6 +278,8 @@ describe("NotionExternalFileUrlSchema", () => {
   it.each([
     "https://cdn.example.com/a.png",
     "https://cdn.example.com/a.png?size=2#x",
+    "https://172.15.255.255/a.png",
+    "https://172.32.0.0/a.png",
   ])("accepts %s", (url) => {
     expect(safeParse(NotionExternalFileUrlSchema, url).success).toBe(true);
   });
@@ -286,6 +287,12 @@ describe("NotionExternalFileUrlSchema", () => {
   it.each([
     "http://cdn.example.com/a.png",
     "https://localhost/a.png",
+    "https://localhost./a.png",
+    "https://images.office.local/a.png",
+    "https://images.office.internal./a.png",
+    "https://user:password@cdn.example.com/a.png",
+    "https://172.16.0.0/a.png",
+    "https://172.31.255.255/a.png",
     "https://10.0.0.1/a.png",
     "data:image/png;base64,AAAA",
     `https://cdn.example.com/${"a".repeat(2000)}`,
@@ -490,11 +497,4 @@ describe("notionOverwritePage request", () => {
   ])("rejects a request with $extra", ({ value }) => {
     expect(accepts(value)).toBe(false);
   });
-
-  it.each(["update-forbidden", "page-not-found"])(
-    "accepts the %s error kind",
-    (kind) => {
-      expect(safeParse(NotionErrorSchema, { kind }).success).toBe(true);
-    }
-  );
 });

@@ -1,3 +1,4 @@
+import { safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   EXTRACTED_EVENT_JSON_SCHEMA,
@@ -22,6 +23,30 @@ describe("EXTRACTED_EVENT_JSON_SCHEMA", () => {
     expect([...EXTRACTED_EVENT_JSON_SCHEMA.required].sort()).toEqual(
       requiredByValibot
     );
+  });
+
+  it("describes the value types accepted from a calendar extraction", () => {
+    const event: Record<string, unknown> = {
+      allDay: true,
+      description: "Team planning",
+      end: "2026-12-21",
+      location: "Meeting room",
+      start: "2026-12-20",
+      title: "Planning day",
+    };
+    expect(safeParse(ExtractedEventSchema, event).success).toBe(true);
+    for (const [field, property] of Object.entries(
+      EXTRACTED_EVENT_JSON_SCHEMA.properties
+    )) {
+      const value = event[field];
+      expect(typeof value, field).toBe(property.type);
+      const wrongType = typeof value === "boolean" ? "true" : true;
+      expect(
+        safeParse(ExtractedEventSchema, { ...event, [field]: wrongType })
+          .success,
+        field
+      ).toBe(false);
+    }
   });
 
   it("forbids extra properties so the model cannot invent fields", () => {
