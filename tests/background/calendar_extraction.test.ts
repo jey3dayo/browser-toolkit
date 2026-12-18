@@ -45,6 +45,7 @@ describe("extractCalendarArtifacts", () => {
       targets: [],
     });
 
+    expect(harness.chrome.storage.sync.get).not.toHaveBeenCalled();
     expect(Result.isSuccess(result)).toBe(true);
     if (Result.isSuccess(result)) {
       expect(result.value.calendarUrl).toBeUndefined();

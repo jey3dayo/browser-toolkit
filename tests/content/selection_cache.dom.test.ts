@@ -116,10 +116,19 @@ describe("document-local selection cache", () => {
     expect(getCachedSelection()).toBeNull();
   });
 
-  it("does not write when no text is selected", () => {
+  it("does not overwrite the cached selection when nothing is selected", () => {
+    const time = vi.spyOn(Date, "now").mockReturnValue(1000);
+    selectText("previous selection");
+    cacheCurrentSelection();
+    dom.window.getSelection()?.removeAllRanges();
+
+    time.mockReturnValue(20_000);
     cacheCurrentSelection();
 
+    expect(getCachedSelection()).toBe("previous selection");
+    time.mockReturnValue(32_000);
     expect(getCachedSelection()).toBeNull();
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
   });
 
   it("keeps a file selection in its own document without persisting it", () => {

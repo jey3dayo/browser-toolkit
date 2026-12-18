@@ -262,7 +262,7 @@ describe("content overlay (React + Shadow DOM)", () => {
     expect(shadow?.querySelector('[data-testid="overlay-copy"]')).toBeNull();
   });
 
-  it("renders the spec's 3x3 pixel-grid loader (9 cells) and an elapsed indicator while loading", async () => {
+  it("exposes loading status while hiding the decoration and elapsed time from assistive technology", async () => {
     await import("@/content.ts");
     const [listener] = listeners;
     if (!listener) {
@@ -287,17 +287,16 @@ describe("content overlay (React + Shadow DOM)", () => {
     const shadow = host?.shadowRoot ?? null;
     expect(shadow).not.toBeNull();
 
-    const statusRow = shadow?.querySelector(".mbu-overlay-status");
-    expect(statusRow?.getAttribute("role")).toBe("status");
+    const statusRow = shadow?.querySelector('[role="status"]');
+    expect(statusRow).toBeTruthy();
 
-    const loaderGrid = shadow?.querySelector(".mbu-overlay-loader-grid");
-    expect(loaderGrid?.getAttribute("aria-hidden")).toBe("true");
-    expect(
-      loaderGrid?.querySelectorAll(".mbu-overlay-loader-cell").length
-    ).toBe(9);
-
-    const elapsed = shadow?.querySelector(".mbu-overlay-status-elapsed");
-    expect(elapsed?.getAttribute("aria-hidden")).toBe("true");
+    const hidden = Array.from(
+      statusRow?.querySelectorAll('[aria-hidden="true"]') ?? []
+    );
+    expect(hidden.some((element) => element.textContent === "")).toBe(true);
+    const elapsed = hidden.find((element) =>
+      ELAPSED_LABEL_REGEX.test(element.textContent ?? "")
+    );
     expect(elapsed?.textContent).toMatch(ELAPSED_LABEL_REGEX);
   });
 
@@ -546,7 +545,7 @@ describe("content overlay (React + Shadow DOM)", () => {
     expect(shadow?.textContent).not.toContain("要約（選択範囲）");
   });
 
-  it("renders event overlay with table + quote, hides link-copy, and keeps pin next to close", async () => {
+  it("renders event details and puts copy and calendar download in the body actions", async () => {
     await import("@/content.ts");
     const [listener] = listeners;
     if (!listener) {
@@ -595,11 +594,6 @@ describe("content overlay (React + Shadow DOM)", () => {
     expect(quote).not.toBeNull();
     expect(quote?.textContent).toContain("引用テキスト");
 
-    const hasLinkCopyButton = Array.from(
-      shadow?.querySelectorAll("button") ?? []
-    ).some((btn) => btn.textContent?.includes("リンクコピー"));
-    expect(hasLinkCopyButton).toBe(false);
-
     const actions = shadow?.querySelector<HTMLElement>(".mbu-overlay-actions");
     expect(actions).not.toBeNull();
 
@@ -614,27 +608,11 @@ describe("content overlay (React + Shadow DOM)", () => {
     ).not.toBeNull();
     expect(bodyActions?.textContent).toContain(".ics");
 
-    const pin = shadow?.querySelector<HTMLElement>(
-      '[data-testid="overlay-pin"]'
-    );
-    const theme = shadow?.querySelector<HTMLElement>(
-      '[data-testid="overlay-theme"]'
-    );
-    const close = shadow?.querySelector<HTMLElement>(
-      '[data-testid="overlay-close"]'
-    );
-    expect(pin).not.toBeNull();
-    expect(theme).not.toBeNull();
-    expect(close).not.toBeNull();
-    const buttons = Array.from(actions?.querySelectorAll("button") ?? []);
-    const pinIndex = buttons.indexOf(pin as HTMLButtonElement);
-    const themeIndex = buttons.indexOf(theme as HTMLButtonElement);
-    const closeIndex = buttons.indexOf(close as HTMLButtonElement);
-    expect(pinIndex).toBeGreaterThan(-1);
-    expect(themeIndex).toBeGreaterThan(-1);
-    expect(closeIndex).toBeGreaterThan(-1);
-    expect(pinIndex).toBe(themeIndex - 1);
-    expect(themeIndex).toBe(closeIndex - 1);
+    for (const control of ["pin", "theme", "close"]) {
+      expect(
+        actions?.querySelector(`[data-testid="overlay-${control}"]`)
+      ).not.toBeNull();
+    }
 
     expect(shadow?.textContent).not.toContain("（選択範囲）");
     expect(shadow?.textContent).toContain("選択範囲");

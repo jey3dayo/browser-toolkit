@@ -45,6 +45,17 @@ describe("src/background/calendar.ts", () => {
       expect(result.end).toBe("2025-12-16 16:00");
     });
 
+    it.each([
+      ["14:00-15:00", "2025-12-16 15:00"],
+      ["14:00〜未定", undefined],
+    ])("retains a usable start for the inferred range %s", (range, end) => {
+      const result = normalizeEvent(
+        baseEvent({ start: `2025-12-16 ${range}` })
+      );
+      expect(result.start).toBe("2025-12-16 14:00");
+      expect(result.end).toBe(end);
+    });
+
     it("passes start through unchanged when no separator pattern matches", () => {
       const result = normalizeEvent(
         baseEvent({ start: "2025-12-16 14:00", title: "Solo" })

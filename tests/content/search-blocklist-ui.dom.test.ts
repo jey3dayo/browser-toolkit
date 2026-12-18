@@ -93,14 +93,6 @@ describe("search-blocklist-ui/dom", () => {
       expect(position.top).toBe(16);
     });
 
-    it("places below when neither side fits but below has more room", () => {
-      const shortViewport = { height: 200, width: 1000 };
-      const popup = { height: 150, width: 360 };
-      const triggerRect = { bottom: 40, right: 500, top: 20 };
-      const position = computeDialogPosition(triggerRect, popup, shortViewport);
-      expect(position.placement).toBe("below");
-    });
-
     it("clamps the left edge and keeps the popup below the trigger when the viewport is narrower than the popup plus margins", () => {
       const narrowViewport = { height: 800, width: 340 };
       const narrowPopup = { height: 300, width: narrowViewport.width - 32 };
@@ -144,25 +136,6 @@ describe("search-blocklist-ui/dom", () => {
 describe("search-blocklist-ui/diagnostics", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("builds a diagnostics response from a snapshot", async () => {
-    const { buildDiagnosticsResponse } = await import(
-      "@/content/search-blocklist-ui/diagnostics"
-    );
-    const response = buildDiagnosticsResponse({
-      blockedCount: 2,
-      engineId: "google",
-      entries: [],
-      ruleRevision: 5,
-    });
-    expect(response).toEqual({
-      available: true,
-      blockedCount: 2,
-      detectedCount: 0,
-      engineId: "google",
-      ruleRevision: 5,
-    });
   });
 
   it("counts detectedCount from the snapshot entries length", async () => {

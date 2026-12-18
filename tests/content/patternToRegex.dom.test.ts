@@ -101,4 +101,11 @@ describe("patternToRegex (src/content.ts)", () => {
     expect(hashRegex.test("example.com/foo#bar")).toBe(true);
     expect(hashRegex.test("example.com/foo#bar?x=1")).toBe(false);
   });
+
+  it("matches a literal dot and plus without broadening automatic activation", () => {
+    const regex = patternToRegex("example.com/a+b");
+    expect(regex.test("example.com/a+b")).toBe(true);
+    expect(regex.test("exampleXcom/a+b")).toBe(false);
+    expect(regex.test("example.com/aaab")).toBe(false);
+  });
 });

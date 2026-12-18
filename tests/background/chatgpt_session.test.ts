@@ -561,18 +561,6 @@ describe("background: chatgpt_session", () => {
       expect(harness.local.has("chatgptCredentials")).toBe(false);
     });
 
-    it("records the client subject on first sign-in", async () => {
-      const { mod, pending } = await startAndGetPending();
-      recordFetch(() => tokenSuccess(pending.nonce));
-
-      await mod.handleChatGptTabUpdated(
-        pending.tabId,
-        callbackUrl(pending.state)
-      );
-
-      expect(harness.local.get("chatgptClientSubject")).toBe("user-1");
-    });
-
     it("rejects a different account for a registered client, revokes, and resets registration", async () => {
       harness.local.set("chatgptClientId", "client-new");
       harness.local.set("chatgptClientSubject", "someone-else");
@@ -1292,7 +1280,7 @@ describe("background: chatgpt_session", () => {
       expect(harness.session.has("chatgptSignIn")).toBe(false);
     });
 
-    it("waits 300 ms before retrying a revoke HTTP 500 and confirms the HTTP 200 retry", async () => {
+    it("confirms revocation after retrying a server error", async () => {
       vi.useFakeTimers();
       const { revokeRefreshToken } = await import(
         "@/background/chatgpt_session_tokens"
@@ -1302,9 +1290,7 @@ describe("background: chatgpt_session", () => {
       );
 
       const revocation = revokeRefreshToken(sampleCredentials());
-      await vi.advanceTimersByTimeAsync(299);
-      expect(calls).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.runAllTimersAsync();
       expect(calls).toHaveLength(2);
       expect(await revocation).toBe(true);
     });

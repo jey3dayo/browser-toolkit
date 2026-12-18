@@ -8,6 +8,7 @@ import type {
 } from "@/background/runtime_types";
 import { CountBar } from "@/content/search-blocklist-ui/CountBar";
 import { FloatingWidget } from "@/content/search-blocklist-ui/FloatingWidget";
+import { t } from "@/i18n";
 import {
   createBlocklistState,
   type StoredSearchBlocklistData,
@@ -314,6 +315,96 @@ describe("FloatingWidget", () => {
     );
     expect(resultContainer.getAttribute(BLOCKLIST_BLOCKED_ATTR)).toBe("1");
   });
+
+  it.each([
+    { fails: false, op: "remove" },
+    { fails: true, op: "add" },
+    { fails: true, op: "remove" },
+  ] as const)(
+    "handles $op submission with mutation failure=$fails",
+    async ({ fails, op }) => {
+      const resultContainer = document.createElement("div");
+      resultContainer.getBoundingClientRect = () => new DOMRect(0, 20, 300, 20);
+      document.body.appendChild(resultContainer);
+      const rule = {
+        createdAt: 0,
+        id: "existing-rule",
+        pattern: "example.com",
+      };
+      const state = createBlocklistState(
+        "google",
+        resolvedRules(op === "remove" ? [rule] : []),
+        () => [
+          {
+            container: resultContainer,
+            title: "Example",
+            url: "https://example.com/page",
+          },
+        ]
+      );
+      await state.ready;
+
+      const error = "Could not save the rule change";
+      const sendMessage = stubSendMessage(() =>
+        fails
+          ? Result.fail(error)
+          : Result.succeed({ revision: 1, rules: [], skippedCount: 0 })
+      );
+      const { host, shadow, root } = mountWidget();
+      await act(async () => {
+        root.render(<FloatingWidget host={host} state={state} />);
+        await flushEffects();
+      });
+
+      act(() => {
+        resultContainer.dispatchEvent(
+          new PointerEvent("pointerover", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        shadow.querySelector("button")?.click();
+        await flushEffects();
+      });
+
+      const dialog = shadow.querySelector('[role="dialog"]');
+      const actionLabel = t(
+        op === "remove"
+          ? "searchBlocklist.dialog.unblockAction"
+          : "searchBlocklist.dialog.blockAction"
+      );
+      const submit = Array.from(dialog?.querySelectorAll("button") ?? []).find(
+        (button) => button.textContent === actionLabel
+      );
+      expect(submit).toBeDefined();
+
+      await act(async () => {
+        submit?.click();
+        await flushEffects();
+      });
+
+      if (op === "remove") {
+        expect(sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            op,
+            ruleIds: [rule.id],
+          })
+        );
+      } else {
+        expect(sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ op })
+        );
+      }
+      if (fails) {
+        expect(dialog?.isConnected).toBe(true);
+        expect(dialog?.textContent).toContain(error);
+      } else {
+        expect(shadow.querySelector('[role="dialog"]')).toBeNull();
+        expect(resultContainer.hasAttribute(BLOCKLIST_BLOCKED_ATTR)).toBe(
+          false
+        );
+      }
+    }
+  );
 
   it("renders no inert Base UI backdrop layer when the dialog opens", async () => {
     const resultContainer = document.createElement("div");

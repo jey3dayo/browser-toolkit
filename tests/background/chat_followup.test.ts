@@ -94,4 +94,23 @@ describe("background: chat follow-up history guard", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(sentMessageRoles(sentBody).at(-1)).toBe("user");
   });
+
+  it("sends only the latest 20 turns and omits blank page context", async () => {
+    const fetchSpy = vi.fn<typeof fetch>(async () =>
+      Response.json({ content: [{ text: "ok" }] })
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { chatFollowUpWithAi } = await import("@/background/ai_requests");
+    const history = Array.from({ length: 23 }, (_, index) => ({
+      content: `turn ${index + 1}`,
+      role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+    }));
+
+    const result = await chatFollowUpWithAi(history, " \n\t ");
+
+    expect(Result.isSuccess(result)).toBe(true);
+    const rawBody = fetchSpy.mock.lastCall?.[1]?.body;
+    const body: unknown = JSON.parse(String(rawBody));
+    expect(isRecord(body) && body.messages).toEqual(history.slice(3));
+  });
 });
