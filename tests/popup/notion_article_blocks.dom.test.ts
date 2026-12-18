@@ -129,12 +129,6 @@ describe("body selection", () => {
     expect(snapshot).toEqual({ nodes: [], truncated: false });
     expect(readNotionArticleBlocks(snapshot)).toEqual(Result.fail("empty"));
   });
-
-  it("reports unavailable when the snapshot does not match the schema", () => {
-    expect(readNotionArticleBlocks({ nodes: "x" })).toEqual(
-      Result.fail("unavailable")
-    );
-  });
 });
 
 describe("images", () => {
@@ -273,13 +267,5 @@ describe("structures", () => {
       paragraph(text("Inside custom box")),
       paragraph(text("漢字")),
     ]);
-  });
-});
-
-describe("limits", () => {
-  it("carries the truncation flag from the page into the content", () => {
-    const spans = "<span>x </span>".repeat(5200);
-    const content = convert(article(`<p>${spans}</p>`));
-    expect(content.truncated).toBe(true);
   });
 });

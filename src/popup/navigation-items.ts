@@ -9,7 +9,7 @@ export type NavigationItem = {
   ariaLabelKey: TranslationKey;
 };
 
-export const navigationItems: NavigationItem[] = [
+const navigationItems: NavigationItem[] = [
   {
     ariaLabelKey: "navigation.home",
     icon: "bookmark",

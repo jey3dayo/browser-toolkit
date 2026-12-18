@@ -385,6 +385,100 @@ describe("popup Actions pane: editor", () => {
     expect(prompt.value).toBe("編集中のプロンプト");
   });
 
+  it.each([
+    {
+      kind: "event",
+      message: "タイトルを入力してください",
+      prompt: "",
+      title: "  ",
+    },
+    {
+      kind: "text",
+      message: "プロンプトを入力してください",
+      prompt: "  ",
+      title: "イベント抽出",
+    },
+    { kind: "event", message: null, prompt: "", title: "イベント抽出" },
+  ])(
+    "validates titles and prompts before saving a $kind action (error: $message)",
+    async ({ kind, prompt, title, message }) => {
+      const kindButton = Array.from(
+        editorControl("action-editor-kind").querySelectorAll("button")
+      ).find((button) => button.textContent?.trim() === kind);
+      if (!kindButton) {
+        throw new Error(`Missing action kind: ${kind}`);
+      }
+      const save = editorControl<HTMLButtonElement>("action-editor-save");
+      const titleInput = editorControl<HTMLInputElement>("action-editor-title");
+      const promptInput = editorControl<HTMLTextAreaElement>(
+        "action-editor-prompt"
+      );
+
+      await act(async () => {
+        if (kindButton.getAttribute("aria-pressed") !== "true") {
+          kindButton.click();
+        }
+        inputValue(dom.window, titleInput, title);
+        inputValue(dom.window, promptInput, prompt);
+        await flush(dom.window);
+      });
+      await act(async () => {
+        save.click();
+        await flush(dom.window);
+      });
+
+      if (message) {
+        expect(chromeStub.storage.sync.set).not.toHaveBeenCalled();
+        expect(dom.window.document.body.textContent).toContain(message);
+      } else {
+        expect(storedActions).toContainEqual(
+          expect.objectContaining({ kind, prompt, title })
+        );
+      }
+    }
+  );
+
+  it.each([
+    { message: "並び替えの保存に失敗しました", operation: "reorder" },
+    { message: "削除に失敗しました", operation: "delete" },
+  ])(
+    "keeps the visible actions in place after a failed $operation",
+    async ({ operation, message }) => {
+      await act(async () => {
+        await selectBaseUiOption(
+          dom.window,
+          editorControl("action-editor-select"),
+          "テスト"
+        );
+        await flush(dom.window);
+      });
+      chromeStub.storage.sync.set.mockImplementationOnce(
+        (_items: unknown, callback: () => void) => {
+          chromeStub.runtime.lastError = { message: "Save failed" };
+          callback();
+          chromeStub.runtime.lastError = null;
+        }
+      );
+
+      await act(async () => {
+        if (operation === "reorder") {
+          sortable.reorder?.();
+        } else {
+          editorControl<HTMLButtonElement>("action-editor-delete").click();
+        }
+        await flush(dom.window);
+      });
+
+      const buttons = dom.window.document.querySelectorAll(
+        "button[data-action-id]"
+      );
+      expect(
+        Array.from(buttons, (button) => button.getAttribute("data-action-id"))
+      ).toEqual(["custom:one", "custom:two"]);
+      expect(dom.window.document.body.textContent).toContain(message);
+    }
+  );
+
   it("edits an existing action and persists changes", async () => {
     const selector = dom.window.document.querySelector<HTMLButtonElement>(
       '[data-testid="action-editor-select"]'

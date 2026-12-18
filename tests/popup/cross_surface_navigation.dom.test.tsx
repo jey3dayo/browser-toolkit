@@ -367,6 +367,46 @@ describe("popup cross-surface navigation", () => {
     });
   });
 
+  it.each(["failure", "rejection"])(
+    "reports an Options launch %s and keeps the popup open",
+    async (outcome) => {
+      const message = "設定ページを開けませんでした";
+      if (outcome === "failure") {
+        mocks.openOptionsPane.mockResolvedValueOnce(Result.fail(message));
+      } else {
+        mocks.openOptionsPane.mockRejectedValueOnce(new Error(message));
+      }
+      const close = vi
+        .spyOn(dom.window, "close")
+        .mockImplementation(() => undefined);
+      const rootEl = dom.window.document.getElementById("root");
+      if (!rootEl) {
+        throw new Error("missing #root");
+      }
+
+      const root = createRoot(rootEl);
+      try {
+        await act(async () => {
+          root.render(<PopupApp />);
+          await flush(dom.window);
+        });
+        const settings = rootEl.querySelector<HTMLButtonElement>(
+          'button[data-value="open-options"]'
+        );
+        await act(async () => {
+          settings?.click();
+          await flush(dom.window);
+        });
+
+        expect(dom.window.document.body.textContent).toContain(message);
+        expect(close).not.toHaveBeenCalled();
+      } finally {
+        act(() => root.unmount());
+        close.mockRestore();
+      }
+    }
+  );
+
   it("selects a management pane in place on the options page", async () => {
     vi.unstubAllGlobals();
     dom = createPopupDom("chrome-extension://test/options.html#pane-settings");
