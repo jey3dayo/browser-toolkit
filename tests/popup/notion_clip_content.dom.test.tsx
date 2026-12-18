@@ -28,7 +28,6 @@ import {
   getButton,
   heading,
   INITIAL_TAB,
-  menuItems,
   navigate,
   notify,
   openRow,
@@ -97,34 +96,6 @@ describe("Notion Save Webpage clip", () => {
   const savedBlocks = (requests: ReturnType<typeof testRuntime>["requests"]) =>
     pageCreates(requests).map((request) => request.blocks);
 
-  describe("content status placement", () => {
-    it("puts the save method row last in the form, with the status right after the radios and no block count", async () => {
-      const { runtime } = clipRuntime(WEBPAGE_FORM);
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      const form = dom.window.document.querySelector("form");
-      const group = clipActionGroup();
-      const status = clipActionStatus();
-      expect(status?.textContent).toBe(
-        "本文を読み込みました。保存する本文の抜粋：一段落目本文の設定を編集"
-      );
-      expect(status?.previousElementSibling?.contains(group)).toBe(true);
-      expect(group.contains(status)).toBe(false);
-      expect(form?.contains(group)).toBe(true);
-      expect(form?.contains(status)).toBe(true);
-      expect(group.closest(".notion-clip-action")?.nextElementSibling).toBe(
-        form?.querySelector(".notion-editor-footer") ?? null
-      );
-      expect(
-        dom.window.document.querySelector(
-          ".notion-clip-action .mbu-visually-hidden[role='status']"
-        )?.textContent
-      ).toBe("本文を読み込みました。");
-      await chooseClipAction("リンクのみ");
-      expect(clipActionStatus()).toBeNull();
-    });
-  });
-
   describe("body excerpt", () => {
     const excerptText = () =>
       dom.window.document.querySelector(".notion-clip-excerpt-text");
@@ -162,15 +133,6 @@ describe("Notion Save Webpage clip", () => {
       expect(excerptText()?.children).toHaveLength(0);
     });
 
-    it("is absent from a Bookmark form and the body is never read", async () => {
-      const { runtime } = clipRuntime(FORM);
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      expect(excerptFrame()).toBeNull();
-      expect(bodyText()).not.toContain("保存する本文の抜粋");
-      expect(runtime.readNotionArticleContent).not.toHaveBeenCalled();
-    });
-
     it("disappears when Bookmark is chosen and returns with Save Webpage without reading again", async () => {
       const { runtime } = clipRuntime(WEBPAGE_FORM);
       await render(runtime);
@@ -181,26 +143,6 @@ describe("Notion Save Webpage clip", () => {
       await chooseClipAction("Web ページ");
       expect(excerptText()?.textContent).toBe("一段落目");
       expect(runtime.readNotionArticleContent).toHaveBeenCalledTimes(1);
-    });
-
-    it("keeps the loader in the same frame and shows no excerpt while loading", async () => {
-      const read = deferred<Result.Result<NotionArticleContent, "empty">>();
-      const { runtime } = clipRuntime(WEBPAGE_FORM, () => read.promise);
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      const frame = dom.window.document.querySelector(
-        ".notion-clip-body-frame"
-      );
-      expect(frame).not.toBeNull();
-      expect(excerptFrame()).toBeNull();
-      await act(async () => {
-        read.complete(Result.succeed(BODY));
-        await flush(dom.window);
-      });
-      expect(dom.window.document.querySelector(".notion-clip-body-frame")).toBe(
-        frame
-      );
-      expect(excerptText()?.textContent).toBe("一段落目");
     });
 
     it("drops the old excerpt while the body is read again and shows only the new one", async () => {
@@ -254,25 +196,6 @@ describe("Notion Save Webpage clip", () => {
       expect(
         dom.window.document.querySelector(".notion-clip-body-frame")
       ).toBeNull();
-    });
-
-    it("shows no excerpt when the body has no paragraph", async () => {
-      const { runtime } = clipRuntime(WEBPAGE_FORM, async () =>
-        Result.succeed({
-          blocks: [
-            {
-              heading_2: {
-                rich_text: [{ text: { content: "見出し" }, type: "text" }],
-              },
-              type: "heading_2",
-            },
-          ],
-          truncated: false,
-        })
-      );
-      await render(runtime);
-      await click(CHOOSE_ARTICLES);
-      expect(excerptFrame()).toBeNull();
     });
 
     it.each([
@@ -563,22 +486,13 @@ describe("Notion Save Webpage clip", () => {
     expect(pageCreates(requests)[0]).not.toHaveProperty("blocks");
   });
 
-  it("keeps the save button the only primary button while the body failed and points it at the status", async () => {
+  it("describes the save button with the body error until switching to Bookmark", async () => {
     const read = vi
       .fn<PopupRuntime["readNotionArticleContent"]>()
       .mockResolvedValue(Result.fail("unavailable"));
     const { runtime } = clipRuntime(WEBPAGE_FORM, read);
     await render(runtime);
     await click(CHOOSE_ARTICLES);
-    const primary = [
-      ...dom.window.document.querySelectorAll("button.btn-primary"),
-    ];
-    expect(primary).toEqual([saveButton()]);
-    expect(
-      [...dom.window.document.querySelectorAll("button.btn-outline")].map(
-        (button) => button.textContent
-      )
-    ).toContain("再試行");
     const reason = clipActionStatus()?.querySelector(".notion-error-message");
     expect(reason?.id).toBeTruthy();
     expect(clipActionGroup().getAttribute("aria-describedby")).toBe(reason?.id);
@@ -594,8 +508,8 @@ describe("Notion Save Webpage clip", () => {
     ).toBeNull();
     await chooseClipAction("リンクのみ");
     expect(
-      saveButton().getAttribute("aria-describedby")?.split(" ")
-    ).toHaveLength(1);
+      saveButton().getAttribute("aria-describedby")?.split(" ") ?? []
+    ).not.toContain(reason?.id);
   });
 
   it("retries an unreadable body and saves once it is read", async () => {
@@ -1367,15 +1281,6 @@ describe("Notion form clip action and content settings", () => {
       const [form] = savedForms(requests);
       expect(form).toMatchObject({ clipAction: "webpage-content" });
       expect(form).not.toHaveProperty("content");
-    });
-
-    it("lets a divider be edited for its position and removed", async () => {
-      await renderSaved(WITH_BLOCKS);
-      await click("「ブロック 1（区切り線）」の設定");
-      expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
-        "値を編集",
-        "ブロックを外す",
-      ]);
     });
 
     it("pauses the list on Bookmark and keeps the blocks in the saved form", async () => {

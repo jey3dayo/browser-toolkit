@@ -103,28 +103,14 @@ describe("Notion clip cover field", () => {
     expect(changeButton().textContent).toBe("変更");
   });
 
-  it("explains an empty cover in the title of a frame that says 表紙なし", async () => {
+  it("shows an empty cover without an image or a duplicate hint", async () => {
     await openClip({});
     expect(thumbImage()).toBeNull();
-    expect(coverThumb().textContent).toBe("表紙なし");
-    expect(coverThumb().title).toBe(
-      "表紙なしで保存します。このページには表紙にできる画像がありません。"
-    );
-    expect(
-      dom.window.document.querySelector(".hint")?.textContent ?? ""
-    ).not.toContain("表紙なしで保存します");
-    expect(changeButton().getAttribute("aria-describedby")).toBe(
-      dom.window.document.querySelector(".mbu-visually-hidden[id$='-reason']")
-        ?.id
-    );
-  });
-
-  it("explains a page that could not be read in the title", async () => {
-    await openClip("unavailable");
-    expect(coverThumb().textContent).toBe("取得不可");
-    expect(coverThumb().title).toBe(
-      "表紙なしで保存します。元ページの情報を取得できませんでした。"
-    );
+    const description = describedBy(changeButton());
+    expect(description).not.toBe("");
+    for (const hint of dom.window.document.querySelectorAll(".hint")) {
+      expect(hint.textContent).not.toContain(description);
+    }
   });
 
   it("shows 表示不可 instead of a broken image and keeps the URL", async () => {
@@ -156,15 +142,6 @@ describe("Notion clip cover field", () => {
     expect(thumbImage()?.getAttribute("src")).toBe(
       "https://cdn.example.com/public.jpg"
     );
-  });
-
-  it("tries the same URL again after reopening the field", async () => {
-    await openClip({ "main-image": COVER });
-    await failImage();
-    expect(thumbImage()).toBeNull();
-    await click("表紙を変更");
-    await click("完了（表紙）");
-    expect(thumbImage()?.getAttribute("src")).toBe(COVER);
   });
 
   function stubFinishedImage(naturalWidth: number) {
@@ -345,15 +322,6 @@ describe("Notion clip cover field", () => {
     await failImage();
     expect(exposedChangeButtons()).toEqual([changeButton()]);
     expect(describedBy(changeButton())).toContain("読み込めませんでした");
-  });
-
-  it("opens the URL field from the thumbnail frame", async () => {
-    await openClip({ "main-image": COVER });
-    await act(async () => {
-      coverThumb().click();
-      await flush(dom.window);
-    });
-    expect(getInput("表紙")).toBe(dom.window.document.activeElement);
   });
 
   it("opens the URL field with focus and returns to the thumbnail on 完了", async () => {

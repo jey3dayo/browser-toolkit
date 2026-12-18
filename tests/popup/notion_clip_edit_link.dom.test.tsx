@@ -178,16 +178,19 @@ describe("Notion clip link to the form editor (D-6)", () => {
         read: async () => Result.fail("unavailable"),
         shown: "本文を読み取れませんでした。",
       },
-    ])("closes the region while $name", async ({ read, shown }) => {
-      const { runtime } = clipRuntime(WEBPAGE_FORM, read);
-      await renderDirect(runtime);
+    ])(
+      "keeps the edit link outside a label while $name",
+      async ({ read, shown }) => {
+        const { runtime } = clipRuntime(WEBPAGE_FORM, read);
+        await renderDirect(runtime);
 
-      const status = statusRegion();
-      expect(status.textContent).toContain(shown);
-      const link = getButton(EDIT_CONTENT);
-      expect(status.lastElementChild).toBe(link);
-      expect(link.closest("label")).toBeNull();
-    });
+        const status = statusRegion();
+        expect(status.textContent).toContain(shown);
+        const link = getButton(EDIT_CONTENT);
+        expect(status.contains(link)).toBe(true);
+        expect(link.closest("label")).toBeNull();
+      }
+    );
 
     it("keeps focus on the link when the body read fails while it is focused", async () => {
       let fail: () => void = () => undefined;

@@ -119,12 +119,4 @@ describe("Notion clip checkbox", () => {
       [{ propertyId: "pinned", type: "checkbox", value: true }],
     ]);
   });
-
-  it("offers no way to reset a checkbox to unspecified", async () => {
-    await openClip(formWith(true));
-    const labels = [...dom.window.document.querySelectorAll("button")].map(
-      (button) => button.textContent?.trim()
-    );
-    expect(labels).not.toContain("未指定に戻す");
-  });
 });

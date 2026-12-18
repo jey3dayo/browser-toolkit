@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createNotionClipDraft } from "@/popup/panes/notion/notionClipInput";
+import {
+  createNotionClipDraft,
+  updateNotionClipSchema,
+} from "@/popup/panes/notion/notionClipInput";
 import type { NotionDatabaseSchema, NotionForm } from "@/schemas/notion";
 
 const DATABASE = "00000000-0000-4000-8000-000000000001";
@@ -23,6 +26,33 @@ const schema: NotionDatabaseSchema = {
 };
 
 describe("title of the clip draft", () => {
+  it("normalizes title line breaks and truncates before splitting an emoji", () => {
+    const rest = "a".repeat(1995);
+    const { input } = createNotionClipDraft(form, schema, {
+      title: `A\r\nB ${rest}😀tail`,
+      url: PAGE_URL,
+    });
+
+    expect(input.title).toBe(`A B ${rest}`);
+  });
+
+  it("leaves the title blank when its mapping points to a deleted column", () => {
+    const staleMapping: NotionForm = {
+      ...form,
+      fieldSources: [
+        { propertyId: "old-title", source: "author", type: "title" },
+      ],
+    };
+    const { input } = createNotionClipDraft(
+      staleMapping,
+      schema,
+      { title: "Article", url: PAGE_URL },
+      { author: "Author" }
+    );
+
+    expect(input.title).toBe("");
+  });
+
   it("uses the page title when the tab has one", () => {
     expect(
       createNotionClipDraft(form, schema, { title: "Tab title", url: PAGE_URL })
@@ -95,5 +125,38 @@ describe("title of the clip draft", () => {
     expect(
       createNotionClipDraft(form, schema, { hint: "readFailed" }).input.title
     ).toBe("");
+  });
+});
+
+describe("updating a clip draft after a form or schema change", () => {
+  it("clears a draft cover when the form no longer saves a cover", () => {
+    const coverUrl = "https://images.example.test/article.jpg";
+    const draft = createNotionClipDraft(
+      { ...form, coverSource: "main-image" },
+      schema,
+      { title: "Article", url: PAGE_URL },
+      { images: { "main-image": coverUrl } }
+    );
+
+    expect(draft.input.coverUrl).toBe(coverUrl);
+    expect(
+      updateNotionClipSchema(draft, form, schema).input.coverUrl
+    ).toBeUndefined();
+  });
+
+  it("flags the new title column for review when the title column changes", () => {
+    const draft = createNotionClipDraft(form, schema, {
+      title: "Article",
+      url: PAGE_URL,
+    });
+    const updated = updateNotionClipSchema(draft, form, {
+      ...schema,
+      properties: [{ id: "replacement", name: "Headline", type: "title" }],
+    });
+
+    expect(updated.review.get("replacement")).toEqual({
+      kind: "column",
+      name: "Headline",
+    });
   });
 });

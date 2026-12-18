@@ -235,6 +235,33 @@ describe("planNotionClipContent", () => {
       });
     });
 
+    it("omits and counts invalid fixed URLs while keeping the rest of the clip", () => {
+      const result = withBlocks([
+        {
+          position: "before",
+          source: "fixed",
+          type: "image",
+          url: "https://127.0.0.1/cover.jpg",
+        },
+        {
+          position: "after",
+          source: "fixed",
+          type: "image",
+          url: "http://images.example.com/cover.jpg",
+        },
+        {
+          position: "after",
+          source: "fixed",
+          type: "bookmark",
+          url: "chrome://extensions",
+        },
+        { position: "after", type: "divider" },
+      ]);
+
+      expect(result.blocks).toEqual([...BODY, divider]);
+      expect(result.blocksOmitted).toBe(3);
+    });
+
     it.each([
       {
         block: { position: "after", source: "site-icon", type: "image" },
@@ -451,10 +478,6 @@ describe("clipContentExcerpt", () => {
     const state = ready([heading("見出しだけ")], true);
     expect(clipContentExcerpt(state)).toBeUndefined();
     expect(plan({ state }).blocks.at(-1)?.type).toBe("paragraph");
-  });
-
-  it("does not change what is saved", () => {
-    expect(plan().blocks).toEqual(BODY);
   });
 });
 

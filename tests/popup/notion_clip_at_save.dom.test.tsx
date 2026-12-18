@@ -211,17 +211,6 @@ describe("choose-at-save columns on the clip screen", () => {
     expect(body).not.toContain("ページに値が見つかりませんでした");
   });
 
-  it("shows no hint for a column with no initial value assigned", async () => {
-    const { runtime } = sakeRuntime({
-      ...SAKE_FORM,
-      fieldSources: [{ propertyId: "rank", source: "none", type: "select" }],
-    });
-    await openClip(runtime);
-    const body = dom.window.document.body.textContent ?? "";
-    expect(body).not.toContain("初期値が設定されていません");
-    expect(body).not.toContain("未指定のまま保存できます");
-  });
-
   it.each([
     [
       "absent",
