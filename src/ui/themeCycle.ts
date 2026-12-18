@@ -8,7 +8,7 @@ const THEME_LABEL_KEYS: Record<Theme, TranslationKey> = {
   light: "theme.light",
 };
 
-export function themeLabel(theme: Theme): string {
+function themeLabel(theme: Theme): string {
   return t(THEME_LABEL_KEYS[theme]);
 }
 
