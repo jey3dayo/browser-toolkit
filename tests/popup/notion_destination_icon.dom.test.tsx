@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotionDestinationIcon } from "@/popup/panes/notion/NotionDestinationIcon";
 import type { NotionDestinationIcon as Icon } from "@/schemas/notion";
 
@@ -26,6 +26,7 @@ describe("NotionDestinationIcon", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     act(() => root.unmount());
     container.remove();
   });
@@ -109,5 +110,34 @@ describe("NotionDestinationIcon", () => {
 
     expect(frame()?.getAttribute("data-state")).toBe("loading");
     expect(image()?.getAttribute("src")).toBe(SECOND.url);
+  });
+
+  it("treats an already complete image as loaded even without intrinsic size", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(
+      true
+    );
+    vi.spyOn(HTMLImageElement.prototype, "currentSrc", "get").mockReturnValue(
+      FIRST.url
+    );
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(
+      0
+    );
+
+    show(FIRST);
+
+    expect(frame()?.getAttribute("data-state")).toBe("loaded");
+  });
+
+  it("keeps waiting when the image has no source to report yet", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(
+      true
+    );
+    vi.spyOn(HTMLImageElement.prototype, "currentSrc", "get").mockReturnValue(
+      ""
+    );
+
+    show(FIRST);
+
+    expect(frame()?.getAttribute("data-state")).toBe("loading");
   });
 });

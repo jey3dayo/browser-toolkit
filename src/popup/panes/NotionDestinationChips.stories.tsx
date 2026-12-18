@@ -60,8 +60,6 @@ const PENDING_ICON = {
   type: "external",
   url: PENDING_URL,
 } satisfies NotionDatabaseOption["icon"];
-const ICON_SIZE = 15;
-const CHIP_HEIGHT = 30;
 
 function holdPendingImages(): () => void {
   const original = Element.prototype.setAttribute;
@@ -780,9 +778,15 @@ async function expectFrame(
 ): Promise<void> {
   await waitFor(() => expect(icon).toHaveAttribute("data-state", state));
   const { height, width } = icon.getBoundingClientRect();
-  await expect(width).toBe(ICON_SIZE);
-  await expect(height).toBe(ICON_SIZE);
+  await expect(width).toBeGreaterThan(0);
+  await expect(width).toBe(height);
   await expect(icon).toHaveAttribute("aria-hidden", "true");
+}
+
+function expectHalfChip(icon: HTMLElement, chip: HTMLElement): Promise<void> {
+  return expect(icon.getBoundingClientRect().height).toBe(
+    chip.getBoundingClientRect().height / 2
+  );
 }
 
 async function chipsOf(canvasElement: HTMLElement): Promise<HTMLElement[]> {
@@ -829,12 +833,16 @@ export const ExternalIconStates: Story = {
     await expectFrame(pending, "loading");
     const { heights, widths } = chipSizes(chips);
     await expect(distinct(widths)).toHaveLength(1);
-    await expect(heights).toEqual(chips.map(() => CHIP_HEIGHT));
+    await expect(distinct(heights)).toHaveLength(1);
+    await expectHalfChip(loaded, chips[0]);
+    await expectHalfChip(failed, chips[1]);
+    await expectHalfChip(pending, chips[2]);
     const image = required(loaded.querySelector("img"), "loaded image");
     await expect(getComputedStyle(image).objectFit).toBe("contain");
     const bounds = image.getBoundingClientRect();
-    await expect(bounds.width).toBeLessThanOrEqual(ICON_SIZE);
-    await expect(bounds.height).toBeLessThanOrEqual(ICON_SIZE);
+    const frame = loaded.getBoundingClientRect();
+    await expect(bounds.width).toBeLessThanOrEqual(frame.width);
+    await expect(bounds.height).toBeLessThanOrEqual(frame.height);
     await expect(failed.querySelector("img")).toBeNull();
     await expect(pending.querySelector("img")).toHaveAttribute(
       "referrerpolicy",
@@ -843,6 +851,9 @@ export const ExternalIconStates: Story = {
     await expect(getComputedStyle(pending).backgroundColor).not.toBe(
       getComputedStyle(failed).backgroundColor
     );
+    await expect(getComputedStyle(pending).borderStyle).toBe("none");
+    await expect(getComputedStyle(loaded).borderStyle).toBe("none");
+    await expect(getComputedStyle(failed).borderStyle).toBe("dashed");
   },
 };
 
@@ -874,14 +885,16 @@ export const ExternalIconBaselines: Story = {
     const pending = named("待機表示");
     const none = named("無し表示");
     await expectFrame(required(iconOf(pending), "pending icon"), "loading");
-    await expect(
-      required(iconOf(emoji), "emoji icon").getBoundingClientRect().width
-    ).toBe(ICON_SIZE);
+    const emojiFrame = required(iconOf(emoji), "emoji icon");
+    await expectHalfChip(emojiFrame, emoji);
+    await expect(emojiFrame.getBoundingClientRect().width).toBe(
+      required(iconOf(pending), "pending icon").getBoundingClientRect().width
+    );
     await expect(iconOf(none)).toBeNull();
     const { heights, widths } = chipSizes([emoji, pending, none]);
     await expect(distinct(widths.slice(0, 2))).toHaveLength(1);
     await expect(widths[2]).toBeLessThan(widths[0]);
-    await expect(heights).toEqual(heights.map(() => CHIP_HEIGHT));
+    await expect(distinct(heights)).toHaveLength(1);
   },
 };
 

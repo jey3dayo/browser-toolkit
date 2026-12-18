@@ -60,8 +60,7 @@
 .notion-destination-icon[data-kind="image"] {
   box-sizing: border-box;
   overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-ui);
+  background: var(--color-surface-hover);
   border-radius: calc(var(--radius-sm) / 2);
 }
 
@@ -71,7 +70,8 @@
 
 .notion-destination-icon[data-kind="image"][data-state="failed"] {
   background: transparent;
-  border: 0;
+  border: 1px dashed
+    color-mix(in oklab, var(--color-text-muted) 55%, transparent);
 }
 
 .notion-destination-icon[data-kind="image"] img {
@@ -80,10 +80,17 @@
   block-size: 100%;
   object-fit: contain;
   opacity: 0;
+  transition: opacity var(--motion-duration-fast) ease-out;
 }
 
 .notion-destination-icon[data-kind="image"][data-state="loaded"] img {
   opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .notion-destination-icon[data-kind="image"][data-state="failed"] {
+    border-color: GrayText;
+  }
 }
 
 .notion-clip-heading-actions {
