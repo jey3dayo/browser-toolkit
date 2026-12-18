@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchBlocklistMutateRequest } from "@/background/runtime_types";
+import { t } from "@/i18n";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
 import { createChromeStub } from "../helpers/chromeStub";
 
@@ -75,10 +76,13 @@ type DelayedStorage = {
   failNextWrite: () => void;
 };
 
-function createDelayedStorage(initialRules: unknown[] = []): DelayedStorage {
+function createDelayedStorage(
+  initialRules: unknown[] = [],
+  initialRevision: unknown = 0
+): DelayedStorage {
   const chrome = createChromeStub();
   let rules: unknown[] = [...initialRules];
-  let revision = 0;
+  let revision = initialRevision;
   let shouldFailNextWrite = false;
 
   chrome.storage.local.get.mockImplementation(
@@ -506,4 +510,72 @@ describe("background search blocklist mutation queue", () => {
     );
     expect(successPayload(secondResponse).revision).toBe(2);
   });
+
+  it.each([
+    [
+      { op: "add", pattern: "new.example.com" },
+      "searchBlocklist.errors.addFailed",
+    ],
+    [
+      { id: VALID_RULE.id, op: "remove" },
+      "searchBlocklist.errors.deleteFailed",
+    ],
+    [
+      { id: VALID_RULE.id, op: "update", pattern: "new.example.com" },
+      "searchBlocklist.errors.saveFailed",
+    ],
+    [{ op: "purgeCorrupted" }, "searchBlocklist.errors.purgeFailed"],
+  ] as const)(
+    "reports the operation failure without writing when reading rules fails: %j",
+    async (request, messageKey) => {
+      const chrome = createChromeStub();
+      chrome.storage.local.get.mockImplementationOnce(
+        (_keys: unknown, callback?: () => void) => {
+          chrome.runtime.lastError = { message: "read failed" };
+          callback?.();
+          chrome.runtime.lastError = null;
+        }
+      );
+      vi.stubGlobal("chrome", chrome);
+      const { runtimeHandlers } = await import("@/background/runtime_handlers");
+
+      const response = await sendMutationForResponse(
+        runtimeHandlers.searchBlocklistMutate,
+        { action: "searchBlocklistMutate", ...request }
+      );
+
+      expect(failureError(response)).toBe(t(messageKey));
+      expect(chrome.storage.local.set).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([-1, 1.5, "7"])(
+    "recovers from a corrupt stored revision: %j",
+    async (revision) => {
+      const storage = createDelayedStorage([], revision);
+      vi.stubGlobal("chrome", storage.chrome);
+      const { runtimeHandlers } = await import("@/background/runtime_handlers");
+
+      const first = await sendMutationForResponse(
+        runtimeHandlers.searchBlocklistMutate,
+        {
+          action: "searchBlocklistMutate",
+          op: "add",
+          pattern: "first.example.com",
+        }
+      );
+      const next = await sendMutationForResponse(
+        runtimeHandlers.searchBlocklistMutate,
+        {
+          action: "searchBlocklistMutate",
+          op: "add",
+          pattern: "next.example.com",
+        }
+      );
+
+      expect(successPayload(first).revision).toBe(1);
+      expect(successPayload(next).revision).toBe(2);
+      expect(storage.getRules()).toHaveLength(2);
+    }
+  );
 });

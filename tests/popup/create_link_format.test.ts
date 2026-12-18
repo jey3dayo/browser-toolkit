@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatLink } from "@/utils/link_format";
+import { coerceLinkFormat, formatLink } from "@/utils/link_format";
 
 describe("create link formatLink", () => {
   it("formats markdown links", () => {
@@ -166,5 +166,42 @@ describe("formatLink with out-of-union format values", () => {
     "unknown",
   ])("falls back to bbcode for %s", (value) => {
     expect(formatLink(source, value as never)).toBe(bbcode);
+  });
+});
+
+describe("link formatting boundaries", () => {
+  it.each([
+    ["markdown", "https://example.com/"],
+    ["github", "https://github.com/example/project/pull/42"],
+  ] as const)(
+    "escapes literal brackets and backslashes in %s titles",
+    (format, url) => {
+      const link = formatLink(
+        { title: String.raw`Fix [input]\path`, url },
+        format
+      );
+      expect(link).toContain(String.raw`Fix \[input\]\\path`);
+      expect(link).toContain(url);
+    }
+  );
+
+  it("does not create a link without a destination", () => {
+    expect(formatLink({ title: "Page", url: "  " }, "markdown")).toBe("");
+  });
+
+  it("keeps the author phrase when the pull request title has no GitHub suffix", () => {
+    const title = "Group changes by owner";
+    expect(
+      formatLink(
+        { title, url: "https://github.com/example/project/pull/42" },
+        "github"
+      )
+    ).toContain(title);
+  });
+
+  it("accepts supported persisted formats and rejects invalid values", () => {
+    expect(coerceLinkFormat("markdown")).toBe("markdown");
+    expect(coerceLinkFormat("future-format")).toBeNull();
+    expect(coerceLinkFormat(10)).toBeNull();
   });
 });

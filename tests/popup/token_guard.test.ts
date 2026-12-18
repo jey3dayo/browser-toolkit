@@ -1,9 +1,11 @@
 import { Result } from "@praha/byethrow";
 import { describe, expect, it, vi } from "vitest";
+import { t } from "@/i18n";
 import {
   ensureNotionTokenConfigured,
   ensureOpenAiTokenConfigured,
 } from "@/popup/token_guard";
+import { createChromeStub } from "../helpers/chromeStub";
 
 describe("ensureOpenAiTokenConfigured", () => {
   it("returns Success when token exists", async () => {
@@ -241,5 +243,48 @@ describe("ensureNotionTokenConfigured", () => {
       "Notion の設定を読み込めませんでした。",
       "error"
     );
+  });
+
+  it("reports a read exception as a storage error", async () => {
+    const showNotification = vi.fn();
+    const result = await ensureNotionTokenConfigured({
+      navigate: vi.fn(),
+      showNotification,
+      storageLocalGet: () => {
+        throw new Error("private read failure");
+      },
+    });
+
+    expect(result).toEqual(Result.fail("storage-error"));
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+      t("notionPane.errors.storage"),
+      "error"
+    );
+  });
+
+  it("reports a non-string stored token as a storage error", async () => {
+    const { storageLocalGet } = await import("@/storage/helpers");
+    const chrome = createChromeStub();
+    chrome.storage.local.get.mockImplementation(
+      (_keys: unknown, callback?: (data: Record<string, unknown>) => void) =>
+        callback?.({ notionApiToken: 42 })
+    );
+    vi.stubGlobal("chrome", chrome);
+    try {
+      const showNotification = vi.fn();
+      const result = await ensureNotionTokenConfigured({
+        navigate: vi.fn(),
+        showNotification,
+        storageLocalGet,
+      });
+
+      expect(result).toEqual(Result.fail("storage-error"));
+      expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+        t("notionPane.errors.storage"),
+        "error"
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

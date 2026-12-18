@@ -2,6 +2,7 @@ import { Result } from "@praha/byethrow";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "@/i18n";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -9,7 +10,7 @@ import { flush } from "../helpers/async";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-function buildRuntime(): PopupRuntime {
+function buildRuntime(text = "  copied text \n"): PopupRuntime {
   return {
     diagnoseFocusOverride: async () =>
       Result.succeed({
@@ -35,7 +36,7 @@ function buildRuntime(): PopupRuntime {
             actionTitle: "要約",
             createdAt: 1,
             id: "h1",
-            text: "  copied text \n",
+            text,
           },
         ],
       }),
@@ -141,5 +142,22 @@ describe("HistoryPane", () => {
 
     expect(props.notify.error).toHaveBeenCalledWith("コピーに失敗しました");
     expect(props.notify.success).not.toHaveBeenCalled();
+  });
+
+  it("copies the full history entry when only a preview is displayed", async () => {
+    const text = `${"history ".repeat(100)}last words`;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard(writeText);
+    const container = await renderHistoryPane({
+      notify: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+      runtime: buildRuntime(text),
+    });
+
+    expect(container.textContent).toContain("history ");
+    expect(container.textContent).toContain("…");
+    expect(container.textContent).not.toContain("last words");
+    await clickButton(container, t("common.copy"));
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(text);
   });
 });

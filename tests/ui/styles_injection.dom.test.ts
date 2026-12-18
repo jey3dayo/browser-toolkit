@@ -1,3 +1,4 @@
+import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensurePopupUiBaseStyles, ensureShadowUiBaseStyles } from "@/ui/styles";
 
@@ -60,5 +61,43 @@ describe("UI base styles", () => {
     expect(
       document.getElementById("mbu-ui-base-styles")?.getAttribute("href")
     ).toBe("chrome-extension://test/src/styles/tokens/components.css");
+  });
+
+  it("redirects existing stylesheet links to packaged assets on an extension page", () => {
+    const dom = new JSDOM("", { url: "chrome-extension://test/popup.html" });
+    const doc = dom.window.document;
+    vi.stubGlobal("HTMLLinkElement", dom.window.HTMLLinkElement);
+    let assetsBase = "chrome-extension://test/";
+    vi.stubGlobal("chrome", {
+      runtime: { getURL: (path: string) => new URL(path, assetsBase).href },
+    });
+
+    try {
+      ensurePopupUiBaseStyles(doc);
+      const links = [...doc.querySelectorAll('link[rel="stylesheet"]')];
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links) {
+        expect(
+          link
+            .getAttribute("href")
+            ?.startsWith("chrome-extension://test/dist/styles/")
+        ).toBe(true);
+      }
+
+      const oldUrls = links.map((link) => link.getAttribute("href"));
+      assetsBase = "chrome-extension://replacement/";
+      ensurePopupUiBaseStyles(doc);
+
+      expect([...doc.querySelectorAll('link[rel="stylesheet"]')]).toEqual(
+        links
+      );
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(
+        oldUrls.map((url) =>
+          url?.replace("chrome-extension://test/", assetsBase)
+        )
+      );
+    } finally {
+      dom.window.close();
+    }
   });
 });

@@ -1,8 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("focus override runtime", () => {
+  let dom: JSDOM;
+
   beforeEach(() => {
-    vi.resetModules();
+    dom = new JSDOM();
+    Object.assign(dom.window, { __MBU_FOCUS_OVERRIDE_APPLIED__: false });
+    vi.stubGlobal("window", dom.window);
+    vi.stubGlobal("document", dom.window.document);
+  });
+
+  afterEach(() => {
+    dom.window.close();
+    vi.unstubAllGlobals();
   });
 
   it("keeps the document visible and blocks focus-related listeners", async () => {
@@ -22,8 +33,8 @@ describe("focus override runtime", () => {
     document.addEventListener("visibilitychange", newVisibilityListener);
     window.addEventListener("blur", newBlurListener);
 
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new Event("blur"));
+    document.dispatchEvent(new dom.window.Event("visibilitychange"));
+    window.dispatchEvent(new dom.window.Event("blur"));
 
     expect(document.visibilityState).toBe("visible");
     expect(document.hidden).toBe(false);
@@ -42,8 +53,13 @@ describe("focus override runtime", () => {
       "@/focus-override/runtime"
     );
 
+    const originalAddListener = window.addEventListener;
     applyAlwaysFocusedOverrides(window, document);
+    const wrappedAddListener = window.addEventListener;
+    expect(wrappedAddListener).not.toBe(originalAddListener);
+
     applyAlwaysFocusedOverrides(window, document);
+    expect(window.addEventListener).toBe(wrappedAddListener);
 
     expect(document.visibilityState).toBe("visible");
     expect(document.hidden).toBe(false);
@@ -51,5 +67,29 @@ describe("focus override runtime", () => {
     expect(
       document.documentElement?.getAttribute("data-mbu-focus-override-applied")
     ).toBe("true");
+  });
+
+  it("suppresses focus handler properties while allowing ordinary clicks", async () => {
+    const { applyAlwaysFocusedOverrides } = await import(
+      "@/focus-override/runtime"
+    );
+    applyAlwaysFocusedOverrides(window, document);
+    const focusHandler = vi.fn();
+    const clickHandler = vi.fn();
+    window.onblur = focusHandler;
+    window.onfocus = focusHandler;
+    document.onvisibilitychange = focusHandler;
+    document.addEventListener("click", clickHandler);
+
+    window.dispatchEvent(new dom.window.Event("blur"));
+    window.dispatchEvent(new dom.window.Event("focus"));
+    document.dispatchEvent(new dom.window.Event("visibilitychange"));
+    document.dispatchEvent(new dom.window.Event("click"));
+
+    expect(window.onblur).toBeNull();
+    expect(window.onfocus).toBeNull();
+    expect(document.onvisibilitychange).toBeNull();
+    expect(focusHandler).not.toHaveBeenCalled();
+    expect(clickHandler).toHaveBeenCalledOnce();
   });
 });

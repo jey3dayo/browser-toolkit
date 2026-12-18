@@ -85,26 +85,23 @@ describe("background: search blocklist runtime requests", () => {
     expect(sendResponse).toHaveBeenCalledWith({ ok: true });
   });
 
-  it("opens the settings pane via openPopupPane", async () => {
+  it("returns a failure response when the pane tab cannot be opened", async () => {
     const chromeStub = stubChromeWithTabsCreate(listeners);
+    chromeStub.tabs.create.mockRejectedValueOnce(new Error("tab unavailable"));
     const { registerRuntimeMessageHandlers } = await import(
       "@/background/runtime"
     );
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 
-    const sendResponse = vi.fn();
-    listener(
-      { action: "openPopupPane", paneId: "pane-settings" },
-      CONTENT_SCRIPT_SENDER,
-      sendResponse
-    );
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(chromeStub.tabs.create).toHaveBeenCalledWith({
-      url: "options.html#pane-settings",
+    const response = await new Promise<unknown>((resolve) => {
+      listener(
+        { action: "openPopupPane", paneId: "pane-history" },
+        CONTENT_SCRIPT_SENDER,
+        resolve
+      );
     });
-    expect(sendResponse).toHaveBeenCalledWith({ ok: true });
+
+    expect(response).toMatchObject({ error: expect.any(String), ok: false });
   });
 });

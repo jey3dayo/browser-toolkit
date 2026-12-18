@@ -152,4 +152,29 @@ describe("storage fallback cleanup", () => {
     ]);
     expect(syncStorage.get("linkFormat")).toBe("sync-link");
   });
+
+  it("reads back a setting saved locally after the sync API rejects it for quota", async () => {
+    const previous = "old setting";
+    const replacement = "new setting";
+    syncStorage.set("linkFormat", previous);
+    const set = vi
+      .spyOn(chrome.storage.sync, "set")
+      .mockImplementationOnce((_items, callback) => {
+        chrome.runtime.lastError = { message: "QUOTA_BYTES quota exceeded" };
+        callback?.();
+        chrome.runtime.lastError = undefined;
+      });
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      await storageSyncSet({ linkFormat: replacement });
+      expect(syncStorage.get("linkFormat")).toBe(previous);
+      await expect(storageSyncGet(["linkFormat"])).resolves.toEqual({
+        linkFormat: replacement,
+      });
+    } finally {
+      set.mockRestore();
+      warning.mockRestore();
+    }
+  });
 });
