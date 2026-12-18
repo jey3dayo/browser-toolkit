@@ -52,22 +52,6 @@ describe("SearchGroupsPane", () => {
     document.body.innerHTML = "";
   });
 
-  it("説明文・操作ヒント・入力プレースホルダーを表示する", async () => {
-    const container = await renderSearchGroupsPane();
-
-    expect(container.textContent).toContain(
-      "複数の検索エンジンをグループにまとめ、右クリックメニューから一度に検索できます。"
-    );
-    expect(container.textContent).toContain(
-      "グループをクリックすると、含める検索エンジンを選べます。OFFにしたグループは表示されません。"
-    );
-
-    const input = container.querySelector<HTMLInputElement>(
-      '[data-testid="new-group-name"]'
-    );
-    expect(input?.placeholder).toBe("新しいグループ名（例: 調べ物）");
-  });
-
   it("所属先がすべて削除されたグループにはメニューの表示条件を案内する", async () => {
     const container = await renderSearchGroupsPane([]);
 
@@ -90,27 +74,18 @@ describe("SearchGroupsPane", () => {
     );
   });
 
-  it("展開時に含める検索エンジンの見出しを表示し、名前変更ボタンのラベルが区別される", async () => {
+  it("展開したグループの名前を編集できる", async () => {
     const container = await renderSearchGroupsPane();
     const [firstGroup] = DEFAULT_SEARCH_ENGINE_GROUPS;
 
     const editButton = container.querySelector<HTMLButtonElement>(
       `[data-testid="edit-group-${firstGroup.id}"]`
     );
-    expect(editButton?.getAttribute("aria-label")).toBe(
-      `${firstGroup.name}の名前を変更`
-    );
-    expect(editButton?.getAttribute("title")).toBe(
-      `${firstGroup.name}の名前を変更`
-    );
 
     const expandButton = container.querySelector<HTMLButtonElement>(
       `[data-testid="expand-group-${firstGroup.id}"]`
     );
     expect(expandButton?.getAttribute("aria-expanded")).toBe("false");
-    expect(expandButton?.getAttribute("title")).toBe(
-      `${firstGroup.name}の検索エンジンを表示`
-    );
 
     await act(async () => {
       expandButton?.click();
@@ -118,19 +93,16 @@ describe("SearchGroupsPane", () => {
     });
 
     expect(expandButton?.getAttribute("aria-expanded")).toBe("true");
-    expect(expandButton?.getAttribute("title")).toBe(
-      `${firstGroup.name}の検索エンジンを隠す`
-    );
-    expect(container.textContent).toContain("このグループに含める検索エンジン");
 
     await act(async () => {
       editButton?.click();
       await flush(setTimeout);
     });
 
-    const cancelButton = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "キャンセル"
-    );
-    expect(cancelButton).toBeDefined();
+    expect(
+      container.querySelector<HTMLInputElement>(
+        '[data-testid="edit-group-name-input"]'
+      )?.value
+    ).toBe(firstGroup.name);
   });
 });

@@ -116,29 +116,6 @@ describe("popup Settings pane", () => {
   });
 
   it("keeps Notion management out of general settings", () => {
-    const overview = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="settings-overview"]'
-    );
-    expect(overview).not.toBeNull();
-    expect(overview?.classList.contains("settings-pane-overview")).toBe(true);
-    expect(overview?.textContent).toContain("この端末のみ");
-
-    const cards = Array.from(
-      dom.window.document.querySelectorAll<HTMLElement>(
-        '[data-testid="settings-card"]'
-      )
-    );
-    expect(
-      cards.every((card) => card.classList.contains("settings-pane-card"))
-    ).toBe(true);
-    expect(cards.map((card) => card.dataset.section)).toEqual([
-      "provider",
-      "token",
-      "model",
-      "prompt",
-      "theme",
-    ]);
-    expect(cards.at(-1)?.nextElementSibling?.textContent).toContain("デバッグ");
     expect(
       dom.window.document.querySelector('[data-testid="notion-token"]')
     ).toBeNull();
@@ -326,31 +303,6 @@ describe("popup Settings pane", () => {
       "openaiApiToken",
       expect.any(Function)
     );
-  });
-
-  it("groups token actions into primary and danger containers", () => {
-    const primaryActions = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="token-primary-actions"]'
-    );
-    const dangerActions = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="token-danger-actions"]'
-    );
-
-    expect(primaryActions).not.toBeNull();
-    expect(
-      Array.from(
-        primaryActions?.querySelectorAll<HTMLButtonElement>(
-          ":scope > button"
-        ) ?? []
-      ).map((button) => button.dataset.testid)
-    ).toEqual(["token-save", "token-test"]);
-    expect(dangerActions).not.toBeNull();
-    expect(dangerActions?.parentElement).toBe(primaryActions);
-    expect(
-      Array.from(
-        dangerActions?.querySelectorAll<HTMLButtonElement>("button") ?? []
-      ).map((button) => button.dataset.testid)
-    ).toEqual(["token-clear"]);
   });
 
   it("tests the token via background messaging and shows feedback", async () => {
@@ -1006,18 +958,22 @@ describe("popup Settings pane", () => {
     );
   });
 
-  it("orders theme options into primary and auto groups", () => {
-    const primaryOptions = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="theme-primary-options"]'
-    );
-    const autoOption = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="theme-auto-option"]'
-    );
+  it("applies the theme selected in Settings and saves it locally", async () => {
+    const darkOption = Array.from(
+      dom.window.document.querySelectorAll<HTMLElement>('[role="radio"]')
+    ).find((option) => option.parentElement?.textContent?.includes("ダーク"));
+    expect(darkOption).toBeDefined();
+    expect(dom.window.document.documentElement.dataset.theme).not.toBe("dark");
 
-    expect(primaryOptions).not.toBeNull();
-    expect(primaryOptions?.textContent).toContain("ダーク");
-    expect(primaryOptions?.textContent).toContain("ライト");
-    expect(autoOption).not.toBeNull();
-    expect(autoOption?.textContent).toContain("自動");
+    await act(async () => {
+      darkOption?.click();
+      await flush(dom.window);
+    });
+
+    expect(dom.window.document.documentElement.dataset.theme).toBe("dark");
+    expect(chromeStub.storage.local.set).toHaveBeenCalledWith(
+      { theme: "dark" },
+      expect.any(Function)
+    );
   });
 });

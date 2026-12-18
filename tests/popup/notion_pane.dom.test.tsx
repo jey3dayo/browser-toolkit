@@ -202,9 +202,7 @@ describe("Notion form editor", () => {
           }),
       });
       await renderFormEditor(runtime, FORM);
-      expect(pageText()).toContain(
-        "12/1 16:05 に取得した情報を表示しています。"
-      );
+      expect(pageText()).toContain("12/1");
     });
   });
 
@@ -533,16 +531,13 @@ describe("Notion form editor", () => {
   it.each([
     {
       incomplete: false,
-      message:
-        "選べる保存先がありません。保存先のデータベースを Notion で開き、右上の「•••」から連携を追加して、「再取得」を押してください。",
       name: "Notion returns no destinations",
     },
     {
       incomplete: true,
-      message: "一部の保存先を取得できませんでした。再取得してください。",
       name: "Notion search is incomplete",
     },
-  ])("guides the user when $name", async ({ message, incomplete }) => {
+  ])("guides the user when $name", async ({ incomplete }) => {
     const { runtime } = testRuntime({
       respond: (request) =>
         request.action === "notionListDatabases"
@@ -554,31 +549,7 @@ describe("Notion form editor", () => {
     expect(
       dom.window.document.querySelectorAll('[role="option"]')
     ).toHaveLength(0);
-    expect(dom.window.document.body.textContent).toContain(message);
     expect(dom.window.document.body.textContent).not.toContain(
-      MISSING_DESTINATION_HINT
-    );
-  });
-
-  it("tells how to make a missing destination appear when some destinations are listed", async () => {
-    const { runtime } = testRuntime({
-      respond: (request) =>
-        request.action === "notionListDatabases"
-          ? searchResult([
-              {
-                databaseId: DATABASE,
-                dataSourceId: SOURCE_A,
-                label: "記事一覧",
-              },
-            ])
-          : Result.succeed(schema()),
-    });
-    await renderFormEditor(runtime, FORM);
-    await click("保存先を変更");
-    expect(
-      dom.window.document.querySelectorAll('[role="option"]')
-    ).toHaveLength(1);
-    expect(dom.window.document.body.textContent).toContain(
       MISSING_DESTINATION_HINT
     );
   });

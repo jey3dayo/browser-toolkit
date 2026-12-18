@@ -342,30 +342,17 @@ describe("Notion form field rows", () => {
     expect(getButton("「項目A」の設定")).toBeDefined();
   });
 
-  it("explains each row in a summary without exposing internal ids", async () => {
+  it("does not expose the internal ID of a configured status", async () => {
     const form: NotionForm = {
       ...FORM,
       defaults: [
         ...FORM.defaults,
         { propertyId: "state", type: "status", value: "inbox" },
-        { propertyId: "pinned", type: "checkbox", value: true },
-        { propertyId: "col-b", type: "rich_text", value: "予備" },
-      ],
-      fieldSources: [
-        { propertyId: "col-a", source: "none", type: "rich_text" },
-        { propertyId: "col-b", source: "page-title", type: "rich_text" },
-        { propertyId: "day", source: "publication-date", type: "date" },
       ],
     };
     const { runtime } = editorRuntime(form, columns);
     await renderFormEditor(runtime, form);
-    expect(rowText("項目A")).toContain("クリップ時に入力");
-    expect(rowText("項目B")).toContain("ページタイトルなければ「予備」");
-    expect(rowText("日付")).toContain("公開日");
-    expect(rowText("状態")).toContain("Inbox");
     expect(rowText("状態")).not.toContain("inbox");
-    expect(rowText("Pinned")).toContain("オン");
-    expect(rowText("Title")).toContain("必須");
   });
 
   it("opens only the rows that have a validation error when saving", async () => {

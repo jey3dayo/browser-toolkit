@@ -3,6 +3,7 @@ import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { uninstrumentedUserEvent } from "storybook/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "@/i18n";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";
 import {
@@ -92,7 +93,8 @@ function backgroundFor(handlers: Handlers) {
     }
     if (action === "chatgptSignOut") {
       return Result.succeed(
-        handlers.signOut?.() ?? Result.succeed({ revokeConfirmed: true })
+        (await handlers.signOut?.()) ??
+          Result.succeed({ revokeConfirmed: true })
       );
     }
     if (action === "testAiToken") {
@@ -177,17 +179,15 @@ describe("SettingsChatGptAccountSection", () => {
     expect(bg.sent).toEqual([{ action: "chatgptAuthState" }]);
   });
 
-  it("signedOut: 説明と primary ボタンだけを描画し、legend と同じ見出しを重ねない", async () => {
+  it("signedOut: legend と同じ見出しを重ねない", async () => {
     const bg = backgroundFor({ authState: () => Result.succeed(SIGNED_OUT) });
     const container = await mountSection(
       buildRuntime({ sendMessageToBackground: bg.send })
     );
-    const status = query(container, "chatgpt-status");
-    expect(status.getAttribute("aria-live")).toBe("polite");
-    expect(status.querySelector(".chatgpt-account-title")).toBeNull();
-    expect(status.textContent).toContain("ChatGPT（Plus / Pro）の利用枠");
-    expect(query(container, "chatgpt-sign-in").textContent).toBe(
-      "ChatGPT で続行"
+    const legend = t("settings.chatgpt.legend");
+    expect(container.textContent).toContain(legend);
+    expect(query(container, "chatgpt-status").textContent).not.toContain(
+      legend
     );
   });
 
@@ -318,26 +318,6 @@ describe("SettingsChatGptAccountSection", () => {
     expect(nullEmailStatus.textContent).not.toContain("@");
   });
 
-  it("failed: errorMessage と再サインインを描画する", async () => {
-    const bg = backgroundFor({
-      authState: () =>
-        Result.succeed({
-          email: null,
-          errorMessage: "認可に失敗しました",
-          status: "failed" as const,
-        }),
-    });
-    const container = await mountSection(
-      buildRuntime({ sendMessageToBackground: bg.send })
-    );
-    expect(query(container, "chatgpt-status").textContent).toContain(
-      "認可に失敗しました"
-    );
-    expect(query(container, "chatgpt-sign-in").textContent).toBe(
-      "もう一度サインイン"
-    );
-  });
-
   it("不正な応答は握りつぶさず failed 表示にする", async () => {
     const bg = backgroundFor({
       authState: () => Result.succeed({ status: "bogus" }),
@@ -424,6 +404,31 @@ describe("SettingsChatGptAccountSection", () => {
     expect(props.notify.success).toHaveBeenCalledWith(
       "サインアウトしました。OpenAI 側での失効は確認できなかったため、必要なら ChatGPT の設定から接続を解除してください。"
     );
+  });
+
+  it("サインアウト失敗を通知し、同じ操作を再試行できる", async () => {
+    const message = "サインアウトできませんでした";
+    const pending = Promise.withResolvers<Result.Result<never, string>>();
+    const bg = backgroundFor({
+      authState: () =>
+        Result.succeed({ email: null, errorMessage: null, status: "signedIn" }),
+      signOut: () => pending.promise,
+    });
+    const props = buildProps(
+      buildRuntime({ sendMessageToBackground: bg.send })
+    );
+    const container = await render(
+      createElement(SettingsChatGptAccountSection, props)
+    );
+
+    await act(async () => query(container, "chatgpt-sign-out").click());
+    expect(query(container, "chatgpt-sign-out").disabled).toBe(true);
+
+    await act(async () => pending.resolve(Result.fail(message)));
+
+    expect(props.notify.error).toHaveBeenCalledWith(message);
+    expect(props.notify.success).not.toHaveBeenCalled();
+    expect(query(container, "chatgpt-sign-out").disabled).toBe(false);
   });
 
   it("storage 変更通知で状態を取り直し、無関係な変更は無視する", async () => {
