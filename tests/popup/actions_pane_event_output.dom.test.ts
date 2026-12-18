@@ -20,9 +20,11 @@ import {
 describe("popup Actions pane: event output", () => {
   let dom: JSDOM;
   let chromeStub: PopupChromeStub;
+  const writeText = vi.fn(async () => undefined);
 
   beforeEach(async () => {
     vi.resetModules();
+    writeText.mockClear();
 
     dom = createPopupDom();
     chromeStub = createPopupChromeStub();
@@ -94,19 +96,9 @@ describe("popup Actions pane: event output", () => {
     Object.defineProperty(dom.window.navigator, "clipboard", {
       configurable: true,
       value: {
-        writeText: vi.fn(async () => undefined),
+        writeText,
       },
     });
-
-    Object.defineProperty(dom.window.URL, "createObjectURL", {
-      configurable: true,
-      value: vi.fn(() => "blob:mbu-test"),
-    });
-    Object.defineProperty(dom.window.URL, "revokeObjectURL", {
-      configurable: true,
-      value: vi.fn(),
-    });
-    vi.stubGlobal("URL", dom.window.URL);
 
     await act(async () => {
       await import("@/popup.ts");
@@ -122,7 +114,7 @@ describe("popup Actions pane: event output", () => {
     vi.unstubAllGlobals();
   });
 
-  it("does not render calendar actions for event outputs", async () => {
+  it("displays the event text and copies it to the clipboard", async () => {
     const runButton = dom.window.document.querySelector<HTMLButtonElement>(
       'button[data-action-id="custom:event"]'
     );
@@ -132,10 +124,19 @@ describe("popup Actions pane: event output", () => {
     });
 
     expect(
-      dom.window.document.querySelector('[data-testid="open-calendar"]')
-    ).toBeNull();
-    expect(
-      dom.window.document.querySelector('[data-testid="download-ics"]')
-    ).toBeNull();
+      dom.window.document.querySelector<HTMLTextAreaElement>(
+        '[data-testid="action-output"]'
+      )?.value
+    ).toBe("予定: ミーティング");
+
+    const copyButton = dom.window.document.querySelector<HTMLButtonElement>(
+      '[data-testid="copy-output"]'
+    );
+    await act(async () => {
+      copyButton?.click();
+      await flush(dom.window);
+    });
+
+    expect(writeText).toHaveBeenCalledWith("予定: ミーティング");
   });
 });

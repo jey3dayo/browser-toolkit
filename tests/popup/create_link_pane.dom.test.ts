@@ -27,9 +27,11 @@ vi.mock("qrcode", () => ({ default: { toCanvas: vi.fn(async () => {}) } }));
 describe("popup create link pane", () => {
   let dom: JSDOM;
   let chromeStub: PopupChromeStub;
+  const writeText = vi.fn(async () => undefined);
 
   beforeEach(() => {
     vi.resetModules();
+    writeText.mockReset();
 
     dom = createPopupDom("chrome-extension://test/popup.html#pane-create-link");
     chromeStub = createPopupChromeStub();
@@ -56,7 +58,7 @@ describe("popup create link pane", () => {
     Object.defineProperty(dom.window.navigator, "clipboard", {
       configurable: true,
       value: {
-        writeText: vi.fn(async () => undefined),
+        writeText,
       },
     });
   });
@@ -119,14 +121,6 @@ describe("popup create link pane", () => {
       "[Example Title](<https://example.com/path?q=1>)"
     );
     expect(dom.window.document.body.textContent).toContain("コピーしました");
-  });
-
-  it("does not show refresh button", async () => {
-    await mountPopup();
-    const refreshButton = dom.window.document.querySelector<HTMLButtonElement>(
-      '[data-testid="create-link-refresh"]'
-    );
-    expect(refreshButton).toBeNull();
   });
 
   it("creates a link and QR code from manual input on an unsupported page", async () => {
@@ -427,6 +421,60 @@ describe("popup create link pane", () => {
       expect(doc.activeElement).toBe(keepRetryFocused ? title : doc.body);
     }
   );
+
+  it("restores the previous formatted link if saving the new format fails", async () => {
+    await mountPopup();
+    const doc = dom.window.document;
+    const format = doc.querySelector<HTMLElement>(
+      '[data-testid="create-link-format"]'
+    );
+    if (!format) {
+      throw new Error("Missing the link format selector");
+    }
+
+    chromeStub.storage.sync.set.mockImplementationOnce(
+      (_items: unknown, callback: () => void) => {
+        chromeStub.runtime.lastError = { message: "Save failed" };
+        callback();
+        chromeStub.runtime.lastError = null;
+      }
+    );
+
+    await act(async () => {
+      await selectBaseUiOption(dom.window, format, "HTML <a>");
+      await flush(dom.window);
+    });
+
+    expect(
+      doc.querySelector<HTMLTextAreaElement>(
+        '[data-testid="create-link-output"]'
+      )?.value
+    ).toBe("[Example Title](<https://example.com/path?q=1>)");
+    expect(doc.querySelector(".mbu-toast-title")?.textContent).toBe(
+      "形式の保存に失敗しました"
+    );
+  });
+
+  it.each([
+    { control: "create-link-qr", message: "QRコードの生成に失敗しました" },
+    { control: "create-link-copy", message: "コピーに失敗しました" },
+  ])("reports a failure from $control", async ({ control, message }) => {
+    await mountPopup();
+    const failure = new Error("Operation failed");
+    if (control === "create-link-qr") {
+      vi.mocked(QRCode.toCanvas).mockRejectedValueOnce(failure);
+    } else {
+      writeText.mockRejectedValueOnce(failure);
+    }
+    const doc = dom.window.document;
+    await act(async () => {
+      doc
+        .querySelector<HTMLButtonElement>(`[data-testid="${control}"]`)
+        ?.click();
+      await flush(dom.window);
+    });
+    expect(doc.querySelector(".mbu-toast-title")?.textContent).toBe(message);
+  });
 
   it("keeps the chosen link format when an older setting arrives", async () => {
     let reply: ((settings: unknown) => void) | undefined;

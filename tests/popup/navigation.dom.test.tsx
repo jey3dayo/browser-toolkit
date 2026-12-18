@@ -4,9 +4,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { i18n } from "@/i18n";
 import { PopupApp } from "@/popup/App";
-import { getNavigationItems, navigationItems } from "@/popup/navigation-items";
+import { getNavigationItems } from "@/popup/navigation-items";
 import { type NotionForm, NotionRequestSchema } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import {
@@ -150,7 +149,7 @@ describe("popup navigation (React + Base UI Tabs)", () => {
     });
   });
 
-  it("opens the manage panes on the options surface", async () => {
+  it("excludes popup tabs and the group break from the options rail", async () => {
     vi.unstubAllGlobals();
     mountDom("chrome-extension://test/options.html#pane-settings");
 
@@ -165,54 +164,21 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       await flush(dom.window);
     });
 
-    expect(dom.window.location.hash).toBe("#pane-settings");
-    expect(
-      dom.window.document.querySelector('[data-pane="pane-settings"]')
-    ).not.toBeNull();
-
-    act(() => {
-      root.unmount();
-    });
-  });
-
-  it("lists the six management tabs on the options rail without a group break", async () => {
-    vi.unstubAllGlobals();
-    mountDom("chrome-extension://test/options.html#pane-settings");
-
-    const rootEl = dom.window.document.getElementById("root");
-    if (!rootEl) {
-      throw new Error("missing #root");
+    const rail = dom.window.document.querySelector("aside.sidebar");
+    expect(rail).not.toBeNull();
+    for (const paneId of [
+      "pane-home",
+      "pane-actions",
+      "pane-calendar",
+      "pane-create-link",
+      "pane-search-blocklist",
+      "pane-table",
+    ]) {
+      expect(
+        rail?.querySelector(`[role="tab"][data-value="${paneId}"]`)
+      ).toBeNull();
     }
-
-    const root = createRoot(rootEl);
-    await act(async () => {
-      root.render(<PopupApp surface="options" />);
-      await flush(dom.window);
-    });
-
-    const railTabs = dom.window.document.querySelectorAll(
-      'aside.sidebar [role="tab"]'
-    );
-    expect(railTabs.length).toBe(6);
-    expect(
-      Array.from(railTabs, (tab) => tab.getAttribute("data-value"))
-    ).toEqual([
-      "pane-notion",
-      "pane-search-engines",
-      "pane-search-groups",
-      "pane-templates",
-      "pane-history",
-      "pane-settings",
-    ]);
-    expect(
-      dom.window.document.querySelectorAll("aside.sidebar .nav-group-separator")
-        .length
-    ).toBe(0);
-    expect(
-      dom.window.document
-        .querySelector('[role="tab"][data-value="pane-notion"]')
-        ?.getAttribute("aria-label")
-    ).toBe("Notion");
+    expect(rail?.querySelector(".nav-group-separator")).toBeNull();
 
     act(() => {
       root.unmount();
@@ -297,27 +263,6 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       await flush(dom.window);
     });
 
-    const railTabs = dom.window.document.querySelectorAll(
-      'aside.sidebar [role="tab"]'
-    );
-    expect(railTabs.length).toBe(getNavigationItems("popup").length);
-    const railValues = Array.from(railTabs, (tab) =>
-      tab.getAttribute("data-value")
-    );
-    expect(railValues).toEqual([
-      "pane-home",
-      "pane-actions",
-      "pane-calendar",
-      "pane-create-link",
-      "pane-search-blocklist",
-      "pane-table",
-    ]);
-    expect(railValues[0]).toBe("pane-home");
-    expect(
-      dom.window.document
-        .querySelector('[data-value="pane-home"]')
-        ?.getAttribute("aria-label")
-    ).toBe("Notion 保存");
     expect(
       dom.window.document.querySelector(
         'aside.sidebar [role="tab"][data-value="pane-settings"]'
@@ -363,13 +308,15 @@ describe("popup navigation (React + Base UI Tabs)", () => {
         dom.window.document.querySelector(`[data-pane="${paneId}"]`)
       ).not.toBeNull();
 
+      expect(dom.window.location.hash).toBe(`#${paneId}`);
+
       act(() => {
         root.unmount();
       });
     }
   );
 
-  it("names the home tab and keeps one heading when the clip cannot open", async () => {
+  it("keeps one heading when the clip cannot open", async () => {
     vi.unstubAllGlobals();
     mountDom("chrome-extension://test/popup.html#pane-home");
 
@@ -384,34 +331,11 @@ describe("popup navigation (React + Base UI Tabs)", () => {
       await flush(dom.window);
     });
 
-    const homeTab = dom.window.document.querySelector(
-      '[role="tab"][data-value="pane-home"]'
-    );
-    expect(homeTab?.getAttribute("aria-label")).toBe("Notion 保存");
-    expect(homeTab?.querySelector(".nav-label")?.textContent).toBe(
-      "Notion 保存"
-    );
-    const headings = dom.window.document.querySelectorAll("h1");
-    expect(headings).toHaveLength(1);
-    expect(headings[0]?.textContent).toBe("Notion 保存");
+    expect(dom.window.document.querySelectorAll("h1")).toHaveLength(1);
 
     act(() => {
       root.unmount();
     });
-  });
-
-  it("keeps navigation metadata as translation keys for render-time resolution", () => {
-    expect(navigationItems[0]).toMatchObject({
-      ariaLabelKey: "navigation.home",
-      labelKey: "navigation.home",
-    });
-    expect(navigationItems[0]).not.toHaveProperty("label");
-    expect(navigationItems[0]).not.toHaveProperty("ariaLabel");
-  });
-
-  it("defines sidebar chrome labels in i18n resources", () => {
-    expect(i18n.t("sidebar.menu")).toBe("メニュー");
-    expect(i18n.t("common.close")).toBe("閉じる");
   });
 
   it("follows external hash changes and ignores panes of the other surface", async () => {

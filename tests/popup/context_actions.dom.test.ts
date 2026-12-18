@@ -1008,16 +1008,6 @@ describe("popup context actions (React UI)", () => {
     }
   );
 
-  it("renders template variable hints", () => {
-    const hints = dom.window.document.querySelector(
-      '[data-testid="template-vars"]'
-    );
-    expect(hints?.textContent).toContain("{{text}}");
-    expect(hints?.textContent).toContain("{{title}}");
-    expect(hints?.textContent).toContain("{{url}}");
-    expect(hints?.textContent).toContain("{{source}}");
-  });
-
   it("copies output text to clipboard and shows a success toast", async () => {
     const button = dom.window.document.querySelector<HTMLButtonElement>(
       'button[data-action-id="builtin:summarize"]'

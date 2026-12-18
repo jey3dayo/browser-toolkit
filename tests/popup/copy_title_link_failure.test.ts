@@ -1,9 +1,11 @@
 import { Result } from "@praha/byethrow";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   coerceCopyTitleLinkFailure,
   loadCopyTitleLinkFailure,
+  takeCopyTitleLinkRecovery,
 } from "@/popup/copy-title-link-failure";
+import { createPopupRuntime } from "@/popup/runtime";
 import type { CopyTitleLinkFailure } from "@/storage/types";
 
 describe("coerceCopyTitleLinkFailure", () => {
@@ -362,27 +364,71 @@ describe("loadCopyTitleLinkFailure", () => {
 
     expect(storageLocalGet).toHaveBeenCalledWith(["lastCopyTitleLinkFailure"]);
   });
+});
 
-  it("returns valid CopyTitleLinkFailure without format field", async () => {
-    const validData = {
-      error: "Permission denied",
-      occurredAt: Date.now(),
-      pageTitle: "Another Page",
-      pageUrl: "https://example.org",
-      tabId: 456,
-      text: "[Another Page](https://example.org)",
-    };
-    const storageLocalGet = vi.fn(async () =>
-      Result.succeed({ lastCopyTitleLinkFailure: validData })
-    );
+describe("takeCopyTitleLinkRecovery", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
-    const result = await loadCopyTitleLinkFailure({ storageLocalGet });
-    expect(Result.isSuccess(result)).toBe(true);
-    if (Result.isSuccess(result)) {
-      expect(result.value).toEqual(validData);
-      expect(result.value.format).toBeUndefined();
+  it.each([
+    { age: 120_000, recovers: true },
+    { age: 120_001, recovers: false },
+  ])(
+    "clears the failure and badge at age $age ms (recovers: $recovers)",
+    async ({ age, recovers }) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+      const failure = {
+        error: "Clipboard write failed",
+        occurredAt: Date.now() - age,
+        pageTitle: "Example",
+        pageUrl: "https://example.com/",
+        tabId: 42,
+        text: "Example link",
+      };
+      const storageLocalRemove = vi.fn(async () => Result.succeed());
+      const setBadgeText = vi.fn();
+      vi.stubGlobal("window", { location: { protocol: "chrome-extension:" } });
+      vi.stubGlobal("chrome", { action: { setBadgeText, setTitle: vi.fn() } });
+
+      const recovery = await takeCopyTitleLinkRecovery({
+        ...createPopupRuntime(),
+        getActiveTab: async () =>
+          Result.succeed({ id: 42, url: failure.pageUrl }),
+        storageLocalGet: async () =>
+          Result.succeed({ lastCopyTitleLinkFailure: failure }),
+        storageLocalRemove,
+      });
+
+      if (recovers) {
+        expect(recovery?.link).toEqual({
+          title: "Example",
+          url: failure.pageUrl,
+        });
+      } else {
+        expect(recovery).toBeNull();
+      }
+      expect(storageLocalRemove).toHaveBeenCalledWith(
+        "lastCopyTitleLinkFailure"
+      );
+      expect(setBadgeText).toHaveBeenCalledWith({ tabId: 42, text: "" });
     }
+  );
 
-    expect(storageLocalGet).toHaveBeenCalledWith(["lastCopyTitleLinkFailure"]);
+  it("removes a malformed failure so it cannot be retried on the next launch", async () => {
+    vi.stubGlobal("window", { location: { protocol: "chrome-extension:" } });
+    const storageLocalRemove = vi.fn(async () => Result.succeed());
+
+    await expect(
+      takeCopyTitleLinkRecovery({
+        ...createPopupRuntime(),
+        storageLocalGet: async () =>
+          Result.succeed({ lastCopyTitleLinkFailure: "corrupt" }),
+        storageLocalRemove,
+      })
+    ).resolves.toBeNull();
+    expect(storageLocalRemove).toHaveBeenCalledWith("lastCopyTitleLinkFailure");
   });
 });

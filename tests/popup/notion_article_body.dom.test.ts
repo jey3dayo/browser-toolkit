@@ -305,6 +305,16 @@ describe("serialization", () => {
     expect(total).toBeLessThanOrEqual(40_000);
   });
 
+  it("drops a whole emoji when it straddles the text limit", () => {
+    const prefix = "x".repeat(199_999);
+    const snapshot = captureBody(
+      articlePage(`<article><p>${prefix}😀tail</p></article>`)
+    );
+
+    expect(snapshot?.truncated).toBe(true);
+    expect(snapshot?.nodes).toMatchObject([{ children: [prefix] }]);
+  });
+
   it("marks the snapshot truncated when elements nest deeper than 40 levels", () => {
     const deep = `${"<div>".repeat(60)}DEEP TEXT${"</div>".repeat(60)}`;
     const snapshot = captureBody(

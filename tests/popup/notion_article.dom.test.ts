@@ -373,6 +373,39 @@ it("uses meta tags when none of the declared articles can be associated with the
   });
 });
 
+it("uses the page author when the matching JSON-LD script exceeds the capture limit", () => {
+  const article = JSON.stringify({
+    "@type": "NewsArticle",
+    author: { name: "JSON-LD author" },
+    url: ARTICLE_URL,
+  });
+  const atLimit = article.padEnd(250_000);
+  const html = (json: string) => `
+    <meta name="author" content="Page author">
+    <script type="application/ld+json">${json}</script>
+  `;
+  expect(
+    readNotionArticleMetadata(capture(html(atLimit)), ARTICLE_URL).author
+  ).toBe("JSON-LD author");
+  expect(
+    readNotionArticleMetadata(capture(html(`${atLimit} `)), ARTICLE_URL).author
+  ).toBe("Page author");
+});
+
+it("uses the page author when distinct article nodes match the same URL", () => {
+  const snapshot = capture(`
+    <meta name="author" content="Page author">
+    <script type="application/ld+json">[
+      {"@type":"NewsArticle","url":"${ARTICLE_URL}","author":{"name":"First article author"}},
+      {"@type":"NewsArticle","url":"${ARTICLE_URL}","author":{"name":"Second article author"}}
+    ]</script>
+  `);
+
+  expect(readNotionArticleMetadata(snapshot, ARTICLE_URL).author).toBe(
+    "Page author"
+  );
+});
+
 it("does not access the document if the committed URL differs from the selected URL", () => {
   vi.stubGlobal("location", new URL(ARTICLE_URL));
   vi.stubGlobal("document", undefined);
