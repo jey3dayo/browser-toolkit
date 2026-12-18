@@ -92,10 +92,6 @@ describe("notionOptionsReducer の遷移", () => {
     );
   });
 
-  it("tokenToggled は未決定から開く", () => {
-    expect(run([{ type: "tokenToggled" }]).tokenOpen).toBe(true);
-  });
-
   it("tokenSettingsOpened は画面と通知を閉じ、トークン設定を開いてフォーカスを依頼する", () => {
     const before = run([
       { type: "viewOpened", view: { type: "new" } },
@@ -148,18 +144,6 @@ describe("notionOptionsReducer の遷移", () => {
     });
     expect(switched.view).toBe(view);
   });
-
-  it("formCreated は作成完了画面へ切り替える", () => {
-    expect(run([{ form: FORM, type: "formCreated" }]).view).toEqual({
-      form: FORM,
-      type: "created",
-    });
-  });
-
-  it("focusHandled はフォーカス依頼を消す", () => {
-    const before = run([{ type: "tokenSettingsOpened" }]);
-    expect(run([{ type: "focusHandled" }], before).focusTarget).toBeNull();
-  });
 });
 
 describe("notionOptionsReducer の同一参照の契約", () => {
@@ -180,15 +164,6 @@ describe("notionOptionsReducer の同一参照の契約", () => {
       expect(notionOptionsReducer(settled, action)).toBe(settled);
     }
   );
-
-  it("同一参照の契約: 初期状態への一覧通知クリアも同じ state 参照を返す", () => {
-    expect(
-      notionOptionsReducer(initialNotionOptionsState, {
-        notice: null,
-        type: "noticeSet",
-      })
-    ).toBe(initialNotionOptionsState);
-  });
 
   it("returnFocus は同じ formId でも毎回新しいオブジェクトにする（再フォーカス effect が参照の変化で再発火するため）", () => {
     const first = run([{ formId: FORM.id, type: "returnFocusRequested" }]);

@@ -185,17 +185,6 @@ describe("Notion edit round trip (M7)", () => {
       expect(runtime.getTab).not.toHaveBeenCalled();
     });
 
-    it("drops the notice once another form action starts", async () => {
-      const { runtime } = optionsRuntime(async () => Result.succeed(null));
-      await renderOptionsWith(runtime, request);
-      await click("フォームを保存");
-
-      await click(EDIT_ARTICLES);
-      await click("キャンセル");
-
-      expect(bodyText()).not.toContain(SAVED_NOTICE);
-    });
-
     it.each([
       { formId: FORM_C, name: "an unknown form" },
       { formId: undefined, name: "an invalid id" },

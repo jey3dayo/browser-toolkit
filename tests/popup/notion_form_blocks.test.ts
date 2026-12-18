@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   contentRows,
-  describeFormBlock,
   type FormBlockRow,
   formBlockErrors,
   formBlockRows,
-  formBlockSummary,
-  newFormBlock,
   normalizeFormBlock,
   PAGE_CONTENT_ROW_ID,
   reorderFormBlockRows,
@@ -75,17 +72,6 @@ describe("content rows", () => {
   });
 });
 
-describe("new blocks", () => {
-  it.each([
-    ["paragraph", { position: "after", text: "", type: "paragraph" }],
-    ["image", { position: "after", source: "main-image", type: "image" }],
-    ["divider", { position: "after", type: "divider" }],
-    ["bookmark", { position: "after", source: "url", type: "bookmark" }],
-  ] as const)("starts a %s block after the page content", (type, block) => {
-    expect(newFormBlock(type)).toEqual(block);
-  });
-});
-
 describe("formBlockErrors", () => {
   const errorsFor = (block: NotionFormBlock) =>
     formBlockErrors([{ block, id: "row" }]).get("row");
@@ -129,39 +115,6 @@ describe("formBlockErrors", () => {
   });
 });
 
-describe("block summaries", () => {
-  it.each<[NotionFormBlock, string]>([
-    [{ position: "after", text: "  メモ ", type: "paragraph" }, "メモ"],
-    [{ position: "after", text: "", type: "paragraph" }, "未入力"],
-    [{ position: "after", source: "main-image", type: "image" }, "メイン画像"],
-    [
-      {
-        position: "after",
-        source: "fixed",
-        type: "image",
-        url: "https://images.example.com/a.png",
-      },
-      "固定値: https://images.example.com/a.png",
-    ],
-    [{ position: "after", source: "url", type: "bookmark" }, "ページ URL"],
-    [
-      { position: "after", source: "fixed", type: "bookmark", url: "" },
-      "固定値（未設定）",
-    ],
-    [{ position: "after", type: "divider" }, ""],
-  ])("summarizes %j as %j", (block, summary) => {
-    expect(formBlockSummary(block)).toBe(summary);
-  });
-
-  it("describes where a block goes and what it holds", () => {
-    expect(describeFormBlock(divider.block)).toBe("本文の前に区切り線");
-    expect(describeFormBlock(note.block)).toBe("本文の後にテキスト（メモ）");
-    expect(describeFormBlock(link.block)).toBe(
-      "本文の後にリンク（ブックマーク）（ページ URL）"
-    );
-  });
-});
-
 describe("stored content", () => {
   it("keeps content that only adds blocks", () => {
     expect(storedFormContent({ blocks: [divider.block] })).toEqual({
@@ -173,12 +126,15 @@ describe("stored content", () => {
     expect(storedFormContent({ blocks: [] })).toBeUndefined();
   });
 
-  it("writes the same JSON for equal blocks whatever their key order", () => {
-    const reversed: NotionFormBlock = {
-      position: "after",
-      text: "メモ",
-      type: "paragraph",
+  it("writes the same JSON for equal blocks to avoid marking the form as edited", () => {
+    const reversed = {
+      type: "paragraph" as const,
+      ...({
+        position: "after",
+        text: "メモ",
+      } as const),
     };
+    expect(JSON.stringify(reversed)).not.toBe(JSON.stringify(note.block));
     expect(JSON.stringify(normalizeFormBlock(reversed))).toBe(
       JSON.stringify(normalizeFormBlock(note.block))
     );

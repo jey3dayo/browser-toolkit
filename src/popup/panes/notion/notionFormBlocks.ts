@@ -138,7 +138,7 @@ function fixedSummary(value: string): string {
     : t("settings.notion.summary.fixedUnset");
 }
 
-export function formBlockSummary(block: NotionFormBlock): string {
+function formBlockSummary(block: NotionFormBlock): string {
   switch (block.type) {
     case "paragraph":
       return block.text.trim() || t("notionPane.block.empty");

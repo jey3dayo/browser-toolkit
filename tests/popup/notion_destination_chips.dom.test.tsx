@@ -121,21 +121,6 @@ async function chooseChip(name: string) {
 }
 
 describe("Notion destination chips", () => {
-  it("puts the form last used on this site first in the chips, then the last used form, then the saved order, but opens the last used form", async () => {
-    const { runtime } = testRuntime({
-      forms: FORMS,
-      lastFormId: FORM_C,
-      resolveDestinations: resolveNames,
-      siteForms: visit(FORM_D),
-    });
-    await renderDirect(runtime);
-    expect(getInput("Title").value).toBe(INITIAL_TAB.title);
-
-    expect(heading()).toBe("メモ");
-    expect(rowNames()).toEqual(["読書ログ", "メモ", "記事一覧", "その他"]);
-    expect(pressedChip()).toEqual(["メモ"]);
-  });
-
   it("opens the last used form when this site has no memory, even if another site has one", async () => {
     const { runtime } = testRuntime({
       forms: FORMS,

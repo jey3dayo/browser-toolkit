@@ -37,16 +37,20 @@ function view(
   };
 }
 
-function notice(contentReason: NotionContentReason | undefined): string {
+function notice(
+  contentReason: NotionContentReason | undefined,
+  found = FOUND,
+  destinationUrl?: string
+): string {
   return renderToStaticMarkup(
     <NotionExistingPagesNotice
       blocked
       bodyKept={false}
       busy={undefined}
       contentReason={contentReason}
-      destinationUrl={undefined}
+      destinationUrl={destinationUrl}
       error={undefined}
-      found={FOUND}
+      found={found}
       isActive={false}
       onBack={noop}
       onOpen={noop}
@@ -111,5 +115,24 @@ describe("NotionExistingPagesNotice content reason", () => {
 
   it("falls back to the generic loading line without a content reason", () => {
     expect(notice(undefined)).toContain("読み込み中");
+  });
+});
+
+describe("NotionExistingPagesNotice destinations", () => {
+  it("offers to open only a Notion destination when there are more matches", () => {
+    const found = { ...FOUND, more: true };
+    const linkText = "Notion の保存先を開く";
+
+    expect(
+      notice(undefined, found, "https://www.notion.so/existing")
+    ).toContain(linkText);
+    expect(notice(undefined, found, "https://example.com/")).not.toContain(
+      linkText
+    );
+    expect(notice(undefined, found, "javascript:")).not.toContain(linkText);
+  });
+
+  it("offers no overwrite when there is no existing page", () => {
+    expect(notice(undefined, { existing: [], more: false })).toBe("");
   });
 });

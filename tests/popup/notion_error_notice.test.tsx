@@ -1,6 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NotionErrorNotice } from "@/popup/panes/notion/NotionErrorNotice";
+import {
+  NotionErrorNotice,
+  NotionRefusal,
+} from "@/popup/panes/notion/NotionErrorNotice";
 import { NotionRecovery } from "@/popup/panes/notion/NotionRecovery";
 import type { NotionError } from "@/schemas/notion";
 
@@ -97,4 +100,18 @@ describe("Notion recovery for a rate limit", () => {
     expect(html).not.toContain("再試行");
     expect(html).not.toContain("秒後");
   });
+});
+
+it("explains that a refused retry shares the workspace limit across integrations", () => {
+  const html = renderToStaticMarkup(
+    <NotionRefusal
+      error={{
+        kind: "rate-limited",
+        rateLimitReason: "public_api_space_request_rate_limit",
+      }}
+    />
+  );
+
+  expect(html).toContain("今回は再送できませんでした");
+  expect(html).toContain("各連携の利用分は合算されます");
 });
