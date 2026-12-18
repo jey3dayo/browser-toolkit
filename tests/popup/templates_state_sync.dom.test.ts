@@ -272,4 +272,84 @@ describe("popup templates state across two instances (onChanged rehydration)", (
 
     await unmountHook({ dom, root });
   });
+
+  it("keeps a concurrent addition and does not resurrect a concurrent deletion when reordering", async () => {
+    const [firstTemplate, secondTemplate] = createInitialTemplates();
+    const removed = template("removed during drag");
+    const added = template("added during drag");
+    const storageStub = createSyncStorageStub({
+      textTemplates: [firstTemplate, secondTemplate, removed],
+    });
+    vi.stubGlobal("chrome", { storage: { onChanged: storageStub.onChanged } });
+    const dragging = await mountHook({ dom, storageStub });
+    const editing = await mountHook({ dom, storageStub });
+    const dragOrder = [secondTemplate, removed, firstTemplate];
+
+    await act(async () => {
+      editing.output.current?.startNew();
+      editing.output.current?.setTitleInput(added.title);
+      editing.output.current?.setContentInput(added.content);
+      const edits = editing.output.current;
+      if (!edits) {
+        throw new Error("Missing template editor");
+      }
+      await Promise.all([
+        edits.removeTemplate(removed.id),
+        edits.saveEdit(),
+        dragging.output.current?.handleReorder(dragOrder),
+      ]);
+    });
+
+    const expected = [secondTemplate, firstTemplate, added];
+    expect(storageStub.store.textTemplates).toEqual(expected);
+    expect(dragging.output.current?.templates).toEqual(expected);
+    expect(editing.output.current?.templates).toEqual(expected);
+    await unmountHook({ dom, root: dragging.root });
+    await unmountHook({ dom, root: editing.root });
+  });
+
+  it.each([
+    {
+      area: "local",
+      changes: { textTemplates: { newValue: [template("foreign")] } },
+      reason: "a local change",
+    },
+    {
+      area: "sync",
+      changes: { theme: { newValue: "dark" } },
+      reason: "an unrelated sync key",
+    },
+    {
+      area: "sync",
+      changes: { textTemplates: { oldValue: createInitialTemplates() } },
+      reason: "a deleted sync value",
+    },
+    {
+      area: "sync",
+      changes: { textTemplates: { newValue: "invalid" } },
+      reason: "a malformed sync value",
+    },
+  ])("keeps the template list after $reason", async ({ area, changes }) => {
+    const initial = createInitialTemplates();
+    const storageStub = createSyncStorageStub({ textTemplates: initial });
+    const addListener =
+      vi.fn<
+        (
+          listener: Parameters<typeof chrome.storage.onChanged.addListener>[0]
+        ) => void
+      >();
+    vi.stubGlobal("chrome", {
+      storage: { onChanged: { addListener, removeListener: vi.fn() } },
+    });
+    const { output, root } = await mountHook({ dom, storageStub });
+    const listener = addListener.mock.calls[0]?.[0];
+    expect(listener).toBeTypeOf("function");
+
+    act(() => {
+      listener?.(changes, area);
+    });
+
+    expect(output.current?.templates).toEqual(initial);
+    await unmountHook({ dom, root });
+  });
 });

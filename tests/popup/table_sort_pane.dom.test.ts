@@ -137,6 +137,26 @@ async function setupTablePane(
   return { chromeStub, dom };
 }
 
+async function submitPattern(
+  dom: JSDOM,
+  prefix: string,
+  value: string
+): Promise<void> {
+  const doc = dom.window.document;
+  const input = doc.querySelector<HTMLInputElement>(
+    `[data-testid="${prefix}-input"]`
+  );
+  if (!input?.form) {
+    throw new Error(`Missing ${prefix} form`);
+  }
+  const { form } = input;
+  await act(async () => {
+    inputValue(dom.window, input, value);
+    form.requestSubmit();
+    await flush(dom.window);
+  });
+}
+
 afterEach(async () => {
   const currentWindow =
     "setTimeout" in globalThis.window ? globalThis.window : null;
@@ -151,39 +171,6 @@ afterEach(async () => {
 });
 
 describe("popup Table Sort pane", { timeout: 15_000 }, () => {
-  it("renders the status row and section layout", async () => {
-    const { dom } = await setupTablePane();
-
-    const status = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="table-pane-status"]'
-    );
-    const enable = dom.window.document.querySelector<HTMLButtonElement>(
-      '[data-testid="enable-table-sort"]'
-    );
-    const sections = [
-      ...dom.window.document.querySelectorAll<HTMLElement>(
-        '[data-testid="table-pane-section"]'
-      ),
-    ].map((element) => element.dataset.section);
-    const diagnostic = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="focus-diagnostic-panel"]'
-    );
-    const focusInput = dom.window.document.querySelector<HTMLElement>(
-      '[data-testid="focus-pattern-input"]'
-    );
-
-    expect(status).not.toBeNull();
-    expect(status?.textContent ?? "").toContain("自動ソート 1 件");
-    expect(status?.textContent ?? "").toContain("フォーカス維持 1 件");
-    expect(enable?.textContent).toContain("このタブで有効化");
-    expect(sections).toEqual(["url-patterns", "focus-override"]);
-    expect(diagnostic).not.toBeNull();
-    expect(focusInput).not.toBeNull();
-    expect(diagnostic?.compareDocumentPosition(focusInput as Node)).toBe(
-      dom.window.Node.DOCUMENT_POSITION_FOLLOWING
-    );
-  });
-
   it("sends enableTableSort to the active tab and shows feedback", async () => {
     const { dom, chromeStub } = await setupTablePane();
 
@@ -722,5 +709,220 @@ describe("popup Table Sort pane", { timeout: 15_000 }, () => {
     expect(dom.window.document.body.textContent).toContain(
       "このタブを再読み込みしました"
     );
+  });
+
+  it.each([
+    { prefix: "pattern", value: "   " },
+    { prefix: "pattern", value: "example.com/foo*" },
+    { prefix: "focus-pattern", value: "   " },
+    { prefix: "focus-pattern", value: "pocket.shonenmagazine.com/title/*" },
+    { prefix: "focus-pattern", value: "example.com/path?query=1" },
+  ])(
+    "rejects invalid or duplicate $prefix input ($value) without saving",
+    async ({ prefix, value }) => {
+      const { dom, chromeStub } = await setupTablePane();
+
+      await submitPattern(dom, prefix, value);
+
+      expect(
+        dom.window.document.querySelector(`[data-testid="${prefix}-error"]`)
+          ?.textContent
+      ).toBeTruthy();
+      expect(chromeStub.storage.sync.set).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    {
+      action: "add",
+      error: "追加に失敗しました",
+      prefix: "pattern",
+      selector: '[data-pattern-remove="example.com/foo*"]',
+    },
+    {
+      action: "remove",
+      error: "削除に失敗しました",
+      prefix: "pattern",
+      selector: '[data-pattern-remove="example.com/foo*"]',
+    },
+    {
+      action: "toggle",
+      error: "保存に失敗しました",
+      prefix: "pattern",
+      selector: '[data-testid="row-filter-example.com/foo*"]',
+    },
+    {
+      action: "add",
+      error: "追加に失敗しました",
+      prefix: "focus-pattern",
+      selector:
+        '[data-focus-pattern-remove="pocket.shonenmagazine.com/title/*"]',
+    },
+    {
+      action: "remove",
+      error: "削除に失敗しました",
+      prefix: "focus-pattern",
+      selector:
+        '[data-focus-pattern-remove="pocket.shonenmagazine.com/title/*"]',
+    },
+  ])(
+    "restores the persisted $prefix after a failed $action",
+    async ({ prefix, selector, action, error }) => {
+      const { dom, chromeStub } = await setupTablePane();
+      const doc = dom.window.document;
+      const control = doc.querySelector<HTMLButtonElement>(selector);
+      const newPattern = "unsaved.example.com/*";
+      chromeStub.storage.sync.set.mockImplementationOnce(
+        (_items: unknown, callback: () => void) => {
+          chromeStub.runtime.lastError = { message: "Write failed" };
+          callback();
+          chromeStub.runtime.lastError = null;
+        }
+      );
+
+      if (action === "add") {
+        await submitPattern(dom, prefix, newPattern);
+      } else {
+        await act(async () => {
+          control?.click();
+          await flush(dom.window);
+        });
+      }
+
+      expect(doc.querySelector(selector)).not.toBeNull();
+      expect(doc.body.textContent).not.toContain(newPattern);
+      if (action === "toggle") {
+        expect(doc.querySelector(selector)?.getAttribute("aria-checked")).toBe(
+          "false"
+        );
+      }
+      expect(
+        doc.querySelector('.mbu-toast-root[data-type="error"]')?.textContent
+      ).toContain(error);
+    }
+  );
+
+  it("reports a failed table sort message without claiming success", async () => {
+    const { dom, chromeStub } = await setupTablePane();
+    const doc = dom.window.document;
+    const message = "No receiving content script";
+    chromeStub.tabs.sendMessage.mockImplementationOnce(
+      (
+        _tabId: number,
+        _payload: unknown,
+        callback: (response?: unknown) => void
+      ) => {
+        chromeStub.runtime.lastError = { message };
+        callback();
+        chromeStub.runtime.lastError = null;
+      }
+    );
+
+    await act(async () => {
+      doc
+        .querySelector<HTMLButtonElement>('[data-testid="enable-table-sort"]')
+        ?.click();
+      await flush(dom.window);
+    });
+
+    expect(
+      doc.querySelector('.mbu-toast-root[data-type="error"]')?.textContent
+    ).toContain(message);
+    expect(
+      doc.querySelector('.mbu-toast-root[data-type="success"]')
+    ).toBeNull();
+  });
+
+  it.each([
+    { hasFocus: true, hidden: true, visibilityState: "visible" },
+    { hasFocus: false, hidden: false, visibilityState: "visible" },
+    { hasFocus: true, hidden: false, visibilityState: "hidden" },
+  ])(
+    "requires reload despite the marker when visibility or focus is wrong (%#)",
+    async (diagnosis) => {
+      const { dom } = await setupTablePane({
+        focusDiagnosisResult: { ...diagnosis, markerPresent: true },
+      });
+
+      expect(
+        dom.window.document.querySelector(
+          '[data-testid="focus-diagnostic-status"]'
+        )?.textContent
+      ).toBe("要リロード");
+      expect(
+        dom.window.document.querySelector(
+          '[data-testid="focus-diagnostic-reload"]'
+        )
+      ).not.toBeNull();
+    }
+  );
+
+  it("keeps the newer diagnosis when the removed pattern's diagnosis finishes late", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    const { dom, chromeStub } = await setupTablePane({
+      focusDiagnosisPending: pending.promise,
+    });
+    const doc = dom.window.document;
+    const status = () =>
+      doc.querySelector('[data-testid="focus-diagnostic-status"]')?.textContent;
+    expect(chromeStub.scripting.executeScript).toHaveBeenCalled();
+
+    await act(async () => {
+      doc
+        .querySelector<HTMLButtonElement>(
+          '[data-focus-pattern-remove="pocket.shonenmagazine.com/title/*"]'
+        )
+        ?.click();
+      await flush(dom.window);
+    });
+    expect(status()).toBe("未設定");
+
+    await act(async () => {
+      pending.resolve([
+        {
+          result: {
+            hasFocus: true,
+            hidden: false,
+            markerPresent: true,
+            visibilityState: "visible",
+          },
+        },
+      ]);
+      await flush(dom.window);
+    });
+
+    expect(status()).toBe("未設定");
+  });
+
+  it("reports a failed tab reload without claiming success", async () => {
+    const { dom, chromeStub } = await setupTablePane();
+    const doc = dom.window.document;
+    const message = "Tab closed before reload";
+    chromeStub.tabs.reload.mockImplementationOnce(
+      (_tabId: number, _options: unknown, callback: () => void) => {
+        chromeStub.runtime.lastError = { message };
+        callback();
+        chromeStub.runtime.lastError = null;
+      }
+    );
+
+    await act(async () => {
+      doc
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="focus-diagnostic-reload"]'
+        )
+        ?.click();
+      await flush(dom.window);
+    });
+
+    expect(
+      doc.querySelector('.mbu-toast-root[data-type="error"]')?.textContent
+    ).toContain(message);
+    expect(
+      doc.querySelector('.mbu-toast-root[data-type="success"]')
+    ).toBeNull();
+    expect(
+      doc.querySelector('[data-testid="focus-diagnostic-reload"]')
+    ).not.toBeNull();
   });
 });

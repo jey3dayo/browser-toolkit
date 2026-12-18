@@ -150,4 +150,20 @@ describe("popup templates state (empty array contract)", () => {
       await flush(dom.window);
     });
   });
+
+  it("offers the default templates when the initial sync read fails", async () => {
+    const storageSyncSet = vi.fn<PopupRuntime["storageSyncSet"]>(async () =>
+      Result.succeed()
+    );
+    const { root, output } = await mountHook({
+      notify: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+      storageSyncGet: async () => Result.fail("Sync read failed"),
+      storageSyncSet,
+    });
+
+    expect(output.current?.templates).toEqual(DEFAULT_TEXT_TEMPLATES);
+    expect(storageSyncSet).not.toHaveBeenCalled();
+
+    await act(async () => root.unmount());
+  });
 });

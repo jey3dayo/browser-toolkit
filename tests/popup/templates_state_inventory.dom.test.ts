@@ -433,4 +433,61 @@ describe("popup templates state inventory (characterization)", () => {
       await flush(dom.window);
     });
   });
+
+  it("rejects a blank body and saves trimmed text after correction", async () => {
+    const storageStub = createSyncStorageStub({ textTemplates: [] });
+    const notify = createNotifierStub();
+    const storageSyncSet = vi.fn(storageStub.set);
+    const { output, root } = await mountHook({
+      dom,
+      notify,
+      storageStub,
+      storageSyncSet,
+    });
+
+    act(() => {
+      output.current?.startNew();
+      output.current?.setTitleInput("  title  ");
+      output.current?.setContentInput(" \t ");
+    });
+    await act(async () => {
+      await output.current?.saveEdit();
+    });
+
+    expect(storageSyncSet).not.toHaveBeenCalled();
+    expect(notify.error).toHaveBeenCalled();
+    expect(output.current?.editingId).toBe("new");
+
+    await act(async () => {
+      output.current?.setContentInput("  body  ");
+      await output.current?.saveEdit();
+    });
+
+    expect(storageStub.store.textTemplates).toEqual([
+      expect.objectContaining({ content: "body", title: "title" }),
+    ]);
+    await act(async () => root.unmount());
+  });
+
+  it("keeps a draft when another template is deleted and closes it when its own template is deleted", async () => {
+    const initial = createInitialTemplates();
+    const storageStub = createSyncStorageStub({ textTemplates: initial });
+    const { output, root } = await mountHook({ dom, storageStub });
+
+    await act(async () => {
+      output.current?.startEdit(initial[0]);
+      output.current?.setContentInput("unsaved draft");
+      await output.current?.removeTemplate(initial[1].id);
+    });
+    expect(output.current?.editingId).toBe(initial[0].id);
+    expect(output.current?.contentInput).toBe("unsaved draft");
+
+    await act(async () => {
+      await output.current?.removeTemplate(initial[0].id);
+    });
+    expect(storageStub.store.textTemplates).toEqual([]);
+    expect(output.current?.editingId).toBeNull();
+
+    await act(async () => root.unmount());
+  });
 });
