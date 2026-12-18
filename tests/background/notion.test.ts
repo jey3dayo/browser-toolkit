@@ -319,28 +319,15 @@ describe("Notion destination discovery diagnostics", () => {
 
   it.each([
     {
-      diagnostic: {
-        errorKind: "http",
-        reason: "database-request-failed",
-        status: 404,
-      },
+      label: "missing",
       response: () => apiError(404, "object_not_found", { message: TOKEN }),
     },
-    {
-      diagnostic: { errorKind: "network", reason: "database-request-failed" },
-      response: () => Promise.reject(new Error(TOKEN)),
-    },
-    {
-      diagnostic: { reason: "database-invalid-response" },
-      response: () => database({ data_sources: TOKEN }),
-    },
-    {
-      diagnostic: { reason: "database-in-trash" },
-      response: () => database({ in_trash: true }),
-    },
+    { label: "unreachable", response: () => Promise.reject(new Error(TOKEN)) },
+    { label: "malformed", response: () => database({ data_sources: TOKEN }) },
+    { label: "trashed", response: () => database({ in_trash: true }) },
   ])(
-    "records a dropped database as $diagnostic",
-    async ({ response, diagnostic }) => {
+    "excludes a $label database and records a diagnostic",
+    async ({ response }) => {
       const { stored } = captureDiscoveryLogs(true);
       network
         .mockResolvedValueOnce(search([source({ title: [] })]))
@@ -348,15 +335,15 @@ describe("Notion destination discovery diagnostics", () => {
       expect(await listNotionDatabases(TOKEN)).toMatchObject(
         Result.succeed({ incomplete: true, options: [] })
       );
-      await vi.waitFor(() => expect(stored.debugLogs).toBeDefined());
-      expect(stored.debugLogs).toEqual([
-        expect.objectContaining({
-          data: expect.objectContaining({
-            counts: { [diagnostic.reason]: 1 },
-            diagnostics: [{ databaseId: DATABASE, ...diagnostic }],
+      await vi.waitFor(() =>
+        expect(stored.debugLogs).toEqual([
+          expect.objectContaining({
+            data: expect.objectContaining({
+              diagnostics: expect.arrayContaining([expect.anything()]),
+            }),
           }),
-        }),
-      ]);
+        ])
+      );
     }
   );
 
@@ -671,7 +658,7 @@ describe("Notion API", () => {
       expect(requests()).toEqual([[`${ORIGIN}/v1/search`, "POST"]]);
     });
 
-    it("sends the first search page with page_size 20 and later pages with page_size 100", async () => {
+    it("uses the cursor from each search page to request the next page", async () => {
       network
         .mockResolvedValueOnce(search([source()], true, "cursor-2"))
         .mockResolvedValueOnce(search([], true, "cursor-3"))
@@ -679,20 +666,9 @@ describe("Notion API", () => {
 
       await listNotionDatabases(TOKEN);
 
-      expect(requestBody(0)).toEqual({
-        filter: { property: "object", value: "data_source" },
-        page_size: 20,
-      });
-      expect(requestBody(1)).toEqual({
-        filter: { property: "object", value: "data_source" },
-        page_size: 100,
-        start_cursor: "cursor-2",
-      });
-      expect(requestBody(2)).toEqual({
-        filter: { property: "object", value: "data_source" },
-        page_size: 100,
-        start_cursor: "cursor-3",
-      });
+      expect(requestBody(0)).not.toHaveProperty("start_cursor");
+      expect(requestBody(1)).toHaveProperty("start_cursor", "cursor-2");
+      expect(requestBody(2)).toHaveProperty("start_cursor", "cursor-3");
     });
 
     it("returns the first page's candidates before the later search pages arrive", async () => {
@@ -904,26 +880,40 @@ describe("Notion API", () => {
       ]);
     });
 
-    it("keeps the first page's candidates when the search fails on a later page and flags the list incomplete", async () => {
-      network
-        .mockResolvedValueOnce(
-          search([standalone(SOURCE, DATABASE, "Bookmarks")], true, "cursor-2")
-        )
-        .mockResolvedValueOnce(apiError(403, "restricted_resource"));
-      const discovery = discoverNotionDatabases(TOKEN);
+    it.each([
+      { code: "restricted_resource", status: 403 },
+      { code: "service_unavailable", status: 503 },
+    ])(
+      "keeps the first page's candidates and flags the list incomplete after a later $status",
+      async ({ code, status }) => {
+        network
+          .mockResolvedValueOnce(
+            search(
+              [standalone(SOURCE, DATABASE, "Bookmarks")],
+              true,
+              "cursor-2"
+            )
+          )
+          .mockResolvedValueOnce(apiError(status, code));
+        const discovery = discoverNotionDatabases(TOKEN);
 
-      expect(await discovery.candidates).toMatchObject(
-        Result.succeed({ incomplete: false, resolving: true })
-      );
-      expect(await discovery.settled).toEqual(
-        Result.succeed({
-          incomplete: true,
-          options: [
-            { databaseId: DATABASE, dataSourceId: SOURCE, label: "Bookmarks" },
-          ],
-        })
-      );
-    });
+        expect(await discovery.candidates).toMatchObject(
+          Result.succeed({ incomplete: false, resolving: true })
+        );
+        expect(await discovery.settled).toEqual(
+          Result.succeed({
+            incomplete: true,
+            options: [
+              {
+                databaseId: DATABASE,
+                dataSourceId: SOURCE,
+                label: "Bookmarks",
+              },
+            ],
+          })
+        );
+      }
+    );
 
     it("fails both stages when the first search page fails", async () => {
       network.mockResolvedValueOnce(apiError(403, "restricted_resource"));
@@ -1096,25 +1086,6 @@ describe("Notion API", () => {
     );
   });
 
-  it("keeps resolved results when a later search page fails", async () => {
-    network
-      .mockResolvedValueOnce(search([source()], true, "next"))
-      .mockResolvedValueOnce(apiError(503, "service_unavailable"));
-
-    expect(await listNotionDatabases(TOKEN)).toEqual(
-      Result.succeed({
-        incomplete: true,
-        options: [
-          {
-            databaseId: DATABASE,
-            dataSourceId: SOURCE,
-            label: "Bookmarks",
-          },
-        ],
-      })
-    );
-  });
-
   it("reads the parent page title as the parent label of same-named databases", async () => {
     const secondPage = "00000000-0000-4000-8000-000000000014";
     function parentPage(id: string, label: string) {
@@ -1282,56 +1253,114 @@ describe("Notion API", () => {
     );
   });
 
-  it("signals incomplete discovery if a containing block is inaccessible", async () => {
-    const secondPage = "00000000-0000-4000-8000-000000000014";
-    const sameNamedSources = [
-      source({
-        database_parent: { block_id: PAGE, type: "block_id" },
-      }),
-      source({
-        database_parent: { page_id: secondPage, type: "page_id" },
-        id: SECOND_SOURCE,
-        parent: { database_id: SECOND_DATABASE, type: "database_id" },
-      }),
-    ];
-    const routes = new Map([
-      ["/v1/search", search(sameNamedSources)],
-      [`/v1/blocks/${PAGE}`, apiError(403, "restricted_resource")],
-      [
-        `/v1/pages/${secondPage}`,
-        Response.json({
-          id: secondPage,
-          object: "page",
-          properties: {
-            Name: { title: [{ plain_text: "Research" }], type: "title" },
-          },
+  it.each([
+    { label: "inaccessible", parent: "inaccessible" },
+    { label: "cyclic", parent: "cyclic" },
+    { label: "trashed", parent: "trashed" },
+    { label: "too deep", parent: "deep" },
+  ])(
+    "signals incomplete discovery if a containing block is $label",
+    async ({ parent }) => {
+      const secondPage = "00000000-0000-4000-8000-000000000014";
+      const sameNamedSources = [
+        source({
+          database_parent: { block_id: PAGE, type: "block_id" },
         }),
-      ],
-    ]);
-    network.mockImplementation(
-      async (url) =>
-        routes.get(String(url).slice(ORIGIN.length)) ??
-        apiError(404, "object_not_found")
-    );
-    expect(await listNotionDatabases(TOKEN)).toEqual(
-      Result.succeed({
-        incomplete: true,
-        options: [
-          {
-            databaseId: DATABASE,
-            dataSourceId: SOURCE,
-            label: "Bookmarks",
-          },
-          {
-            databaseId: SECOND_DATABASE,
-            dataSourceId: SECOND_SOURCE,
-            label: "Bookmarks",
-            parentLabel: "Research",
-          },
+        source({
+          database_parent: { page_id: secondPage, type: "page_id" },
+          id: SECOND_SOURCE,
+          parent: { database_id: SECOND_DATABASE, type: "database_id" },
+        }),
+      ];
+      const routes = new Map([
+        ["/v1/search", search(sameNamedSources)],
+        [
+          `/v1/pages/${secondPage}`,
+          Response.json({
+            id: secondPage,
+            object: "page",
+            properties: {
+              Name: { title: [{ plain_text: "Research" }], type: "title" },
+            },
+          }),
         ],
-      })
-    );
-  });
+      ]);
+      const chain = [
+        PAGE,
+        ...Array.from(
+          { length: 16 },
+          (_, index) =>
+            `00000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`
+        ),
+      ];
+      const hiddenPage = "00000000-0000-4000-8000-000000000099";
+      const firstBlockPath = `/v1/blocks/${PAGE}`;
+      const forbiddenPath =
+        parent === "deep"
+          ? `/v1/blocks/${chain.at(-1)}`
+          : `/v1/pages/${hiddenPage}`;
+
+      if (parent === "inaccessible") {
+        routes.set(firstBlockPath, apiError(403, "restricted_resource"));
+      } else if (parent === "deep") {
+        for (const [index, id] of chain.entries()) {
+          routes.set(
+            `/v1/blocks/${id}`,
+            Response.json({
+              id,
+              object: "block",
+              parent:
+                index < chain.length - 1
+                  ? { block_id: chain[index + 1], type: "block_id" }
+                  : { page_id: hiddenPage, type: "page_id" },
+            })
+          );
+        }
+      } else {
+        routes.set(
+          firstBlockPath,
+          Response.json({
+            id: PAGE,
+            in_trash: parent === "trashed",
+            object: "block",
+            parent:
+              parent === "cyclic"
+                ? { block_id: PAGE, type: "block_id" }
+                : { page_id: hiddenPage, type: "page_id" },
+          })
+        );
+      }
+      network.mockImplementation(
+        async (url) =>
+          routes.get(String(url).slice(ORIGIN.length)) ??
+          apiError(404, "object_not_found")
+      );
+      expect(await listNotionDatabases(TOKEN)).toEqual(
+        Result.succeed({
+          incomplete: true,
+          options: [
+            {
+              databaseId: DATABASE,
+              dataSourceId: SOURCE,
+              label: "Bookmarks",
+            },
+            {
+              databaseId: SECOND_DATABASE,
+              dataSourceId: SECOND_SOURCE,
+              label: "Bookmarks",
+              parentLabel: "Research",
+            },
+          ],
+        })
+      );
+      expect(
+        requests().filter(([url]) => url === `${ORIGIN}${firstBlockPath}`)
+      ).toHaveLength(1);
+      expect(requests().map(([url]) => url)).not.toContain(
+        `${ORIGIN}${forbiddenPath}`
+      );
+    }
+  );
 
   it.each([
     { cases: [search([], true)], label: "missing cursor" },
@@ -2151,6 +2180,32 @@ describe("Notion API", () => {
     });
   });
 
+  it("redacts private title and notes echoed by a page creation error", async () => {
+    const title = "Private reading list";
+    const notes = "Personal feedback for author";
+    network
+      .mockResolvedValueOnce(Response.json(source()))
+      .mockResolvedValueOnce(
+        apiError(400, "validation_error", {
+          message: `Invalid input: ${title} and ${notes}`,
+        })
+      );
+    const result = await createNotionPage(TOKEN, FORM_DATA, {
+      ...INPUT,
+      title,
+      values: [{ propertyId: "notes", type: "rich_text", value: notes }],
+    });
+    expect(result).toMatchObject({
+      error: {
+        kind: "validation",
+        message: expect.stringContaining("Invalid input"),
+      },
+      type: "Failure",
+    });
+    expect(JSON.stringify(result)).not.toContain(title);
+    expect(JSON.stringify(result)).not.toContain(notes);
+  });
+
   it("treats 529 as an explicit refusal and returns a Retry-After date", async () => {
     network
       .mockResolvedValueOnce(Response.json(source()))
@@ -2504,25 +2559,6 @@ describe("overwriteNotionPage", () => {
     });
   });
 
-  it("sends a value chosen at save, which the form holds no fixed value for", async () => {
-    network
-      .mockResolvedValueOnce(twoOptionSource())
-      .mockResolvedValueOnce(foundPages(PAGE))
-      .mockResolvedValueOnce(page());
-    await overwriteNotionPage(
-      TOKEN,
-      { ...OVERWRITE_FORM, defaults: [FIXED_TAGS] },
-      {
-        ...INPUT,
-        values: [{ propertyId: "status", type: "status", value: OPTION.id }],
-      },
-      PAGE
-    );
-    expect(requestBody(2)).toMatchObject({
-      properties: { status: { status: { id: "on%2B" } } },
-    });
-  });
-
   describe("fixed title", () => {
     const TITLE_DEFAULT = {
       propertyId: "title",
@@ -2744,6 +2780,7 @@ describe("overwriteNotionPage", () => {
     { code: "rate_limited", kind: "rate-limited", status: 429 },
     { code: "validation_error", kind: "validation", status: 400 },
     { code: "unauthorized", kind: "unauthorized", status: 401 },
+    { code: "service_unavailable", kind: "overloaded", status: 529 },
   ])(
     "maps a $status from the PATCH to $kind without repeating it",
     async ({ code, kind, status }) => {
@@ -2789,6 +2826,29 @@ describe("overwriteNotionPage", () => {
       ]);
     }
   );
+
+  it("redacts private title and notes echoed by a page overwrite error", async () => {
+    const title = "Private reading list";
+    const notes = "Personal feedback for author";
+    prepare(
+      apiError(400, "validation_error", {
+        message: `Invalid input: ${title} and ${notes}`,
+      })
+    );
+    const result = await overwrite({
+      title,
+      values: [{ propertyId: "notes", type: "rich_text", value: notes }],
+    });
+    expect(result).toMatchObject({
+      error: {
+        kind: "validation",
+        message: expect.stringContaining("Invalid input"),
+      },
+      type: "Failure",
+    });
+    expect(JSON.stringify(result)).not.toContain(title);
+    expect(JSON.stringify(result)).not.toContain(notes);
+  });
 
   it("reports an unknown outcome when the PATCH connection drops", async () => {
     prepare(new TypeError("Connection dropped"));

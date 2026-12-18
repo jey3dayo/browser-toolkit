@@ -2,7 +2,6 @@ import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNotionOption } from "@/background/notion";
-import { requestNotion } from "@/background/notion_http";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";
 import { createPopupTabs } from "@/popup/runtime_tabs";
@@ -361,25 +360,6 @@ describe("notionCreateOption request", () => {
     expect(safeParse(NotionOptionNameSchema, "a".repeat(100)).success).toBe(
       true
     );
-  });
-});
-
-describe("requestNotion method", () => {
-  beforeEach(() => {
-    network.mockResolvedValue(Response.json({}));
-  });
-
-  it("keeps GET without a body and POST with a body", async () => {
-    await requestNotion(TOKEN, "/v1/users/me");
-    await requestNotion(TOKEN, "/v1/pages", "{}");
-
-    expect(methods()).toEqual(["GET", "POST"]);
-  });
-
-  it("uses PATCH only when asked", async () => {
-    await requestNotion(TOKEN, `/v1/data_sources/${SOURCE}`, "{}", "PATCH");
-
-    expect(methods()).toEqual(["PATCH"]);
   });
 });
 

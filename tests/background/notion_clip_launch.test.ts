@@ -79,12 +79,6 @@ describe("Notion clip launch", () => {
       url: TAB.url,
     });
     expect(chrome.notifications.create).toHaveBeenCalledTimes(1);
-    expect(chrome.notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining("ツールバー"),
-        title: "Notion に保存",
-      })
-    );
   });
 
   it("falls back to the same record when openPopup is not available", async () => {

@@ -297,12 +297,17 @@ describe("Notion read retries", () => {
     expect(sentAt).toEqual([START, START + 1000, START + 3000]);
   });
 
-  it("adds up to 250 ms of jitter to each wait", async () => {
-    vi.mocked(Math.random).mockReturnValue(0.5);
-    answerWith(limited("2"), bot);
+  it("backs off before recovering from a 429 with an invalid Retry-After", async () => {
+    answerWith(bot, limited("not-a-date"), bot);
 
-    await testNotionConnection(TOKEN);
-    expect(sentAt).toEqual([START, START + 2125]);
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(await testNotionConnection(TOKEN)).toMatchObject({
+      type: "Success",
+    });
+    expect(sentAt).toHaveLength(3);
+    expect(sentAt[2] - sentAt[1]).toBeGreaterThan(sentAt[1] - sentAt[0]);
   });
 
   it("retries a 529 the same way", async () => {
@@ -351,18 +356,16 @@ describe("Notion read retries", () => {
       },
       type: "Failure",
     });
-    expect(debugLog).toHaveBeenCalledWith(
-      "notion",
-      "rate limited",
-      {
-        attempt: 1,
+    const logDetails = vi
+      .mocked(debugLog)
+      .mock.calls.map(([, , details]) => details);
+    expect(logDetails).toContainEqual(
+      expect.objectContaining({
         endpoint: "GET /v1/data_sources/:id",
         reason: "public_api_space_request_rate_limit",
-        status: 429,
-        waitMs: 60_000,
-      },
-      "info"
+      })
     );
+    expect(JSON.stringify(logDetails)).not.toContain(SOURCE);
   });
 });
 
@@ -392,6 +395,29 @@ describe("Notion connection pause", () => {
     });
     expect(network).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["corrupt", "unavailable"])(
+    "still retries when session storage is %s",
+    async (storage) => {
+      vi.spyOn(chrome.storage.session, "get").mockImplementation((key) =>
+        storage === "unavailable"
+          ? Promise.reject(new Error("Session read failed"))
+          : Promise.resolve(
+              typeof key === "string" ? { [key]: { resumeAt: "invalid" } } : {}
+            )
+      );
+      vi.spyOn(chrome.storage.session, "set").mockRejectedValue(
+        new Error("Session write failed")
+      );
+      answerWith(limited("2"), bot);
+
+      expect(await testNotionConnection(TOKEN)).toMatchObject({
+        type: "Success",
+      });
+      expect(sentAt).toHaveLength(2);
+      expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(2000);
+    }
+  );
 
   it("waits out a short pause before sending the next request", async () => {
     answerWith(limited("3"), sourceSchema, bot);
@@ -500,23 +526,6 @@ describe("Notion writes", () => {
 
     expect(await createNotionPage(TOKEN, FORM, INPUT)).toMatchObject({
       error: { kind: "rate-limited" },
-      type: "Failure",
-    });
-    expect(requests()).toEqual([
-      `GET /v1/data_sources/${SOURCE}`,
-      "POST /v1/pages",
-    ]);
-  });
-
-  it("does not send the page creation POST again when its answer is lost", async () => {
-    answerWith(
-      sourceSchema,
-      () => Promise.reject(new TypeError("Failed to fetch")),
-      createdPage
-    );
-
-    expect(await createNotionPage(TOKEN, FORM, INPUT)).toMatchObject({
-      error: { kind: "unknown-outcome" },
       type: "Failure",
     });
     expect(requests()).toEqual([

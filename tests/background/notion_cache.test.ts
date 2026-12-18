@@ -679,6 +679,42 @@ describe("Notion cache lifetimes", () => {
       expect(sent().at(-1)).toBe(GET_SOURCE);
     });
 
+    it.each(["schema lookup", "search preview"])(
+      "fetches a database URL even when a %s already cached its columns",
+      async (origin) => {
+        const databaseUrl =
+          "https://www.notion.so/Bookmarks-00000000000040008000000000000001";
+        answers[GET_DATABASE] = () =>
+          Response.json({
+            data_sources: [{ id: SOURCE, name: "Articles" }],
+            id: DATABASE,
+            object: "database",
+            title: [{ plain_text: "Bookmarks" }],
+            url: databaseUrl,
+          });
+        if (origin === "search preview") {
+          const sourceObject = await (await source()()).json();
+          answers[SEARCH] = () => searchPage([sourceObject]);
+          await sendCandidates({ preview: true });
+          expect(sent()).not.toContain(GET_SOURCE);
+        } else {
+          const schema = await send(SCHEMA);
+          expect(schema).toMatchObject({ type: "Success" });
+          expect(schema).not.toHaveProperty("value.databaseUrl");
+        }
+
+        network.mockClear();
+        expect(
+          await send({ ...SCHEMA, includeDatabaseUrl: true })
+        ).toMatchObject({
+          type: "Success",
+          value: { databaseUrl },
+        });
+        expect(sent()).toContain(GET_DATABASE);
+        expect(sent()).toContain(GET_SOURCE);
+      }
+    );
+
     it("drops columns learned from search when a refresh finds the source is gone", async () => {
       const sourceObject = await (await source()()).json();
       answers[SEARCH] = () => searchPage([sourceObject]);
