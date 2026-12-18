@@ -61,6 +61,12 @@ browser-toolkit/
 - ポップアップ幅の正本は `--layout-popup-width`（`src/styles/tokens/semantic.css`）とする
 - `alt` 属性や `aria` 属性を設定し、アクセシビリティを保つ
 
+### UI 部品
+
+- Base UI は `src/components/shared/` の共有部品と `src/ui/toast*` の中だけで import し、画面側は共有部品を使う
+- アイコンは `src/components/icon.tsx` の `Icon` 経由で使い、`lucide-react` を直接 import しない
+- チェックボックス、テキスト出力、テキストエリアなどのネイティブ要素と、共有部品が持つレイアウト用クラスは、画面側に直接書かず共有部品を使う
+
 ## デザインガイドライン
 
 カラー、タイポグラフィ、余白の値は [DESIGN.md](../../DESIGN.md) と `src/styles/tokens/` を正本とします。ライト・ダークテーマで別々のトークンを持つため、単一のカラーコードなどをここに重複記載しないでください。
