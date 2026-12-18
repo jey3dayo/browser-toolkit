@@ -5,10 +5,12 @@ import {
   NOTION_EXISTING_PAGE_LIMIT,
   NOTION_OPTION_COLORS,
   NOTION_PROTOCOL_VERSION,
+  NotionApiDatabaseSchema,
   NotionApiSourceSchema,
   NotionContactTextSchema,
   NotionCreatePageResultSchema,
   NotionCreatePageSuccessSchema,
+  NotionDatabaseOptionSchema,
   NotionErrorSchema,
   NotionExternalFileUrlSchema,
   NotionGetDatabaseSchemaSuccessSchema,
@@ -289,6 +291,72 @@ describe("NotionExternalFileUrlSchema", () => {
     `https://cdn.example.com/${"a".repeat(2000)}`,
   ])("rejects %s", (url) => {
     expect(safeParse(NotionExternalFileUrlSchema, url).success).toBe(false);
+  });
+});
+
+describe("destination external icon", () => {
+  const DATABASE = "83e076b0-c28d-43e7-9d5c-ca09aa784a8d";
+  const SOURCE = "d4f1e2a3-1b2c-4d3e-8f4a-5b6c7d8e9f01";
+  const URL_ICON = "https://cdn.example.com/icon.png";
+  const apiIcon = (icon: unknown) => {
+    const result = safeParse(NotionApiDatabaseSchema, {
+      icon,
+      id: DATABASE,
+      object: "database",
+    });
+    return result.success ? result.output.icon : "invalid";
+  };
+
+  it("reads an external icon from the Notion API into the stored shape", () => {
+    expect(
+      apiIcon({ external: { url: URL_ICON }, type: "external" })
+    ).toStrictEqual({ type: "external", url: URL_ICON });
+  });
+
+  it.each([
+    { file: { url: URL_ICON }, type: "file" },
+    { external: { url: "http://cdn.example.com/icon.png" }, type: "external" },
+    { external: { url: "https://localhost/icon.png" }, type: "external" },
+    { external: { url: "https://192.168.0.1/icon.png" }, type: "external" },
+    { external: {}, type: "external" },
+    { type: "custom_emoji" },
+  ])("drops an icon the screen cannot load ($type)", (icon) => {
+    expect(apiIcon(icon)).toBeUndefined();
+  });
+
+  it("keeps reading emoji icons", () => {
+    expect(apiIcon({ emoji: "📌", type: "emoji" })).toStrictEqual({
+      emoji: "📌",
+      type: "emoji",
+    });
+  });
+
+  it.each([
+    { emoji: "📌", type: "emoji" },
+    { type: "external", url: URL_ICON },
+  ])("accepts the stored icon $type in a destination", (icon) => {
+    const result = safeParse(NotionDatabaseOptionSchema, {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE,
+      icon,
+      label: "Bookmarks",
+    });
+    expect(result.success && result.output.icon).toStrictEqual(icon);
+  });
+
+  it.each([
+    { type: "external", url: "https://10.0.0.1/icon.png" },
+    { type: "external", url: "http://cdn.example.com/icon.png" },
+    { external: { url: URL_ICON }, type: "external" },
+    { file: { url: URL_ICON }, type: "file" },
+  ])("drops a stored icon that is not a public HTTPS image ($type)", (icon) => {
+    const result = safeParse(NotionDatabaseOptionSchema, {
+      databaseId: DATABASE,
+      dataSourceId: SOURCE,
+      icon,
+      label: "Bookmarks",
+    });
+    expect(result.success && result.output.icon).toBeUndefined();
   });
 });
 

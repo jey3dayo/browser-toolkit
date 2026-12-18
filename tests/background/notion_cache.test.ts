@@ -339,6 +339,14 @@ describe("Notion cache lifetimes", () => {
     external: { url: "https://cdn.example.com/icon.png" },
     type: "external",
   };
+  const externalResult = {
+    type: "external",
+    url: "https://cdn.example.com/icon.png",
+  };
+  const privateIcon = {
+    external: { url: "http://192.168.0.1/icon.png" },
+    type: "external",
+  };
   const fileIcon = {
     file: { url: "https://cdn.example.com/signed.png" },
     type: "file",
@@ -353,11 +361,21 @@ describe("Notion cache lifetimes", () => {
       expected: undefined,
       sourceIcon: undefined,
     },
-    { databaseIcon: fileIcon, expected: undefined, sourceIcon: externalIcon },
-    { databaseIcon: externalIcon, expected: undefined, sourceIcon: fileIcon },
-    { databaseIcon: books, expected: books, sourceIcon: externalIcon },
+    {
+      databaseIcon: fileIcon,
+      expected: externalResult,
+      sourceIcon: externalIcon,
+    },
+    {
+      databaseIcon: externalIcon,
+      expected: externalResult,
+      sourceIcon: fileIcon,
+    },
+    { databaseIcon: books, expected: externalResult, sourceIcon: externalIcon },
+    { databaseIcon: books, expected: books, sourceIcon: privateIcon },
+    { databaseIcon: privateIcon, expected: undefined, sourceIcon: fileIcon },
   ])(
-    "prefers the saved destination source emoji in the response ($sourceIcon, $databaseIcon)",
+    "prefers the saved destination source icon in the response ($sourceIcon, $databaseIcon)",
     async ({ databaseIcon, expected, sourceIcon }) => {
       answers[GET_DATABASE] = database(
         DATABASE,
@@ -439,13 +457,6 @@ describe("Notion cache lifetimes", () => {
     { icon: { emoji: "✈️", type: "emoji" }, kept: true },
     {
       icon: {
-        external: { url: "https://cdn.example.com/icon.png" },
-        type: "external",
-      },
-      kept: false,
-    },
-    {
-      icon: {
         file: { url: "https://cdn.example.com/signed.png" },
         type: "file",
       },
@@ -489,6 +500,31 @@ describe("Notion cache lifetimes", () => {
       expect(sent()).toEqual([GET_DATABASE]);
     }
   );
+
+  it("keeps an external destination icon in the stored shape through a cache hit", async () => {
+    answers[GET_DATABASE] = database(
+      DATABASE,
+      SOURCE,
+      "Bookmarks",
+      externalIcon
+    );
+    const result = {
+      type: "Success",
+      value: [
+        {
+          ...DESTINATION,
+          connectionId: expect.any(String),
+          icon: externalResult,
+          label: "Bookmarks",
+          sourceName: "Articles",
+        },
+      ],
+    };
+
+    expect(await send(NAMES)).toStrictEqual(result);
+    expect(await send(NAMES)).toStrictEqual(result);
+    expect(sent()).toEqual([GET_DATABASE]);
+  });
 
   it("reads a cached destination created before icons were stored", async () => {
     const option = { ...DESTINATION, label: "Bookmarks" };

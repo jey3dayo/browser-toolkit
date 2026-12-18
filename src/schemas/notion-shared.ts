@@ -13,6 +13,7 @@ import {
   string,
   toLowerCase,
   uuid,
+  variant,
 } from "valibot";
 
 const HTTP_URL_PREFIX = /^https?:\/\//iu;
@@ -112,7 +113,7 @@ export const NotionExternalFileUrlSchema = pipe(
   })
 );
 
-export const NotionDestinationIconSchema = object({
+export const NotionDestinationEmojiIconSchema = object({
   emoji: pipe(
     string(),
     maxLength(NOTION_EMOJI_LIMIT),
@@ -125,6 +126,14 @@ export const NotionDestinationIconSchema = object({
   ),
   type: literal("emoji"),
 });
+const NotionDestinationExternalIconSchema = object({
+  type: literal("external"),
+  url: NotionExternalFileUrlSchema,
+});
+export const NotionDestinationIconSchema = variant("type", [
+  NotionDestinationEmojiIconSchema,
+  NotionDestinationExternalIconSchema,
+]);
 export type NotionDestinationIcon = InferOutput<
   typeof NotionDestinationIconSchema
 >;

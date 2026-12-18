@@ -657,6 +657,7 @@ describe("Notion API", () => {
         {
           databaseId: SECOND_DATABASE,
           dataSourceId: SECOND_SOURCE,
+          icon: { type: "external", url: "https://cdn.example.com/icon.png" },
           label: "Videos",
         },
       ];
