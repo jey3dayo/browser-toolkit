@@ -1845,6 +1845,16 @@ describe("Notion popup runtime transport", () => {
     }
   );
 
+  it("returns an invalid response error when a read receives a malformed success payload", async () => {
+    chromeStub.runtime.sendMessage.mockImplementationOnce((_, callback) =>
+      callback(Result.succeed({}))
+    );
+
+    expect(
+      await sendNotionRequest(createPopupTabs(true), TEST_CONNECTION)
+    ).toEqual(failure("invalid-response"));
+  });
+
   it("maps runtime disconnects to unknown outcome for writes and network errors for reads", async () => {
     chromeStub.runtime.sendMessage.mockImplementation((_, callback) => {
       chromeStub.runtime.lastError = { message: "internal transport detail" };
