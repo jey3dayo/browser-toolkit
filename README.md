@@ -63,27 +63,7 @@
 
 ### Context Actions（AI 連携）
 
-- 対応プロバイダー:
-  - OpenAI（`gpt-6-luna` / `gpt-6.1-sol`）
-  - ChatGPT プラン（Sign in with ChatGPT、Plus / Pro の利用枠を使用・API キー不要）
-  - Anthropic（`claude-opus-5` / `claude-sonnet-5` / `claude-haiku-4-5`）
-  - z.ai（`glm-5` / `glm-4.7` / `glm-4.6` / `glm-4.5`）
-- 実行方法:
-  - ポップアップ → **アクション** タブ
-  - 右クリック → **Browser Toolkit** → アクション名
-- 組み込みアクション:
-  - 要約
-  - 日本語に翻訳
-  - コードレビュー
-- カスタムアクション:
-  - ポップアップの **アクション** タブから作成・編集・削除・リセットが可能
-  - [種別とテンプレート変数](docs/context-actions.md#カスタムアクション)を指定可能
-  - ドラッグ&ドロップで並び替え可能（右クリックメニューの順序にも反映）
-- 結果表示:
-  - ポップアップ内の出力パネル（コピー機能付き）
-  - 右クリック実行時はページ上にオーバーレイ表示（コピー・ピン留め・ドラッグ移動・フォローアップ質問に対応）
-
-[実行経路](docs/context-actions.md#実行経路)と[プライバシー上の注意点](docs/context-actions.md#プライバシーと注意点)も確認してください。
+要約・日本語への翻訳・コードレビューを、ポップアップの **アクション** タブか右クリックメニューから実行できます。[カスタムアクション](docs/context-actions.md#カスタムアクション)も作成できます。対応プロバイダーは [AI の設定](docs/context-actions.md#関連する設定)を参照してください。
 
 ### Gemini で要約
 
@@ -146,12 +126,9 @@
 
 ## インストール（パッケージ化されていない拡張機能）
 
-1. 依存関係をインストールし、ビルドを実行します。
-   - `pnpm install`
-   - `pnpm run build`（`dist/` が生成されます）
-2. Chrome で `chrome://extensions/` を開きます。
-3. 右上の「デベロッパーモード」を有効にします。
-4. 「パッケージ化されていない拡張機能を読み込む」をクリックし、`manifest.json` がある `browser-toolkit/` のルートディレクトリを選択します（`dist/` ではなくリポジトリ直下を選んでください）。
+1. `pnpm install` で依存関係をインストールし、`pnpm run build` で `dist/` を生成します。
+2. `chrome://extensions/` で「デベロッパーモード」を有効にします。
+3. 「パッケージ化されていない拡張機能を読み込む」をクリックし、`manifest.json` のあるリポジトリ直下を選択します。
 
 ## 使い方
 
@@ -165,8 +142,7 @@
 
 ### Context Actions
 
-- ポップアップ（**アクション**・**カレンダー**）では現在の HTTP・HTTPS タブの選択範囲を優先します。選択範囲を取得できないときは、同じ文書・同じ URL で選択してから 30 秒以内のテキストを再利用します。どちらも取得できないときは対象ページの URL を表示します。「本文を送信」を押すと、そのページの本文を使います。
-- 右クリックから実行: 右クリックメニュー → **Browser Toolkit** → アクション名 を選びます
+対象テキストの選び方と操作手順は、[実行経路](docs/context-actions.md#実行経路)を参照してください。
 
 ### Notion に保存
 
@@ -243,29 +219,19 @@ select と multi_select の欄では、候補にない名前を入力して、�
 
 ### 設定画面の主な項目
 
-- AI プロバイダー: OpenAI / ChatGPT プラン / Anthropic / z.ai を切り替え
-- API トークン: 選択中のプロバイダーのトークンを保存（`chrome.storage.local` に保存されるため同期されません）
-- ChatGPT プラン: 「ChatGPT で続行」を押すとブラウザのタブにサインイン画面が開き、完了後に通知が表示されます。利用状況と上限は [ChatGPT の設定](https://chatgpt.com/settings/usage) で確認できます。モデルは OpenAI と同じ選択肢を使います
-- モデル: プロバイダーごとの対応モデルから選択
-  - OpenAI / ChatGPT プラン: `gpt-6-luna`（既定）/ `gpt-6.1-sol`
-  - Anthropic: `claude-sonnet-5`（既定）/ `claude-opus-5` / `claude-haiku-4-5`
-  - z.ai: `glm-4.7`（既定）/ `glm-5` / `glm-4.6` / `glm-4.5`
-- 追加指示: 任意で指定でき、出力の口調や形式の好みを上乗せできます
+- [AI の設定](docs/context-actions.md#関連する設定)で、プロバイダー、認証情報、モデル、追加指示を管理します。
 - テーマ: 自動 / ライト / ダーク（ポップアップとページ内 UI の両方に反映されます）
 
 ## 開発
 
 ### 必要要件
 
-- Node 24 以上（`mise.toml` では Node 26 系を固定）
-- pnpm（バージョンは `package.json` の `packageManager` に従います）
+- Node と pnpm（対応範囲と利用バージョンは [`package.json`](package.json) の `engines` と `packageManager`、開発環境の Node は [`mise.toml`](mise.toml) を参照）
 - `mise`（任意・推奨）: Node や lint 関連ツールのバージョンを揃えるために使います
 
 ### セットアップ
 
-1. `mise` を使う場合は、`mise trust` を実行してリポジトリを信頼させます。
-2. `pnpm install` で依存関係をインストールします。
-3. `pnpm run build` を実行し、`manifest.json` のあるリポジトリ直下（`browser-toolkit/`）を Chrome に読み込みます。
+`mise` を使う場合は `mise trust` を実行し、[インストール手順](#インストールパッケージ化されていない拡張機能)に沿って Chrome に読み込みます。
 
 開発中は[自動リロード](#開発モード自動リロード)、`pnpm run watch`（自動ビルドのみ、リロードは手動）、`pnpm run storybook`（UI の確認、`http://localhost:6006`）を使い分けます。
 
@@ -288,8 +254,7 @@ select と multi_select の欄では、候補にない名前を入力して、�
 - `pnpm run test:unit:node`: Node 環境のユニットテスト
 - `pnpm run test:unit:dom`: jsdom 環境のユニットテスト
 - [E2E テスト](#e2e-テスト): 通常・UI・デバッグモードの実行手順
-- `pnpm run package:cws`: Chrome Web Store 提出用 zip（`tmp/browser-toolkit-<version>.zip`）を生成
-- `pnpm run publish:cws`: Chrome Web Store API v2 へアップロード・審査提出（`--dry-run` / `--skip-publish` 対応）
+- [Chrome Web Store 提出](.claude/rules/development.md#chrome-web-store-提出): zip の生成とアップロード・審査提出の手順
 
 ### 開発モード（自動リロード）
 
@@ -344,25 +309,9 @@ pnpm run test:visual
 - [llms.txt](llms.txt): 主要なソースパス、モジュールの責務、開発ツールの索引
 - [ドキュメントの正本一覧](AGENTS.md#source-of-truth): 仕様、デザイン、テスト、ストア提出の参照先
 
-[manifest.json](manifest.json) が拡張機能の定義です。`popup.html` と `options.html` は、それぞれ `popup_bootstrap.js` と `options_bootstrap.js` を経由して `dist/popup.js` と `dist/options.js` を読み込みます。`dist/` はビルド生成物です。
-
-`src/components/` は共有 React コンポーネント、`src/styles/` はデザイントークンと基本スタイル、`src/ui/` はテーマ・スタイル・モーダル・トーストを管理します。`src/types/` はグローバル型定義、`src/utils/` は共通処理です。`tests/` には Vitest（Node、jsdom、Chrome API のスタブ）と Playwright のテストがあります。
-
 ## プライバシーとセキュリティ
 
-利用者のプライバシー方針の詳細は [docs/privacy-policy.html](docs/privacy-policy.html) にまとめています。
-
-- 開発者側のサーバーへのデータ収集や、アナリティクス・広告トラッキングは行いません。
-- AI プロバイダーごとの API トークン、ChatGPT プランの OAuth トークン（access / refresh / ID token）および端末ごとの host ID は `chrome.storage.local` に保存します（同期しません）。サインアウト時は OpenAI 側で refresh token を失効させてから削除します。
-- Notion の連携トークンとフォーム、最後に使ったフォームの記録は、設定した端末の `chrome.storage.local` に保存します。Notion へ保存したときは、保存元ページのホスト名（パスやタイトルは含みません）と、使ったフォームの識別子、時刻の組も、最大 50 サイトまで同じ場所に残します。設定の移行の前に作る端末内のバックアップには、この記録は含まれません。同期や送信はせず、個別に消す画面はありません。拡張機能を削除すると消えます。
-- Notion から取得した保存先の名前、選択候補の一覧、プロパティ定義も、設定した端末の `chrome.storage.local` に保存します。Notion の利用上限などで最新の情報を取得できないあいだ、フォームの編集画面に取得時刻を添えて表示するためです。取得から 24 時間を過ぎた情報は使いません。次に Notion から情報を取得したとき、または連携トークンを変更・削除したときに消えます。
-- 右クリックやショートカットで Notion 保存を起動すると、対象タブの ID と URL を `chrome.storage.session`（メモリ上のみ）に記録します。記録は次にポップアップを開いたときに消え、開かなくてもブラウザの終了時に消えます。
-- URL パターン、アクション定義、検索エンジン、テンプレートなどの非機密設定は `chrome.storage.sync` に保存します。
-- ポップアップで再利用する選択テキストはページ内のメモリに一時的に保持します。再利用するのは同じ文書・同じ URL で選択してから 30 秒以内のテキストだけです。
-- Notion のクリップ画面では、表紙欄やファイル欄の URL が保存時と同じ公開 HTTPS の検査を通ると、「保存」を押す前にその画像を配信元から読み込みます。参照元は送りません。
-- 外部サービス（AI プロバイダー、Gemini、Google カレンダー、Notion）へのページ内容の送信は、**利用者が明示的に機能を実行したときだけ**発生します（縮小表示用の画像の読み込みは例外です。前の項目を参照）。Notion のフォームを登録している場合は、ポップアップを開いた時点で、表示するフォームの保存先名とプロパティ定義を Notion から取得します（直前に取得した結果が端末に残っているあいだは、取得し直しません）。この取得では連携トークンと、取得に必要なデータベースやデータソースの識別子を Notion API に送ります。保存先名の表示に必要な場合は、Notion から取得した親ページやブロックの識別子も送ります。クリップ元のタブから読み取ったタイトルや URL は送りません。ページ本文を読み取るのは、「Web ページ」を選んだクリップ画面だけです。読み取った本文は拡張機能の画面の中に留まり、Notion へ送るのは保存ボタンを押したときだけです。「リンクのみ」では本文を読み取らず、送りません。
-- Notion の新規フォームで保存先の候補を取得するときは、連携トークン、データソースに絞る条件、1 回に取得する件数を Notion API に送ります。次の候補を取得するときは、Notion から受け取った続きの位置を示す値も送ります。候補名の表示に必要な場合は、Notion から取得したデータベース・親ページ・ブロックの識別子も送ります。候補の検索時は、検索欄に入力した検索語も送ります。候補の取得や検索では、クリップ元のタブから読み取ったタイトルや URL は送りません。
-- Context Actions とカレンダー登録をポップアップから実行するときは、AI に送る対象テキストを現在のタブに限ります。選択テキストがなければ、確認画面で「本文を送信」を選んだ場合にページ本文を送ります。右クリックからの実行ではその場の選択範囲を使い、選択範囲がなければページ本文を使います。
+端末に保存する情報、外部サービスへ送信する情報、プレビュー画像の読み込みについては、[プライバシーポリシー](docs/privacy-policy.html)を参照してください。
 
 ## ライセンス
 

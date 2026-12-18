@@ -96,6 +96,8 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 **役割**: 全ページ共通の DOM 操作と、ユーザー操作の検出
 
+`manifest.json` はこのスクリプトとともに `content.css` を読み込みます。
+
 - 主な機能:
   - テーブルソート機能の注入と `MutationObserver` による動的テーブル検出
   - オーバーレイ UI（Context Actions の結果表示、フォローアップ質問、QR コード表示）
@@ -111,6 +113,8 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 ### 3. Popup UI (`src/popup.ts`) と Options UI (`src/options.ts`)
 
 **役割**: 日常操作（ポップアップ）と管理操作（オプションページ）のユーザーインターフェース
+
+`popup.html` と `options.html` は、それぞれ `popup_bootstrap.js` と `options_bootstrap.js` を経由して `dist/popup.js` と `dist/options.js` を読み込みます。ブートストラップはビルド出力がない場合も扱います。
 
 どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの標準表示先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。Notion は保存画面をポップアップに残し、管理画面をオプションページにも表示します。
 
@@ -330,6 +334,8 @@ export async function prepareAiInput(params: {
 
 ## ストレージ書き込みとクォータフォールバック
 
+`chrome.storage.sync` はデバイス間で共有するユーザー設定に、`chrome.storage.local` は端末固有のデータに使います。認証情報の保存は[セキュリティガイドライン](../.claude/rules/security.md#1-api-トークンと認証情報の保護)に従います。
+
 `storageSyncSet`（`src/background/storage.ts`）は保存前に `checkStorageQuota` を実行します。1 キーあたりの容量上限（`QUOTA_BYTES_PER_ITEM` = 8KB）を超えるキーが見つかった場合は、その `storageSyncSet` 呼び出しの `items` 全体を `chrome.storage.local` へ退避し、予約キー `__storage_fallback_keys__` に記録したうえで警告ログと通知を出します。`sync` が上限に達しても保存自体は失敗しませんが、**退避したキーはデバイス間で同期されなくなります**。
 
 増え続ける配列データを `sync` に置くと、上限到達時に意図せずローカル退避へ切り替わります。サイズが増え続けることが想定されるデータは、設計段階から保存先と件数上限を決めてください。
@@ -439,7 +445,7 @@ popup は描画の前にこの記録を一度だけ読み、読んだ時点で�
 
 1. **型安全性を優先する**: `tsconfig.json` で `"strict": true` を有効にし、`any` や安易な型アサーションを避けます。外部境界の入力は Valibot でスキーマ検証します。
 2. **モジュラーに設計する**: 各モジュールは単一責任で小さく保ち、ランタイム境界をまたぐ不要な依存を持ち込みません。
-3. **セキュリティを守る**: ユーザー入力は DOM へ挿入する前にエスケープし、`innerHTML` を使わず `textContent` や `createElement` を使います。入力値の長さ・文字種・形式を検証します。
+3. **セキュリティを守る**: 入力検証と DOM 描画は[セキュリティガイドライン](../.claude/rules/security.md)に従います。
 4. **テストの役割を分ける**: 純粋ロジックは Node 環境、DOM・React 依存ロジックは jsdom 環境、UI の振る舞いは Storybook（Playwright）、重要なユーザーフローは E2E テストで検証します。
 5. **パフォーマンスを意識する**: esbuild で高速にバンドルし、ページ読み込み時に常駐するコンテンツスクリプト（`search-blocklist.js`、`image-zoom.js`）のバンドルサイズを抑えます。重い UI は初回操作時まで遅延ロードします。
 
