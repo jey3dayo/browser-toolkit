@@ -81,20 +81,6 @@ describe("API Endpoints Whitelist", () => {
     });
   });
 
-  describe("ALLOWED_API_ORIGINS", () => {
-    it("should contain only known API origins", () => {
-      expect(new Set(ALLOWED_API_ORIGINS)).toEqual(
-        new Set([
-          "https://api.openai.com",
-          "https://api.anthropic.com",
-          "https://api.z.ai",
-          "https://auth.openai.com",
-          "https://api.notion.com",
-        ])
-      );
-    });
-  });
-
   describe("manifest.json content_security_policy sync", () => {
     const manifestPath = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),

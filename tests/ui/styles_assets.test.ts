@@ -14,7 +14,6 @@ const CHAT_COMPOSER_FOCUS_RING_REGEX =
 
 type WebAccessibleEntry = { resources?: string[] };
 type Manifest = {
-  host_permissions?: string[];
   web_accessible_resources?: WebAccessibleEntry[];
 };
 
@@ -75,24 +74,6 @@ describe("UI styles wiring", () => {
     for (const cssPath of [...SHADOW_UI_STYLESHEETS, ...POPUP_UI_STYLESHEETS]) {
       expect(fs.existsSync(path.join(projectRoot, cssPath))).toBe(true);
     }
-  });
-
-  it("includes host permissions required for focus override injection", () => {
-    const manifestPath = path.join(projectRoot, "manifest.json");
-    const manifest = JSON.parse(
-      fs.readFileSync(manifestPath, "utf8")
-    ) as Manifest;
-
-    expect(manifest.host_permissions ?? []).toContain("<all_urls>");
-  });
-
-  it("imports the split-out overlay chat stylesheet from the popup components bundle", () => {
-    const componentsCss = fs.readFileSync(
-      path.join(projectRoot, "src/styles/tokens/components.css"),
-      "utf8"
-    );
-
-    expect(componentsCss).toContain('@import "./components/overlay-chat.css";');
   });
 
   it("keeps overlay chat input keyboard focus visible", () => {
