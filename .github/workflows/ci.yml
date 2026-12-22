@@ -48,7 +48,7 @@ jobs:
         run: shellcheck .github/actions/detect-changes/detect-changes.sh
 
       - name: Setup mise
-        uses: jdx/mise-action@v5.6.0
+        uses: jdx/mise-action@v5.6.2
         with:
           install: false
 
