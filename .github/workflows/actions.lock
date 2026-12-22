@@ -7,7 +7,7 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
-        - 'jdx/jactionlint@v2.7.1'
+        - 'jdx/jactionlint@v3.1.0'
         - 'jdx/mise-action@v5.6.2'
         - 'pnpm/action-setup@v6.1.0'
     '.github/workflows/pr-insights-labeler.yml':
@@ -39,9 +39,9 @@ dependencies:
         commit: 'sha1-2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
         owner_id: 9919
         repo_id: 259445878
-    'jdx/jactionlint@v2.7.1':
-        ref: 'v2.7.1'
-        commit: 'sha1-78d575f30adb2ba976bff105df28d1c152f2b14e'
+    'jdx/jactionlint@v3.1.0':
+        ref: 'v3.1.0'
+        commit: 'sha1-e96132ce6c8d7f0053b56b652f86d8b5ae3e8ef5'
         owner_id: 216188
         repo_id: 1404951382
         uses:
