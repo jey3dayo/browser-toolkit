@@ -124,6 +124,14 @@ export function NotionOptionsPane({
   const clipping = view?.type === "clip";
   const lastFocused = useRef<HTMLElement | null>(null);
   const trackFocus = useCallback((event: FocusEvent<HTMLElement>) => {
+    if (
+      !(
+        event.target instanceof Node &&
+        event.currentTarget.contains(event.target)
+      )
+    ) {
+      return;
+    }
     lastFocused.current = event.target;
   }, []);
   const requestLeave = useCallback<NavigationGuard>(
