@@ -21,6 +21,61 @@ function splitSelectionQueries(selectionText: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+function readSelectionTextInPage(): string {
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLInputElement
+  ) {
+    const { selectionEnd, selectionStart } = active;
+    if (
+      typeof selectionStart === "number" &&
+      typeof selectionEnd === "number" &&
+      selectionStart !== selectionEnd
+    ) {
+      return active.value.slice(selectionStart, selectionEnd);
+    }
+  }
+  return window.getSelection()?.toString() ?? "";
+}
+
+async function resolveSelectionText(
+  info: chrome.contextMenus.OnClickData,
+  tabId: number | undefined
+): Promise<string> {
+  const fallback = info.selectionText ?? "";
+  if (tabId === undefined) {
+    return fallback;
+  }
+
+  const frameId = info.frameId ?? 0;
+  try {
+    const results = await chrome.scripting.executeScript({
+      func: readSelectionTextInPage,
+      target: { frameIds: [frameId], tabId },
+    });
+    const injected = results[0]?.result;
+    if (typeof injected === "string" && injected.trim().length > 0) {
+      return injected;
+    }
+  } catch (error) {
+    await ignoreRejection(
+      debugLog(
+        "resolveSelectionText",
+        "chrome.scripting.executeScript failed",
+        {
+          error: formatErrorLog("", {}, error),
+          frameId,
+          tabId,
+        },
+        "error"
+      ),
+      "context_menu_handlers: resolveSelectionText error"
+    );
+  }
+  return fallback;
+}
+
 export async function handleSearchEngineClick(
   engineId: string,
   info: chrome.contextMenus.OnClickData,
@@ -31,14 +86,15 @@ export async function handleSearchEngineClick(
     return;
   }
 
-  const queries = splitSelectionQueries(selectionText);
-  if (queries.length === 0) {
-    return;
-  }
-
   const searchEngines = await ensureSearchEnginesInitialized();
   const engine = searchEngines.find((e) => e.id === engineId);
   if (!engine?.enabled) {
+    return;
+  }
+
+  const resolvedSelectionText = await resolveSelectionText(info, tab?.id);
+  const queries = splitSelectionQueries(resolvedSelectionText);
+  if (queries.length === 0) {
     return;
   }
 
@@ -81,11 +137,6 @@ export async function handleBatchSearchClick(
     return;
   }
 
-  const queries = splitSelectionQueries(selectionText);
-  if (queries.length === 0) {
-    return;
-  }
-
   const [groups, engines] = await Promise.all([
     ensureSearchEngineGroupsInitialized(),
     ensureSearchEnginesInitialized(),
@@ -93,6 +144,12 @@ export async function handleBatchSearchClick(
 
   const group = groups.find((g) => g.id === groupId);
   if (!group?.enabled) {
+    return;
+  }
+
+  const resolvedSelectionText = await resolveSelectionText(info, tab?.id);
+  const queries = splitSelectionQueries(resolvedSelectionText);
+  if (queries.length === 0) {
     return;
   }
 

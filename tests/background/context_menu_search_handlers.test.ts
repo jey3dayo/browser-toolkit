@@ -55,14 +55,38 @@ vi.mock("@/utils/notifications", () => ({
 
 describe("background: search context menu handlers", () => {
   const tabsCreate = vi.fn(async (_properties: { url: string }) => ({}));
+  const executeScript = vi.fn(async (_details: unknown) => [
+    { result: undefined as string | undefined },
+  ]);
 
   const createdUrls = (): string[] =>
     tabsCreate.mock.calls.map(([properties]) => properties.url);
 
+  const createTab = (id: number): chrome.tabs.Tab => ({
+    active: true,
+    autoDiscardable: true,
+    discarded: false,
+    frozen: false,
+    groupId: -1,
+    highlighted: true,
+    id,
+    incognito: false,
+    index: 0,
+    pinned: false,
+    selected: true,
+    title: "T",
+    url: "https://tab.test/",
+    windowId: 1,
+  });
+
   beforeEach(() => {
     vi.resetModules();
     tabsCreate.mockClear();
-    vi.stubGlobal("chrome", { tabs: { create: tabsCreate } });
+    executeScript.mockClear();
+    vi.stubGlobal("chrome", {
+      scripting: { executeScript },
+      tabs: { create: tabsCreate },
+    });
   });
 
   afterEach(() => {
@@ -303,5 +327,133 @@ describe("background: search context menu handlers", () => {
       message: "Alpha",
       title: "開けなかった検索先",
     });
+  });
+
+  it("uses the multiline selection text injected from the page", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    executeScript
+      .mockResolvedValueOnce([{ result: "one\ntwo" }])
+      .mockResolvedValueOnce([{ result: "one\ntwo" }]);
+
+    await handleSearchEngineClick(
+      "engine:alpha",
+      {
+        editable: false,
+        frameId: 7,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "one two",
+      },
+      createTab(42)
+    );
+    await handleSearchEngineClick(
+      "engine:alpha",
+      {
+        editable: false,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "one two",
+      },
+      createTab(42)
+    );
+
+    expect(createdUrls()).toEqual([
+      `https://a.test/?q=one&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=two&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=one&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=two&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+    ]);
+    expect(executeScript).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        target: { frameIds: [7], tabId: 42 },
+      })
+    );
+    expect(executeScript).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        target: { frameIds: [0], tabId: 42 },
+      })
+    );
+  });
+
+  it("falls back to selectionText when executeScript rejects", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    const { debugLog } = await import("@/utils/debug_log");
+    executeScript.mockRejectedValueOnce(new Error("cannot access"));
+
+    await handleSearchEngineClick(
+      "engine:alpha",
+      {
+        editable: false,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "one\ntwo",
+      },
+      createTab(5)
+    );
+
+    expect(createdUrls()).toEqual([
+      `https://a.test/?q=one&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=two&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+    ]);
+    expect(debugLog).toHaveBeenCalledWith(
+      "resolveSelectionText",
+      expect.any(String),
+      expect.objectContaining({ frameId: 0, tabId: 5 }),
+      "error"
+    );
+  });
+
+  it("falls back to selectionText when executeScript returns an empty string", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    executeScript.mockResolvedValueOnce([{ result: "" }]);
+
+    await handleSearchEngineClick(
+      "engine:alpha",
+      {
+        editable: false,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "one\ntwo",
+      },
+      createTab(5)
+    );
+
+    expect(createdUrls()).toEqual([
+      `https://a.test/?q=one&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=two&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+    ]);
+  });
+
+  it("uses the multiline injected selection text for batch search", async () => {
+    const { handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    executeScript.mockResolvedValueOnce([{ result: "one\ntwo" }]);
+
+    await handleBatchSearchClick(
+      "group:mixed",
+      {
+        editable: false,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "one two",
+      },
+      createTab(9)
+    );
+
+    expect(createdUrls()).toEqual([
+      "https://s.test/?q=%6F%6E%65",
+      `https://a.test/?q=one&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      "https://s.test/?q=%74%77%6F",
+      `https://a.test/?q=two&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+    ]);
   });
 });
