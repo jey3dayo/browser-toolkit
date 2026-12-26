@@ -22,7 +22,10 @@ function splitSelectionQueries(selectionText: string): string[] {
 }
 
 function readSelectionTextInPage(): string {
-  const active = document.activeElement;
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
+  }
   if (
     active instanceof HTMLTextAreaElement ||
     active instanceof HTMLInputElement
