@@ -199,4 +199,109 @@ describe("background: search context menu handlers", () => {
 
     expect(createdUrls()).toEqual([]);
   });
+
+  it("opens one tab per non-empty line for multiline selections", async () => {
+    const { handleSearchEngineClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+
+    await handleSearchEngineClick(
+      "engine:alpha",
+      {
+        editable: false,
+        menuItemId: "x",
+        pageUrl: "https://p.test/",
+        selectionText: "  first \r\n\r\n  second\t\n   \nthird\n",
+      },
+      {
+        active: true,
+        autoDiscardable: true,
+        discarded: false,
+        frozen: false,
+        groupId: -1,
+        highlighted: true,
+        id: 1,
+        incognito: false,
+        index: 0,
+        pinned: false,
+        selected: true,
+        title: "T",
+        url: "https://tab.test/",
+        windowId: 1,
+      }
+    );
+
+    expect(createdUrls()).toEqual([
+      `https://a.test/?q=first&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=second&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+      `https://a.test/?q=third&t=T&u=${encodeURIComponent("https://tab.test/")}`,
+    ]);
+  });
+
+  it("opens no tabs when the selection contains only blank lines", async () => {
+    const { handleSearchEngineClick, handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    const info = {
+      editable: false,
+      menuItemId: "x",
+      selectionText: " \n\r\n\t ",
+    };
+
+    await handleSearchEngineClick("engine:alpha", info);
+    await handleBatchSearchClick("group:mixed", info);
+
+    expect(createdUrls()).toEqual([]);
+  });
+
+  it("opens batch tabs in query order then engine order", async () => {
+    const { handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+
+    await handleBatchSearchClick("group:mixed", {
+      editable: false,
+      menuItemId: "x",
+      pageUrl: "https://p.test/",
+      selectionText: "one\r\ntwo",
+    });
+
+    expect(createdUrls()).toEqual([
+      "https://s.test/?q=%6F%6E%65",
+      `https://a.test/?q=one&t=&u=${encodeURIComponent("https://p.test/")}`,
+      "https://s.test/?q=%74%77%6F",
+      `https://a.test/?q=two&t=&u=${encodeURIComponent("https://p.test/")}`,
+    ]);
+  });
+
+  it("reports a failed engine once even when it fails for multiple lines", async () => {
+    const { handleBatchSearchClick } = await import(
+      "@/background/context_menu_handlers"
+    );
+    const { showNotification } = await import("@/utils/notifications");
+    vi.mocked(showNotification).mockClear();
+    tabsCreate
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("failed"))
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("failed"));
+
+    await handleBatchSearchClick("group:mixed", {
+      editable: false,
+      menuItemId: "x",
+      selectionText: "a\nb",
+    });
+
+    expect(createdUrls()).toEqual([
+      "https://s.test/?q=%61",
+      "https://a.test/?q=a&t=&u=",
+      "https://s.test/?q=%62",
+      "https://a.test/?q=b&t=&u=",
+    ]);
+    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification).toHaveBeenCalledWith({
+      message: "Alpha",
+      title: "開けなかった検索先",
+    });
+  });
 });

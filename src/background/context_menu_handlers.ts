@@ -12,6 +12,15 @@ import { formatErrorLog } from "@/utils/errors";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 import { showNotification } from "@/utils/notifications";
 
+const LINE_BREAK_PATTERN = /\r\n|\n|\r/;
+
+function splitSelectionQueries(selectionText: string): string[] {
+  return selectionText
+    .split(LINE_BREAK_PATTERN)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
 export async function handleSearchEngineClick(
   engineId: string,
   info: chrome.contextMenus.OnClickData,
@@ -22,35 +31,44 @@ export async function handleSearchEngineClick(
     return;
   }
 
+  const queries = splitSelectionQueries(selectionText);
+  if (queries.length === 0) {
+    return;
+  }
+
   const searchEngines = await ensureSearchEnginesInitialized();
   const engine = searchEngines.find((e) => e.id === engineId);
   if (!engine?.enabled) {
     return;
   }
 
-  const searchUrl = buildEngineSearchUrl(engine, {
-    query: selectionText,
-    title: tab?.title,
-    url: tab?.url ?? info.pageUrl,
-  });
-  try {
-    await chrome.tabs.create({ url: searchUrl });
-  } catch (error) {
-    ignoreRejection(
-      debugLog(
-        "handleSearchEngineClick",
-        "chrome.tabs.create failed",
-        {
-          engineId,
-          error: formatErrorLog("", {}, error),
-          searchUrl,
-          selectionText,
-        },
-        "error"
-      ),
-      "context_menu_handlers: search engine click error"
-    );
-  }
+  await Promise.all(
+    queries.map(async (query) => {
+      const searchUrl = buildEngineSearchUrl(engine, {
+        query,
+        title: tab?.title,
+        url: tab?.url ?? info.pageUrl,
+      });
+      try {
+        await chrome.tabs.create({ url: searchUrl });
+      } catch (error) {
+        ignoreRejection(
+          debugLog(
+            "handleSearchEngineClick",
+            "chrome.tabs.create failed",
+            {
+              engineId,
+              error: formatErrorLog("", {}, error),
+              searchUrl,
+              selectionText,
+            },
+            "error"
+          ),
+          "context_menu_handlers: search engine click error"
+        );
+      }
+    })
+  );
 }
 
 export async function handleBatchSearchClick(
@@ -60,6 +78,11 @@ export async function handleBatchSearchClick(
 ): Promise<void> {
   const { selectionText } = info;
   if (!selectionText) {
+    return;
+  }
+
+  const queries = splitSelectionQueries(selectionText);
+  if (queries.length === 0) {
     return;
   }
 
@@ -76,24 +99,26 @@ export async function handleBatchSearchClick(
   const enabledEngines = resolveGroupSearchEngines(group, engines);
 
   const results = await Promise.all(
-    enabledEngines.map((engine) =>
-      Result.try({
-        catch: () => engine.name,
-        try: async () => {
-          const url = buildEngineSearchUrl(engine, {
-            query: selectionText,
-            title: tab?.title,
-            url: tab?.url ?? info.pageUrl,
-          });
-          await chrome.tabs.create({ url });
-        },
-      })
+    queries.flatMap((query) =>
+      enabledEngines.map((engine) =>
+        Result.try({
+          catch: () => engine.name,
+          try: async () => {
+            const url = buildEngineSearchUrl(engine, {
+              query,
+              title: tab?.title,
+              url: tab?.url ?? info.pageUrl,
+            });
+            await chrome.tabs.create({ url });
+          },
+        })
+      )
     )
   );
 
-  const failedNames = results
-    .filter(Result.isFailure)
-    .map((result) => result.error);
+  const failedNames = [
+    ...new Set(results.filter(Result.isFailure).map((result) => result.error)),
+  ];
   if (failedNames.length > 0) {
     await showNotification({
       message: failedNames.join("、"),
