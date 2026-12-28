@@ -45,7 +45,7 @@ function headSha() {
 }
 
 function treeClean() {
-  const result = runGit(["status", "--porcelain"]);
+  const result = runGit(["status", "--porcelain", "--untracked-files=all"]);
   if (result.status !== 0) {
     return false;
   }
