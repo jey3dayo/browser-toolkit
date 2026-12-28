@@ -41,7 +41,7 @@ pre-push:
         - "vitest.config.ts"
         - "package.json"
         - "pnpm-lock.yaml"
-      run: mise run test:storybook
+      run: node scripts/prepush-stamp.mjs test:storybook -- mise run test:storybook
     - name: build
       glob:
         - "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
@@ -52,4 +52,4 @@ pre-push:
         - "scripts/**"
         - "package.json"
         - "pnpm-lock.yaml"
-      run: mise run build
+      run: node scripts/prepush-stamp.mjs build -- mise run build

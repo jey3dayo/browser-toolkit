@@ -98,7 +98,7 @@ run = [
   { task = "actions-lock:verify" },
   { task = "lint" },
   { task = "test" },
-  { task = "test:storybook" },
-  { task = "build" },
+  "node scripts/prepush-stamp.mjs test:storybook -- pnpm run test:storybook",
+  "node scripts/prepush-stamp.mjs build -- pnpm run build",
   "echo '✅ CI checks completed'",
 ]
