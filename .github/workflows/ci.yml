@@ -41,8 +41,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      - name: Run jactionlint
-        uses: jdx/jactionlint@v3.1.0
+      - name: Run arbitre
+        uses: jdx/arbitre@v3.2.0
 
       - name: Run ShellCheck
         run: shellcheck .github/actions/detect-changes/detect-changes.sh
