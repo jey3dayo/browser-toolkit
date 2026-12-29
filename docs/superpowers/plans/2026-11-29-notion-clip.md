@@ -6,26 +6,26 @@
 
 ## File Map
 
-| 区分 | ファイル | 変更内容 |
-| --- | --- | --- |
-| 新規 | `src/schemas/notion.ts` | 外部 JSON、storage、runtime の境界で使う Valibot スキーマと型。 |
-| 新規 | `src/background/notion.ts` | API の呼び出し、応答の変換、エラー分類、ページ作成リクエストの組み立て。 |
-| 新規 | `src/background/runtime_notion_handlers.ts` | Notion アクションの検証と応答、フォーム保存の直列化。 |
-| 変更 | `src/background/runtime.ts`、`src/background/runtime_types.ts` | Notion の送信元チェック、リクエストと応答の型、Notion ハンドラへの振り分け。 |
-| 変更 | `src/storage/types.ts` | local にトークンとフォームの optional キーを追加。 |
-| 変更 | `src/constants/api-endpoints.ts`、`manifest.json` | 許可 origin と manifest の host permissions、CSP を同時更新。 |
-| 変更 | `src/popup/runtime.ts`、`src/popup/runtime_tabs.ts` | Notion の transport 型、アクティブタブ取得のオプション、Options へのフォーカス指定。 |
-| 新規 | `src/popup/panes/NotionPane.tsx`、`src/popup/panes/notion/useNotionClip.ts` | フォーム一覧・入力・保存結果と状態管理。 |
-| 新規 | `src/popup/panes/notion/notionRuntime.ts`、`src/popup/panes/notion/NotionPropertyFields.tsx` | アクション応答の検証と共通のプロパティ入力欄。 |
-| 新規 | `src/popup/panes/settings/SettingsNotionSection.tsx`、`src/popup/panes/settings/useNotionSettings.ts`、`src/popup/panes/notion/NotionFormEditor.tsx` | トークン管理・接続テスト、フォーム管理と初期値の編集。 |
-| 変更 | `src/popup/panes/SettingsPane.tsx`、`src/popup/panes/settings/SettingsPaneLayout.tsx`、`src/popup/token_guard.ts` | Settings の Notion カードと設定への誘導。 |
-| 変更 | `src/popup/panes.ts`、`src/popup/navigation-items.ts`、`src/popup/App.tsx`、`src/components/icon.tsx`、`src/i18n/resources.ts` | Pane・アイコン・ナビゲーション・フォーカス・日本語文言。 |
-| 新規・変更 | `src/components/shared/ProgressStatus.tsx`（新規）、`src/content/overlay/OverlayProgressStatus.tsx`、`src/content/overlay/overlayUtils.ts`、`src/content/overlay/overlayClassNames.ts`（変更） | 既存の進行表示のマークアップと経過時間表示を共有化。overlay 側は既存の呼び出しとスタイルを維持。 |
-| 新規 | `tests/background/notion.test.ts`、`tests/background/notion_runtime.test.ts`、`tests/popup/notion_pane.dom.test.tsx` | API 契約、runtime と storage、ポップアップの振る舞い。 |
-| 新規 | `src/popup/panes/NotionPane.stories.tsx` | モック runtime で一覧・入力・保存結果の操作を確認。 |
-| 変更 | `tests/constants/api-endpoints.test.ts`、`tests/popup/{panes.test.ts,navigation.dom.test.tsx,options_token_focus.dom.test.tsx,cross_surface_navigation.dom.test.tsx,runtime.dom.test.ts,token_guard.test.ts,settings_pane.dom.test.ts}` | 許可先3箇所、既存の Pane・フォーカス・タブ取得・Settings の回帰を確認。 |
-| 変更 | `src/popup/panes/SettingsPane.stories.tsx`、`src/components/icon.stories.tsx` | カードとフォーム管理の操作、アイコン一覧。 |
-| 変更 | `README.md`、`docs/privacy-policy.html`、`docs/e2e-test-checklist.md` | 利用案内、送信するデータと権限の説明、手動検証手順。 |
+| 区分       | ファイル                                                                                                                                                                                                                                | 変更内容                                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 新規       | `src/schemas/notion.ts`                                                                                                                                                                                                                 | 外部 JSON、storage、runtime の境界で使う Valibot スキーマと型。                                  |
+| 新規       | `src/background/notion.ts`                                                                                                                                                                                                              | API の呼び出し、応答の変換、エラー分類、ページ作成リクエストの組み立て。                         |
+| 新規       | `src/background/runtime_notion_handlers.ts`                                                                                                                                                                                             | Notion アクションの検証と応答、フォーム保存の直列化。                                            |
+| 変更       | `src/background/runtime.ts`、`src/background/runtime_types.ts`                                                                                                                                                                          | Notion の送信元チェック、リクエストと応答の型、Notion ハンドラへの振り分け。                     |
+| 変更       | `src/storage/types.ts`                                                                                                                                                                                                                  | local にトークンとフォームの optional キーを追加。                                               |
+| 変更       | `src/constants/api-endpoints.ts`、`manifest.json`                                                                                                                                                                                       | 許可 origin と manifest の host permissions、CSP を同時更新。                                    |
+| 変更       | `src/popup/runtime.ts`、`src/popup/runtime_tabs.ts`                                                                                                                                                                                     | Notion の transport 型、アクティブタブ取得のオプション、Options へのフォーカス指定。             |
+| 新規       | `src/popup/panes/NotionPane.tsx`、`src/popup/panes/notion/useNotionClip.ts`                                                                                                                                                             | フォーム一覧・入力・保存結果と状態管理。                                                         |
+| 新規       | `src/popup/panes/notion/notionRuntime.ts`、`src/popup/panes/notion/NotionPropertyFields.tsx`                                                                                                                                            | アクション応答の検証と共通のプロパティ入力欄。                                                   |
+| 新規       | `src/popup/panes/settings/SettingsNotionSection.tsx`、`src/popup/panes/settings/useNotionSettings.ts`、`src/popup/panes/notion/NotionFormEditor.tsx`                                                                                    | トークン管理・接続テスト、フォーム管理と初期値の編集。                                           |
+| 変更       | `src/popup/panes/SettingsPane.tsx`、`src/popup/panes/settings/SettingsPaneLayout.tsx`、`src/popup/token_guard.ts`                                                                                                                       | Settings の Notion カードと設定への誘導。                                                        |
+| 変更       | `src/popup/panes.ts`、`src/popup/navigation-items.ts`、`src/popup/App.tsx`、`src/components/icon.tsx`、`src/i18n/resources.ts`                                                                                                          | Pane・アイコン・ナビゲーション・フォーカス・日本語文言。                                         |
+| 新規・変更 | `src/components/shared/ProgressStatus.tsx`（新規）、`src/content/overlay/OverlayProgressStatus.tsx`、`src/content/overlay/overlayUtils.ts`、`src/content/overlay/overlayClassNames.ts`（変更）                                          | 既存の進行表示のマークアップと経過時間表示を共有化。overlay 側は既存の呼び出しとスタイルを維持。 |
+| 新規       | `tests/background/notion.test.ts`、`tests/background/notion_runtime.test.ts`、`tests/popup/notion_pane.dom.test.tsx`                                                                                                                    | API 契約、runtime と storage、ポップアップの振る舞い。                                           |
+| 新規       | `src/popup/panes/NotionPane.stories.tsx`                                                                                                                                                                                                | モック runtime で一覧・入力・保存結果の操作を確認。                                              |
+| 変更       | `tests/constants/api-endpoints.test.ts`、`tests/popup/{panes.test.ts,navigation.dom.test.tsx,options_token_focus.dom.test.tsx,cross_surface_navigation.dom.test.tsx,runtime.dom.test.ts,token_guard.test.ts,settings_pane.dom.test.ts}` | 許可先3箇所、既存の Pane・フォーカス・タブ取得・Settings の回帰を確認。                          |
+| 変更       | `src/popup/panes/SettingsPane.stories.tsx`、`src/components/icon.stories.tsx`                                                                                                                                                           | カードとフォーム管理の操作、アイコン一覧。                                                       |
+| 変更       | `README.md`、`docs/privacy-policy.html`、`docs/e2e-test-checklist.md`                                                                                                                                                                   | 利用案内、送信するデータと権限の説明、手動検証手順。                                             |
 
 各タスクの末尾にある検証を実行します。自動テストは実装と同じ入口から実行し、Chrome と Notion への接続にはダミーの ID と値を返すモックを使います。
 

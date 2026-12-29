@@ -1,14 +1,17 @@
 ---
+
 type: reference
 title: スタイル管理（Design Tokens）
 description: Browser Toolkit の Design Token 階層、テーマ切り替え、ShadowRoot へのスタイルシート適用とモーダル制御を説明する。
 resource: urn:browser-toolkit:docs:style-management
 tags:
-  - category/design-system
-  - audience/developer
-timestamp: 2026-11-27
-audience: developer
-owner: browser-toolkit
+
+- category/design-system
+- audience/developer
+  timestamp: 2026-11-27
+  audience: developer
+  owner: browser-toolkit
+
 ---
 
 # スタイル管理（Design Tokens）

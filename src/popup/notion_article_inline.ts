@@ -69,9 +69,7 @@ const TRAILING_SPACE = / $/u;
 const COLLAPSIBLE_WHITESPACE = /[ \t\r\n\f]+/gu;
 
 export type ContainerKind =
-  | "bulleted_list_item"
-  | "numbered_list_item"
-  | "quote";
+  "bulleted_list_item" | "numbered_list_item" | "quote";
 
 type Marks = {
   bold: boolean;

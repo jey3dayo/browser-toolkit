@@ -39,6 +39,7 @@ Tech Stack: React 19, TypeScript, Base UI, popup design-token CSS, Vitest, Story
 ### Task 1: Lock the new overview-and-cards DOM contract
 
 ### Files:
+
 - Modify: `tests/popup.settings_pane.test.ts`
 - Modify: `src/popup/panes/SettingsPane.tsx`
 
@@ -58,13 +59,7 @@ const sections = [
     '[data-testid="settings-card"]'
   ),
 ].map((element) => element.dataset.section);
-expect(sections).toEqual([
-  "provider",
-  "token",
-  "model",
-  "prompt",
-  "theme",
-]);
+expect(sections).toEqual(["provider", "token", "model", "prompt", "theme"]);
 ```
 
 - [ ] **Step 2: Run the targeted unit test to verify it fails**
@@ -104,7 +99,7 @@ Reorganize the markup without changing any handler logic:
   </section>
 
   {/* model / prompt / theme cards */}
-</div>
+</div>;
 ```
 
 Rules for this step:
@@ -133,6 +128,7 @@ git commit -m "refactor: reorganize settings pane structure"
 ### Task 2: Lock token action hierarchy and theme ordering with tests
 
 ### Files:
+
 - Modify: `tests/popup.settings_pane.test.ts`
 - Modify: `src/popup/panes/SettingsPane.tsx`
 
@@ -243,6 +239,7 @@ git commit -m "refactor: reorder settings pane actions and theme controls"
 ### Task 3: Apply localized settings styles and add a visual harness
 
 ### Files:
+
 - Modify: `src/styles/tokens/components/popup-misc.css`
 - Modify: `src/popup/panes/SettingsPane.stories.tsx`
 - Verify: `tests/popup.settings_pane.test.ts`

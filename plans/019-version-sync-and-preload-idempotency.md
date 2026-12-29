@@ -45,6 +45,7 @@ plan 009 の変更で「2回目以降の初期化では副作用を追加しな�
 ### Part A — version
 
 `manifest.json:1-5`:
+
 ```json
 {
   "manifest_version": 3,
@@ -54,6 +55,7 @@ plan 009 の変更で「2回目以降の初期化では副作用を追加しな�
 ```
 
 `package.json:1-5`:
+
 ```json
 {
   "name": "browser-toolkit",
@@ -63,6 +65,7 @@ plan 009 の変更で「2回目以降の初期化では副作用を追加しな�
 ```
 
 確認済みの事実:
+
 - `scripts/bundle.mjs`、`scripts/copy-styles.mjs`、`scripts/clean.mjs`、`scripts/dev-server.mjs` はいずれも `version` を読みません。
 - `.github/workflows/ci.yml` と `.github/actions/setup-node-env/action.yml` が `package.json` を参照するのは `engines.node` と `packageManager` だけです。
 - `src/**` は `package.json` の `version` を import していません。
@@ -77,6 +80,7 @@ plan 009 の変更で「2回目以降の初期化では副作用を追加しな�
 ### Part B — preload listener
 
 `src/content.ts:95-121`（現在のコード。前後の文脈を含む）:
+
 ```ts
   // overlay/toastのpreloadは最初のユーザー操作をトリガーに行う（HTMLドキュメントのみ）
   function preloadInteractiveModules(): void {
@@ -109,6 +113,7 @@ plan 009 の変更で「2回目以降の初期化では副作用を追加しな�
 ```
 
 冪等ガードが依存している共有状態（同ファイル `src/content.ts:55-61`）:
+
 ```ts
     globalContainer.__MBU_CONTENT_STATE__ = {
       initialized: false,
@@ -120,6 +125,7 @@ plan 009 の変更で「2回目以降の初期化では副作用を追加しな�
 ```
 
 plan 009 が削除した元のコメント（`git show ca644a6` で確認できます）:
+
 ```
   // 2回目以降の初期化では副作用を追加しない（idempotent）
 ```
@@ -140,25 +146,27 @@ plan 009 が削除した元のコメント（`git show ca644a6` で確認でき�
 
 ## Commands you will need
 
-| Purpose | Command | Expected on success |
-|---|---|---|
-| Typecheck | `pnpm run typecheck` | exit 0 |
-| Unit tests | `pnpm run test` | 63 files / 402 tests pass |
-| content 関連テスト | `pnpm exec vitest run --project=dom` | すべて pass |
-| Lint | `pnpm run lint` | exit 0 |
-| Format | `pnpm exec ultracite fix src/content.ts` | exit 0 |
-| JSON format | `pnpm exec ultracite fix manifest.json package.json` | exit 0 |
-| Build | `pnpm run build` | exit 0 |
-| Full gate | `mise run ci` | `✅ RTK CI checks completed` |
+| Purpose            | Command                                              | Expected on success          |
+| ------------------ | ---------------------------------------------------- | ---------------------------- |
+| Typecheck          | `pnpm run typecheck`                                 | exit 0                       |
+| Unit tests         | `pnpm run test`                                      | 63 files / 402 tests pass    |
+| content 関連テスト | `pnpm exec vitest run --project=dom`                 | すべて pass                  |
+| Lint               | `pnpm run lint`                                      | exit 0                       |
+| Format             | `pnpm exec ultracite fix src/content.ts`             | exit 0                       |
+| JSON format        | `pnpm exec ultracite fix manifest.json package.json` | exit 0                       |
+| Build              | `pnpm run build`                                     | exit 0                       |
+| Full gate          | `mise run ci`                                        | `✅ RTK CI checks completed` |
 
 ## Scope
 
 **In scope**（変更してよいファイル）:
+
 - `package.json`（`version` フィールドのみ）
 - `src/content.ts`（preload listener の登録位置とコメントのみ）
 - `tests/` に新規テストファイル 1 つ（Part A の同期を固定するテスト）
 
 **Out of scope**（関連して見えても触らないこと）:
+
 - **`manifest.json`** — version を上げないでください。他のフィールド（`permissions`、`host_permissions`、`content_security_policy` 等）も一切変更しません。権限の変更は `CLAUDE.md` の「Release / Permission Review」に従う別作業です。
 - `package.json` の `version` 以外のフィールド（`scripts`、`dependencies`、`engines`、`packageManager` など）。
 - `scripts/**` — version を自動同期するスクリプトを新設しないでください（Part A のゴールは「食い違いの解消と検出」であり、自動化ではありません）。
@@ -214,6 +222,7 @@ grep -rn "pkg.version\|package.json" src/
 **`manifest.json` は変更しません。** 他のフィールドも変更しません。
 
 **Verify**:
+
 ```
 grep -n "\"version\"" manifest.json package.json
 ```
@@ -259,6 +268,7 @@ describe("extension version", () => {
 既に依存にあります）。`any` は使わないでください。
 
 **Verify**:
+
 ```
 pnpm exec vitest run --project=node tests/manifest.version_sync.test.ts
 ```
@@ -342,12 +352,14 @@ grep -n "pointerdown\|globalState.initialized" src/content.ts
 ```
 
 注意点:
+
 - `themeManager.refreshThemeFromStorage()` と `themeManager.setupStorageListener()` の**呼び出し順は変えないでください**。
 - `preloadInteractiveModules` の中身（`supportsHtmlDocument` ガード、2 つの `loadXxxModule().catch()`）は変更しません。
 - `addEventListener` のオプション `{ once: true, passive: true }` は変更しません。
 - Biome が関数宣言の位置について警告する場合は、`const preloadInteractiveModules = (): void => { ... }` の形（アロー関数の const 束縛）に変えて構いません。挙動は同じです。
 
 **Verify**:
+
 ```
 grep -n "pointerdown\|globalState.initialized = true" src/content.ts
 ```
@@ -384,6 +396,7 @@ git commit -m "fix(content): register preload listener behind the idempotency gu
 **Verify**: `✅ RTK CI checks completed` で終了、exit 0。
 
 `mise` が使えない環境なら:
+
 ```
 pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:storybook && pnpm run build
 ```
@@ -394,6 +407,7 @@ content script の再注入時の挙動は自動テストで直接検証でき�
 テストからは `__MBU_TEST_HOOKS__` 経由の一部関数しか触れません）。
 
 Chrome で手動確認できる環境があれば、次を試して結果を報告してください:
+
 1. `pnpm run build` 後、`chrome://extensions/` からリポジトリ直下を「パッケージ化されていない拡張機能」として読み込む。
 2. 任意のページを開き、DevTools Console で `getEventListeners(document).pointerdown?.length` を確認する。
 3. popup の focus-override などから content script が再注入される操作を行い、再度 2 を確認する。

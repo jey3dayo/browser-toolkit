@@ -1,7 +1,10 @@
 ---
+
 paths:
-  - "src/**/*.{ts,tsx}"
-  - "manifest.json"
+
+- "src/**/*.{ts,tsx}"
+- "manifest.json"
+
 ---
 
 # Chrome 拡張機能 開発ルール

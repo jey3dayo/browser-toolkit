@@ -35,6 +35,7 @@ Fixing (G) removes work that runs on every page load for a feature (overlay/toas
 ### Finding (G): eager preload in `src/content.ts`
 
 - `src/content.ts:63-71` creates three lazy loaders:
+
   ```ts
   const loadNotificationModule = createLazyLoader<NotificationModule>(
     () => import("./content/notification"),
@@ -47,6 +48,7 @@ Fixing (G) removes work that runs on every page load for a feature (overlay/toas
   );
   ```
 - `src/content.ts:95-104` (this is the bug):
+
   ```ts
   // 2回目以降の初期化では副作用を追加しない（idempotent）
   // overlay/toastのpreloadはHTMLドキュメントでのみ実行
@@ -59,6 +61,7 @@ Fixing (G) removes work that runs on every page load for a feature (overlay/toas
     });
   }
   ```
+
   This runs unconditionally for every HTML document, not gated on any user action. `loadQrCodeOverlayModule` is **not** called here — it is only invoked inside `showQrCodeOverlay` (`src/content.ts:236-249`), which is the correct lazy pattern. Leave `loadQrCodeOverlayModule` and `showQrCodeOverlay` untouched; use them as the reference pattern for how a load should be gated.
 - `src/content/lazy-loader.ts` — `createLazyLoader` memoizes the dynamic import and its promise; calling the returned function multiple times is safe and cheap once the module is loaded (`src/content/lazy-loader.ts:1-23`). This means gating the _first_ call to `loadNotificationModule()` / `loadOverlayModule()` behind a user-intent event, instead of removing the calls, is safe — later explicit calls (from `showNotification`, `showActionOverlay`, etc.) will just resolve the already-in-flight or already-resolved promise.
 - The existing `mouseup` listener at `src/content.ts:155-169` already exists for caching selected text on every page (it writes to storage). It is the natural first "user is interacting" signal already present in the file, but it fires on _every_ mouseup including clicks with no selection — do not conflate the two purposes; add a separate, narrowly-scoped listener for triggering the preload (see Step 1).
@@ -66,6 +69,7 @@ Fixing (G) removes work that runs on every page load for a feature (overlay/toas
 ### Finding (H): icon over-import in `src/components/icon.tsx`
 
 - `src/components/icon.tsx:1-92` — full file:
+
   ```ts
   import {
     Bug, Calendar, Check, ChevronDown, ChevronRight, Clock, Copy, Eye, EyeOff,
@@ -90,6 +94,7 @@ Fixing (G) removes work that runs on every page load for a feature (overlay/toas
 - Because `icons` is one object literal referencing every imported icon binding, a bundler must keep all 25 icon components reachable from any file that imports `Icon` — including `content.js`, even though the content script's render paths only ever pass 9 distinct `name` values.
 - **Confirmed content-reachable icon names** (traced by grep of every `Icon`/`ThemeCycleButton` usage inside `src/content/**` and its shared dependency `src/components/ThemeCycleButton.tsx`):
   - `src/content/overlay/icons.tsx` (full file, 9 lines):
+
     ```tsx
     import { Icon } from "@/components/icon";
     export function PinIcon(): React.JSX.Element {
@@ -101,6 +106,7 @@ Fixing (G) removes work that runs on every page load for a feature (overlay/toas
     ```
   - `src/content/overlay/OverlayComponents.tsx` uses, via `Icon name="..."`: `settings` (line 245), `close` (line 426), `chevron-down` (line 544), `message-square` (line 569) — plus `PinIcon`/`CopyIcon` from the file above.
   - `src/components/ThemeCycleButton.tsx:1-46` is imported only by `src/content/overlay/OverlayComponents.tsx:12` (and its own Storybook file) — **no popup file imports `ThemeCycleButton`** (verified: `grep -rln "ThemeCycleButton" src/popup` returns nothing). It maps `Theme -> IconName` and renders via the shared `Icon`:
+
     ```ts
     const THEME_ICONS: Record<Theme, IconName> = {
       auto: "monitor",

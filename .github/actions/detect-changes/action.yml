@@ -1,14 +1,14 @@
-name: 'Detect Changes'
+name: "Detect Changes"
 
-description: 'Detect docs-only changes for workflow branching'
+description: "Detect docs-only changes for workflow branching"
 
 outputs:
   docs-only:
-    description: 'True if the change contains only docs/** and/or *.md'
+    description: "True if the change contains only docs/** and/or *.md"
     value: ${{ steps.changes.outputs.docs-only }}
 
 runs:
-  using: 'composite'
+  using: "composite"
   steps:
     - name: Detect file changes
       id: changes

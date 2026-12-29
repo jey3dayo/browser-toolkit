@@ -2,9 +2,7 @@ import type { ApiKeyProvider } from "@/schemas/provider";
 import type { LocalStorageData } from "@/storage/types";
 
 type AiProviderTokenKey =
-  | "openaiApiToken"
-  | "anthropicApiToken"
-  | "zaiApiToken";
+  "openaiApiToken" | "anthropicApiToken" | "zaiApiToken";
 
 export function getAiProviderTokenKey(
   provider: ApiKeyProvider

@@ -134,6 +134,7 @@ export const OPENAI_MODELS = {
 } as const;
 ```
 …（Anthropic / z.ai 定数が続く）…
+
 ```ts
 /**
  * OpenAIモデル一覧（配列）
@@ -159,18 +160,19 @@ export const OPENAI_MODEL_LIST = Object.values(OPENAI_MODELS);
 
 ## Commands you will need
 
-| Purpose | Command | Expected on success |
-|---|---|---|
-| Typecheck | `pnpm run typecheck` | exit 0 |
-| 対象テストのみ | `pnpm exec vitest run --project=node tests/openai.schema.test.ts tests/schemas.provider.test.ts` | すべて pass |
-| Unit tests（全体） | `pnpm run test` | 63 files / 402 tests pass |
-| Lint | `pnpm run lint` | exit 0 |
-| Format | `pnpm exec ultracite fix src/constants/models.ts src/schemas/openai.ts src/schemas/provider.ts` | exit 0 |
-| Build | `pnpm run build` | exit 0 |
+| Purpose            | Command                                                                                          | Expected on success       |
+| ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------- |
+| Typecheck          | `pnpm run typecheck`                                                                             | exit 0                    |
+| 対象テストのみ     | `pnpm exec vitest run --project=node tests/openai.schema.test.ts tests/schemas.provider.test.ts` | すべて pass               |
+| Unit tests（全体） | `pnpm run test`                                                                                  | 63 files / 402 tests pass |
+| Lint               | `pnpm run lint`                                                                                  | exit 0                    |
+| Format             | `pnpm exec ultracite fix src/constants/models.ts src/schemas/openai.ts src/schemas/provider.ts`  | exit 0                    |
+| Build              | `pnpm run build`                                                                                 | exit 0                    |
 
 ## Scope
 
 **In scope**（変更してよいファイル）:
+
 - `src/constants/models.ts`（共有マップを追加）
 - `src/schemas/openai.ts`（重複マップを削除し import に置き換え）
 - `src/schemas/provider.ts`（重複マップを削除し import に置き換え）
@@ -178,6 +180,7 @@ export const OPENAI_MODEL_LIST = Object.values(OPENAI_MODELS);
 - `tests/schemas.provider.test.ts`（必要ならテストを追加。既存アサーションは変えない）
 
 **Out of scope**（関連して見えても触らないこと）:
+
 - **モデル ID の追加・削除・変更** — `OPENAI_MODELS`、`ANTHROPIC_MODELS`、`ZAI_MODELS` の中身は 1 文字も変えません。Anthropic のモデル一覧の更新は別プラン（018）の担当です。
 - `safeParseOpenAiModel` / `normalizeAiModel` のシグネチャ・戻り値の型・未知値の扱い。
 - `src/openai/settings.ts`、`src/ai/settings.ts`、`src/popup/**` の呼び出し側 — 呼び出しシグネチャが変わらないので触る必要はありません。
@@ -257,10 +260,7 @@ export const LEGACY_OPENAI_MODEL_MAP: Record<
 
 ```ts
 import { picklist, pipe, safeParse, string, transform, trim } from "valibot";
-import {
-  LEGACY_OPENAI_MODEL_MAP,
-  OPENAI_MODEL_LIST,
-} from "@/constants/models";
+import { LEGACY_OPENAI_MODEL_MAP, OPENAI_MODEL_LIST } from "@/constants/models";
 
 export const OPENAI_MODEL_OPTIONS = OPENAI_MODEL_LIST;
 
@@ -283,6 +283,7 @@ export function safeParseOpenAiModel(value: unknown) {
 （`tests/openai.schema.test.ts` と `src/openai/settings.ts` が使っています）。
 
 **Verify**:
+
 ```
 grep -n "DEPRECATED_MODEL_MAP" src/
 ```
@@ -311,10 +312,12 @@ import {
 `OPENAI_MODELS` は `PROVIDER_CONFIGS.openai.defaultModel` で使われているので import から外さないでください。
 
 **Verify**:
+
 ```
 grep -c "^const LEGACY_OPENAI_MODEL_MAP" src/schemas/provider.ts
 ```
 → マッチ 0 件（exit 1）。かつ:
+
 ```
 grep -c "LEGACY_OPENAI_MODEL_MAP" src/constants/models.ts
 ```
@@ -364,6 +367,7 @@ describe("legacy OpenAI model aliases", () => {
 import はファイル先頭の既存 import 群にまとめてください（Biome が import 順を整えます）。
 
 **Verify**:
+
 ```
 pnpm exec vitest run --project=node tests/openai.schema.test.ts tests/schemas.provider.test.ts
 ```

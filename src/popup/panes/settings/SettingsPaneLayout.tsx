@@ -9,12 +9,7 @@ import { PROVIDER_CONFIGS } from "@/schemas/provider";
 import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 
 type SettingsPaneCardSection =
-  | "provider"
-  | "token"
-  | "model"
-  | "prompt"
-  | "theme"
-  | "notion";
+  "provider" | "token" | "model" | "prompt" | "theme" | "notion";
 
 export type SettingsPaneCardProps = {
   busy?: boolean;

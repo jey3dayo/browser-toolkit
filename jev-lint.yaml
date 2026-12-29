@@ -22,7 +22,7 @@
 # A `rules:` map is an allowlist: only the rules listed `on` here run.
 # Shipped cutoffs were fitted to the upstream corpus, not to this
 # repository: read a finding as a candidate for a human to judge.
-files: [src, tests, scripts, package.json]
+files: [ src, tests, scripts, package.json ]
 exclude:
   - tests/fixtures
   - "**/*.stories.tsx"

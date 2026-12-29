@@ -1,14 +1,17 @@
 ---
+
 type: guide
 title: アイコン・ロゴセットアップガイド
 description: Browser Toolkit の拡張機能アイコンと元画像を作成、更新、検証する手順を説明する。
 resource: urn:browser-toolkit:docs:icon-setup
 tags:
-  - category/assets
-  - audience/developer
-timestamp: 2026-11-27
-audience: developer
-owner: browser-toolkit
+
+- category/assets
+- audience/developer
+  timestamp: 2026-11-27
+  audience: developer
+  owner: browser-toolkit
+
 ---
 
 # アイコン・ロゴセットアップガイド
@@ -131,11 +134,11 @@ optipng -o7 images/icon*.png
 
 ## 推奨サイズとフォーマット
 
-| 用途 | サイズ | フォーマット | 透過 | 備考 |
-| --- | --- | --- | --- | --- |
-| ツールバーアイコン | 16x16 | PNG | 必須 | - |
-| 拡張機能管理画面・サイドバー | 48x48 | PNG | 必須 | ポップアップのサイドバーでも使用 |
-| Chrome Web Store・通知 | 128x128 | PNG | 必須 | ストア掲載と既定の通知アイコンに使用 |
+| 用途                         | サイズ  | フォーマット | 透過 | 備考                                 |
+| ---------------------------- | ------- | ------------ | ---- | ------------------------------------ |
+| ツールバーアイコン           | 16x16   | PNG          | 必須 | -                                    |
+| 拡張機能管理画面・サイドバー | 48x48   | PNG          | 必須 | ポップアップのサイドバーでも使用     |
+| Chrome Web Store・通知       | 128x128 | PNG          | 必須 | ストア掲載と既定の通知アイコンに使用 |
 
 ## 参考リンク
 

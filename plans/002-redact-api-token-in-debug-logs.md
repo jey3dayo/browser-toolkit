@@ -28,6 +28,7 @@
 ## Current state
 
 - `src/background/runtime_handlers.ts:264-293` — 問題の呼び出し:
+
   ```ts
   } catch (error) {
     await debugLog(
@@ -37,6 +38,7 @@
       "error"
     );
   ```
+
   `request.token` はポップアップ `src/popup/panes/settings/useSettingsState.ts:160-166` で入力値から渡される（`{ action: "testAiToken", token: tokenOverride }`）。
 - `src/utils/debug_log.ts`:
   - `formatConsoleMessage` (27-33行): `entry.data` を `safeStringify` してコンソール文字列に含める。
@@ -98,8 +100,8 @@ function redactSensitiveData(value: unknown): unknown {
                 ? `[REDACTED len=${v.length}]`
                 : "[REDACTED]",
             ]
-          : [key, redactSensitiveData(v)],
-      ),
+          : [key, redactSensitiveData(v)]
+      )
     );
   }
   return value;

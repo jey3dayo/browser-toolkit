@@ -16,8 +16,8 @@
 }
 
 .notion-fields > .field > .field-name {
-  grid-column: 1;
   grid-row: 1;
+  grid-column: 1;
   min-width: 0;
   padding-block: var(--spacing-md) 0;
   padding-inline: 0;

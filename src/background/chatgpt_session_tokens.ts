@@ -32,8 +32,7 @@ type FormResponse = { status: number; json: unknown };
 export type PendingSignIn = Extract<ChatGptSignInState, { status: "pending" }>;
 
 export type ExchangeOutcome =
-  | { kind: "signedIn"; email: string | null }
-  | { kind: "cancelled" };
+  { kind: "signedIn"; email: string | null } | { kind: "cancelled" };
 
 async function postForm(
   url: string,

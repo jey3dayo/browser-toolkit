@@ -1,133 +1,134 @@
 ---
+
 colors:
-  primary: "#7c8cff"
-  bgDark: "#141518"
-  surfaceDark: "#1e1f24"
-  surfaceDarkRaised: "#2a2b31"
-  textDark: "#ececef"
-  textDarkMuted: "#9aa0ac"
-  borderDark: "#34363d"
-  primaryDark: "#7c8cff"
-  primaryDarkStrong: "#6674f5"
-  dangerDark: "#f07178"
-  bgLight: "#f6f6f8"
-  surfaceLight: "#ffffff"
-  surfaceLightRaised: "#f0f1f4"
-  textLight: "#16181d"
-  textLightMuted: "#6b7080"
-  primaryLight: "#4f5fe0"
-  primaryLightStrong: "#3f4dc7"
-  dangerLight: "#c93838"
+primary: "#7c8cff"
+bgDark: "#141518"
+surfaceDark: "#1e1f24"
+surfaceDarkRaised: "#2a2b31"
+textDark: "#ececef"
+textDarkMuted: "#9aa0ac"
+borderDark: "#34363d"
+primaryDark: "#7c8cff"
+primaryDarkStrong: "#6674f5"
+dangerDark: "#f07178"
+bgLight: "#f6f6f8"
+surfaceLight: "#ffffff"
+surfaceLightRaised: "#f0f1f4"
+textLight: "#16181d"
+textLightMuted: "#6b7080"
+primaryLight: "#4f5fe0"
+primaryLightStrong: "#3f4dc7"
+dangerLight: "#c93838"
 typography:
-  ui:
-    fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
-    fontSize: "13px"
-    fontWeight: 400
-    lineHeight: 1.5
-    letterSpacing: "0px"
-  title:
-    fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
-    fontSize: "16px"
-    fontWeight: 650
-    lineHeight: 1.35
-    letterSpacing: "0px"
-  label:
-    fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
-    fontSize: "12px"
-    fontWeight: 400
-    lineHeight: 1.4
-    letterSpacing: "0px"
-  compactAction:
-    fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
-    fontSize: "12px"
-    fontWeight: 700
-    lineHeight: 1
-    letterSpacing: "0px"
+ui:
+fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
+fontSize: "13px"
+fontWeight: 400
+lineHeight: 1.5
+letterSpacing: "0px"
+title:
+fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
+fontSize: "16px"
+fontWeight: 650
+lineHeight: 1.35
+letterSpacing: "0px"
+label:
+fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
+fontSize: "12px"
+fontWeight: 400
+lineHeight: 1.4
+letterSpacing: "0px"
+compactAction:
+fontFamily: '"Segoe UI", "Helvetica Neue", system-ui, sans-serif'
+fontSize: "12px"
+fontWeight: 700
+lineHeight: 1
+letterSpacing: "0px"
 spacing:
-  xs: "6px"
-  sm: "8px"
-  md: "10px"
-  lg: "14px"
-  xl: "18px"
+xs: "6px"
+sm: "8px"
+md: "10px"
+lg: "14px"
+xl: "18px"
 rounded:
-  sm: "10px"
-  md: "12px"
-  lg: "14px"
-  pill: "999px"
+sm: "10px"
+md: "12px"
+lg: "14px"
+pill: "999px"
 components:
-  buttonPrimary:
-    backgroundColor: "{colors.primaryDarkStrong}"
-    textColor: "{colors.bgDark}"
-    typography: "{typography.compactAction}"
-    rounded: "{rounded.md}"
-    padding: "10px 14px"
-  buttonOutline:
-    backgroundColor: "transparent"
-    borderColor: "{colors.borderDark}"
-    textColor: "{colors.textDark}"
-    typography: "{typography.compactAction}"
-    rounded: "{rounded.md}"
-    padding: "10px 14px"
-  buttonGhost:
-    backgroundColor: "transparent"
-    textColor: "{colors.textDark}"
-    typography: "{typography.compactAction}"
-    rounded: "{rounded.md}"
-    padding: "10px 14px"
-  field:
-    backgroundColor: "{colors.surfaceDarkRaised}"
-    textColor: "{colors.textDark}"
-    typography: "{typography.ui}"
-    rounded: "{rounded.md}"
-    padding: "10px 12px"
-  card:
-    backgroundColor: "{colors.surfaceDark}"
-    textColor: "{colors.textDark}"
-    typography: "{typography.ui}"
-    rounded: "{rounded.lg}"
-    padding: "16px"
-  chip:
-    backgroundColor: "{colors.surfaceDarkRaised}"
-    textColor: "{colors.primaryDark}"
-    typography: "{typography.label}"
-    rounded: "{rounded.pill}"
-    padding: "4px 10px"
-  mutedMeta:
-    backgroundColor: "{colors.surfaceDark}"
-    textColor: "{colors.textDarkMuted}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
-    padding: "0"
-  dangerButton:
-    backgroundColor: "{colors.dangerDark}"
-    textColor: "{colors.bgDark}"
-    typography: "{typography.compactAction}"
-    rounded: "{rounded.md}"
-    padding: "10px 14px"
-  lightSurface:
-    backgroundColor: "{colors.bgLight}"
-    textColor: "{colors.textLight}"
-    typography: "{typography.ui}"
-    rounded: "{rounded.lg}"
-    padding: "16px"
-  lightRaisedSurface:
-    backgroundColor: "{colors.surfaceLightRaised}"
-    textColor: "{colors.textLight}"
-    typography: "{typography.ui}"
-    rounded: "{rounded.md}"
-    padding: "10px 12px"
-  lightPrimaryButton:
-    backgroundColor: "{colors.primaryLightStrong}"
-    textColor: "{colors.bgLight}"
-    typography: "{typography.compactAction}"
-    rounded: "{rounded.md}"
-    padding: "10px 14px"
-  overlayPanel:
-    backgroundColor: "{colors.surfaceDark}"
-    textColor: "{colors.textDark}"
-    typography: "{typography.ui}"
-    rounded: "{rounded.lg}"
-    padding: "0"
+buttonPrimary:
+backgroundColor: "{colors.primaryDarkStrong}"
+textColor: "{colors.bgDark}"
+typography: "{typography.compactAction}"
+rounded: "{rounded.md}"
+padding: "10px 14px"
+buttonOutline:
+backgroundColor: "transparent"
+borderColor: "{colors.borderDark}"
+textColor: "{colors.textDark}"
+typography: "{typography.compactAction}"
+rounded: "{rounded.md}"
+padding: "10px 14px"
+buttonGhost:
+backgroundColor: "transparent"
+textColor: "{colors.textDark}"
+typography: "{typography.compactAction}"
+rounded: "{rounded.md}"
+padding: "10px 14px"
+field:
+backgroundColor: "{colors.surfaceDarkRaised}"
+textColor: "{colors.textDark}"
+typography: "{typography.ui}"
+rounded: "{rounded.md}"
+padding: "10px 12px"
+card:
+backgroundColor: "{colors.surfaceDark}"
+textColor: "{colors.textDark}"
+typography: "{typography.ui}"
+rounded: "{rounded.lg}"
+padding: "16px"
+chip:
+backgroundColor: "{colors.surfaceDarkRaised}"
+textColor: "{colors.primaryDark}"
+typography: "{typography.label}"
+rounded: "{rounded.pill}"
+padding: "4px 10px"
+mutedMeta:
+backgroundColor: "{colors.surfaceDark}"
+textColor: "{colors.textDarkMuted}"
+typography: "{typography.label}"
+rounded: "{rounded.sm}"
+padding: "0"
+dangerButton:
+backgroundColor: "{colors.dangerDark}"
+textColor: "{colors.bgDark}"
+typography: "{typography.compactAction}"
+rounded: "{rounded.md}"
+padding: "10px 14px"
+lightSurface:
+backgroundColor: "{colors.bgLight}"
+textColor: "{colors.textLight}"
+typography: "{typography.ui}"
+rounded: "{rounded.lg}"
+padding: "16px"
+lightRaisedSurface:
+backgroundColor: "{colors.surfaceLightRaised}"
+textColor: "{colors.textLight}"
+typography: "{typography.ui}"
+rounded: "{rounded.md}"
+padding: "10px 12px"
+lightPrimaryButton:
+backgroundColor: "{colors.primaryLightStrong}"
+textColor: "{colors.bgLight}"
+typography: "{typography.compactAction}"
+rounded: "{rounded.md}"
+padding: "10px 14px"
+overlayPanel:
+backgroundColor: "{colors.surfaceDark}"
+textColor: "{colors.textDark}"
+typography: "{typography.ui}"
+rounded: "{rounded.lg}"
+padding: "0"
 ---
 
 ## Visual Theme & Atmosphere
