@@ -121,11 +121,7 @@ export function NotionClipLoadStatus({
 }
 
 export type DestinationState =
-  | "loading"
-  | "unavailable"
-  | "token-missing"
-  | "failed"
-  | "resolved";
+  "loading" | "unavailable" | "token-missing" | "failed" | "resolved";
 
 export function NotionDestinationRecovery({
   failure,

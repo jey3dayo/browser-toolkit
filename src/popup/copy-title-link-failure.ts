@@ -36,9 +36,7 @@ export function coerceCopyTitleLinkFailure(
 }
 
 export type LoadCopyTitleLinkFailureError =
-  | "none"
-  | "storage-error"
-  | "invalid";
+  "none" | "storage-error" | "invalid";
 
 function resolveStoredCopyTitleLinkFailure(
   stored: unknown

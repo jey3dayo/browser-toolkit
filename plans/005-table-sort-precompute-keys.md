@@ -47,7 +47,7 @@ Exact current code of `sortRows` (`src/content/table-sort.ts:100-120`):
 function sortRows(
   rows: HTMLTableRowElement[],
   columnIndex: number,
-  isAscending: boolean,
+  isAscending: boolean
 ): void {
   rows.sort((a, b) => {
     const aCell = a.cells[columnIndex]?.textContent?.trim() ?? "";
@@ -85,12 +85,12 @@ unchanged in its contract with `sortRows`:
 function sortTable(
   table: HTMLTableElement,
   columnIndex: number,
-  getRowFilterSetting?: () => Result.Result<boolean, string>,
+  getRowFilterSetting?: () => Result.Result<boolean, string>
 ): boolean {
   const tbody = table.querySelector("tbody") as HTMLTableSectionElement | null;
   const targetBody = tbody ?? table;
   const rows = Array.from(
-    targetBody.querySelectorAll<HTMLTableRowElement>("tr"),
+    targetBody.querySelectorAll<HTMLTableRowElement>("tr")
   ).filter((row) => row.parentNode === targetBody);
 
   const isAscending = table.dataset.sortOrder !== "asc";
@@ -177,7 +177,7 @@ Schwartzian-transform version. Target shape:
 function sortRows(
   rows: HTMLTableRowElement[],
   columnIndex: number,
-  isAscending: boolean,
+  isAscending: boolean
 ): void {
   const keyed = rows.map((row) => {
     const text = row.cells[columnIndex]?.textContent?.trim() ?? "";
@@ -309,5 +309,5 @@ Stop and report back (do not improvise) if:
   explicitly as a design decision to the reviewer, don't do it silently as
   part of a "test improvement."
 - No follow-up work is deferred; this plan is self-contained and does not
-change any other file's behavior.
-</content>
+  change any other file's behavior.
+  </content>

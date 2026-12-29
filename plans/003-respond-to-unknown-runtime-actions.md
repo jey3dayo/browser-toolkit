@@ -28,6 +28,7 @@
 ## Current state
 
 - `src/background/runtime.ts`（全 23 行）:
+
   ```ts
   export function registerRuntimeMessageHandlers(): void {
     chrome.runtime.onMessage.addListener(

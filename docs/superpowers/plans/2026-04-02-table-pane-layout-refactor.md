@@ -36,6 +36,7 @@ Tech Stack: React 19, TypeScript, Base UI, popup design-token CSS, Vitest, Story
 ### Task 1: Lock the new DOM contract with failing tests
 
 ### Files:
+
 - Modify: `tests/popup.table_sort_pane.test.ts`
 - Modify: `src/popup/panes/TablePane.tsx`
 - Verify: `tests/popup.navigation.test.tsx`
@@ -92,10 +93,7 @@ Create the new wrapper structure without changing any runtime behavior:
       <Button data-testid="enable-table-sort">このタブで有効化</Button>
     </div>
 
-    <section
-      className="table-pane-summary"
-      data-testid="table-pane-summary"
-    >
+    <section className="table-pane-summary" data-testid="table-pane-summary">
       {/* short intro + current state summary */}
     </section>
   </div>
@@ -115,7 +113,7 @@ Create the new wrapper structure without changing any runtime behavior:
   >
     {/* focus diagnostic first, then input/list */}
   </section>
-</div>
+</div>;
 ```
 
 Rules for this step:
@@ -144,6 +142,7 @@ git commit -m "refactor: reorganize table pane structure"
 ### Task 2: Apply the summary/card visual hierarchy
 
 ### Files:
+
 - Modify: `src/styles/tokens/components/popup-misc.css`
 - Modify: `src/popup/panes/TablePane.tsx`
 
@@ -252,6 +251,7 @@ git commit -m "style: add summary and card hierarchy to table pane"
 ### Task 3: Add a visual harness and finish verification
 
 ### Files:
+
 - Modify: `src/popup/panes/TablePane.stories.tsx`
 - Verify: `tests/popup.table_sort_pane.test.ts`
 - Verify: `tests/popup.navigation.test.tsx`

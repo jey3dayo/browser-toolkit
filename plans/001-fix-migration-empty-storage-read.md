@@ -29,6 +29,7 @@ Chrome の `chrome.storage.{sync,local}.get(keys, cb)` は、**空配列 `[]` �
 
 - `src/storage/migrations.ts` — migration ランナーとバックアップ/リストア。全件取得のつもりの `[]` 読みが 6 箇所:
   - `backupBeforeMigration` (273-274行):
+
     ```ts
     const syncData = await storageSyncGet([]);
     const localData = await storageLocalGet([]);
@@ -87,12 +88,14 @@ Verify: `pnpm test:unit:node -- tests/storage.migrations.test.ts` → **backup/r
 
 - `storageLocalGet` の型を `createStorageWrapper<[string[] | null], unknown>` にし、`keys` をそのまま `chrome.storage.local.get(keys, ...)` へ渡す（Chrome API は `null` で全件を返す）。
 - `storageSyncGet` も同様に `[string[] | null]` へ変更。248行付近の fallback merge を分岐:
+
   ```ts
   const keysInLocal =
     keys === null
       ? fallbackKeys
       : keys.filter((key) => fallbackKeySet.has(key));
   ```
+
   （`keys === null` のとき、sync へ fallback 退避された全キーを local から補完する — 既存意図の自然な拡張。）
 
 Verify: `pnpm typecheck` → exit 0。

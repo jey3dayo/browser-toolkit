@@ -2,7 +2,7 @@ name: PR Insights Labeler
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [ opened, synchronize, reopened ]
 
 permissions:
   contents: read
@@ -25,10 +25,10 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
-          file_size_limit: '100KB'
-          file_lines_limit: '500'
-          pr_additions_limit: '5000'
-          pr_files_limit: '50'
+          file_size_limit: "100KB"
+          file_lines_limit: "500"
+          pr_additions_limit: "5000"
+          pr_files_limit: "50"
 
           # 除外は行数チェックだけでなく size / risk ラベルの算出にも効く。
           # 文言カタログ・マイグレーション履歴・token CSS・ドキュメントは変更規模に数えない方針で除外している。
@@ -47,4 +47,4 @@ jobs:
             **/*.generated.ts
             __snapshots__/**
             tests/e2e/fixtures/**
-          language: 'ja'
+          language: "ja"

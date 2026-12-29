@@ -26,12 +26,12 @@ supply-chain 対策を敷いています。しかし `minimumReleaseAgeExclude` 
 
 2026-08-10 現在、除外対象のバージョンはすべて公開から 1 か月以上経過しており、**除外は 1 つも機能上必要ありません**:
 
-| 除外エントリ | 公開日 | soak 明け |
-|---|---|---|
+| 除外エントリ                                                   | 公開日     | soak 明け  |
+| -------------------------------------------------------------- | ---------- | ---------- |
 | `typescript@7.0.2` + `@typescript/typescript-*@7.0.2`（20 件） | 2026-07-08 | 2026-07-15 |
-| `react@19.2.7` / `react-dom@19.2.7` | 2026-06-01 | 2026-06-08 |
-| `@types/react@19.2.16` | 2026-06-01 | 2026-06-08 |
-| `storybook@10.4.2` および `@storybook/*@10.4.2`（9 件） | 2026-06-02 | 2026-06-09 |
+| `react@19.2.7` / `react-dom@19.2.7`                            | 2026-06-01 | 2026-06-08 |
+| `@types/react@19.2.16`                                         | 2026-06-01 | 2026-06-08 |
+| `storybook@10.4.2` および `@storybook/*@10.4.2`（9 件）        | 2026-06-02 | 2026-06-09 |
 
 さらに Storybook 系の除外は**バージョン自体が古い**（現在 install されているのは `storybook@10.4.6`）ため、
 すでに何にもマッチしていない死んだエントリです。
@@ -46,6 +46,7 @@ supply-chain 対策を敷いています。しかし `minimumReleaseAgeExclude` 
 対象ファイルは `pnpm-workspace.yaml` の 1 ファイルだけです。
 
 `pnpm-workspace.yaml`（全文。これが現在の中身です）:
+
 ```yaml
 allowBuilds:
   "@swc/core": false
@@ -93,6 +94,7 @@ trustPolicyExclude:
 ```
 
 関連する事実:
+
 - `package.json` の該当依存: `typescript: "^7.0.2"`、`react: "^19.2.7"`、`storybook: "^10.4.6"`、`@types/react: "^19.2.17"`。
 - `packageManager: "pnpm@11.9.0"`。pnpm 11.9 は `pnpm exec`・lefthook フック・CI を含む全操作で lockfile を `minimumReleaseAge` 検査します（plan 014 の記録）。したがって「除外を消しても本当に通るか」は `pnpm install` だけでなく `pnpm exec` 系まで確認する必要があります。
 - `trustPolicy` / `trustPolicyExclude` / `allowBuilds` は**このプランの対象外**です。
@@ -104,25 +106,27 @@ trustPolicyExclude:
 
 ## Commands you will need
 
-| Purpose | Command | Expected on success |
-|---|---|---|
-| Install（lockfile 検査を含む） | `pnpm install` | exit 0、`minimumReleaseAge` 関連のエラーが出ない |
-| Frozen install（CI 相当） | `pnpm install --frozen-lockfile` | exit 0 |
-| Typecheck | `pnpm run typecheck` | exit 0 |
-| Lint | `pnpm run lint` | exit 0 |
-| Unit tests | `pnpm run test` | 63 files / 402 tests pass |
-| Storybook tests | `pnpm run test:storybook` | 57 tests pass |
-| Build | `pnpm run build` | exit 0、`dist/` が生成される |
-| Full gate | `mise run ci` | 最後に `✅ RTK CI checks completed` |
-| TOML format | `taplo fmt mise.toml` | exit 0（`mise.toml` を触った場合のみ） |
+| Purpose                        | Command                          | Expected on success                              |
+| ------------------------------ | -------------------------------- | ------------------------------------------------ |
+| Install（lockfile 検査を含む） | `pnpm install`                   | exit 0、`minimumReleaseAge` 関連のエラーが出ない |
+| Frozen install（CI 相当）      | `pnpm install --frozen-lockfile` | exit 0                                           |
+| Typecheck                      | `pnpm run typecheck`             | exit 0                                           |
+| Lint                           | `pnpm run lint`                  | exit 0                                           |
+| Unit tests                     | `pnpm run test`                  | 63 files / 402 tests pass                        |
+| Storybook tests                | `pnpm run test:storybook`        | 57 tests pass                                    |
+| Build                          | `pnpm run build`                 | exit 0、`dist/` が生成される                     |
+| Full gate                      | `mise run ci`                    | 最後に `✅ RTK CI checks completed`              |
+| TOML format                    | `taplo fmt mise.toml`            | exit 0（`mise.toml` を触った場合のみ）           |
 
 ## Scope
 
 **In scope**（変更してよいファイル）:
+
 - `pnpm-workspace.yaml`
 - `pnpm-lock.yaml`（`pnpm install` による自動更新のみ。手で編集しないこと）
 
 **Out of scope**（関連して見えても触らないこと）:
+
 - `package.json` の依存バージョン — このプランは**依存のアップグレードではありません**。バージョンは 1 つも変えません。
 - `pnpm-workspace.yaml` の `minimumReleaseAge: 10080` 自体、`allowBuilds`、`trustPolicy`、`trustPolicyExclude` — 除外リスト以外は不変です。
 - `lefthook.yml`、`.github/workflows/ci.yml`、`mise.toml`。
@@ -186,6 +190,7 @@ trustPolicyExclude:
 残すと「何か除外する意図がある」という誤ったシグナルになります。
 
 **Verify**:
+
 ```
 grep -c "minimumReleaseAgeExclude" pnpm-workspace.yaml
 ```
@@ -222,6 +227,7 @@ mise run ci
 ```
 
 **Verify**: 最後に `✅ RTK CI checks completed` が出力され、exit 0。内訳は次を満たすこと:
+
 - typecheck: エラーなし
 - lint: exit 0
 - unit tests: Step 1 と同じ pass 数（402 tests / 63 files）
@@ -229,6 +235,7 @@ mise run ci
 - build: exit 0
 
 `mise` が使えない環境なら、同等の個別コマンドを順に実行してください:
+
 ```
 pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:storybook && pnpm run build
 ```
@@ -249,6 +256,7 @@ pnpm exec tsc --version
 新規テストは書きません。このプランはビルド設定の変更で、コードの振る舞いは一切変わりません。
 
 検証は既存の full gate（Step 5）に完全に依存します。特に重要なのは:
+
 - **unit test の pass 数が Step 1 と一致すること** — install が変わっていないことの実証。
 - **build が通ること** — TypeScript 7 が引き続き解決できることの実証。
 - **`pnpm install --frozen-lockfile` が通ること** — CI（`.github/workflows/ci.yml` の setup-node-env）と同じ経路の実証。

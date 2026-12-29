@@ -35,11 +35,11 @@ row when done.
 | 012  | `url-pattern.ts` を `src/utils/` へ移動（popup→content 層 import の解消）        | P3       | S      | —           | DONE    |
 | 013  | keep-alive コメント訂正 + 廃止 UI 参照の e2e を skip 化                          | P3       | S      | —           | DONE    |
 | 014  | TypeScript 6.0.3 → 7.0.2 アップグレード（full ci 緑・2テストを TS API から分離） | P2       | M      | —           | DONE    |
-| 015  | Playwright e2e スイートを列挙・実行可能な状態に戻す（`import.meta` 除去）         | P1       | M      | —           | DONE\*  |
-| 016  | 期限切れの `minimumReleaseAgeExclude` 34 エントリを全削除（gate 復活）            | P1       | S      | —           | DONE\*  |
-| 017  | 重複した OpenAI legacy モデルマップを `src/constants/models.ts` へ統合            | P2       | S      | —           | DONE\*  |
-| 018  | Anthropic モデル一覧を Claude 5 系へ更新 + adapter の Claude 5 互換性修正         | P2       | M      | —           | DONE\*  |
-| 019  | manifest/package.json の version 同期 + content preload listener の冪等化         | P3       | S      | —           | DONE\*  |
+| 015  | Playwright e2e スイートを列挙・実行可能な状態に戻す（`import.meta` 除去）        | P1       | M      | —           | DONE\*  |
+| 016  | 期限切れの `minimumReleaseAgeExclude` 34 エントリを全削除（gate 復活）           | P1       | S      | —           | DONE\*  |
+| 017  | 重複した OpenAI legacy モデルマップを `src/constants/models.ts` へ統合           | P2       | S      | —           | DONE\*  |
+| 018  | Anthropic モデル一覧を Claude 5 系へ更新 + adapter の Claude 5 互換性修正        | P2       | M      | —           | DONE\*  |
+| 019  | manifest/package.json の version 同期 + content preload listener の冪等化        | P3       | S      | —           | DONE\*  |
 
 Status values: TODO | IN PROGRESS | DONE | PARTIAL | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -58,14 +58,14 @@ Status values: TODO | IN PROGRESS | DONE | PARTIAL | BLOCKED (with one-line reas
 
 プラン単位に分割済みで、コミットメッセージと内容は一致している。
 
-| commit | メッセージ | 内容 |
-| --- | --- | --- |
-| `21906b2` | `build(deps): drop expired minimumReleaseAge exclusions...` | **plan 016**（`pnpm-workspace.yaml` −34 行） |
-| `33aa38f` | `test(e2e): restore Playwright suite enumeration...` | **plan 015**（`tests/e2e/setup.ts` / `table-sort.spec.ts` のパス解決を `__dirname` ベースへ。`manifest.json` と fixture HTML の実在を実行時に検証） |
-| `bb18e46` | `feat(ai): refresh Anthropic models to Claude 5, drop unsupported sampling params, and dedupe the OpenAI legacy model map` | **plan 017 + 018**（下記の理由で 1 コミット） |
-| `6d29d1c` | `fix(content): sync package version with manifest and make preload registration idempotent` | **plan 019**（`package.json` `1.0.2 → 0.2.2`、`tests/manifest.version_sync.test.ts` 追加、`src/content.ts` の preload listener を冪等ガードの後ろへ移動）。※ version 同期テストはのちに削除。下記「version 同期の扱い」参照 |
-| `90d6b40` | `refactor(ui): flatten popup chrome...` | Round 3 とは無関係な UI デザイン整理（別作業） |
-| `c1598ad` | `docs(plans): add Round 3 plans 015-019...` | プラン 5 本の md + この README |
+| commit    | メッセージ                                                                                                                 | 内容                                                                                                                                                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `21906b2` | `build(deps): drop expired minimumReleaseAge exclusions...`                                                                | **plan 016**（`pnpm-workspace.yaml` −34 行）                                                                                                                                                                                |
+| `33aa38f` | `test(e2e): restore Playwright suite enumeration...`                                                                       | **plan 015**（`tests/e2e/setup.ts` / `table-sort.spec.ts` のパス解決を `__dirname` ベースへ。`manifest.json` と fixture HTML の実在を実行時に検証）                                                                         |
+| `bb18e46` | `feat(ai): refresh Anthropic models to Claude 5, drop unsupported sampling params, and dedupe the OpenAI legacy model map` | **plan 017 + 018**（下記の理由で 1 コミット）                                                                                                                                                                               |
+| `6d29d1c` | `fix(content): sync package version with manifest and make preload registration idempotent`                                | **plan 019**（`package.json` `1.0.2 → 0.2.2`、`tests/manifest.version_sync.test.ts` 追加、`src/content.ts` の preload listener を冪等ガードの後ろへ移動）。※ version 同期テストはのちに削除。下記「version 同期の扱い」参照 |
+| `90d6b40` | `refactor(ui): flatten popup chrome...`                                                                                    | Round 3 とは無関係な UI デザイン整理（別作業）                                                                                                                                                                              |
+| `c1598ad` | `docs(plans): add Round 3 plans 015-019...`                                                                                | プラン 5 本の md + この README                                                                                                                                                                                              |
 
 `6d29d1c` は plan 019 の受入チェックリストが求める Part A / Part B の 2 コミット分割に従わず 1 コミットにまとめている
 （意図的な逸脱。メッセージは両方を記述しており内容は整合。マージ済み履歴をこのためだけに書き換えることはしない）。
@@ -87,11 +87,11 @@ lefthook の `stage_fixed` がフォーマット後にファイル全体を再 s
 plan 019 は「`manifest.json` と `package.json` の version がドリフトしており、同期する仕組みが無い」という前提だったが、
 履歴を追うとこれは**誤り**である。両者は独立した 2 系列として、同一コミットで patch 単位に歩調を合わせて手動維持されていた。
 
-| commit | manifest | package |
-| --- | --- | --- |
-| `ed780ce refactor: migrate JS to TS` | （0.1.0 系のまま） | 1.0.0 として独立開始 |
-| `1786117 chore: bump version` | 0.2.0 → 0.2.1 | 1.0.0 → 1.0.1 |
-| `96c25fe chore(release): enable gemini summary build` | 0.2.1 → 0.2.2 | 1.0.1 → 1.0.2 |
+| commit                                                | manifest           | package              |
+| ----------------------------------------------------- | ------------------ | -------------------- |
+| `ed780ce refactor: migrate JS to TS`                  | （0.1.0 系のまま） | 1.0.0 として独立開始 |
+| `1786117 chore: bump version`                         | 0.2.0 → 0.2.1      | 1.0.0 → 1.0.1        |
+| `96c25fe chore(release): enable gemini summary build` | 0.2.1 → 0.2.2      | 1.0.1 → 1.0.2        |
 
 つまり `6d29d1c` は衛生上の修正ではなく、**2 系列を 1 系列へ統合する製品判断**の実装だった。
 追加された `tests/manifest.version_sync.test.ts` は「両者は常に一致する」という、履歴が支持しない不変条件を
@@ -101,15 +101,15 @@ encode していたため、**メンテナ判断で削除した**。`package.jso
 
 full gate の実測（2026-08-10 17:54–17:55、format を除く）:
 
-| gate | 結果 |
-| --- | --- |
-| `pnpm run lint` | exit 0 |
-| `pnpm run typecheck` | exit 0 |
-| `pnpm run test` | 64 files / **408 tests pass**、skip 0（Round 3 前は 63 files / 402 tests。+6 は 015 が 0、017 が 1、018 が 4、019 が 1） |
-| `pnpm run test:storybook` | 18 files / **57 tests pass** |
-| `pnpm run build` | exit 0 |
-| `pnpm exec playwright test --list` | **6 tests in 2 files**（Round 3 前は列挙不能・0 件） |
-| `pnpm install`（env override なし） | exit 0、release age エラーなし |
+| gate                                | 結果                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm run lint`                     | exit 0                                                                                                                   |
+| `pnpm run typecheck`                | exit 0                                                                                                                   |
+| `pnpm run test`                     | 64 files / **408 tests pass**、skip 0（Round 3 前は 63 files / 402 tests。+6 は 015 が 0、017 が 1、018 が 4、019 が 1） |
+| `pnpm run test:storybook`           | 18 files / **57 tests pass**                                                                                             |
+| `pnpm run build`                    | exit 0                                                                                                                   |
+| `pnpm exec playwright test --list`  | **6 tests in 2 files**（Round 3 前は列挙不能・0 件）                                                                     |
+| `pnpm install`（env override なし） | exit 0、release age エラーなし                                                                                           |
 
 コミット後に `mise run ci` を全通し済み（lint / typecheck / unit 408 / storybook 57 / build すべて green、作業ツリーはクリーン）。当初 `mise run ci` を使わず個別コマンドで実施した。理由: `mise run ci` は先頭で `pnpm run format`
 （`ultracite fix` をリポジトリ全体へ適用）を走らせ、当時未コミットだった `src/styles/**` と `DESIGN.md` の

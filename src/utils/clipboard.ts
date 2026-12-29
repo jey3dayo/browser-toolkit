@@ -1,9 +1,7 @@
 import { Result } from "@praha/byethrow";
 
 export type ClipboardError =
-  | { type: "empty-text" }
-  | { type: "unavailable" }
-  | { type: "copy-failed" };
+  { type: "empty-text" } | { type: "unavailable" } | { type: "copy-failed" };
 
 export async function copyToClipboard(
   text: string

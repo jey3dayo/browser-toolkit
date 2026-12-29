@@ -1,14 +1,17 @@
 ---
+
 type: reference
 title: Browser Toolkit アーキテクチャ
 description: Chrome Extension Manifest V3 としての Browser Toolkit の設計原則、ランタイム境界、主要コンポーネントを説明する。
 resource: urn:browser-toolkit:docs:architecture
 tags:
-  - category/architecture
-  - audience/developer
-timestamp: 2026-11-27
-audience: developer
-owner: browser-toolkit
+
+- category/architecture
+- audience/developer
+  timestamp: 2026-11-27
+  audience: developer
+  owner: browser-toolkit
+
 ---
 
 # Browser Toolkit アーキテクチャ
@@ -168,7 +171,7 @@ chrome.runtime.sendMessage(
   { action: "summarizeEvent", target: { text, source, title, url } },
   (response) => {
     /* 結果処理 */
-  },
+  }
 );
 
 // 受信側（Background Worker）
@@ -203,7 +206,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 ```typescript
 generateId("通販・価格比較", "group"); // → "group:<8桁ハッシュ>"
 generateId("Shopping", "group"); // → "group:shopping-<8桁ハッシュ>"
-generateId("LGTM", "template");  // → "template:lgtm-0023a134"
+generateId("LGTM", "template"); // → "template:lgtm-0023a134"
 ```
 
 ## AI 統一インターフェース
@@ -243,8 +246,8 @@ ai_credentials.ts  送信経路の振り分け
 // src/background/ai_input.ts
 export type PreparedAiInput = {
   settings: AiSettings; // プロバイダー、モデル、baseUrl、追加指示（API キー系のみトークン）
-  clippedText: string;  // 20,000 文字に制限されたテキスト
-  meta: string;         // タイトル、URL 情報
+  clippedText: string; // 20,000 文字に制限されたテキスト
+  meta: string; // タイトル、URL 情報
 };
 
 // src/ai/settings.ts
@@ -294,7 +297,10 @@ export function getAdapter(provider: ApiKeyProvider): ChatCompletionAdapter {
 
 // 各アダプターが実装する共通インターフェース
 export type ChatCompletionAdapter = {
-  buildRequest: (token: string, body: ChatRequestBody) => {
+  buildRequest: (
+    token: string,
+    body: ChatRequestBody
+  ) => {
     url: string;
     init: RequestInit;
   };

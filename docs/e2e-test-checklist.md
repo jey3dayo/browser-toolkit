@@ -1,14 +1,17 @@
 ---
+
 type: guide
 title: E2E テストチェックリスト
 description: Browser Toolkit を Chrome 拡張機能として手動 E2E テストするための準備、検証項目、完了確認をまとめる。
 resource: urn:browser-toolkit:docs:e2e-test-checklist
 tags:
-  - category/testing
-  - audience/developer
-timestamp: 2026-11-30
-audience: developer
-owner: browser-toolkit
+
+- category/testing
+- audience/developer
+  timestamp: 2026-11-30
+  audience: developer
+  owner: browser-toolkit
+
 ---
 
 # E2E テストチェックリスト
@@ -92,6 +95,7 @@ Browser Toolkit を Chrome 拡張機能として実ブラウザで手動確認�
 #### 2.3 カレンダー登録
 
 - [ ] イベント情報を含むテキストを選択する
+
   ```
   打ち合わせ
   日時: 2026年12月15日 14:00〜16:00

@@ -16,9 +16,7 @@ export type LaneTurn<T> = {
   value: T;
 };
 export type LaneOutcome<T> =
-  | { abandoned: true }
-  | { refused: NotionRatePause }
-  | LaneTurn<T>;
+  { abandoned: true } | { refused: NotionRatePause } | LaneTurn<T>;
 export type NotionRequestPriority = "foreground" | "background";
 
 type Waiting = {

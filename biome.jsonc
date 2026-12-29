@@ -257,12 +257,9 @@
         "noUnmatchableAnbSelector": "error"
       },
       "nursery": {
-        "useSortedClasses": {
+        "useTailwindSortedClasses": {
           "fix": "safe",
-          "level": "error",
-          "options": {
-            "functions": ["clsx", "cva", "tw", "twMerge", "cn", "twJoin", "tv"]
-          }
+          "level": "error"
         }
       },
       "performance": {

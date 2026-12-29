@@ -12,34 +12,34 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 
 長期的に維持する仕様やルールを参照・更新するときは、まず下表で正本を確認してください。開発ワークフロー、参照先の案内、正本の一覧は `AGENTS.md` に集約し、個別の詳細仕様や運用ルールはそれぞれの正本に置きます。
 
-| 対象 | 正本 | 用途 |
-| --- | --- | --- |
-| 開発ワークフロー・参照先・正本一覧 | `AGENTS.md` | 開発時の基本ルール、正本表、ドキュメント間の案内 |
-| AI 向けリポジトリマップ | `llms.txt` | ランタイム境界・主要ソースパス・コマンドの簡潔な索引 |
-| 製品スコープ・利用者向け仕様 | `README.md`, `docs/context-actions.md` | 機能範囲、利用者向け説明、Context Actions の送信範囲とプライバシー方針 |
-| プライバシーポリシー | `docs/privacy-policy.html` | ストア提出・利用者向けの情報取り扱い方針 |
-| 技術アーキテクチャ・実行方針 | `docs/architecture.md`, `.claude/rules/development.md` | Chrome Extension MV3、ランタイム境界、ストレージ、AI プロバイダー、品質ゲート |
-| コード構成・配置ルール | `AGENTS.md`, `docs/architecture.md`, ソースツリー | ディレクトリ構成、エントリポイントの責務、機能配置、命名規則 |
-| コーディング規約・セキュリティ | `.claude/rules/development.md`, `.claude/rules/security.md` | TypeScript、`Result` 型、XSS 対策、機密情報の扱いなどの実装ルール |
-| UI デザインシステム | `DESIGN.md` | ポップアップ・オーバーレイ・共有 UI の視覚ルール、Design Tokens、Storybook 参照 |
-| UI デザインレビュー手順 | `DESIGN_REVIEW.md` | `DESIGN.md`・共有 UI・機能固有実装の振り分け、Storybook 確認、レビュー手順 |
-| UI 表示文言 | `src/i18n/resources/`, `src/i18n/resources.ts` | 機能別の表示文言と翻訳キー、i18next 用の集約 |
-| ポップアップ・オーバーレイ共有 UI | `src/components/`, `src/ui/`, `src/styles/` | 共有 React コンポーネント、テーマ、トースト、Shadow DOM スタイル |
-| スタイルトークン・テーマ仕様 | `docs/style-management.md` | Design Token の階層、テーマ切り替え、ShadowRoot へのスタイル適用 |
-| スタイルトークン実装 | `src/styles/`, `src/ui/theme.ts` | トークン CSS、テーマ適用、ShadowRoot スタイルシート連携の実装 |
-| Context Actions 仕様 | `docs/context-actions.md` | 実行経路、対象解決、組み込みアクション、カレンダー連携の仕様 |
-| Context Actions 実装・プロンプト | `src/context_actions.ts`, `src/prompts/` | アクションの既定値と AI プロンプトテンプレート（表示文言とは分離） |
-| ストレージスキーマ・マイグレーション | `src/storage/`, `src/storage/migrations.ts`, `src/schemas/` | ストレージ構造、マイグレーション、実行時バリデーション |
-| 検索結果ブロックリスト | `src/search-blocklist/`, `src/content/search-blocklist-ui/` | ブロック判定ロジック、ルール構文、検索エンジン別アダプター、浮動 UI・ダイアログ・件数バー |
-| 画像ズーム（X） | `src/image-zoom/` | X の写真表示での全画面ズームビューア、元画像 URL 解決とダウンロード依頼 |
-| フォーカス維持 | `src/focus-override/` | 非アクティブタブを表示中扱いとするスクリプト注入とパターン管理 |
-| 手動 E2E テスト手順 | `docs/e2e-test-checklist.md` | 実ブラウザでの手動 E2E 確認項目 |
-| アイコン・ロゴ管理 | `docs/icon-setup.md` | アイコン画像の生成・差し替え手順 |
-| 未使用コード監査（Knip） | `docs/knip.md` | Knip の report-only 運用とエントリ設定・トリアージ記録 |
-| セットアップ・使い方（利用者向け） | `README.md` | インストール、使い方、開発環境構築、利用者向けの機能紹介 |
-| Chrome Web Store 提出 | `scripts/package-cws.mjs`, `scripts/publish-cws.mjs`, `.github/workflows/publish-cws.yml` | 提出用 zip 生成、Chrome Web Store API v2 アップロード・審査提出 |
-| ビルド・検証コマンド | `package.json`, `mise.toml` | スクリプト定義、CI 相当の検証手順、ツールバージョン |
-| ビルド出力 | `dist/` | 生成物（正本ではない） |
+| 対象                                 | 正本                                                                                      | 用途                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 開発ワークフロー・参照先・正本一覧   | `AGENTS.md`                                                                               | 開発時の基本ルール、正本表、ドキュメント間の案内                                          |
+| AI 向けリポジトリマップ              | `llms.txt`                                                                                | ランタイム境界・主要ソースパス・コマンドの簡潔な索引                                      |
+| 製品スコープ・利用者向け仕様         | `README.md`, `docs/context-actions.md`                                                    | 機能範囲、利用者向け説明、Context Actions の送信範囲とプライバシー方針                    |
+| プライバシーポリシー                 | `docs/privacy-policy.html`                                                                | ストア提出・利用者向けの情報取り扱い方針                                                  |
+| 技術アーキテクチャ・実行方針         | `docs/architecture.md`, `.claude/rules/development.md`                                    | Chrome Extension MV3、ランタイム境界、ストレージ、AI プロバイダー、品質ゲート             |
+| コード構成・配置ルール               | `AGENTS.md`, `docs/architecture.md`, ソースツリー                                         | ディレクトリ構成、エントリポイントの責務、機能配置、命名規則                              |
+| コーディング規約・セキュリティ       | `.claude/rules/development.md`, `.claude/rules/security.md`                               | TypeScript、`Result` 型、XSS 対策、機密情報の扱いなどの実装ルール                         |
+| UI デザインシステム                  | `DESIGN.md`                                                                               | ポップアップ・オーバーレイ・共有 UI の視覚ルール、Design Tokens、Storybook 参照           |
+| UI デザインレビュー手順              | `DESIGN_REVIEW.md`                                                                        | `DESIGN.md`・共有 UI・機能固有実装の振り分け、Storybook 確認、レビュー手順                |
+| UI 表示文言                          | `src/i18n/resources/`, `src/i18n/resources.ts`                                            | 機能別の表示文言と翻訳キー、i18next 用の集約                                              |
+| ポップアップ・オーバーレイ共有 UI    | `src/components/`, `src/ui/`, `src/styles/`                                               | 共有 React コンポーネント、テーマ、トースト、Shadow DOM スタイル                          |
+| スタイルトークン・テーマ仕様         | `docs/style-management.md`                                                                | Design Token の階層、テーマ切り替え、ShadowRoot へのスタイル適用                          |
+| スタイルトークン実装                 | `src/styles/`, `src/ui/theme.ts`                                                          | トークン CSS、テーマ適用、ShadowRoot スタイルシート連携の実装                             |
+| Context Actions 仕様                 | `docs/context-actions.md`                                                                 | 実行経路、対象解決、組み込みアクション、カレンダー連携の仕様                              |
+| Context Actions 実装・プロンプト     | `src/context_actions.ts`, `src/prompts/`                                                  | アクションの既定値と AI プロンプトテンプレート（表示文言とは分離）                        |
+| ストレージスキーマ・マイグレーション | `src/storage/`, `src/storage/migrations.ts`, `src/schemas/`                               | ストレージ構造、マイグレーション、実行時バリデーション                                    |
+| 検索結果ブロックリスト               | `src/search-blocklist/`, `src/content/search-blocklist-ui/`                               | ブロック判定ロジック、ルール構文、検索エンジン別アダプター、浮動 UI・ダイアログ・件数バー |
+| 画像ズーム（X）                      | `src/image-zoom/`                                                                         | X の写真表示での全画面ズームビューア、元画像 URL 解決とダウンロード依頼                   |
+| フォーカス維持                       | `src/focus-override/`                                                                     | 非アクティブタブを表示中扱いとするスクリプト注入とパターン管理                            |
+| 手動 E2E テスト手順                  | `docs/e2e-test-checklist.md`                                                              | 実ブラウザでの手動 E2E 確認項目                                                           |
+| アイコン・ロゴ管理                   | `docs/icon-setup.md`                                                                      | アイコン画像の生成・差し替え手順                                                          |
+| 未使用コード監査（Knip）             | `docs/knip.md`                                                                            | Knip の report-only 運用とエントリ設定・トリアージ記録                                    |
+| セットアップ・使い方（利用者向け）   | `README.md`                                                                               | インストール、使い方、開発環境構築、利用者向けの機能紹介                                  |
+| Chrome Web Store 提出                | `scripts/package-cws.mjs`, `scripts/publish-cws.mjs`, `.github/workflows/publish-cws.yml` | 提出用 zip 生成、Chrome Web Store API v2 アップロード・審査提出                           |
+| ビルド・検証コマンド                 | `package.json`, `mise.toml`                                                               | スクリプト定義、CI 相当の検証手順、ツールバージョン                                       |
+| ビルド出力                           | `dist/`                                                                                   | 生成物（正本ではない）                                                                    |
 
 新しいルールや仕様を追加するときは、表に示した正本へ記載してください。表示文言は `src/i18n/resources/` の機能別ファイルに置き、UI 層で `t()` を通じて解決します。AI プロンプトは `src/prompts/`、ストレージキーとマイグレーションは `src/storage/`、実行時バリデーションは `src/schemas/`、プロトコル上の識別子や既存データ互換のための正規表現は担当モジュールに置き、UI 表示文言とは混同しないでください。
 

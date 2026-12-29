@@ -216,7 +216,9 @@ ls -la dist/content.js
 ```
 
 Expected: file size is substantially smaller than the pre-change baseline of
+
 #### 1,857,449 bytes
+
 60-70% smaller for typical esbuild minification) is expected; treat "no
 meaningful reduction" (e.g. still >1.5MB) as a STOP condition, not something
 to explain away.

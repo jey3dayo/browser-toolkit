@@ -26,8 +26,7 @@ export type TokenGuardDeps = {
 };
 
 export type EnsureOpenAiTokenConfiguredError =
-  | "missing-token"
-  | "storage-error";
+  "missing-token" | "storage-error";
 
 function notifyLoadFailed(deps: TokenGuardDeps): void {
   deps.showNotification(

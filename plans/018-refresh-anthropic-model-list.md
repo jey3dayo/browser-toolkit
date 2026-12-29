@@ -47,6 +47,7 @@ health check `0`）、`src/ai/anthropic-adapter.ts` はそれをそのまま Ant
 ### 変更する対象
 
 `src/constants/models.ts:15-22`（現在のコード）:
+
 ```ts
 /**
  * Anthropic (Claude) モデル定数
@@ -59,6 +60,7 @@ export const ANTHROPIC_MODELS = {
 ```
 
 同ファイル内で一覧が導出されています（この行は変更しません）:
+
 ```ts
 /**
  * Anthropicモデル一覧（配列）
@@ -67,6 +69,7 @@ export const ANTHROPIC_MODEL_LIST = Object.values(ANTHROPIC_MODELS);
 ```
 
 `src/schemas/provider.ts:32-37`（現在のコード。`defaultModel` が旧世代を指しています）:
+
 ```ts
   anthropic: {
     label: "Anthropic (Claude)",
@@ -126,30 +129,33 @@ export const ANTHROPIC_MODELS = {
 ### Part B が触る箇所（adapter 互換性）
 
 `src/ai/anthropic-adapter.ts:24-42`（現在のコード）:
+
 ```ts
-    // Anthropic APIのボディ形式に変換
-    const anthropicBody: Record<string, unknown> = {
-      model: body.model,
-      messages: otherMessages,
-      max_tokens: body.max_completion_tokens ?? 4096,
-    };
+// Anthropic APIのボディ形式に変換
+const anthropicBody: Record<string, unknown> = {
+  model: body.model,
+  messages: otherMessages,
+  max_tokens: body.max_completion_tokens ?? 4096,
+};
 
-    // systemメッセージがあれば追加
-    if (systemMessages.length > 0) {
-      anthropicBody.system = systemMessages.map((m) => m.content).join("\n\n");
-    }
+// systemメッセージがあれば追加
+if (systemMessages.length > 0) {
+  anthropicBody.system = systemMessages.map((m) => m.content).join("\n\n");
+}
 
-    // temperatureがあれば追加
-    if (body.temperature !== undefined) {
-      anthropicBody.temperature = body.temperature;
-    }
+// temperatureがあれば追加
+if (body.temperature !== undefined) {
+  anthropicBody.temperature = body.temperature;
+}
 ```
 
 `temperature` を載せてくる呼び出し元（`src/background/openai.ts`。プロバイダ非依存の共通経路です）:
+
 - `:74`、`:138`、`:245`、`:320` — 要約・翻訳などの本処理。`temperature: 0.2`
 - `:207-208` — トークン health check。`max_completion_tokens: 5`, `temperature: 0`
 
 比較のため、OpenAI 側は既に同種のガードを持っています（`src/ai/openai-compatible-adapter.ts:8-16`）:
+
 ```ts
 function buildOpenAiRequestBody(body: ChatRequestBody): ChatRequestBody {
   if (!body.model.startsWith("gpt-5")) {
@@ -207,20 +213,21 @@ function buildOpenAiRequestBody(body: ChatRequestBody): ChatRequestBody {
 
 ## Commands you will need
 
-| Purpose | Command | Expected on success |
-|---|---|---|
-| Typecheck | `pnpm run typecheck` | exit 0 |
-| 対象テスト | `pnpm exec vitest run --project=node --project=dom tests/schemas.provider.test.ts tests/ai.settings.test.ts tests/popup.settings_pane.dom.test.ts` | すべて pass |
-| Unit tests（全体） | `pnpm run test` | 63 files / 402 tests pass |
-| Storybook tests | `pnpm run test:storybook` | 57 tests pass |
-| Lint | `pnpm run lint` | exit 0 |
-| Format | `pnpm exec ultracite fix src/constants/models.ts src/schemas/provider.ts` | exit 0 |
-| Build | `pnpm run build` | exit 0 |
-| Full gate | `mise run ci` | `✅ RTK CI checks completed` |
+| Purpose            | Command                                                                                                                                            | Expected on success          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Typecheck          | `pnpm run typecheck`                                                                                                                               | exit 0                       |
+| 対象テスト         | `pnpm exec vitest run --project=node --project=dom tests/schemas.provider.test.ts tests/ai.settings.test.ts tests/popup.settings_pane.dom.test.ts` | すべて pass                  |
+| Unit tests（全体） | `pnpm run test`                                                                                                                                    | 63 files / 402 tests pass    |
+| Storybook tests    | `pnpm run test:storybook`                                                                                                                          | 57 tests pass                |
+| Lint               | `pnpm run lint`                                                                                                                                    | exit 0                       |
+| Format             | `pnpm exec ultracite fix src/constants/models.ts src/schemas/provider.ts`                                                                          | exit 0                       |
+| Build              | `pnpm run build`                                                                                                                                   | exit 0                       |
+| Full gate          | `mise run ci`                                                                                                                                      | `✅ RTK CI checks completed` |
 
 ## Scope
 
 **In scope**（変更してよいファイル）:
+
 - `src/constants/models.ts`（`ANTHROPIC_MODELS` の中身のみ）
 - `src/schemas/provider.ts`（`PROVIDER_CONFIGS.anthropic.defaultModel` の参照のみ）
 - `src/ai/anthropic-adapter.ts`（`temperature` を送らないようにする。Part B-1）
@@ -231,6 +238,7 @@ function buildOpenAiRequestBody(body: ChatRequestBody): ChatRequestBody {
 - `tests/ai.adapter.test.ts`（Anthropic ボディに `temperature` が載らないことのテストを追加）
 
 **Out of scope**（関連して見えても触らないこと）:
+
 - **`ZAI_MODELS`（z.ai / GLM のモデル一覧）** — `glm-5` / `glm-4.7` / `glm-4.6` / `glm-4.5` が現行かどうかを裏付ける一次情報がないため、推測で更新してはいけません。メンテナ確認待ちの項目として残します。
 - **`OPENAI_MODELS` と `LEGACY_OPENAI_MODEL_MAP`** — `c4aa820` で更新済みです。触りません。
 - `normalizeAiModel` の実装 — Anthropic 用の legacy 読み替え分岐を追加しないでください。
@@ -280,6 +288,7 @@ STOP condition です。
 `OPENAI_MODELS` と `ZAI_MODELS` は 1 文字も変更しないでください。
 
 **Verify**:
+
 ```
 grep -n "claude-" src/constants/models.ts
 ```
@@ -317,6 +326,7 @@ grep -n "claude-" src/constants/models.ts
 **変更しないでください**（Out of scope）。
 
 **Verify**:
+
 ```
 grep -rn "CLAUDE_SONNET_4_5\|CLAUDE_OPUS_4_6" src tests | grep -v "tests/ai.adapter.test.ts"
 ```
@@ -369,6 +379,7 @@ describe("anthropic provider config", () => {
 現行の default へ移行すること）を実証します。
 
 **Verify**:
+
 ```
 pnpm exec vitest run --project=node tests/schemas.provider.test.ts
 ```
@@ -379,10 +390,10 @@ pnpm exec vitest run --project=node tests/schemas.provider.test.ts
 `src/ai/anthropic-adapter.ts` から `temperature` を載せるブロックを削除します:
 
 ```ts
-    // temperatureがあれば追加
-    if (body.temperature !== undefined) {
-      anthropicBody.temperature = body.temperature;
-    }
+// temperatureがあれば追加
+if (body.temperature !== undefined) {
+  anthropicBody.temperature = body.temperature;
+}
 ```
 
 削除し、ファイル冒頭の JSDoc（`src/ai/anthropic-adapter.ts:1-9` の「Anthropic APIの特徴」）に理由を 1 行
@@ -396,6 +407,7 @@ pnpm exec vitest run --project=node tests/schemas.provider.test.ts
 z.ai がまだ使っています。Anthropic adapter が受け取っても無視する、という形にします。
 
 **Verify**:
+
 ```
 grep -n "temperature" src/ai/anthropic-adapter.ts
 ```
@@ -413,6 +425,7 @@ grep -n "temperature" src/ai/anthropic-adapter.ts
 Step 6b の adapter が落とします）。`messages` の内容も変更しません。
 
 **Verify**:
+
 ```
 grep -n "max_completion_tokens: 5" src/background/openai.ts
 ```
@@ -425,25 +438,26 @@ grep -n "max_completion_tokens: 5" src/background/openai.ts
 ボディを検査する形）に倣ってください:
 
 ```ts
-    it("omits sampling params rejected by current Claude models", () => {
-      // Claude 4.6 以降は temperature / top_p / top_k を受け付けず 400 を返す。
-      // 共通呼び出し元（src/background/openai.ts）は temperature を常に載せるため、
-      // adapter 側で落とす必要がある。
-      const { init } = anthropicAdapter.buildRequest("test-token", {
-        model: "claude-sonnet-5",
-        messages: [{ role: "user", content: "test" }],
-        temperature: 0.2,
-      });
+it("omits sampling params rejected by current Claude models", () => {
+  // Claude 4.6 以降は temperature / top_p / top_k を受け付けず 400 を返す。
+  // 共通呼び出し元（src/background/openai.ts）は temperature を常に載せるため、
+  // adapter 側で落とす必要がある。
+  const { init } = anthropicAdapter.buildRequest("test-token", {
+    model: "claude-sonnet-5",
+    messages: [{ role: "user", content: "test" }],
+    temperature: 0.2,
+  });
 
-      const body = JSON.parse(init.body as string) as Record<string, unknown>;
-      expect(body).not.toHaveProperty("temperature");
-      expect(body).not.toHaveProperty("top_p");
-      expect(body).not.toHaveProperty("top_k");
-      expect(body.model).toBe("claude-sonnet-5");
-    });
+  const body = JSON.parse(init.body as string) as Record<string, unknown>;
+  expect(body).not.toHaveProperty("temperature");
+  expect(body).not.toHaveProperty("top_p");
+  expect(body).not.toHaveProperty("top_k");
+  expect(body.model).toBe("claude-sonnet-5");
+});
 ```
 
 **Verify**:
+
 ```
 pnpm exec vitest run --project=node tests/ai.adapter.test.ts
 ```
@@ -489,6 +503,7 @@ mise run ci
 （Step 6 の 3 件 + Step 6d の 1 件）であること。skip 0。
 
 `mise` が使えない環境なら:
+
 ```
 pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:storybook && pnpm run build
 ```

@@ -43,6 +43,7 @@ CI（`.github/workflows/ci.yml`）は e2e を実行していないため、こ�
 `import.meta` を使っている箇所は正確に 3 箇所です:
 
 `tests/e2e/setup.ts:8-11`
+
 ```ts
   context: async ({}, use) => {
     const pathToExtension = path.join(import.meta.dirname, "../../");
@@ -51,16 +52,19 @@ CI（`.github/workflows/ci.yml`）は e2e を実行していないため、こ�
 ```
 
 `tests/e2e/table-sort.spec.ts:12`
+
 ```ts
-    const testPagePath = `file://${path.join(import.meta.dirname, "fixtures/test-table.html")}`;
+const testPagePath = `file://${path.join(import.meta.dirname, "fixtures/test-table.html")}`;
 ```
 
 `tests/e2e/table-sort.spec.ts:66`
+
 ```ts
-    const testPagePath = `file://${path.join(import.meta.dirname, "fixtures/test-table.html")}`;
+const testPagePath = `file://${path.join(import.meta.dirname, "fixtures/test-table.html")}`;
 ```
 
 `tests/e2e/setup.ts` の先頭（変更しない部分）:
+
 ```ts
 import path from "node:path";
 import { type BrowserContext, test as base, chromium } from "@playwright/test";
@@ -90,22 +94,24 @@ fixture の本体を評価しないため、**検証がないと「列挙は通�
 
 ## Commands you will need
 
-| Purpose | Command | Expected on success |
-|---|---|---|
-| Install | `pnpm install` | exit 0 |
-| e2e 列挙 | `pnpm exec playwright test --list` | exit 0、`Total: N tests in 3 files`（N ≥ 1）、`SyntaxError` が出ない |
-| Typecheck | `pnpm run typecheck` | exit 0 |
-| Lint | `pnpm run lint` | exit 0 |
-| Unit tests | `pnpm run test` | 63 files / 402 tests すべて pass |
-| Format | `pnpm exec ultracite fix tests/e2e` | exit 0 |
+| Purpose    | Command                             | Expected on success                                                  |
+| ---------- | ----------------------------------- | -------------------------------------------------------------------- |
+| Install    | `pnpm install`                      | exit 0                                                               |
+| e2e 列挙   | `pnpm exec playwright test --list`  | exit 0、`Total: N tests in 3 files`（N ≥ 1）、`SyntaxError` が出ない |
+| Typecheck  | `pnpm run typecheck`                | exit 0                                                               |
+| Lint       | `pnpm run lint`                     | exit 0                                                               |
+| Unit tests | `pnpm run test`                     | 63 files / 402 tests すべて pass                                     |
+| Format     | `pnpm exec ultracite fix tests/e2e` | exit 0                                                               |
 
 ## Scope
 
 **In scope**（変更してよいファイル）:
+
 - `tests/e2e/setup.ts`
 - `tests/e2e/table-sort.spec.ts`
 
 **Out of scope**（関連して見えても触らないこと）:
+
 - `package.json` — 特に `"type": "module"` の追加。build / vitest / storybook を壊します。
 - `tsconfig.json`、`vitest.config.ts`、`playwright.config.ts` — この不具合の原因ではありません。
 - `tests/e2e/popup.spec.ts` — `import.meta` を使っていません。plan 013 で skip された 2 テストの skip 解除もこのプランの対象外です。
@@ -137,6 +143,7 @@ pnpm exec playwright test --list
 `undefined`（または `ReferenceError`）になるかを見てください。確認後、その `console.log` は削除します。
 
 `__dirname` が使える場合（推奨）:
+
 ```ts
 import fs from "node:fs";
 import path from "node:path";
@@ -162,6 +169,7 @@ function resolveExtensionRoot(): string {
 ください。それ以外の構造は同じです。
 
 fixture 本体は次のようになります:
+
 ```ts
   context: async ({}, use) => {
     const pathToExtension = resolveExtensionRoot();
@@ -175,6 +183,7 @@ fixture 本体は次のようになります:
 `biome-ignore` コメントを含む既存行や `launchPersistentContext` の引数は変更しないでください。
 
 **Verify**:
+
 ```
 grep -n "import.meta" tests/e2e/setup.ts
 ```
@@ -191,17 +200,20 @@ grep -n "manifest.json" tests/e2e/setup.ts
 ファイル先頭のトップレベルに定数を 1 つ置き、両方から参照する形にしてください。
 
 `__dirname` が使える場合:
+
 ```ts
 const TEST_PAGE_URL = `file://${path.resolve(__dirname, "fixtures/test-table.html")}`;
 ```
 
 `process.cwd()` を使う場合:
+
 ```ts
 const TEST_PAGE_URL = `file://${path.join(process.cwd(), "tests/e2e/fixtures/test-table.html")}`;
 ```
 
 どちらの場合も、同じファイルのトップレベルに実在チェックを 1 つ加えてください（起点を取り違えたときに
 無言で空白ページを開くのを防ぎます）:
+
 ```ts
 if (!fs.existsSync(new URL(TEST_PAGE_URL).pathname)) {
   throw new Error(`Missing e2e fixture page: ${TEST_PAGE_URL}`);
@@ -214,6 +226,7 @@ if (!fs.existsSync(new URL(TEST_PAGE_URL).pathname)) {
 `path` の import が残っていることを確認してください。
 
 **Verify**:
+
 ```
 grep -rn "import.meta" tests/e2e/
 ```
@@ -265,6 +278,7 @@ pnpm exec playwright test --project=chromium
 新規テストは書きません。このプランは既存 e2e スイートの実行基盤の修復です。
 
 検証は次の 2 点です:
+
 1. `pnpm exec playwright test --list` が exit 0 で 3 ファイル分のテストを列挙する（Step 4）。
 2. `pnpm run test` / `pnpm run lint` / `pnpm run typecheck` が既存どおり通る（Step 6）。回帰がないことの確認。
 
