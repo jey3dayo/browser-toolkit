@@ -25,7 +25,6 @@ catalog:
   "@vitest/coverage-v8": 5.1.2
 overrides:
   vite@*: "catalog:"
-  vitest@*: "catalog:"
 minimumReleaseAgeExclude:
   - vite-plus
   - "@voidzero-dev/*"

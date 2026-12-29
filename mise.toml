@@ -35,6 +35,10 @@ run = ["pnpm run format", "taplo fmt mise.toml"]
 description = "TypeScriptの型チェックのみ"
 run = "pnpm exec tsc --noEmit"
 
+[tasks."lint:format"]
+description = "Oxfmtの整形チェックのみ（自動修正なし）"
+run = "pnpm run format:check"
+
 [tasks."lint:oxlint"]
 description = "Oxlintのチェックのみ（自動修正なし）"
 run = "pnpm run lint"
@@ -80,7 +84,11 @@ run = "pnpm run report:jev"
 
 [tasks.lint]
 description = "型チェック + Lint"
-run = [{ task = "lint:types" }, { task = "lint:oxlint" }]
+run = [
+  { task = "lint:types" },
+  { task = "lint:format" },
+  { task = "lint:oxlint" },
+]
 
 # ========================================
 # エイリアス（まとめ実行）

@@ -25,6 +25,14 @@ pre-push:
         - ".github/**"
         - "mise.toml"
       run: mise run lint:actions
+    - name: lint:format
+      glob:
+        - "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
+        - "tsconfig.json"
+        - "vite.config.ts"
+        - "package.json"
+        - "pnpm-lock.yaml"
+      run: mise run lint:format
     - name: lint:oxlint
       glob:
         - "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
