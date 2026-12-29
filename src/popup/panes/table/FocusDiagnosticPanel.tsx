@@ -11,7 +11,10 @@ import { ButtonRow, RowBetween, Stack } from "@/components/shared/Layout";
 import { t } from "@/i18n";
 
 export type FocusDiagnosticKind =
-  "not-configured" | "active" | "reload-required" | "unavailable";
+  | "not-configured"
+  | "active"
+  | "reload-required"
+  | "unavailable";
 
 export type FocusDiagnosticView = {
   kind: FocusDiagnosticKind;

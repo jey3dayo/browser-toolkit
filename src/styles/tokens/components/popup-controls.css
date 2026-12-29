@@ -70,10 +70,10 @@
 
 @media (hover: hover) and (pointer: fine) {
   .input-icon-toggle:hover:not(
-    :disabled,
-    [data-disabled],
-    [aria-disabled="true"]
-  ) {
+      :disabled,
+      [data-disabled],
+      [aria-disabled="true"]
+    ) {
     background: var(--color-surface-hover);
   }
 }
@@ -378,11 +378,8 @@
 
 .mbu-choice-select-input[data-value-pill] input {
   padding-inline-start: calc(
-    var(--choice-pill-inset) +
-    var(--choice-pill-padding) +
-    var(--choice-pill-dot) +
-    var(--choice-pill-gap) -
-    1px
+    var(--choice-pill-inset) + var(--choice-pill-padding) +
+      var(--choice-pill-dot) + var(--choice-pill-gap) - 1px
   );
 }
 

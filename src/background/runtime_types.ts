@@ -148,7 +148,10 @@ type RuntimeResponse =
 export type RuntimeSendResponse = (response?: RuntimeResponse) => void;
 
 type DebugLogAction =
-  "downloadDebugLogs" | "clearDebugLogs" | "getDebugLogStats" | "getDebugLogs";
+  | "downloadDebugLogs"
+  | "clearDebugLogs"
+  | "getDebugLogStats"
+  | "getDebugLogs";
 
 export type DebugLogRequest<TAction extends DebugLogAction> = {
   action: TAction;

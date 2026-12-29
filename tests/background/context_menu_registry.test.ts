@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   CONTEXT_MENU_ACTION_PREFIX,
   CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,
@@ -260,9 +267,8 @@ describe("context menu registry reconciliation", () => {
 
   it("hides a group with only disabled members until a member is enabled", async () => {
     const engines = setCustomSettings(state);
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
     state.syncValues.searchEngines = engines.map((engine) => ({
       ...engine,
       enabled: engine.id !== "engine:alpha",
@@ -356,9 +362,8 @@ describe("context menu registry reconciliation", () => {
     state.chrome.storage.session.get.mockClear();
     state.chrome.storage.session.remove.mockClear();
     state.chrome.storage.session.set.mockClear();
-    const restartedRegistry = await import(
-      "@/background/context_menu_registry"
-    );
+    const restartedRegistry =
+      await import("@/background/context_menu_registry");
     await expect(restartedRegistry.refreshContextMenus()).resolves.toBe(true);
 
     expect(state.chrome.storage.session.get).toHaveBeenCalledTimes(1);
@@ -496,7 +501,9 @@ describe("context menu registry reconciliation", () => {
       });
       expect(
         state.menus.get(`${CONTEXT_MENU_TEMPLATE_PREFIX}template:custom`)
-      ).toMatchObject({ title: "Custom template" });
+      ).toMatchObject({
+        title: "Custom template",
+      });
       expect(state.chrome.storage.sync.get).toHaveBeenCalled();
       expect(state.chrome.contextMenus.removeAll).toHaveBeenCalledTimes(1);
       expect(state.chrome.contextMenus.create).toHaveBeenCalledWith(
@@ -513,9 +520,8 @@ describe("context menu registry reconciliation", () => {
       REORDERABLE_ACTIONS.b,
       REORDERABLE_ACTIONS.c,
     ];
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
     await expect(refreshContextMenus()).resolves.toBe(true);
     const rootsBefore = menuIds(state, CONTEXT_MENU_ROOT_ID);
     const templateChildrenBefore = menuIds(
@@ -555,9 +561,8 @@ describe("context menu registry reconciliation", () => {
 
   it("updates, inserts, skips target-only changes, and removes deleted items", async () => {
     const initialEngines = setCustomSettings(state);
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
     await refreshContextMenus();
     const originalRoots = menuIds(state, CONTEXT_MENU_ROOT_ID);
     const renamedEngines = [
@@ -766,9 +771,8 @@ describe("context menu registry reconciliation", () => {
     "recovers from a %s error through the refresh queue",
     async (failure) => {
       const initialEngines = setCustomSettings(state);
-      const { scheduleRefreshContextMenus } = await import(
-        "@/background/context_menu_registry"
-      );
+      const { scheduleRefreshContextMenus } =
+        await import("@/background/context_menu_registry");
       await scheduleRefreshContextMenus();
       state.menus.delete(`${CONTEXT_MENU_SEARCH_PREFIX}engine:alpha`);
       state.syncValues.searchEngines =
@@ -823,9 +827,8 @@ describe("context menu registry reconciliation", () => {
   });
 
   it("opens the clip for the page, not for the link under the pointer", async () => {
-    const { registerContextMenuHandlers } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { registerContextMenuHandlers } =
+      await import("@/background/context_menu_registry");
     registerContextMenuHandlers();
     const [[onClicked]] =
       state.chrome.contextMenus.onClicked.addListener.mock.calls;
@@ -865,9 +868,8 @@ describe("context menu registry reconciliation", () => {
         title: "Second",
       },
     ];
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
 
     await expect(refreshContextMenus()).resolves.toBe(false);
     expect(state.chrome.storage.session.get).not.toHaveBeenCalled();

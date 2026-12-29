@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { is } from "valibot";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
   clipContentExcerpt,
   type NotionContentState,
@@ -227,7 +227,9 @@ describe("planNotionClipContent", () => {
       const edited = "https://news.example.com/articles/1?ref=edited";
       const result = withBlocks(
         [{ position: "before", source: "url", type: "bookmark" }],
-        { pageUrl: edited }
+        {
+          pageUrl: edited,
+        }
       );
       expect(result.blocks[0]).toEqual({
         bookmark: { url: edited },
@@ -516,7 +518,10 @@ describe("readNotionClipContent", () => {
       const readNotionArticleContent = vi.fn();
       await expect(
         readNotionClipContent({ readNotionArticleContent }, tab)
-      ).resolves.toEqual({ reason: "unavailable", status: "failed" });
+      ).resolves.toEqual({
+        reason: "unavailable",
+        status: "failed",
+      });
       expect(readNotionArticleContent).not.toHaveBeenCalled();
     }
   );

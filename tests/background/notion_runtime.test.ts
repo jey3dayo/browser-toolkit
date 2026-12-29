@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { resetNotionDiscovery } from "@/background/notion_cached_reads";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import {

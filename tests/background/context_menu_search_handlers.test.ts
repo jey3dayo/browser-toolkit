@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { SearchEngineGroup } from "@/search_engine_groups";
 import type { SearchEngine } from "@/search_engine_types";
 
@@ -94,9 +101,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("opens one enabled engine with the selection and the tab values", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
 
     await handleSearchEngineClick(
       "engine:alpha",
@@ -130,9 +136,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("falls back to the page URL and encodes Shift_JIS queries", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
     const info = {
       editable: false,
       menuItemId: "x",
@@ -150,9 +155,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("ignores disabled engines and empty selections", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
 
     await handleSearchEngineClick("engine:off", {
       editable: false,
@@ -168,9 +172,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("opens the enabled engines of a group in group order", async () => {
-    const { handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
 
     await handleBatchSearchClick("group:mixed", {
       editable: false,
@@ -186,9 +189,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("reports only failed destinations without reopening successful tabs", async () => {
-    const { handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
     const { showNotification } = await import("@/utils/notifications");
     tabsCreate
       .mockResolvedValueOnce({})
@@ -211,9 +213,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("does not open a disabled group", async () => {
-    const { handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
 
     await handleBatchSearchClick("group:disabled", {
       editable: false,
@@ -225,9 +226,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("opens one tab per non-empty line for multiline selections", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
 
     await handleSearchEngineClick(
       "engine:alpha",
@@ -263,9 +263,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("opens no tabs when the selection contains only blank lines", async () => {
-    const { handleSearchEngineClick, handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick, handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
     const info = {
       editable: false,
       menuItemId: "x",
@@ -279,9 +278,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("opens batch tabs in query order then engine order", async () => {
-    const { handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
 
     await handleBatchSearchClick("group:mixed", {
       editable: false,
@@ -299,9 +297,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("reports a failed engine once even when it fails for multiple lines", async () => {
-    const { handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
     const { showNotification } = await import("@/utils/notifications");
     vi.mocked(showNotification).mockClear();
     tabsCreate
@@ -330,9 +327,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("uses the multiline selection text injected from the page", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
     executeScript
       .mockResolvedValueOnce([{ result: "one\ntwo" }])
       .mockResolvedValueOnce([{ result: "one\ntwo" }]);
@@ -380,9 +376,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("falls back to selectionText when executeScript rejects", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
     const { debugLog } = await import("@/utils/debug_log");
     executeScript.mockRejectedValueOnce(new Error("cannot access"));
 
@@ -410,9 +405,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("falls back to selectionText when executeScript returns an empty string", async () => {
-    const { handleSearchEngineClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleSearchEngineClick } =
+      await import("@/background/context_menu_handlers");
     executeScript.mockResolvedValueOnce([{ result: "" }]);
 
     await handleSearchEngineClick(
@@ -433,9 +427,8 @@ describe("background: search context menu handlers", () => {
   });
 
   it("uses the multiline injected selection text for batch search", async () => {
-    const { handleBatchSearchClick } = await import(
-      "@/background/context_menu_handlers"
-    );
+    const { handleBatchSearchClick } =
+      await import("@/background/context_menu_handlers");
     executeScript.mockResolvedValueOnce([{ result: "one\ntwo" }]);
 
     await handleBatchSearchClick(

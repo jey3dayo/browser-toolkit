@@ -1,5 +1,4 @@
 ---
-
 colors:
 primary: "#7c8cff"
 bgDark: "#141518"

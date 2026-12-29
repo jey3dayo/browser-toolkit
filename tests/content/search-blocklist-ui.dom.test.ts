@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   computeButtonPosition,
   computeDialogPosition,
@@ -139,9 +139,8 @@ describe("search-blocklist-ui/diagnostics", () => {
   });
 
   it("counts detectedCount from the snapshot entries length", async () => {
-    const { buildDiagnosticsResponse } = await import(
-      "@/content/search-blocklist-ui/diagnostics"
-    );
+    const { buildDiagnosticsResponse } =
+      await import("@/content/search-blocklist-ui/diagnostics");
     const container = document.createElement("div");
     const response = buildDiagnosticsResponse({
       blockedCount: 1,
@@ -159,9 +158,8 @@ describe("search-blocklist-ui/diagnostics", () => {
   });
 
   it("reports unavailable for a null snapshot (no search-results page)", async () => {
-    const { buildDiagnosticsResponse } = await import(
-      "@/content/search-blocklist-ui/diagnostics"
-    );
+    const { buildDiagnosticsResponse } =
+      await import("@/content/search-blocklist-ui/diagnostics");
     expect(buildDiagnosticsResponse(null)).toEqual({ available: false });
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { computeEventDateRange } from "@/utils/event_date_range";
 
 describe("src/utils/event_date_range.ts", () => {

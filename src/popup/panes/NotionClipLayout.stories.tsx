@@ -2311,8 +2311,9 @@ export const ExcerptEmojiNarrow: Story = excerptStory(EMOJI, {
   viewport: { value: "optionsNarrow" },
 });
 
-let releaseBody: (value: Result.Result<typeof storyBody, "empty">) => void =
-  () => undefined;
+let releaseBody: (
+  value: Result.Result<typeof storyBody, "empty">
+) => void = () => undefined;
 
 export const ExcerptKeepsHeightWhileLoading: Story = {
   args: paneArgs(

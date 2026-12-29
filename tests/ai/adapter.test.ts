@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { anthropicAdapter } from "@/ai/anthropic-adapter";
 import { getAdapter } from "@/ai/get-adapter";
 import { openaiAdapter } from "@/ai/openai-adapter";

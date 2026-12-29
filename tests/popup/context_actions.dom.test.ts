@@ -1,7 +1,14 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { flush } from "../helpers/async";
 import {
   createPopupChromeStub,
@@ -438,9 +445,8 @@ describe("popup context actions (React UI)", () => {
     "stops a summary request after $timeout ms and ignores a late reply",
     async ({ error, probe, timeout }) => {
       const { createPopupRuntime } = await import("@/popup/runtime");
-      const { runWithSummaryTarget } = await import(
-        "@/popup/utils/summary_target"
-      );
+      const { runWithSummaryTarget } =
+        await import("@/popup/utils/summary_target");
       const url = "https://example.com/";
       if (probe) {
         replyWithTarget(url, "page");

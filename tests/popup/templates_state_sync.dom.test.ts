@@ -1,7 +1,14 @@
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { useTemplatesState } from "@/popup/panes/templates/useTemplatesState";
 import type { PopupRuntime } from "@/popup/runtime";
 import { generateTemplateId, type TextTemplate } from "@/text_templates";

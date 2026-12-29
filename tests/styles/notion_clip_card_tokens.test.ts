@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const TOKENS = path.resolve(import.meta.dirname, "../../src/styles/tokens");
 const MIN_TEXT_CONTRAST = 4.5;

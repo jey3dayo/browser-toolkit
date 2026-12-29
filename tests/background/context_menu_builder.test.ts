@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 describe("background: context menu builder", () => {
@@ -24,9 +31,8 @@ describe("background: context menu builder", () => {
       }
     );
 
-    const { createMenuItem } = await import(
-      "@/background/context_menu_builder"
-    );
+    const { createMenuItem } =
+      await import("@/background/context_menu_builder");
 
     await expect(
       createMenuItem({
@@ -50,9 +56,8 @@ describe("background: context menu builder", () => {
       }
     );
 
-    const { createMenuItem } = await import(
-      "@/background/context_menu_builder"
-    );
+    const { createMenuItem } =
+      await import("@/background/context_menu_builder");
 
     await expect(
       createMenuItem({

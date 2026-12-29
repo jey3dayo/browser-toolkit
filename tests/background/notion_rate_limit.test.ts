@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   appendNotionContent,
   createNotionOption,
@@ -549,7 +556,10 @@ describe("Notion writes", () => {
 
     expect(
       await createNotionOption(TOKEN, DESTINATION, "tags", "New")
-    ).toMatchObject({ error: { kind: "rate-limited" }, type: "Failure" });
+    ).toMatchObject({
+      error: { kind: "rate-limited" },
+      type: "Failure",
+    });
     expect(requests()).toEqual([
       `GET /v1/data_sources/${SOURCE}`,
       `PATCH /v1/data_sources/${SOURCE}`,

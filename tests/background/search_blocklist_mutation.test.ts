@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { SearchBlocklistMutateRequest } from "@/background/runtime_types";
 import { t } from "@/i18n";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";
@@ -434,7 +441,10 @@ describe("background search blocklist mutation queue", () => {
 
     const response = await sendMutationForResponse(
       runtimeHandlers.searchBlocklistMutate,
-      { action: "searchBlocklistMutate", op: "purgeCorrupted" }
+      {
+        action: "searchBlocklistMutate",
+        op: "purgeCorrupted",
+      }
     );
 
     expect(successPayload(response).skippedCount).toBe(0);
@@ -457,7 +467,10 @@ describe("background search blocklist mutation queue", () => {
 
     const response = await sendMutationForResponse(
       runtimeHandlers.searchBlocklistMutate,
-      { action: "searchBlocklistMutate", op: "purgeCorrupted" }
+      {
+        action: "searchBlocklistMutate",
+        op: "purgeCorrupted",
+      }
     );
 
     expect(successPayload(response).skippedCount).toBe(0);
@@ -473,7 +486,10 @@ describe("background search blocklist mutation queue", () => {
 
     const response = await sendMutationForResponse(
       runtimeHandlers.searchBlocklistMutate,
-      { action: "searchBlocklistMutate", op: "purgeCorrupted" }
+      {
+        action: "searchBlocklistMutate",
+        op: "purgeCorrupted",
+      }
     );
 
     expect(failureError(response)).toBe("読めないルールの削除に失敗しました");
@@ -541,7 +557,10 @@ describe("background search blocklist mutation queue", () => {
 
       const response = await sendMutationForResponse(
         runtimeHandlers.searchBlocklistMutate,
-        { action: "searchBlocklistMutate", ...request }
+        {
+          action: "searchBlocklistMutate",
+          ...request,
+        }
       );
 
       expect(failureError(response)).toBe(t(messageKey));

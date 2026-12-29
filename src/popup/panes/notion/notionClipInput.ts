@@ -191,12 +191,12 @@ export function notionImageSources(form: NotionForm): NotionImageSource[] {
 export function needsNotionArticleMetadata(form: NotionForm): boolean {
   return Boolean(
     notionImageSources(form).length > 0 ||
-      form.fieldSources?.some(
-        ({ source }) =>
-          source === "page-description" ||
-          source === "author" ||
-          source === "publication-date"
-      )
+    form.fieldSources?.some(
+      ({ source }) =>
+        source === "page-description" ||
+        source === "author" ||
+        source === "publication-date"
+    )
   );
 }
 

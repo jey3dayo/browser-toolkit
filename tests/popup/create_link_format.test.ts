@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { coerceLinkFormat, formatLink } from "@/utils/link_format";
 
 describe("create link formatLink", () => {

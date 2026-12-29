@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   NOTION_CLIP_COMMAND,
   NOTION_CLIP_LAUNCH_KEY,
@@ -49,9 +56,8 @@ describe("Notion clip launch", () => {
     chrome.action.openPopup.mockImplementation(async () => {
       recordedAtOpen.push(await storedLaunch());
     });
-    const { launchNotionClip } = await import(
-      "@/background/notion_clip_launch"
-    );
+    const { launchNotionClip } =
+      await import("@/background/notion_clip_launch");
 
     await launchNotionClip(TAB);
 
@@ -67,9 +73,8 @@ describe("Notion clip launch", () => {
     chrome.action.openPopup.mockRejectedValue(
       new Error("Could not find an active browser window.")
     );
-    const { launchNotionClip } = await import(
-      "@/background/notion_clip_launch"
-    );
+    const { launchNotionClip } =
+      await import("@/background/notion_clip_launch");
 
     await launchNotionClip(TAB);
 
@@ -83,9 +88,8 @@ describe("Notion clip launch", () => {
 
   it("falls back to the same record when openPopup is not available", async () => {
     Object.assign(chrome.action, { openPopup: undefined });
-    const { launchNotionClip } = await import(
-      "@/background/notion_clip_launch"
-    );
+    const { launchNotionClip } =
+      await import("@/background/notion_clip_launch");
 
     await launchNotionClip(TAB);
 
@@ -95,9 +99,8 @@ describe("Notion clip launch", () => {
 
   it("targets the active tab of the last focused window when the shortcut carries no tab", async () => {
     chrome.tabs.query.mockResolvedValue([TAB]);
-    const { registerNotionClipCommand } = await import(
-      "@/background/notion_clip_launch"
-    );
+    const { registerNotionClipCommand } =
+      await import("@/background/notion_clip_launch");
     registerNotionClipCommand();
     const [[onCommand]] = chrome.commands.onCommand.addListener.mock.calls;
 
@@ -120,9 +123,8 @@ describe("Notion clip launch", () => {
 
   it("does nothing when no tab can be the clip target", async () => {
     chrome.tabs.query.mockResolvedValue([]);
-    const { launchNotionClip } = await import(
-      "@/background/notion_clip_launch"
-    );
+    const { launchNotionClip } =
+      await import("@/background/notion_clip_launch");
 
     await launchNotionClip();
 

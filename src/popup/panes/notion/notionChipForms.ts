@@ -47,7 +47,7 @@ function isSelectableForm(
 ): boolean {
   return Boolean(
     options?.has(notionDestinationId(form)) &&
-      !comparisons.get(form.id)?.blocked
+    !comparisons.get(form.id)?.blocked
   );
 }
 

@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { requestImageDownload } from "@/image-zoom/download-request";
 
 const NON_BLANK_TEXT = /\S/u;

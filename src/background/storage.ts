@@ -8,7 +8,8 @@ import type { LocalStorageData } from "@/storage/types";
 export const QUOTA_BYTES_PER_ITEM = 8192;
 
 type QuotaCheckResult =
-  { ok: true } | { ok: false; sizeBytes: number; key: string };
+  | { ok: true }
+  | { ok: false; sizeBytes: number; key: string };
 
 export function checkStorageQuota(
   items: Record<string, unknown>

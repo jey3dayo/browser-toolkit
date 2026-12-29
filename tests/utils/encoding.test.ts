@@ -1,5 +1,5 @@
 import Encoding from "encoding-japanese";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { encodeShiftJisQuery } from "@/utils/encoding";
 

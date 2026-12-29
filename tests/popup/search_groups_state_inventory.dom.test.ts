@@ -1,7 +1,14 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { useSearchGroupsState } from "@/popup/panes/useSearchGroupsState";
 import {

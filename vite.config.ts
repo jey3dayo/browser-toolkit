@@ -2,9 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
-import { playwright } from "@vitest/browser-playwright";
-import type { Plugin } from "vite";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vite-plus";
+import { playwright } from "vite-plus/test/browser-playwright";
 
 const dirname =
   typeof import.meta.dirname === "undefined"
@@ -28,6 +27,29 @@ const tomlAsText = (): Plugin => ({
 });
 
 export default defineConfig({
+  fmt: {
+    arrowParens: "always",
+    bracketSpacing: true,
+    endOfLine: "lf",
+    ignorePatterns: ["plans/**", "docs/**", "tests/e2e/fixtures/**"],
+    jsxSingleQuote: false,
+    printWidth: 80,
+    quoteProps: "as-needed",
+    semi: true,
+    singleAttributePerLine: false,
+    singleQuote: false,
+    tabWidth: 2,
+    trailingComma: "es5",
+    useTabs: false,
+  },
+  lint: {
+    rules: {
+      "vite-plus/prefer-vite-plus-imports": "error",
+      "vite-plus/vitest-matcher-types": "error",
+    },
+    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
+    options: { typeAware: true, typeCheck: false },
+  },
   plugins: [tomlAsText()],
   resolve: {
     alias,

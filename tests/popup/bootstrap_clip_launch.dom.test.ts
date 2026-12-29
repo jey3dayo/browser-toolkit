@@ -2,7 +2,14 @@ import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { safeParse } from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { bootstrapSurface } from "@/popup/bootstrap";
 import { type NotionForm, NotionRequestSchema } from "@/schemas/notion";
 import {

@@ -1,7 +1,8 @@
 import { Result } from "@praha/byethrow";
 
 export type StorageError =
-  { type: "unavailable" } | { type: "runtime-error"; message: string };
+  | { type: "unavailable" }
+  | { type: "runtime-error"; message: string };
 
 export function storageSyncGet<T = unknown>(
   keys: string[]

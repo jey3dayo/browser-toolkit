@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { SearchEngineAdapter } from "@/search-blocklist/engines/types";
 import { startSearchBlocklistRuntime } from "@/search-blocklist/runtime";
 import type { StoredSearchBlocklistData } from "@/search-blocklist/state";

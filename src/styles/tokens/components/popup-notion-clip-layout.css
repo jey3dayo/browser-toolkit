@@ -196,9 +196,8 @@ body:not(.is-options) .content-body .notion-editor-footer {
   --notion-field-column-gap: var(--spacing-lg);
   --notion-field-name-width: calc(var(--spacing-xl) * 6);
   --notion-field-label-width: calc(
-    var(--notion-field-icon-size) +
-    var(--spacing-sm) +
-    var(--notion-field-name-width)
+    var(--notion-field-icon-size) + var(--spacing-sm) +
+      var(--notion-field-name-width)
   );
 }
 

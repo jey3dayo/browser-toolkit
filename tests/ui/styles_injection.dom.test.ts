@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ensurePopupUiBaseStyles, ensureShadowUiBaseStyles } from "@/ui/styles";
 
 describe("UI base styles", () => {

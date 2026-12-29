@@ -47,9 +47,8 @@ async function resolveLaunchProps(
     return { surface };
   }
 
-  const copyTitleLinkRecovery = await takeCopyTitleLinkRecovery(
-    createPopupRuntime()
-  );
+  const copyTitleLinkRecovery =
+    await takeCopyTitleLinkRecovery(createPopupRuntime());
   return { copyTitleLinkRecovery, surface };
 }
 

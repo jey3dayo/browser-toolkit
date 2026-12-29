@@ -97,18 +97,12 @@
   --notion-row-height: var(--notion-row-button-size);
   --notion-row-handle-width: calc(var(--spacing-xl) + var(--spacing-xs));
   --notion-row-name-start: calc(
-    var(--spacing-xs) +
-    var(--notion-row-handle-width) +
-    var(--spacing-sm) +
-    var(--notion-row-icon-size) +
-    var(--spacing-sm)
+    var(--spacing-xs) + var(--notion-row-handle-width) + var(--spacing-sm) +
+      var(--notion-row-icon-size) + var(--spacing-sm)
   );
   --notion-row-value-start: calc(
-    var(--notion-row-name-start) +
-    var(--notion-row-name-width) +
-    var(--spacing-sm) +
-    var(--notion-row-icon-size) +
-    var(--spacing-sm)
+    var(--notion-row-name-start) + var(--notion-row-name-width) +
+      var(--spacing-sm) + var(--notion-row-icon-size) + var(--spacing-sm)
   );
 }
 
@@ -143,9 +137,7 @@
   display: grid;
   grid-template-columns: var(--notion-row-name-width) minmax(0, 1fr);
   gap: calc(
-    var(--spacing-sm) +
-    var(--notion-row-icon-size) +
-    var(--spacing-sm)
+    var(--spacing-sm) + var(--notion-row-icon-size) + var(--spacing-sm)
   );
   justify-self: stretch;
   padding-block: var(--spacing-xs);
@@ -423,12 +415,9 @@
 
 .notion-row-panel--aligned {
   padding-inline-start: calc(
-    var(--notion-row-icon-size) +
-    var(--spacing-sm) +
-    var(--notion-row-name-width) +
-    var(--spacing-sm) +
-    var(--notion-row-icon-size) +
-    var(--spacing-sm)
+    var(--notion-row-icon-size) + var(--spacing-sm) +
+      var(--notion-row-name-width) + var(--spacing-sm) +
+      var(--notion-row-icon-size) + var(--spacing-sm)
   );
 }
 

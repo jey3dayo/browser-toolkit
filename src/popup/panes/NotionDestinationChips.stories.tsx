@@ -221,7 +221,9 @@ export const KeepsBodyWhileSwitching: Story = {
     }
     await waitFor(
       () => expect(canvasElement.querySelector(HELD_BODY)).toBeNull(),
-      { timeout: 2000 }
+      {
+        timeout: 2000,
+      }
     );
     await expect(canvas.getByLabelText("名前")).toBeInTheDocument();
   },
@@ -353,7 +355,7 @@ export const Dark: Story = {
     if (!("__vitest_browser__" in globalThis)) {
       return;
     }
-    const { userEvent: pointer } = await import("vitest/browser");
+    const { userEvent: pointer } = await import("vite-plus/test/browser");
     await pointer.hover(unselected);
     await waitFor(() => {
       const hovered = getComputedStyle(unselected);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { validateNotionPropertyInput } from "@/popup/panes/notion/notionPropertyValues";
 import type { NotionProperty, NotionPropertyValue } from "@/schemas/notion";
 

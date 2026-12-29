@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { storageSyncGet, storageSyncSet } from "@/background/storage";
 
 const FALLBACK_KEYS_MARKER = "__storage_fallback_keys__";

@@ -160,10 +160,10 @@ function absoluteUrl(
 function hasArticleDetails(node: StructuredNode): boolean {
   return Boolean(
     node.url ||
-      node.mainEntityOfPage ||
-      node.author ||
-      node.datePublished ||
-      node.image
+    node.mainEntityOfPage ||
+    node.author ||
+    node.datePublished ||
+    node.image
   );
 }
 

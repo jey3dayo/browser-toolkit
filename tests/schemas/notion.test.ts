@@ -1,5 +1,5 @@
 import { safeParse } from "valibot";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   NOTION_CONTACT_TEXT_LIMIT,
   NOTION_EXISTING_PAGE_LIMIT,
@@ -317,7 +317,10 @@ describe("destination external icon", () => {
   it("reads an external icon from the Notion API into the stored shape", () => {
     expect(
       apiIcon({ external: { url: URL_ICON }, type: "external" })
-    ).toStrictEqual({ type: "external", url: URL_ICON });
+    ).toStrictEqual({
+      type: "external",
+      url: URL_ICON,
+    });
   });
 
   it.each([

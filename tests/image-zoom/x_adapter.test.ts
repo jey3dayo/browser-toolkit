@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { isLightboxRoute, toOriginalUrl } from "@/image-zoom/x-adapter";
 
 describe("image-zoom x-adapter: isLightboxRoute", () => {

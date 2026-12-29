@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 describe("background: context menu", () => {
@@ -29,9 +36,8 @@ describe("background: context menu", () => {
   });
 
   it("attaches link format actions to the copy title/link submenu", async () => {
-    const { scheduleRefreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { scheduleRefreshContextMenus } =
+      await import("@/background/context_menu_registry");
     await scheduleRefreshContextMenus();
 
     const items = chromeStub.contextMenus.create.mock.calls.map(

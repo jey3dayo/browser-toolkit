@@ -17,7 +17,11 @@ export type ConnectionTest =
   | { status: "complete"; provider: AiProvider; result: TestAiTokenResponse };
 
 export type SettingsStatus =
-  "loading" | "loadFailed" | "readingToken" | "savingProvider" | "ready";
+  | "loading"
+  | "loadFailed"
+  | "readingToken"
+  | "savingProvider"
+  | "ready";
 
 export type ProviderChange = {
   phase: "loading" | "saving";

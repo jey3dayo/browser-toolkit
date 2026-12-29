@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from "@/constants/models";
 import { flush } from "../helpers/async";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";

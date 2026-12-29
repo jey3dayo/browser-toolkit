@@ -240,9 +240,9 @@ select と multi_select の欄では、候補にない名前を入力して、�
 
 基本の作業には `mise` タスクを使います。
 
-- `mise run format`: Biome による自動整形 + `mise.toml` の Taplo 整形
-- `mise run lint`: 型チェックと Biome Lint
-- `mise run test`: Vitest ユニットテスト（Node + DOM）
+- `mise run format`: Oxfmt による自動整形 + `mise.toml` の Taplo 整形
+- `mise run lint`: 型チェックと Oxlint Lint
+- `mise run test`: Vitest ユニットテスト（Node + DOM、Vite+ 経由）
 - `mise run test:storybook`: Storybook / Vitest addon のテスト
 - `mise run build`: `dist/` へのバンドル出力
 - `mise run check`: `lint` + `test` + `test:storybook`

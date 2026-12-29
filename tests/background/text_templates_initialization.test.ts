@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { SyncStorageData } from "@/background/types";
 import { DEFAULT_TEXT_TEMPLATES } from "@/text_templates";
 import { createChromeStub } from "../helpers/chromeStub";
@@ -65,9 +72,8 @@ describe("background: text templates initialization", () => {
   it("initializes default templates when textTemplates is undefined", async () => {
     mockStorage = {};
 
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
     await expect(refreshContextMenus()).resolves.toBe(true);
 
     expect(mockStorage.textTemplates).toEqual(DEFAULT_TEXT_TEMPLATES);
@@ -76,9 +82,8 @@ describe("background: text templates initialization", () => {
   it("preserves empty array when user deleted all templates", async () => {
     mockStorage = { textTemplates: [] };
 
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
     await expect(refreshContextMenus()).resolves.toBe(true);
 
     const setCalls = (chrome.storage.sync.set as any).mock.calls;
@@ -100,9 +105,8 @@ describe("background: text templates initialization", () => {
     ];
     mockStorage = { textTemplates: existingTemplates };
 
-    const { refreshContextMenus } = await import(
-      "@/background/context_menu_registry"
-    );
+    const { refreshContextMenus } =
+      await import("@/background/context_menu_registry");
     await expect(refreshContextMenus()).resolves.toBe(true);
 
     const setCalls = (chrome.storage.sync.set as any).mock.calls;

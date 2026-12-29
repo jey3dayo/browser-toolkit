@@ -28,15 +28,15 @@ gh-actions-lock = "github:github/gh-actions-lock"
 # ========================================
 
 [tasks.format]
-description = "Biomeでソース全体を整形（自動修正あり）+ mise.tomlはTaploで整形"
+description = "Oxfmtでソース全体を整形（自動修正あり）+ mise.tomlはTaploで整形"
 run = ["pnpm run format", "taplo fmt mise.toml"]
 
 [tasks."lint:types"]
 description = "TypeScriptの型チェックのみ"
 run = "pnpm exec tsc --noEmit"
 
-[tasks."lint:biome"]
-description = "Biomeのチェックのみ（自動修正なし）"
+[tasks."lint:oxlint"]
+description = "Oxlintのチェックのみ（自動修正なし）"
 run = "pnpm run lint"
 
 [tasks."lint:actions"]
@@ -80,7 +80,7 @@ run = "pnpm run report:jev"
 
 [tasks.lint]
 description = "型チェック + Lint"
-run = [{ task = "lint:types" }, { task = "lint:biome" }]
+run = [{ task = "lint:types" }, { task = "lint:oxlint" }]
 
 # ========================================
 # エイリアス（まとめ実行）

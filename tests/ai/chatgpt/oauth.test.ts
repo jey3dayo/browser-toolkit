@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   buildChatGptAuthorizeUrl,
   CHATGPT_ISSUER,
@@ -123,7 +123,10 @@ describe("parseChatGptCallback", () => {
   it("その他の error は error_description を優先する", () => {
     const withDesc = parseChatGptCallback(
       cb("error=server_error&error_description=boom&state=s"),
-      { clientId: null, state: "s" }
+      {
+        clientId: null,
+        state: "s",
+      }
     );
     const withoutDesc = parseChatGptCallback(cb("error=server_error&state=s"), {
       clientId: null,

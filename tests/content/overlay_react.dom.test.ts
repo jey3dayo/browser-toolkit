@@ -1,6 +1,13 @@
 import { Result } from "@praha/byethrow";
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { GlobalContentState } from "@/content/types";
 import type { ContentRequest } from "@/content-script-messages";
 import { flush } from "../helpers/async";

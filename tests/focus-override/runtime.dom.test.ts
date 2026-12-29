@@ -1,5 +1,12 @@
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 describe("focus override runtime", () => {
   let dom: JSDOM;
@@ -25,9 +32,8 @@ describe("focus override runtime", () => {
     document.addEventListener("visibilitychange", existingVisibilityListener);
     window.addEventListener("blur", existingBlurListener);
 
-    const { applyAlwaysFocusedOverrides } = await import(
-      "@/focus-override/runtime"
-    );
+    const { applyAlwaysFocusedOverrides } =
+      await import("@/focus-override/runtime");
     applyAlwaysFocusedOverrides(window, document);
 
     document.addEventListener("visibilitychange", newVisibilityListener);
@@ -49,9 +55,8 @@ describe("focus override runtime", () => {
   });
 
   it("is idempotent when applied multiple times", async () => {
-    const { applyAlwaysFocusedOverrides } = await import(
-      "@/focus-override/runtime"
-    );
+    const { applyAlwaysFocusedOverrides } =
+      await import("@/focus-override/runtime");
 
     const originalAddListener = window.addEventListener;
     applyAlwaysFocusedOverrides(window, document);
@@ -70,9 +75,8 @@ describe("focus override runtime", () => {
   });
 
   it("suppresses focus handler properties while allowing ordinary clicks", async () => {
-    const { applyAlwaysFocusedOverrides } = await import(
-      "@/focus-override/runtime"
-    );
+    const { applyAlwaysFocusedOverrides } =
+      await import("@/focus-override/runtime");
     applyAlwaysFocusedOverrides(window, document);
     const focusHandler = vi.fn();
     const clickHandler = vi.fn();

@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { t } from "@/i18n";
 import type { NotionArticleMetadata } from "@/popup/notion_article";
 import { NotionPane } from "@/popup/panes/NotionPane";

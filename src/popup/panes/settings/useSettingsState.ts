@@ -372,15 +372,13 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
 
   const reloadSettings = (): void => {
     const settings = current.current;
-    if (
-      !(
-        "request" in settings.load ||
-        "phase" in settings.providerChange ||
-        "saving" in settings.modelWrite ||
-        settings.writes.token ||
-        settings.writes.prompt
-      )
-    ) {
+    if (!(
+      "request" in settings.load ||
+      "phase" in settings.providerChange ||
+      "saving" in settings.modelWrite ||
+      settings.writes.token ||
+      settings.writes.prompt
+    )) {
       ignoreRejection(loadSettings(true), "reload AI settings");
     }
   };

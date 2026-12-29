@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -41,9 +48,8 @@ describe("background: search blocklist runtime requests", () => {
 
   it("opens the surface page that hosts the requested pane", async () => {
     const chromeStub = stubChromeWithTabsCreate(listeners);
-    const { registerRuntimeMessageHandlers } = await import(
-      "@/background/runtime"
-    );
+    const { registerRuntimeMessageHandlers } =
+      await import("@/background/runtime");
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 
@@ -64,9 +70,8 @@ describe("background: search blocklist runtime requests", () => {
 
   it("falls back to the default pane for an unknown pane id", async () => {
     const chromeStub = stubChromeWithTabsCreate(listeners);
-    const { registerRuntimeMessageHandlers } = await import(
-      "@/background/runtime"
-    );
+    const { registerRuntimeMessageHandlers } =
+      await import("@/background/runtime");
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 
@@ -88,9 +93,8 @@ describe("background: search blocklist runtime requests", () => {
   it("returns a failure response when the pane tab cannot be opened", async () => {
     const chromeStub = stubChromeWithTabsCreate(listeners);
     chromeStub.tabs.create.mockRejectedValueOnce(new Error("tab unavailable"));
-    const { registerRuntimeMessageHandlers } = await import(
-      "@/background/runtime"
-    );
+    const { registerRuntimeMessageHandlers } =
+      await import("@/background/runtime");
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 

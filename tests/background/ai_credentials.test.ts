@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type AiSettings, CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
 import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { isRecord } from "@/utils/guards";
@@ -28,7 +35,9 @@ function sseResponse(text: string): Response {
   ];
   return new Response(
     events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
-    { status: 200 }
+    {
+      status: 200,
+    }
   );
 }
 
@@ -53,9 +62,8 @@ describe("background: ai_credentials dispatch", () => {
     });
     const fetchSpy = vi.fn(() => Promise.resolve(sseResponse("hi")));
     vi.stubGlobal("fetch", fetchSpy);
-    const { requestAiCompletionText } = await import(
-      "@/background/ai_credentials"
-    );
+    const { requestAiCompletionText } =
+      await import("@/background/ai_credentials");
 
     const result = await requestAiCompletionText(
       chatgptSettings,
@@ -93,9 +101,8 @@ describe("background: ai_credentials dispatch", () => {
       );
     });
     vi.stubGlobal("fetch", fetchSpy);
-    const { requestAiCompletionText } = await import(
-      "@/background/ai_credentials"
-    );
+    const { requestAiCompletionText } =
+      await import("@/background/ai_credentials");
 
     const result = await requestAiCompletionText(
       chatgptSettings,
@@ -131,9 +138,8 @@ describe("background: ai_credentials dispatch", () => {
         );
       })
     );
-    const { requestAiCompletionText } = await import(
-      "@/background/ai_credentials"
-    );
+    const { requestAiCompletionText } =
+      await import("@/background/ai_credentials");
 
     const results = await Promise.all([
       requestAiCompletionText(chatgptSettings, body, "empty"),
@@ -164,9 +170,8 @@ describe("background: ai_credentials dispatch", () => {
         return Promise.resolve(jsonResponse(401, {}));
       })
     );
-    const { requestAiCompletionText } = await import(
-      "@/background/ai_credentials"
-    );
+    const { requestAiCompletionText } =
+      await import("@/background/ai_credentials");
 
     const result = await requestAiCompletionText(
       chatgptSettings,
@@ -182,9 +187,8 @@ describe("background: ai_credentials dispatch", () => {
     installChatGptChrome({ openaiApiToken: "sk-api-key" });
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const { requestAiCompletionText } = await import(
-      "@/background/ai_credentials"
-    );
+    const { requestAiCompletionText } =
+      await import("@/background/ai_credentials");
 
     const result = await requestAiCompletionText(
       chatgptSettings,
@@ -204,9 +208,8 @@ describe("background: ai_credentials dispatch", () => {
       )
     );
     vi.stubGlobal("fetch", fetchSpy);
-    const { requestAiCompletionText } = await import(
-      "@/background/ai_credentials"
-    );
+    const { requestAiCompletionText } =
+      await import("@/background/ai_credentials");
 
     const result = await requestAiCompletionText(
       { ...chatgptSettings, provider: "openai", token: "sk-api-key" },

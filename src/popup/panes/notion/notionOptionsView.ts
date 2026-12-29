@@ -3,7 +3,8 @@ import type { ClipTarget } from "@/popup/panes/notion/notionClipState";
 import type { NotionForm } from "@/schemas/notion";
 
 type EditOrigin =
-  { from: "list" | "direct" } | { from: "clip"; target: ClipTarget | null };
+  | { from: "list" | "direct" }
+  | { from: "clip"; target: ClipTarget | null };
 
 export type EditingView = {
   type: "edit";

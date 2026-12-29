@@ -1,5 +1,5 @@
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import type { NotionDatabaseSchema, NotionForm } from "@/schemas/notion";
 import { flush } from "../helpers/async";

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createMessageListener } from "@/content/message-handlers";
 import type { ContentRequest } from "@/content-script-messages";
 import { t } from "@/i18n";
@@ -71,7 +71,10 @@ describe("summary document messages", () => {
 
     expect(
       request({ action: "getSummaryTargetText", includeDocumentId: true })
-    ).toEqual({ error: "fetchFailed", type: "Failure" });
+    ).toEqual({
+      error: "fetchFailed",
+      type: "Failure",
+    });
 
     expect(request({ action: "getSummaryTargetText" })).toMatchObject({
       source: "page",

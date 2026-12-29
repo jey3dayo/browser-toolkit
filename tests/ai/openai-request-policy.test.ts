@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { prepareOpenAiRequestBody } from "@/ai/openai-request-policy";
 import { OPENAI_MODELS } from "@/constants/models";
 

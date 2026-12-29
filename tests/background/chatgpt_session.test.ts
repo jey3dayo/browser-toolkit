@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { computeChatGptPkceChallenge } from "@/ai/chatgpt/oauth";
 import { CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
 import { safeParseChatGptSignInState } from "@/schemas/chatgpt";
@@ -89,9 +96,8 @@ describe("background: chatgpt_session", () => {
 
   describe("sign-in", () => {
     it("opens a dynamic-registration authorize URL and stores pending state", async () => {
-      const { startChatGptSignIn, getChatGptAuthState } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn, getChatGptAuthState } =
+        await import("@/background/chatgpt_session");
 
       const result = await startChatGptSignIn();
 
@@ -122,9 +128,8 @@ describe("background: chatgpt_session", () => {
     });
 
     it("focuses the existing sign-in tab instead of opening another", async () => {
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
       await startChatGptSignIn();
       const pending = pendingOf(harness);
       const tabId = pending?.status === "pending" ? pending.tabId : -1;
@@ -150,9 +155,8 @@ describe("background: chatgpt_session", () => {
     });
 
     it("does not write pending state when the created tab has no ID", async () => {
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
       harness.tabs.create.mockResolvedValueOnce({ url: "about:blank" });
 
       const result = await startChatGptSignIn();
@@ -164,9 +168,8 @@ describe("background: chatgpt_session", () => {
     });
 
     it("clears pending and closes the new tab when authorize navigation rejects", async () => {
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
       harness.tabs.update.mockRejectedValueOnce(new Error("navigation failed"));
 
       const result = await startChatGptSignIn();
@@ -181,9 +184,8 @@ describe("background: chatgpt_session", () => {
     });
 
     it("reports a sign-in start failure when reading session storage rejects", async () => {
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
       harness.storage.session.get.mockRejectedValueOnce(undefined);
 
       const result = await startChatGptSignIn();
@@ -198,9 +200,8 @@ describe("background: chatgpt_session", () => {
       harness.local.set("chatgptHostId", "urn:uuid:fixed");
       harness.local.set("chatgptClientId", "client-1");
       harness.local.set("chatgptCredentials", sampleCredentials());
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
 
       await startChatGptSignIn();
 
@@ -433,9 +434,8 @@ describe("background: chatgpt_session", () => {
         pendingSavedBeforeNavigation = harness.session.has("chatgptSignIn");
         return Promise.resolve({});
       });
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
 
       await startChatGptSignIn();
 
@@ -497,12 +497,10 @@ describe("background: chatgpt_session", () => {
 
     it("returns successful cancellation when sign-out invalidates an in-flight code exchange", async () => {
       const { mod, pending } = await startAndGetPending();
-      const { generation } = await import(
-        "@/background/chatgpt_session_storage"
-      );
-      const { exchangeAuthorizationCode } = await import(
-        "@/background/chatgpt_session_tokens"
-      );
+      const { generation } =
+        await import("@/background/chatgpt_session_storage");
+      const { exchangeAuthorizationCode } =
+        await import("@/background/chatgpt_session_tokens");
       const gate = deferred<Response>();
       const calls = recordFetch((call) =>
         call.url.endsWith("/oauth/token") ? gate.promise : jsonResponse(200, {})
@@ -720,9 +718,8 @@ describe("background: chatgpt_session", () => {
 
     it("suppresses a failed exchange after session invalidation even while its pending state exists", async () => {
       const { mod, pending } = await startAndGetPending();
-      const { invalidateSession } = await import(
-        "@/background/chatgpt_session_storage"
-      );
+      const { invalidateSession } =
+        await import("@/background/chatgpt_session_storage");
       const gate = deferred<Response>();
       const calls = recordFetch(() => gate.promise);
 
@@ -872,9 +869,8 @@ describe("background: chatgpt_session", () => {
     });
 
     it("opens a single tab when sign-in is requested concurrently", async () => {
-      const { startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
 
       const results = await Promise.all([
         startChatGptSignIn(),
@@ -898,9 +894,8 @@ describe("background: chatgpt_session", () => {
 
   describe("getChatGptAuthState", () => {
     it("distinguishes signed out, pending and failed when no credentials exist", async () => {
-      const { getChatGptAuthState, startChatGptSignIn } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAuthState, startChatGptSignIn } =
+        await import("@/background/chatgpt_session");
 
       expect(await getChatGptAuthState()).toEqual({
         email: null,
@@ -926,9 +921,8 @@ describe("background: chatgpt_session", () => {
 
     it("prefers signedIn over a stale failed or pending session", async () => {
       harness.local.set("chatgptCredentials", sampleCredentials());
-      const { getChatGptAuthState } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAuthState } =
+        await import("@/background/chatgpt_session");
 
       harness.session.set("chatgptSignIn", {
         message: "boom",
@@ -954,9 +948,8 @@ describe("background: chatgpt_session", () => {
 
   describe("getChatGptAccessToken", () => {
     it("fails when signed out", async () => {
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
       const result = await getChatGptAccessToken();
       expect(Result.isFailure(result)).toBe(true);
     });
@@ -964,9 +957,8 @@ describe("background: chatgpt_session", () => {
     it("returns the stored token without refreshing while it is fresh", async () => {
       harness.local.set("chatgptCredentials", sampleCredentials());
       const calls = recordFetch(() => jsonResponse(500, {}));
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -993,9 +985,8 @@ describe("background: chatgpt_session", () => {
         })
       );
       recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1003,12 +994,10 @@ describe("background: chatgpt_session", () => {
     });
 
     it("fails a queued access-token request invalidated before sign-out clears storage", async () => {
-      const { getChatGptAccessToken, signOutChatGpt } = await import(
-        "@/background/chatgpt_session"
-      );
-      const { exclusive } = await import(
-        "@/background/chatgpt_session_storage"
-      );
+      const { getChatGptAccessToken, signOutChatGpt } =
+        await import("@/background/chatgpt_session");
+      const { exclusive } =
+        await import("@/background/chatgpt_session_storage");
       harness.local.set("chatgptCredentials", sampleCredentials());
       recordFetch(() => jsonResponse(200, {}));
       const gate = deferred<void>();
@@ -1030,9 +1019,8 @@ describe("background: chatgpt_session", () => {
         sampleCredentials({ expiresAtMs: Date.now() + 30_000 })
       );
       const calls = recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1058,9 +1046,8 @@ describe("background: chatgpt_session", () => {
           refresh_token: "refresh-2",
         })
       );
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1075,9 +1062,8 @@ describe("background: chatgpt_session", () => {
         sampleCredentials({ accessToken: "access-other" })
       );
       const calls = recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken({
         forceRefresh: true,
@@ -1091,9 +1077,8 @@ describe("background: chatgpt_session", () => {
     it("refreshes a fresh token when forceRefresh names that same stored token", async () => {
       harness.local.set("chatgptCredentials", sampleCredentials());
       recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken({
         forceRefresh: true,
@@ -1112,9 +1097,8 @@ describe("background: chatgpt_session", () => {
         })
       );
       const calls = recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken({
         forceRefresh: true,
@@ -1140,9 +1124,8 @@ describe("background: chatgpt_session", () => {
               scope: "openid",
             })
       );
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1158,9 +1141,8 @@ describe("background: chatgpt_session", () => {
         sampleCredentials({ expiresAtMs: Date.now() - 1000 })
       );
       const calls = recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const [first, second] = await Promise.all([
         getChatGptAccessToken(),
@@ -1175,9 +1157,8 @@ describe("background: chatgpt_session", () => {
     it("refreshes even a fresh token when forced", async () => {
       harness.local.set("chatgptCredentials", sampleCredentials());
       const calls = recordFetch(refreshSuccess);
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       await getChatGptAccessToken({ forceRefresh: true });
 
@@ -1190,9 +1171,8 @@ describe("background: chatgpt_session", () => {
         sampleCredentials({ expiresAtMs: Date.now() - 1000 })
       );
       recordFetch(() => jsonResponse(400, { error: "invalid_grant" }));
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1209,9 +1189,8 @@ describe("background: chatgpt_session", () => {
         "fetch",
         vi.fn(() => Promise.reject(new Error("offline")))
       );
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1225,9 +1204,8 @@ describe("background: chatgpt_session", () => {
         sampleCredentials({ expiresAtMs: Date.now() - 1000 })
       );
       recordFetch(() => jsonResponse(503, {}));
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1242,9 +1220,8 @@ describe("background: chatgpt_session", () => {
         callback({});
         harness.runtime.lastError = undefined;
       });
-      const { getChatGptAccessToken } = await import(
-        "@/background/chatgpt_session"
-      );
+      const { getChatGptAccessToken } =
+        await import("@/background/chatgpt_session");
 
       const result = await getChatGptAccessToken();
 
@@ -1282,9 +1259,8 @@ describe("background: chatgpt_session", () => {
 
     it("confirms revocation after retrying a server error", async () => {
       vi.useFakeTimers();
-      const { revokeRefreshToken } = await import(
-        "@/background/chatgpt_session_tokens"
-      );
+      const { revokeRefreshToken } =
+        await import("@/background/chatgpt_session_tokens");
       const calls = recordFetch(() =>
         jsonResponse(calls.length === 1 ? 500 : 200, {})
       );
@@ -1297,9 +1273,8 @@ describe("background: chatgpt_session", () => {
 
     it("does not confirm or retry a revoke HTTP 300 response", async () => {
       vi.useFakeTimers();
-      const { revokeRefreshToken } = await import(
-        "@/background/chatgpt_session_tokens"
-      );
+      const { revokeRefreshToken } =
+        await import("@/background/chatgpt_session_tokens");
       const calls = recordFetch(() => jsonResponse(300, {}));
 
       const revocation = revokeRefreshToken(sampleCredentials());

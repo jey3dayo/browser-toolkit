@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const EXTENSION_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -26,9 +33,8 @@ describe("background: downloadImage handler", () => {
   });
 
   it("downloads the original-quality URL with a safe filename for a valid pbs.twimg.com media URL", async () => {
-    const { registerRuntimeMessageHandlers } = await import(
-      "@/background/runtime"
-    );
+    const { registerRuntimeMessageHandlers } =
+      await import("@/background/runtime");
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 
@@ -55,9 +61,8 @@ describe("background: downloadImage handler", () => {
   });
 
   it("rejects an untrusted URL without calling chrome.downloads.download", async () => {
-    const { registerRuntimeMessageHandlers } = await import(
-      "@/background/runtime"
-    );
+    const { registerRuntimeMessageHandlers } =
+      await import("@/background/runtime");
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 
@@ -83,9 +88,8 @@ describe("background: downloadImage handler", () => {
   it("surfaces a failure Result when chrome.downloads.download rejects", async () => {
     chromeStub.downloads.download.mockRejectedValueOnce(new Error("boom"));
 
-    const { registerRuntimeMessageHandlers } = await import(
-      "@/background/runtime"
-    );
+    const { registerRuntimeMessageHandlers } =
+      await import("@/background/runtime");
     registerRuntimeMessageHandlers();
     const [listener] = listeners;
 

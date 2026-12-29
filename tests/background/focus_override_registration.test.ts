@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 describe("background: focus override registration", () => {
@@ -24,9 +31,8 @@ describe("background: focus override registration", () => {
       }
     );
 
-    const { syncFocusOverrideContentScript } = await import(
-      "@/background/focus_override_registration"
-    );
+    const { syncFocusOverrideContentScript } =
+      await import("@/background/focus_override_registration");
     await syncFocusOverrideContentScript();
 
     expect(chromeStub.scripting.registerContentScripts).toHaveBeenCalledWith([
@@ -51,9 +57,8 @@ describe("background: focus override registration", () => {
       { id: "mbu-focus-override" },
     ]);
 
-    const { syncFocusOverrideContentScript } = await import(
-      "@/background/focus_override_registration"
-    );
+    const { syncFocusOverrideContentScript } =
+      await import("@/background/focus_override_registration");
     await syncFocusOverrideContentScript();
 
     expect(chromeStub.scripting.unregisterContentScripts).toHaveBeenCalledWith({
@@ -92,9 +97,8 @@ describe("background: focus override registration", () => {
       await trackConcurrency();
     });
 
-    const { syncFocusOverrideContentScript } = await import(
-      "@/background/focus_override_registration"
-    );
+    const { syncFocusOverrideContentScript } =
+      await import("@/background/focus_override_registration");
 
     const first = syncFocusOverrideContentScript();
     const second = syncFocusOverrideContentScript();
@@ -127,9 +131,8 @@ describe("background: focus override registration", () => {
       return Promise.resolve();
     });
 
-    const { syncFocusOverrideContentScript } = await import(
-      "@/background/focus_override_registration"
-    );
+    const { syncFocusOverrideContentScript } =
+      await import("@/background/focus_override_registration");
 
     await expect(syncFocusOverrideContentScript()).rejects.toThrow(
       "First sync failed"

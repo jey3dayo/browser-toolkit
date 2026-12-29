@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
 import { resetNotionDiscovery } from "@/background/notion_cached_reads";
 import { notionDigest } from "@/background/notion_digest";
@@ -672,7 +679,9 @@ describe("Notion cache lifetimes", () => {
       expect(sent()).toEqual([SEARCH, GET_DATABASE, SEARCH]);
       expect(
         JSON.parse(String(network.mock.calls.at(-1)?.[1]?.body))
-      ).toMatchObject({ start_cursor: "next" });
+      ).toMatchObject({
+        start_cursor: "next",
+      });
       expect(await send({ ...SCHEMA, refresh: true })).toMatchObject({
         value: { properties: [{ name: "Tags" }, { name: "Title" }] },
       });
@@ -841,7 +850,10 @@ describe("Notion cache lifetimes", () => {
 
     expect(
       await send({ ...NAMES, destinations: [DESTINATION, SECOND_DESTINATION] })
-    ).toEqual({ type: "Success", value: [] });
+    ).toEqual({
+      type: "Success",
+      value: [],
+    });
     expect(await send(NAMES)).toMatchObject({
       type: "Success",
       value: [{ label: "Bookmarks" }],

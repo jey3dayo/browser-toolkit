@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const debugLogMock = vi.fn(async () => {});
@@ -27,9 +34,8 @@ describe("background: QR code context menu", () => {
   });
 
   it("falls back to pageUrl when tab.url is unavailable", async () => {
-    const { handleQrCodeContextMenuClick } = await import(
-      "@/background/context_menu_qrcode"
-    );
+    const { handleQrCodeContextMenuClick } =
+      await import("@/background/context_menu_qrcode");
 
     await handleQrCodeContextMenuClick({
       pageUrl: "https://example.com/fallback",
@@ -48,9 +54,8 @@ describe("background: QR code context menu", () => {
   });
 
   it("notifies without messaging the tab when no URL is available", async () => {
-    const { handleQrCodeContextMenuClick } = await import(
-      "@/background/context_menu_qrcode"
-    );
+    const { handleQrCodeContextMenuClick } =
+      await import("@/background/context_menu_qrcode");
 
     await handleQrCodeContextMenuClick({
       tab: {},
@@ -85,9 +90,8 @@ describe("background: QR code context menu", () => {
       }
     );
 
-    const { handleQrCodeContextMenuClick } = await import(
-      "@/background/context_menu_qrcode"
-    );
+    const { handleQrCodeContextMenuClick } =
+      await import("@/background/context_menu_qrcode");
 
     await handleQrCodeContextMenuClick({
       tab: { url: "https://example.com/retry" },
@@ -118,9 +122,8 @@ describe("background: QR code context menu", () => {
       chromeStub.scripting.executeScript.mockRejectedValueOnce(
         new Error("Browser does not permit script injection")
       );
-      const { handleQrCodeContextMenuClick } = await import(
-        "@/background/context_menu_qrcode"
-      );
+      const { handleQrCodeContextMenuClick } =
+        await import("@/background/context_menu_qrcode");
 
       await handleQrCodeContextMenuClick({
         tab: { url: "chrome://settings/" },

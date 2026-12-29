@@ -155,9 +155,14 @@ export const Ready: Story = {
     const primary = shadow?.querySelector<HTMLElement>(
       ".mbu-overlay-primary-text"
     );
-    if (
-      !(shadow && copyButton && closeButton && chatRow && sendButton && primary)
-    ) {
+    if (!(
+      shadow &&
+      copyButton &&
+      closeButton &&
+      chatRow &&
+      sendButton &&
+      primary
+    )) {
       throw new Error("overlay controls not found");
     }
 

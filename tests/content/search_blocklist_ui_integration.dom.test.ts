@@ -1,6 +1,13 @@
 import { Result } from "@praha/byethrow";
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   SEARCH_BLOCKLIST_COUNT_BAR_HOST_ID,
   SEARCH_BLOCKLIST_WIDGET_HOST_ID,
@@ -55,9 +62,8 @@ describe("startSearchBlocklistUi", () => {
   });
 
   it("mounts the count bar next to the first connected result and re-anchors it once that result is disconnected from the DOM", async () => {
-    const { startSearchBlocklistUi } = await import(
-      "@/content/search-blocklist-ui"
-    );
+    const { startSearchBlocklistUi } =
+      await import("@/content/search-blocklist-ui");
 
     const parentA = document.createElement("div");
     const parentB = document.createElement("div");

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { ExtractedEvent } from "@/shared_types";
 import { buildIcs, sanitizeFileName } from "@/utils/ics";
 

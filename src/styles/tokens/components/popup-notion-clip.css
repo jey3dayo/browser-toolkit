@@ -5,8 +5,7 @@
 .notion-fields > .field {
   --notion-label-line-height: 1.5;
   --notion-label-line: calc(
-    var(--font-size-sm) *
-    var(--notion-label-line-height)
+    var(--font-size-sm) * var(--notion-label-line-height)
   );
   --notion-label-start: calc(var(--spacing-md) + var(--notion-border-width));
 
@@ -33,9 +32,7 @@
 
 .notion-fields > .field:has(> input[type="checkbox"]) {
   min-block-size: calc(
-    var(--notion-label-start) *
-    2 +
-    var(--notion-label-line)
+    var(--notion-label-start) * 2 + var(--notion-label-line)
   );
 }
 
@@ -57,8 +54,7 @@
   justify-self: start;
   margin-block-start: calc(
     var(--notion-label-start) +
-    (var(--notion-label-line) - var(--notion-checkbox-size)) /
-    2
+      (var(--notion-label-line) - var(--notion-checkbox-size)) / 2
   );
 }
 
@@ -251,8 +247,7 @@
   --notion-checkbox-size: 16px;
   --notion-cover-thumb-height: 48px;
   --notion-image-url-thumb-width: calc(
-    var(--notion-cover-thumb-height) *
-    4 / 3
+    var(--notion-cover-thumb-height) * 4 / 3
   );
 }
 
@@ -272,9 +267,7 @@
   align-items: center;
   justify-content: center;
   min-width: calc(
-    var(--notion-save-button-label-width) +
-    2 *
-    var(--button-padding-inline)
+    var(--notion-save-button-label-width) + 2 * var(--button-padding-inline)
   );
   max-width: 100%;
   margin-inline-start: auto;

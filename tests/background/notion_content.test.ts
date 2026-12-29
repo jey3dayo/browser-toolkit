@@ -1,5 +1,12 @@
 import { parse, strictObject } from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { appendNotionContent } from "@/background/notion_content";
 import {
   type NotionBlock,
@@ -168,7 +175,11 @@ describe("appendNotionContent block that cannot fit in any request", () => {
   it("sends nothing when the first block cannot fit", async () => {
     expect(
       await appendNotionContent(TOKEN, PAGE, [nestedTooMany, ...numbered(2)])
-    ).toEqual({ error: { kind: "validation" }, saved: 0, total: 3 });
+    ).toEqual({
+      error: { kind: "validation" },
+      saved: 0,
+      total: 3,
+    });
     expect(network).not.toHaveBeenCalled();
   });
 });

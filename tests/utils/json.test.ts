@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { ExtractedEventSchema } from "@/schemas/extracted_event";
 import { safeParseJsonObject } from "@/schemas/json";
 

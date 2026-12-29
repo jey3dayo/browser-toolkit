@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 import type { PopupRuntime } from "@/popup/runtime";
 import type { SyncStorageData } from "@/storage/types";
 import type { Notifier } from "@/ui/toast";

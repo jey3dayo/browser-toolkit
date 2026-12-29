@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   fieldRowValue,
   titleRowValue,
@@ -88,13 +88,20 @@ describe("closed row values", () => {
   it("gives block rows the same kinds and leaves a divider without a value", () => {
     expect(
       formBlockValue({ position: "after", text: "出典", type: "paragraph" })
-    ).toEqual({ kind: "fixed", values: ["出典"] });
+    ).toEqual({
+      kind: "fixed",
+      values: ["出典"],
+    });
     expect(
       formBlockValue({ position: "after", text: "", type: "paragraph" })
-    ).toEqual({ kind: "unset" });
+    ).toEqual({
+      kind: "unset",
+    });
     expect(
       formBlockValue({ position: "after", source: "url", type: "bookmark" })
-    ).toMatchObject({ kind: "page" });
+    ).toMatchObject({
+      kind: "page",
+    });
     expect(
       formBlockValue({ position: "before", type: "divider" })
     ).toBeUndefined();

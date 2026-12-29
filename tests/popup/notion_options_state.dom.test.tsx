@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { NotionFocusRequest } from "@/popup/panes";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import type { PopupRuntime } from "@/popup/runtime";

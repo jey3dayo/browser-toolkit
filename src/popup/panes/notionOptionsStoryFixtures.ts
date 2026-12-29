@@ -497,7 +497,8 @@ export function queryingDestinationsStoryRuntime(): PopupRuntime {
 }
 
 type RateLimitedAction =
-  "notionGetDatabaseSchema" | "notionResolveDestinations";
+  | "notionGetDatabaseSchema"
+  | "notionResolveDestinations";
 
 function rateLimit(waitSeconds: number, rateLimitReason: string): NotionError {
   return {

@@ -1,6 +1,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { SearchGroupsPane } from "@/popup/panes/SearchGroupsPane";
 import { DEFAULT_SEARCH_ENGINE_GROUPS } from "@/search_engine_groups";
 import { DEFAULT_SEARCH_ENGINES } from "@/search_engines";

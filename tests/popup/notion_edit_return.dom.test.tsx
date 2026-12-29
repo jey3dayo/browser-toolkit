@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { NotionFocusRequest } from "@/popup/panes";
 import { NotionOptionsPane } from "@/popup/panes/notion/NotionOptionsPane";
 import type { PopupRuntime } from "@/popup/runtime";
@@ -623,7 +623,10 @@ describe("Notion edit round trip (M7)", () => {
       const { runtime } = optionsRuntime(
         async () => Result.succeed(INITIAL_TAB),
         undefined,
-        { forms: [{ ...FORM, coverSource: "main-image" }], readArticle }
+        {
+          forms: [{ ...FORM, coverSource: "main-image" }],
+          readArticle,
+        }
       );
       await renderOptions(runtime);
       await click(CLIP_ARTICLES);

@@ -9,9 +9,9 @@ const OMIT_TEMPERATURE_MODELS: ReadonlySet<string> = new Set([
 export function prepareOpenAiRequestBody(
   body: ChatRequestBody
 ): ChatRequestBody {
-  if (
-    !(OMIT_TEMPERATURE_MODELS.has(body.model) || body.model.startsWith("gpt-5"))
-  ) {
+  if (!(
+    OMIT_TEMPERATURE_MODELS.has(body.model) || body.model.startsWith("gpt-5")
+  )) {
     return body;
   }
   const { temperature: _temperature, ...rest } = body;

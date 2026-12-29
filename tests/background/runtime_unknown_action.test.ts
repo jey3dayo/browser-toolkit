@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { createChromeStub } from "../helpers/chromeStub";
 
 describe("background: runtime unknown action handling", () => {
@@ -26,9 +33,8 @@ describe("background: runtime unknown action handling", () => {
   ])(
     "rejects an unsupported runtime message synchronously: %j",
     async (message) => {
-      const { registerRuntimeMessageHandlers } = await import(
-        "@/background/runtime"
-      );
+      const { registerRuntimeMessageHandlers } =
+        await import("@/background/runtime");
 
       registerRuntimeMessageHandlers();
       expect(listeners).toHaveLength(1);

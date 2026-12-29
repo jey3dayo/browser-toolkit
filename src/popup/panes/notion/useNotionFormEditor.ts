@@ -243,15 +243,15 @@ export function useNotionFormEditor({
     !sameFieldSettings(fieldRows, fieldSettings, form?.fieldSettings ?? []) ||
     Boolean(
       inputDraft &&
-        !sameNotionInput(
-          input,
-          readNotionPropertyInput(
-            destinationForm?.defaults ?? [],
-            properties,
-            destinationForm?.urlPropertyId,
-            destinationForm?.defaultUrl
-          ).input
-        )
+      !sameNotionInput(
+        input,
+        readNotionPropertyInput(
+          destinationForm?.defaults ?? [],
+          properties,
+          destinationForm?.urlPropertyId,
+          destinationForm?.defaultUrl
+        ).input
+      )
     );
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);

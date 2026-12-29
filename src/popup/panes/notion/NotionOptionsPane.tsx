@@ -124,12 +124,9 @@ export function NotionOptionsPane({
   const clipping = view?.type === "clip";
   const lastFocused = useRef<HTMLElement | null>(null);
   const trackFocus = useCallback((event: FocusEvent<HTMLElement>) => {
-    if (
-      !(
-        event.target instanceof Node &&
-        event.currentTarget.contains(event.target)
-      )
-    ) {
+    if (!(
+      event.target instanceof Node && event.currentTarget.contains(event.target)
+    )) {
       return;
     }
     lastFocused.current = event.target;
@@ -249,8 +246,8 @@ export function NotionOptionsPane({
   const editedForm = editor?.type === "edit" ? editor.form : undefined;
   const stale = Boolean(
     editedForm &&
-      forms?.find((form) => form.id === editedForm.id)?.revision !==
-        editedForm.revision
+    forms?.find((form) => form.id === editedForm.id)?.revision !==
+      editedForm.revision
   );
 
   const closeEditor = useCallback((formId?: string): void => {

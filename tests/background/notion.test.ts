@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   createNotionPage,
   discoverNotionDatabases,
@@ -2014,7 +2021,10 @@ describe("Notion API", () => {
       ];
       expect(
         await createNotionPage(TOKEN, requiredForm, { ...INPUT, values })
-      ).toEqual({ type: "Success", value: { pageId: PAGE, url: PAGE_URL } });
+      ).toEqual({
+        type: "Success",
+        value: { pageId: PAGE, url: PAGE_URL },
+      });
       expect(requests()).toEqual([
         [`${ORIGIN}/v1/data_sources/${SOURCE}`, "GET"],
         [`${ORIGIN}/v1/pages`, "POST"],
@@ -2031,7 +2041,10 @@ describe("Notion API", () => {
       ];
       expect(
         await createNotionPage(TOKEN, requiredForm, { ...INPUT, values })
-      ).toEqual({ type: "Success", value: { pageId: PAGE, url: PAGE_URL } });
+      ).toEqual({
+        type: "Success",
+        value: { pageId: PAGE, url: PAGE_URL },
+      });
       expect(requests()).toContainEqual([`${ORIGIN}/v1/pages`, "POST"]);
     });
   });

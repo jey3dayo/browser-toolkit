@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { createNotionPage } from "@/background/notion";
 import type { NotionCreatePageInput, NotionForm } from "@/schemas/notion";
 import {

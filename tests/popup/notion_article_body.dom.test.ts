@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { readNotionArticleBlocks } from "@/popup/notion_article_blocks";
 import { captureNotionArticleBody } from "@/popup/notion_article_body";
 import {
@@ -32,7 +32,10 @@ describe("captureNotionArticleBody", () => {
   it("returns no nodes when the body is shorter than 200 characters", () => {
     expect(
       captureBody(articlePage("<article><p>Short.</p></article>"))
-    ).toEqual({ nodes: [], truncated: false });
+    ).toEqual({
+      nodes: [],
+      truncated: false,
+    });
   });
 
   it("returns no nodes when the page has no body element content", () => {

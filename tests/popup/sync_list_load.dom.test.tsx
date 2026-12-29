@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { DEFAULT_CONTEXT_ACTIONS } from "@/context_actions";
 import { ActionsPane } from "@/popup/panes/ActionsPane";
 import { SearchEnginesPane } from "@/popup/panes/SearchEnginesPane";

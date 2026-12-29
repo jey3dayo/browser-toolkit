@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { NotionDatabaseSchema, NotionForm } from "@/schemas/notion";
 import { flush } from "../helpers/async";
 import {
@@ -34,7 +34,10 @@ const SAKE_COLUMNS = [
     id: "rank",
     name: "rank",
     options: ["S", "A", "A-", "B", "B+", "B-", "C", "F", "unknown"].map(
-      (name) => ({ id: `rank-${name}`, name })
+      (name) => ({
+        id: `rank-${name}`,
+        name,
+      })
     ),
     type: "select",
   },

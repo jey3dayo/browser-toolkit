@@ -1,5 +1,5 @@
 import { safeParse } from "valibot";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   EXTRACTED_EVENT_JSON_SCHEMA,
   ExtractedEventSchema,

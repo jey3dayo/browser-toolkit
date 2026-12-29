@@ -82,4 +82,5 @@ export type ContentScriptMessage =
   | GetSearchBlocklistDiagnosticsMessage;
 
 export type ContentRequest =
-  { action: "enableTableSort" } | ContentScriptMessage;
+  | { action: "enableTableSort" }
+  | ContentScriptMessage;
