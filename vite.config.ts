@@ -31,7 +31,12 @@ export default defineConfig({
     arrowParens: "always",
     bracketSpacing: true,
     endOfLine: "lf",
-    ignorePatterns: ["plans/**", "docs/**", "tests/e2e/fixtures/**"],
+    ignorePatterns: [
+      "**/*.toml",
+      "plans/**",
+      "docs/**",
+      "tests/e2e/fixtures/**",
+    ],
     jsxSingleQuote: false,
     printWidth: 80,
     quoteProps: "as-needed",
