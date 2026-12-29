@@ -21,7 +21,7 @@ Browser Toolkit の開発における基本ルールとガイドラインをま�
 - strict mode 前提で実装し、`any` や安易な型アサーションは使わない（`unknown` と型ガードで絞る）
 - エラーを握りつぶさず、境界では `Result` / `ResultAsync`（`@praha/byethrow`）として返す
 - 非同期処理は `async` / `await` を使う
-- フォーマットは Ultracite（Biome）に従う
+- フォーマットは Biome に従う
 
 ### HTML / CSS
 
