@@ -240,7 +240,7 @@ select と multi_select の欄では、候補にない名前を入力して、�
 
 基本の作業には `mise` タスクを使います。
 
-- `mise run format`: Ultracite（Biome）による自動整形 + `mise.toml` の Taplo 整形
+- `mise run format`: Biome による自動整形 + `mise.toml` の Taplo 整形
 - `mise run lint`: 型チェックと Biome Lint
 - `mise run test`: Vitest ユニットテスト（Node + DOM）
 - `mise run test:storybook`: Storybook / Vitest addon のテスト

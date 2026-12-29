@@ -14,8 +14,6 @@ updates:
     ignore:
       - dependency-name: "jsdom"
       - dependency-name: "lefthook"
-      - dependency-name: "ultracite"
-      - dependency-name: "@biomejs/biome"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
