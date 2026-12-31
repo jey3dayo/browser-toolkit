@@ -34,7 +34,7 @@
     "test:unit:node": "vp test run --project=node --maxWorkers=1",
     "test:visual": "pnpm run build-storybook && playwright test --config playwright.visual.config.ts",
     "test:visual:update": "pnpm run test:visual --update-snapshots=all",
-    "test:watch": "vp test --project=node --project=dom --maxWorkers=1",
+    "test:watch": "vp test watch --project=node --project=dom --maxWorkers=1",
     "test-storybook": "pnpm run test:storybook",
     "typecheck": "tsc --noEmit",
     "watch": "node scripts/bundle.mjs --watch"
