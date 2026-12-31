@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { useSearchBlocklistRules } from "@/popup/panes/search-blocklist/useSearchBlocklistRules";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { createStoryPopupRuntime } from "@/popup/storybook/createStoryPopupRuntime";

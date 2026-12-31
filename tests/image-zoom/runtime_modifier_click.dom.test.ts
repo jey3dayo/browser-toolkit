@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { startImageZoomRuntime } from "@/image-zoom/runtime";
 import { closeImageViewer } from "@/image-zoom/viewer";
 

@@ -1,5 +1,5 @@
 import { safeParse } from "valibot";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   NOTION_CONTACT_TEXT_LIMIT,
   NOTION_EXISTING_PAGE_LIMIT,

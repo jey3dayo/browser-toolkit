@@ -1,6 +1,6 @@
 import type { JSDOM } from "jsdom";
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush } from "../helpers/async";
 import { createPopupChromeStub } from "../helpers/popupChromeStub";
 import { createPopupDom } from "../helpers/popupDom";

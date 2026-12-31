@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createChromeStub } from "../helpers/chromeStub";
 
 const ALARM_NAME = "keep-alive";

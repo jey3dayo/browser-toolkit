@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { initialFormSettings } from "@/popup/panes/notion/notionFormContentSettings";
 import type { NotionForm } from "@/schemas/notion";
 

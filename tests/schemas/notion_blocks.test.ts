@@ -1,5 +1,5 @@
 import { safeParse } from "valibot";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   NOTION_BLOCK_ARRAY_LIMIT,
   NotionBlocksSchema,

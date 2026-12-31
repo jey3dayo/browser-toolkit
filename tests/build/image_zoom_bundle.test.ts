@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { sharedBuildOptions } from "../../scripts/build-shared.mjs";
 
 const IMAGE_ZOOM_SIZE_BUDGET_BYTES = 90_000;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { checkStorageQuota, QUOTA_BYTES_PER_ITEM } from "@/background/storage";
 
 global.chrome = {

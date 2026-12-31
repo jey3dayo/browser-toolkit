@@ -2,7 +2,7 @@ import { Result } from "@praha/byethrow";
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { uninstrumentedUserEvent } from "storybook/test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { t } from "@/i18n";
 import { SettingsPane } from "@/popup/panes/SettingsPane";
 import { SettingsChatGptAccountSection } from "@/popup/panes/settings/SettingsChatGptAccountSection";

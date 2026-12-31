@@ -1,5 +1,12 @@
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { createMessageListener } from "@/content/message-handlers";
 import { setupTableAutoExec } from "@/content/table-auto-exec";
 import type { DomainPatternConfig } from "@/domain-pattern-configs";

@@ -1,6 +1,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { NotionDestinationIcon } from "@/popup/panes/notion/NotionDestinationIcon";
 import type { NotionDestinationIcon as Icon } from "@/schemas/notion";
 

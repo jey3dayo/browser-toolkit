@@ -17,3 +17,11 @@ trustPolicyExclude:
 # pnpm update が uses: を SHA + コメントに戻すと lockfile とぶつかるので無効にする。
 update:
   githubActions: false
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vitest: 5.1.2
+  vite-plus: 1.12.0
+  "@vitest/browser-playwright": 5.1.2
+  "@vitest/coverage-v8": 5.1.2
+overrides:
+  vite@*: "catalog:"

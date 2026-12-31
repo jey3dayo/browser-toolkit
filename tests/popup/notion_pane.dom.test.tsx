@@ -1,7 +1,14 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { safeParse } from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { DESTINATION_QUERY_DEBOUNCE_MS } from "@/popup/panes/notion/useDestinationQuerySearch";
 import type { PopupRuntime } from "@/popup/runtime";
 import {

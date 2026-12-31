@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { SearchBlocklistMutateRequest } from "@/background/runtime_types";
 import { t } from "@/i18n";
 import type { SearchBlocklistRule } from "@/search-blocklist/types";

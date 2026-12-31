@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { handleContextMenuClick } from "@/background/context_menu_actions";
 import { runtimeHandlers } from "@/background/runtime_handlers";
 import type { BackgroundRequest } from "@/background/types";

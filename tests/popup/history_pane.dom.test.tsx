@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { t } from "@/i18n";
 import { HistoryPane } from "@/popup/panes/HistoryPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";

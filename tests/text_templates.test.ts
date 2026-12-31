@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { generateTemplateId } from "@/text_templates";
 
 const SLUG_HASH_PATTERN = /^template:[a-z0-9-]+-[0-9a-f]{8}$/;

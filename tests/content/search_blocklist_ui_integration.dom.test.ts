@@ -1,6 +1,13 @@
 import { Result } from "@praha/byethrow";
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   SEARCH_BLOCKLIST_COUNT_BAR_HOST_ID,
   SEARCH_BLOCKLIST_WIDGET_HOST_ID,

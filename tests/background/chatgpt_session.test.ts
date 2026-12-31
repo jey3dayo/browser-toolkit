@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { computeChatGptPkceChallenge } from "@/ai/chatgpt/oauth";
 import { CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
 import { safeParseChatGptSignInState } from "@/schemas/chatgpt";

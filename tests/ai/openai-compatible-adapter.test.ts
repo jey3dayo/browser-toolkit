@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { ChatRequestBody } from "@/ai/adapter";
 import { createOpenAiCompatibleAdapter } from "@/ai/openai-compatible-adapter";
 import { zaiAdapter } from "@/ai/zai-adapter";

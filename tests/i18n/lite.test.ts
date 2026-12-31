@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { t as i18nextT } from "@/i18n";
 import type { TranslationKey } from "@/i18n/keys";
 import { t, tImageZoom } from "@/i18n/lite";

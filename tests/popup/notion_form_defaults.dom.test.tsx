@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";
 import type {
   NotionDatabaseSchema,

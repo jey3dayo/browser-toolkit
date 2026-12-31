@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { ensureViewerShadowMount } from "@/image-zoom/mount";
 import { TOKEN_PRIMITIVES_ID, TOKEN_SEMANTIC_ID } from "@/ui/styles-tokens";
 
