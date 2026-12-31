@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { persistWithRollback } from "@/popup/utils/persist";
 
 type Deferred<T> = {

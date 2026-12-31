@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { readNotionArticleBlocks } from "@/popup/notion_article_blocks";
 import {
   articlePage,

@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   CONTEXT_MENU_ACTION_PREFIX,
   CONTEXT_MENU_BATCH_SEARCH_PARENT_ID,

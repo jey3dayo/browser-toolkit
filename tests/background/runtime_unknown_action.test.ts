@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { createChromeStub } from "../helpers/chromeStub";
 
 describe("background: runtime unknown action handling", () => {

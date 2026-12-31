@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type ChromeStub, createChromeStub } from "../helpers/chromeStub";
 
 const debugLogMock = vi.fn(async () => {});

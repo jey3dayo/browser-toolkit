@@ -1,5 +1,5 @@
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { TitlePanel } from "@/popup/panes/notion/NotionFieldPanels";
 import { focusRowEditor } from "@/popup/panes/notion/notionRowFocus";
 import type { NotionDatabaseSchema, NotionForm } from "@/schemas/notion";

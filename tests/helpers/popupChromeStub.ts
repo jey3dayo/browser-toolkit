@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 export type PopupChromeStub = {
   runtime: {

@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { validateTwimgMediaUrl } from "@/image-zoom/download-url";
 
 describe("image-zoom download-url: validateTwimgMediaUrl (accepted)", () => {

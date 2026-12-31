@@ -353,7 +353,7 @@ export const Dark: Story = {
     if (!("__vitest_browser__" in globalThis)) {
       return;
     }
-    const { userEvent: pointer } = await import("vitest/browser");
+    const { userEvent: pointer } = await import("vite-plus/test/browser");
     await pointer.hover(unselected);
     await waitFor(() => {
       const hovered = getComputedStyle(unselected);

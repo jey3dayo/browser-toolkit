@@ -3,7 +3,7 @@ import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { safeParse } from "valibot";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
 import type { HomeFocusRequest, PaneSurface } from "@/popup/panes";
 import { NotionPane } from "@/popup/panes/NotionPane";
 import { NotionFormEditor } from "@/popup/panes/notion/NotionFormEditor";

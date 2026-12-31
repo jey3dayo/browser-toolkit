@@ -21,14 +21,16 @@ function getWidgetShadow(canvasElement: HTMLElement): ShadowRoot {
 async function getPointerInteractions() {
   // Native hover keeps Chromium's pointer state in sync with the widget's document listener.
   if ("__vitest_browser__" in globalThis) {
-    return (await import("vitest/browser")).userEvent;
+    return (await import("vite-plus/test/browser")).userEvent;
   }
   return userEvent.setup();
 }
 
 async function clickOutsideDialog(element: HTMLElement): Promise<void> {
   if ("__vitest_browser__" in globalThis) {
-    const { userEvent: browserUserEvent } = await import("vitest/browser");
+    const { userEvent: browserUserEvent } = await import(
+      "vite-plus/test/browser"
+    );
     await browserUserEvent.click(element, { position: { x: 8, y: 8 } });
     return;
   }

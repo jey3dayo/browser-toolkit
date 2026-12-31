@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { discardNotionCacheOnConnectionChange } from "@/background/notion_cache";
 import { resetNotionDiscovery } from "@/background/notion_cached_reads";
 import { notionDigest } from "@/background/notion_digest";

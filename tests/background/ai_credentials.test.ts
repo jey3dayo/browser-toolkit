@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { type AiSettings, CHATGPT_NOT_SIGNED_IN_MESSAGE } from "@/ai/settings";
 import { AI_TOKEN_PROVIDER_CHANGED } from "@/schemas/test-ai-token-response";
 import { isRecord } from "@/utils/guards";

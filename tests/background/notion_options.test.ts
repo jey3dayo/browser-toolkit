@@ -1,6 +1,13 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { createNotionOption } from "@/background/notion";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { sendNotionRequest } from "@/popup/panes/notion/notionRuntime";

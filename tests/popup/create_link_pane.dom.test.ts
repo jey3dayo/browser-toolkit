@@ -3,7 +3,14 @@ import type { JSDOM } from "jsdom";
 import QRCode from "qrcode";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { CreateLinkPane } from "@/popup/panes/CreateLinkPane";
 import type { PopupRuntime } from "@/popup/runtime";
 import { flush } from "../helpers/async";

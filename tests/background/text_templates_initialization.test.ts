@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import type { SyncStorageData } from "@/background/types";
 import { DEFAULT_TEXT_TEMPLATES } from "@/text_templates";
 import { createChromeStub } from "../helpers/chromeStub";

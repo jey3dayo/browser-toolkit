@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { is } from "valibot";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
   clipContentExcerpt,
   type NotionContentState,

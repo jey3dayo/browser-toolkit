@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { FloatingWidget } from "@/content/search-blocklist-ui/FloatingWidget";
 import {
   createBlocklistState,

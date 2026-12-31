@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { readNotionClipSchema } from "@/popup/panes/notion/notionClipInput";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {

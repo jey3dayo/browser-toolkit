@@ -1,5 +1,12 @@
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { takeNotionClipLaunch } from "@/popup/notion_clip_launch";
 import {
   NOTION_CLIP_LAUNCH_KEY,

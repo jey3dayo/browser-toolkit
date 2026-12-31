@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 import { captureNotionArticleBody } from "@/popup/notion_article_body";
 
 export const BODY_PAGE_URL = "https://blog.example.com/posts/1";

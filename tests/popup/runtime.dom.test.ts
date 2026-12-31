@@ -1,6 +1,13 @@
 import { Result } from "@praha/byethrow";
 import type { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import {
   NOTION_TAB_LOAD_POLL_MS,
   NOTION_TAB_LOAD_WAIT_MS,

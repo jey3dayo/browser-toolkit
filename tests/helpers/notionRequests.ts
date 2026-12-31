@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 import { resetNotionRequestState } from "@/background/notion_http";
 
 export function stubSessionStorage(): Map<string, unknown> {

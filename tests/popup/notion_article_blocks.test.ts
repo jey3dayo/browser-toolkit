@@ -1,5 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { readNotionArticleBlocks } from "@/popup/notion_article_blocks";
 import type { NotionBlock } from "@/schemas/notion_blocks";
 import {

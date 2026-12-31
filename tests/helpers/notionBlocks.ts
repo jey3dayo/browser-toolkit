@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { safeParse } from "valibot";
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 import type { NotionArticleBodyNode } from "@/schemas/notion_article_body";
 import {
   type NotionBlock,

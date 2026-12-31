@@ -3,7 +3,14 @@ import type { JSDOM } from "jsdom";
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { safeParse } from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { OPENAI_MODELS } from "@/constants/models";
 import { PopupApp } from "@/popup/App";
 import {

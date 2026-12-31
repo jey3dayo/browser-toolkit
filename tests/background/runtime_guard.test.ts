@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { Result } from "@praha/byethrow";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { RUNTIME_GUARDS } from "@/background/runtime_guard";
 import { runtimeHandlers } from "@/background/runtime_handlers";

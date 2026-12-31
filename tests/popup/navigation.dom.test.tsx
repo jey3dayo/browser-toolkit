@@ -3,7 +3,14 @@ import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { safeParse } from "valibot";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { PopupApp } from "@/popup/App";
 import { getNavigationItems } from "@/popup/navigation-items";
 import { type NotionForm, NotionRequestSchema } from "@/schemas/notion";

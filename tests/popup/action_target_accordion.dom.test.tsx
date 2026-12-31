@@ -1,7 +1,14 @@
 import type { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { t } from "@/i18n";
 import { ActionTargetAccordion } from "@/popup/panes/actions/ActionTargetAccordion";
 import { createPopupDom } from "../helpers/popupDom";

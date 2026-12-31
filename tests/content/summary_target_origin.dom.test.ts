@@ -1,5 +1,12 @@
 import { JSDOM } from "jsdom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { getSummaryTargetText } from "@/content/summary-target";
 import { createChromeStub } from "../helpers/chromeStub";
 

@@ -1,6 +1,13 @@
 import type { JSDOM } from "jsdom";
 import { act, type ComponentProps, createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { CONTEXT_MENU_ACTION_PREFIX } from "@/background/context_menu_ids";
 import type { SortableList } from "@/components/SortableList";
 import type { ContextAction } from "@/context_actions";

@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 import type { SummaryTarget } from "@/background/types";
 import type { ContextAction } from "@/context_actions";
 import { createChromeStub } from "./chromeStub";

@@ -1,6 +1,6 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { PopupRuntime } from "@/popup/runtime";
 import {
   NOTION_PROTOCOL_VERSION,

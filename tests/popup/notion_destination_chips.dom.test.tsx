@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
 import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { NotionClipDestinationBlock } from "@/popup/panes/notion/NotionClipHeading";
 import type { PopupRuntime } from "@/popup/runtime";
 import type {
