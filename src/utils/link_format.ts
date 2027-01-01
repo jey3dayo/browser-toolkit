@@ -1,6 +1,6 @@
 import { linkFormat } from "@/i18n/resources/utilities";
 
-const LINK_FORMATS = [
+export const LINK_FORMATS = [
   "url",
   "text",
   "markdown",
