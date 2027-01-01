@@ -1,6 +1,6 @@
 # Browser Toolkit
 
-> 個人用の Chrome 拡張機能（Manifest V3）。Notion への保存（クリップ）、テーブルソート、フォーカス維持、AI 連携（OpenAI / ChatGPT プラン / Anthropic / z.ai）による Context Actions、Gemini 連携、カレンダー登録、リンク作成、検索エンジン・まとめて検索、テキストテンプレート、QR コード生成、Google 検索結果ブロックリスト、X 画像ズームをまとめたユーティリティ集。
+> 個人用の Chrome 拡張機能（Manifest V3）。Notion 保存、テーブルソート、フォーカス維持、AI 連携（OpenAI / ChatGPT プラン / Anthropic / z.ai）による Context Actions、Gemini 連携、カレンダー登録、リンク作成、検索エンジン・まとめて検索、テキストテンプレート、QR コード生成、Google 検索結果ブロックリスト、X 画像ズームをまとめたユーティリティ集。
 
 ## Runtime boundaries
 
@@ -34,7 +34,7 @@
   - `action_executor.ts`, `ai_credentials.ts`, `ai_requests.ts`, `ai_input.ts` — Context Actions 実行と AI リクエスト処理
   - `chatgpt_session.ts` — ChatGPT プランのサインイン・リフレッシュ・サインアウト
   - `context_menu_registry.ts`, `context_menu_actions.ts`, `context_menu_gemini.ts`, `context_menu_qrcode.ts`, `context_menu_copy.ts`
-  - `notion_clip_launch.ts` — 右クリックとショートカットから Notion保存のクリップ画面を開く起動（対象タブの記録と `chrome.action.openPopup()`）
+  - `notion_clip_launch.ts` — ショートカットから Notion 保存のクリップ画面を開く起動（対象タブの記録と `chrome.action.openPopup()`）
   - `notion*.ts` / `notion_*.ts` — Notion API 連携（保存先の取得・キャッシュ、ページ作成・既存ページ検出、レート制限レーン）
   - `focus_override_registration.ts` — フォーカス維持スクリプトの登録制御
   - `runtime_handlers.ts`, `runtime_chatgpt_handlers.ts`, `runtime_search_blocklist_handlers.ts`, `runtime_debug_handlers.ts`, `runtime_types.ts` — 型安全なメッセージハンドラ

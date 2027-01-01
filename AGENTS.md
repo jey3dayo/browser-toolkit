@@ -49,7 +49,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 
 - `<all_urls>` は、全ページでのテーブルソート、選択テキストの取得、ページ本文へのフォールバック、Shadow DOM オーバーレイの表示に使っています。より狭い match pattern へ変更する場合は、これらの既存機能が対象外ページで壊れないかを検証してください。
 - `scripting` はアクティブタブへの機能注入（フォーカス維持や Gemini への自動入力を含む）、`downloads` は `.ics` や元画像などのファイル保存、`notifications` はユーザー向け通知、`alarms` は Manifest V3 Service Worker の復帰補助に使っています。未使用に見える権限を削る前に、対応する処理経路を `src/background.ts`、`src/content.ts`、`src/popup/` から確認してください。
-- `commands` の `notion-clip`（Notion保存のクリップ画面を開くショートカット）は権限を要求しません。ポップアップは `chrome.action.openPopup()`（Chrome 127 以降）で開き、開けなかったときの案内に既存の `notifications` を使います。起動時の対象タブは `chrome.storage.session` に一時的に記録するだけで、`tabs` 権限は追加していません。
+- `commands` の `notion-clip`（Notion 保存のクリップ画面を開くショートカット）は権限を要求しません。ポップアップは `chrome.action.openPopup()`（Chrome 127 以降）で開き、開けなかったときの案内に既存の `notifications` を使います。起動時の対象タブは `chrome.storage.session` に一時的に記録するだけで、`tabs` 権限は追加していません。
 - ChatGPT プラン（Sign in with ChatGPT）はトークン取得と失効処理に `https://auth.openai.com` を使います。認可コードはループバックリダイレクト（`http://127.0.0.1:1455/auth/callback`）のタブ URL を `tabs.onUpdated` で読み取って受け取っており、この読み取りは既存の `<all_urls>` に依存します（`tabs` 権限は追加していません）。
 - `https://gemini.google.com/*` は、右クリックメニューの「Geminiで要約」で `chrome.tabs.create` により開いたタブへ `chrome.scripting.executeScript` でプロンプトを注入するために使っています。拡張機能ページから `fetch` する経路はないため、`content_security_policy.connect-src` には含めません。
 - Notion 保存画面の表紙欄とファイル欄、および保存先の画像アイコン（`NotionDestinationIcon` の `external` 型）は、保存時と同じ `NotionExternalFileUrlSchema` を通った画像 URL を、拡張機能ページの `<img referrerpolicy="no-referrer">` から読み込みます。URL の検査と転送時の接続については[プライバシーポリシー](docs/privacy-policy.html)を参照してください。CSP に `img-src` や `default-src` を足すときは、プレビューが表示できることを確認してください。
@@ -69,7 +69,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 2. **設計**: 既存のパターンやランタイム境界に沿っているか
 3. **セキュリティ**: XSS 対策や入力検証を実装したか
 4. **テスト**: ユニットテストを追加し、必要に応じて手動確認を行ったか
-5. **品質**: 単独作業なら `mise run ci` を通したか。並行セッションがある場合はツリー全体を整形し直す `mise run ci` を避け、個別の lint・テストと差分に限ったフォーマットで確認したか
+5. **品質**: `mise run ci`（自動整形なし）を通したか。自動整形は、並行セッションがある場合はツリー全体を整形する `mise run format` を避け、差分ファイルに限って実行したか
 6. **ドキュメント**: 仕様や構成が変わった場合に関連する正本を更新したか
 
 UI、ポップアップ、オーバーレイ、Design Token、共有コンポーネントを変更した場合は、PR 前に `mise run test:storybook` の実行も必須とします。[GitHub Actions の Storybook ジョブ](.github/workflows/ci.yml)は通常の PR では実行されません。手動実行時と、ドキュメント以外の変更を含むマージキュー（`merge_group`）で実行されます。[ライト・ダーク両テーマの画像比較](README.md#storybook-の画像比較)は別のローカルテストです。

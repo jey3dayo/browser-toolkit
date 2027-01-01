@@ -24,12 +24,12 @@ Knip は report-only のレビュー用ツールとして運用しており、CI
 
 設定は `package.json` の `knip` フィールドに置いています。esbuild と Chrome 拡張機能の読み込み経路は Knip から自動で追跡できないため、エントリとして明示しています。
 
-| Entry                                                                                  | 参照元                                                                                                  |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `src/{background,content,popup,options,focus-override,search-blocklist,image-zoom}.ts` | `scripts/build-shared.mjs` の `entryPoints`（`manifest.json` と各 HTML が `dist/*.js` を読み込み）      |
-| `{popup,options}_bootstrap.js`                                                         | `popup.html` / `options.html` の `<script>`                                                             |
-| `scripts/*.mjs`                                                                        | `package.json` の scripts（`bundle` / `clean` / `copy:styles` / `dev` / `package:cws` / `publish:cws`） |
-| `tests/fixtures/tsx/*.tsx`                                                             | `tests/build/typecheck_tsx_support.test.ts` がパス指定で型チェックする fixture                          |
+| Entry                                                                                  | 参照元                                                                                                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/{background,content,popup,options,focus-override,search-blocklist,image-zoom}.ts` | `scripts/build-shared.mjs` の `entryPoints`（`manifest.json` と各 HTML が `dist/*.js` を読み込み）                              |
+| `{popup,options}_bootstrap.js`                                                         | `popup.html` / `options.html` の `<script>`                                                                                     |
+| `scripts/*.mjs`                                                                        | `package.json` の scripts（`bundle` / `clean` / `copy:styles` / `dev` / `package:cws` / `publish:cws`）                         |
+| `tests/fixtures/tsx/*.tsx`                                                             | 旧 `tests/build/typecheck_tsx_support.test.ts` 向けの fixture（テスト本体は #533 で削除済み、エントリは `package.json` に残存） |
 
 導入当初は型のみの import のために `vite` を `ignoreDependencies` に置いていましたが、現在は `package.json` の `devDependencies` に `vite` を直接宣言しているため、`ignoreDependencies` は不要になっています。
 
