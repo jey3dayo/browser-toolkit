@@ -2,7 +2,7 @@
 
 type: reference
 title: Browser Toolkit アーキテクチャ
-description: Chrome Extension Manifest V3 としての Browser Toolkit の設計原則、ランタイム境界、主要コンポーネントを説明する。
+description: Chrome Extension Manifest V3 としての Browser Toolkit の設計原則、ランタイム境界、開発規約、セキュリティ規約、主要コンポーネントを説明する。
 resource: urn:browser-toolkit:docs:architecture
 tags:
 
@@ -16,7 +16,7 @@ tags:
 
 # Browser Toolkit アーキテクチャ
 
-Browser Toolkit の設計原則、ランタイム境界、主要コンポーネントの構成をまとめています。
+Browser Toolkit の設計原則、ランタイム境界、開発規約、セキュリティ規約、主要コンポーネントの構成をまとめています。
 
 ## 目次
 
@@ -27,6 +27,8 @@ Browser Toolkit の設計原則、ランタイム境界、主要コンポーネ�
 - [エラーハンドリング](#エラーハンドリング)
 - [ストレージ書き込みとクォータフォールバック](#ストレージ書き込みとクォータフォールバック)
 - [ストレージマイグレーション運用](#ストレージマイグレーション運用)
+- [開発規約](#開発規約)
+- [セキュリティ規約](#セキュリティ規約)
 - [設計原則](#設計原則)
 
 ## 全体アーキテクチャ
@@ -340,7 +342,7 @@ export async function prepareAiInput(params: {
 
 ## ストレージ書き込みとクォータフォールバック
 
-`chrome.storage.sync` はデバイス間で共有するユーザー設定に、`chrome.storage.local` は端末固有のデータに使います。認証情報の保存は[セキュリティガイドライン](../.claude/rules/security.md#1-api-トークンと認証情報の保護)に従います。
+`chrome.storage.sync` はデバイス間で共有するユーザー設定に、`chrome.storage.local` は端末固有のデータに使います。認証情報の保存は[セキュリティ規約](#1-api-トークンと認証情報の保護)に従います。
 
 `storageSyncSet`（`src/background/storage.ts`）は保存前に `checkStorageQuota` を実行します。1 キーあたりの容量上限（`QUOTA_BYTES_PER_ITEM` = 8KB）を超えるキーが見つかった場合は、その `storageSyncSet` 呼び出しの `items` 全体を `chrome.storage.local` へ退避し、予約キー `__storage_fallback_keys__` に記録したうえで警告ログと通知を出します。`sync` が上限に達しても保存自体は失敗しませんが、**退避したキーはデバイス間で同期されなくなります**。
 
@@ -447,11 +449,335 @@ popup は描画の前にこの記録を一度だけ読み、読んだ時点で�
 - ストレージスキーマやマイグレーションを変更したら、旧データ相当の fixture または手動データで `runMigrations()` を実行し、バックアップの作成、スキーマバージョンの更新、再実行時に変化が起きないことを確認してください。
 - API トークンや OAuth 認証情報など `chrome.storage.local` に置いている機密データは、決して `chrome.storage.sync` へ移さないでください。
 
+## 開発規約
+
+開発の基本ルールです。`.claude/rules/development.md` は編集時に読み込む要約ミラーで、規則の正本はこの節です。
+
+### プロジェクト構造
+
+エントリポイントの役割は[ランタイム境界](#ランタイム境界)、主要なソースパスは [llms.txt](../llms.txt)、CSS の構成は[スタイル管理](style-management.md#スタイルシート構成)を参照してください。
+
+### コーディング規約
+
+#### TypeScript
+
+- strict mode 前提で実装し、`any` や安易な型アサーションは使わない（`unknown` と型ガードで絞る）
+- エラーを握りつぶさず、境界では `Result` / `ResultAsync`（`@praha/byethrow`）として返す
+- 非同期処理は `async` / `await` を使う
+- フォーマットは Biome に従う
+
+#### HTML / CSS
+
+- セマンティックな HTML を書き、`div` の乱用を避ける
+- スタイルは `src/styles/tokens/` の Design Token 経由で指定し、生の値を直書きしない
+- ポップアップ幅の正本は `--layout-popup-width`（`src/styles/tokens/semantic.css`）とする
+- `alt` 属性や `aria` 属性を設定し、アクセシビリティを保つ
+
+#### UI 部品
+
+- Base UI は `src/components/shared/` の共有部品と `src/ui/toast*` の中だけで import し、画面側は共有部品を使う
+- アイコンは `src/components/icon.tsx` の `Icon` 経由で使い、`lucide-react` を直接 import しない
+- チェックボックス、テキスト出力、テキストエリアなどのネイティブ要素と、共有部品が持つレイアウト用クラスは、画面側に直接書かず共有部品を使う
+
+### デザインガイドライン
+
+カラー、タイポグラフィ、余白の値は [DESIGN.md](../DESIGN.md) と `src/styles/tokens/` を正本とします。ライト・ダークテーマで別々のトークンを持つため、単一のカラーコードなどをここに重複記載しないでください。
+
+### セキュリティガイドライン
+
+XSS 対策、入力検証、認証情報の保護は [セキュリティ規約](#セキュリティ規約)、保存先とクォータの扱いは[ストレージ書き込みとクォータフォールバック](#ストレージ書き込みとクォータフォールバック)を参照してください。
+
+### テスト方針
+
+自動テストは `mise run ci`（format / actions lint・lock / lint / Vitest / Storybook テスト / build）を基準とします。
+
+テストファイルの配置ルールは次のとおりです。
+
+- 対象となる `src/<dir>/` に対応する `tests/<dir>/` へ配置する
+- エントリポイント `src/<dir>.ts`（`background.ts`、`content.ts` など）のテストも同名の `tests/<dir>/` へ配置する
+- 対応するディレクトリが無い `src/` 直下のモジュールのみ `tests/` 直下に配置する
+- ビルド契約のテストは `tests/build/` に配置する
+- jsdom が必要なテストは `*.dom.test.ts(x)` とする
+
+実ブラウザでの手動確認が必要な変更では、[docs/e2e-test-checklist.md](e2e-test-checklist.md) の該当項目を確認してください。
+
+### リリースフロー
+
+#### バージョニング
+
+セマンティックバージョニング（SemVer）に従います。出荷バージョンの正本は `manifest.json`（通常は `package.json` と揃えて更新）です。
+
+- MAJOR: 破壊的変更
+- MINOR: 後方互換性のある機能追加
+- PATCH: 後方互換性のあるバグ修正
+
+#### リリース前チェックリスト
+
+- [ ] `mise run ci` が通り、主要な機能が動作することを確認した
+- [ ] `manifest.json`（および `package.json`）のバージョンを更新した
+- [ ] 必要に応じて `README.md` や関連ドキュメントを更新した
+- [ ] デバッグ用の不要な `console.log` を削除した
+- [ ] アイコンが正しく表示されることを確認した
+
+#### Chrome Web Store 提出
+
+GitHub Release を公開すると [提出ワークフロー](../.github/workflows/publish-cws.yml)がビルド、パッケージ化、アップロード・審査提出を行います。ローカルでは `pnpm run package:cws` で `tmp/browser-toolkit-<version>.zip` を生成します。`pnpm run publish:cws` は `--dry-run` と `--skip-publish` に対応します。
+
+### 開発のヒント
+
+#### 拡張機能のリロード
+
+Chrome で `chrome://extensions/` を開き、拡張機能の「更新」ボタンをクリックします（自動リロードを使う場合は `pnpm run dev`）。
+
+#### デバッグ方法
+
+- ポップアップ: ポップアップ上で右クリック →「検証」
+- コンテンツスクリプト: 対象ページの開発者ツール → Console タブ
+- バックグラウンド: `chrome://extensions/` →「Service Worker を検証」
+
+#### よくあるエラー
+
+##### `"Could not load icon"`
+
+[アイコンの構成](icon-setup.md#ディレクトリ構成)を参照し、必要なファイルが揃っているか確認してください。
+
+##### `"Extension context invalidated"`
+
+拡張機能がリロードされたことで、既に開いていたページのコンテンツスクリプトとの接続が切れています。対象ページを再読み込みしてください。
+
+##### `chrome.storage is undefined`
+
+`manifest.json` に `"storage"` 権限が含まれているか確認してください。
+
+### アセット更新
+
+アイコンの作成・差し替え手順は [docs/icon-setup.md](icon-setup.md) を参照してください。
+
+## セキュリティ規約
+
+開発で守るべきセキュリティ上のルールと実践方針です。`.claude/rules/security.md` は編集時に読み込む要約ミラーで、規則の正本はこの節です。
+
+### 目的
+
+- XSS（クロスサイトスクリプティング）の防止
+- ユーザーデータとプライバシーの保護
+- Chrome 拡張機能特有のセキュリティリスクの軽減
+
+### XSS 対策: 禁止事項
+
+以下の API は**原則として使用禁止**です。
+
+#### DOM 操作
+
+- `innerHTML` への代入
+- `outerHTML` への代入
+- `document.write()`
+- `insertAdjacentHTML()`（未サニタイズの文字列を渡す場合）
+
+#### JavaScript の動的実行
+
+- `eval()`
+- `Function()` コンストラクタ
+- 文字列を引数に取る `setTimeout(stringCode)`、`setInterval(stringCode)`
+
+#### React
+
+- `dangerouslySetInnerHTML`（未サニタイズの文字列を渡す場合）
+
+### XSS 対策: 推奨パターン
+
+#### 1. テキストの挿入
+
+`textContent` または `innerText` を使用します。
+
+```typescript
+// 安全
+element.textContent = userInput;
+
+// 危険
+element.innerHTML = userInput;
+```
+
+#### 2. DOM 要素の動的生成
+
+`createElement()` と `appendChild()` を組み合わせて構築します。
+
+リンクを HTML 文字列として出力する箇所では、`src/utils/link_format.ts` のエスケープ関数を使います。
+
+```typescript
+// 安全
+const div = document.createElement("div");
+div.textContent = userInput;
+parent.appendChild(div);
+
+// 危険
+parent.innerHTML = `<div>${userInput}</div>`;
+```
+
+#### 3. Markdown の表示
+
+導入済みの `react-markdown` を使用します（生 HTML を有効にするプラグインは入れません）。
+
+```tsx
+// 安全（src/content/overlay/OverlayComponents.tsx）
+import ReactMarkdown from "react-markdown";
+
+<ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse}</ReactMarkdown>;
+```
+
+#### 4. やむを得ず HTML を描画する場合
+
+必要に応じて `DOMPurify` を導入し、サニタイズした文字列のみを扱います。
+
+```typescript
+import DOMPurify from "dompurify";
+
+// サニタイズ後のみ使用可能
+const cleanHtml = DOMPurify.sanitize(userInput, {
+  ALLOWED_TAGS: ["b", "i", "em", "strong", "a", "p", "ul", "li"],
+  ALLOWED_ATTR: ["href", "title"],
+});
+element.innerHTML = cleanHtml;
+```
+
+`DOMPurify` を使う場合も、以下の 3 点を守ってください。
+
+1. コードレビューで必要性と安全性を確認する
+2. ユニットテストに XSS を想定したケースを追加する
+3. 許可するタグと属性を必要最小限に絞る
+
+### 既存コードの対策状況
+
+#### 安全に実装されている箇所
+
+- **テーブルソート（`src/content/table-sort.ts`）**: `cell.textContent = value` でテキストとして扱っています。
+- **オーバーレイ（`src/content/overlay/`）**: `react-markdown`（生 HTML 無効）で描画しています。
+- **ポップアップ・オプションページ（`src/popup/`）**: React の自動エスケープに任せて描画しています。
+
+#### 変更時に注意が必要な箇所
+
+- **テキスト挿入（`src/content/template-paste.ts`、`src/background/context_menu_gemini.ts`）**: いずれも `element.value` への代入や `contenteditable` への `execCommand("insertText")` によるプレーンテキスト挿入のみを行っており、現状は安全です。`innerHTML` や `insertAdjacentHTML` に置き換えないでください。
+- **元画像ダウンロード（`src/image-zoom/download-url.ts`）**: コンテンツスクリプトから渡される URL をそのまま信用せず、background 側で `https://pbs.twimg.com/media/` のみを許可し、ファイル名もメディア ID と許可リストの拡張子から組み立てています。
+
+### その他のセキュリティ方針
+
+#### 1. API トークンと認証情報の保護
+
+API トークンや OAuth 認証情報は必ずローカルストレージに保存し、同期ストレージには書き込まないでください。
+
+```typescript
+// 安全: ローカルストレージに保存（同期しない）
+await chrome.storage.local.set({ openaiApiToken });
+
+// 危険: 同期ストレージに保存
+await chrome.storage.sync.set({ openaiApiToken });
+```
+
+#### 2. Content Security Policy（CSP）の遵守
+
+[`manifest.json`](../manifest.json) の CSP にある `connect-src` は、拡張機能ページから `fetch` や `XMLHttpRequest` で接続できるホストを制限します。エンドポイントや権限を変更するときは [Release / Permission Review](../AGENTS.md#release--permission-review) に従ってください。
+
+#### 3. 入力検証
+
+外部入力やユーザー入力は、長さ・型・文字種・形式を検証します。許可リストを基本とし、エラー時はユーザーが状況を把握できるメッセージを返します。
+
+```typescript
+// 長さ制限
+if (userInput.length > 10000) {
+  throw new Error("入力が長すぎます");
+}
+
+// 型検証
+if (typeof userInput !== "string") {
+  throw new Error("無効な入力");
+}
+
+// URL バリデーション
+const url = new URL(userInput); // 不正な場合は例外を送出
+```
+
+#### 4. ログ出力とプライバシー保護
+
+ユーザー入力の本文や機密情報はログに出力しないでください。デバッグログには `src/utils/debug_log.ts` の `debugLog` を使い、本文そのものではなく長さなどのメタ情報にとどめます。`debugLog` は `token` / `apikey` / `authorization` / `secret` / `password` を含むキーを自動でマスクします。
+
+```typescript
+import { debugLog } from "@/utils/debug_log";
+
+// 危険: ユーザー入力やトークンをそのまま出力
+console.log("User input:", userInput);
+
+// 安全: 長さなどのメタ情報のみを記録
+await debugLog("context", "input received", { length: userInput.length });
+```
+
+### ユーザー入力から URL 判定器を構築する場合（ReDoS 対策）
+
+検索結果ブロックリストのように、ユーザーが入力した match pattern で URL を判定する機能では、パターンを `RegExp` へ変換すると ReDoS（正規表現の破局的バックトラッキング）の原因になります。
+
+- **避けるべき実装**: ユーザー入力の glob や match pattern をそのまま `RegExp` にコンパイルして判定する
+- **推奨する実装**: `new URL()` によるパース、ホストラベル単位の接尾辞比較、およびバックトラッキングしない線形時間のパス glob マッチャーで判定する
+
+パターンやルールに上限を設けないと、入力量に応じて判定コストが増大します。以下の上限を設定し、超過時は**暗黙に切り捨てず明示的なエラー**を返してください（暗黙の切り捨ては、保存できたつもりのルールが欠落する事故につながります）。
+
+```typescript
+// src/search-blocklist/rules.ts の上限値
+const SEARCH_BLOCKLIST_RULE_LIMIT = 2000;
+// src/search-blocklist/patterns.ts の上限値
+const SEARCH_BLOCKLIST_PATTERN_MAX_LENGTH = 255;
+const SEARCH_BLOCKLIST_PATTERN_MAX_WILDCARDS = 3;
+const SEARCH_BLOCKLIST_URL_MAX_LENGTH = 2048;
+```
+
+### コードレビューチェックリスト
+
+PR レビュー時は以下の観点を確認してください。
+
+#### XSS 対策
+
+- [ ] ユーザー入力や API 応答を `innerHTML` で挿入していないか
+- [ ] `textContent`、`createElement`、`react-markdown` を使っているか
+- [ ] `dangerouslySetInnerHTML` を使っていないか
+- [ ] URL パラメータやクエリ文字列を未処理のまま DOM へ挿入していないか
+
+#### データ保護
+
+- [ ] API トークン・OAuth 認証情報は `chrome.storage.local` に保存しているか
+- [ ] 機密情報をコンソールログに出力していないか
+- [ ] ユーザー入力を外部サービスへ送信する経路が意図どおりか
+
+#### 入力検証
+
+- [ ] ユーザー入力の長さ制限を設けているか
+- [ ] 型検証を行っているか
+- [ ] URL や数値の妥当性を検証しているか
+- [ ] ユーザー入力から `RegExp` を構築していないか（件数・長さの上限と、超過時の明示エラーがあるか）
+
+### 定期チェックコマンド
+
+```bash
+# 依存関係の脆弱性チェック
+pnpm audit
+
+# innerHTML の使用箇所を検索
+git grep -n "innerHTML" -- src/
+
+# eval の使用箇所を検索
+git grep -n "eval(" -- src/
+```
+
+### 脆弱性を見つけたときの対応
+
+XSS やセキュリティ上の問題を発見した場合は、以下の手順で優先的に対処します。
+
+1. 影響範囲の特定: どの機能・権限に影響するかを切り分ける
+2. 修正と検証: 再現テストを追加したうえで修正パッチを最優先で作成する
+3. 反映と周知: 必要に応じてバージョンを更新し、変更履歴や案内を残す
+
 ## 設計原則
 
-1. **型安全性を優先する**: `tsconfig.json` で `"strict": true` を有効にし、`any` や安易な型アサーションを避けます。外部境界の入力は Valibot でスキーマ検証します。
+1. **型安全性を優先する**: `tsconfig.json` で `"strict": true` を有効にし、外部境界の入力は Valibot でスキーマ検証します（詳細は[コーディング規約](#コーディング規約)）。
 2. **モジュラーに設計する**: 各モジュールは単一責任で小さく保ち、ランタイム境界をまたぐ不要な依存を持ち込みません。
-3. **セキュリティを守る**: 入力検証と DOM 描画は[セキュリティガイドライン](../.claude/rules/security.md)に従います。
+3. **セキュリティを守る**: 入力検証と DOM 描画は[セキュリティ規約](#セキュリティ規約)に従います。
 4. **テストの役割を分ける**: 純粋ロジックは Node 環境、DOM・React 依存ロジックは jsdom 環境、UI の振る舞いは Storybook（Playwright）、重要なユーザーフローは E2E テストで検証します。
 5. **パフォーマンスを意識する**: esbuild で高速にバンドルし、ページ読み込み時に常駐するコンテンツスクリプト（`search-blocklist.js`、`image-zoom.js`）のバンドルサイズを抑えます。重い UI は初回操作時まで遅延ロードします。
 
@@ -459,6 +785,12 @@ popup は描画の前にこの記録を一度だけ読み、読んだ時点で�
 
 - [Chrome Extension Manifest V3](https://developer.chrome.com/docs/extensions/mv3/)
 - [Chrome Extension APIs](https://developer.chrome.com/docs/extensions/reference/)
+- [Web Accessible Resources](https://developer.chrome.com/docs/extensions/mv3/manifest/web_accessible_resources/)
+- [OWASP XSS Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)
+- [Chrome Extension Security](https://developer.chrome.com/docs/extensions/develop/security-privacy/stay-secure)
+- [Content Security Policy (CSP)](https://developer.chrome.com/docs/extensions/develop/migrate/improve-security)
+- [DOMPurify](https://github.com/cure53/DOMPurify)
+- [React Security Best Practices](https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html)
 - [`@praha/byethrow` Result 型](https://github.com/praha-inc/byethrow)
 - [esbuild](https://esbuild.github.io/)
 - [Valibot](https://valibot.dev/)

@@ -255,7 +255,7 @@ select と multi_select の欄では、候補にない名前を入力して、�
 - `pnpm run test:unit:node`: Node 環境のユニットテスト
 - `pnpm run test:unit:dom`: jsdom 環境のユニットテスト
 - [E2E テスト](#e2e-テスト): 通常・UI・デバッグモードの実行手順
-- [Chrome Web Store 提出](.claude/rules/development.md#chrome-web-store-提出): zip の生成とアップロード・審査提出の手順
+- [Chrome Web Store 提出](docs/architecture.md#chrome-web-store-提出): zip の生成とアップロード・審査提出の手順
 
 ### 開発モード（自動リロード）
 

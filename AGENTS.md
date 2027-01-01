@@ -6,7 +6,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 
 ## 開発前に必読
 
-コードを変更する前に、[アーキテクチャ](docs/architecture.md)、[Context Actions の仕様](docs/context-actions.md)、[開発規約](.claude/rules/development.md)、[セキュリティガイドライン](.claude/rules/security.md)と、下の表にある変更対象の正本を確認してください。
+コードを変更する前に、[アーキテクチャ・開発規約・セキュリティ規約](docs/architecture.md)、[Context Actions の仕様](docs/context-actions.md)と、下の表にある変更対象の正本を確認してください。
 
 ## Source Of Truth
 
@@ -18,9 +18,9 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 | AI 向けリポジトリマップ              | `llms.txt`                                                                                | ランタイム境界・主要ソースパス・コマンドの簡潔な索引                                      |
 | 製品スコープ・利用者向け仕様         | `README.md`, `docs/context-actions.md`                                                    | 機能範囲、利用者向け説明、Context Actions の送信範囲とプライバシー方針                    |
 | プライバシーポリシー                 | `docs/privacy-policy.html`                                                                | ストア提出・利用者向けの情報取り扱い方針                                                  |
-| 技術アーキテクチャ・実行方針         | `docs/architecture.md`, `.claude/rules/development.md`                                    | Chrome Extension MV3、ランタイム境界、ストレージ、AI プロバイダー、品質ゲート             |
+| 技術アーキテクチャ・実行方針         | `docs/architecture.md`                                                                    | Chrome Extension MV3、ランタイム境界、ストレージ、AI プロバイダー、品質ゲート             |
 | コード構成・配置ルール               | `AGENTS.md`, `docs/architecture.md`, ソースツリー                                         | ディレクトリ構成、エントリポイントの責務、機能配置、命名規則                              |
-| コーディング規約・セキュリティ       | `.claude/rules/development.md`, `.claude/rules/security.md`                               | TypeScript、`Result` 型、XSS 対策、機密情報の扱いなどの実装ルール                         |
+| コーディング規約・セキュリティ       | `docs/architecture.md`（`.claude/rules/` は要約ミラー）                                   | TypeScript、`Result` 型、XSS 対策、機密情報の扱いなどの実装ルール                         |
 | UI デザインシステム                  | `DESIGN.md`                                                                               | ポップアップ・オーバーレイ・共有 UI の視覚ルール、Design Tokens、Storybook 参照           |
 | UI デザインレビュー手順              | `DESIGN_REVIEW.md`                                                                        | `DESIGN.md`・共有 UI・機能固有実装の振り分け、Storybook 確認、レビュー手順                |
 | UI 表示文言                          | `src/i18n/resources/`, `src/i18n/resources.ts`                                            | 機能別の表示文言と翻訳キー、i18next 用の集約                                              |
@@ -61,7 +61,7 @@ Browser Toolkit は個人用の Chrome 拡張機能（Manifest V3）です。[RE
 ## 開発時の注意点
 
 - [ランタイム境界](docs/architecture.md#ランタイム境界)と[ストレージの扱い](docs/architecture.md#ストレージ書き込みとクォータフォールバック)に従います。
-- [開発規約](.claude/rules/development.md)に従い、UI の文言は日本語で統一します。技術スタックと主要なソースパスは [llms.txt](llms.txt) で確認できます。
+- [開発規約](docs/architecture.md#開発規約)に従い、UI の文言は日本語で統一します。技術スタックと主要なソースパスは [llms.txt](llms.txt) で確認できます。
 
 ## コード変更時のチェックリスト
 
