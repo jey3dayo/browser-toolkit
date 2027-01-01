@@ -27,6 +27,7 @@ Browser Toolkit の設計原則、ランタイム境界、開発規約、セキ�
 - [エラーハンドリング](#エラーハンドリング)
 - [ストレージ書き込みとクォータフォールバック](#ストレージ書き込みとクォータフォールバック)
 - [ストレージマイグレーション運用](#ストレージマイグレーション運用)
+- [設定のエクスポート・インポート](#設定のエクスポートインポート)
 - [開発規約](#開発規約)
 - [セキュリティ規約](#セキュリティ規約)
 - [設計原則](#設計原則)
@@ -191,7 +192,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 - モデル単体の保存直前に保存済みのプロバイダーを照合し、不一致なら再読み込みを求めるが、照合と書き込みは別のストレージ操作なので、その間に別画面でプロバイダーが変わる競合は残る。
 - `testAiToken` の `provider` は必須で、省略した旧形式はリクエスト検証で拒否する。従来の `testOpenAiToken` は `openai` として照合し、保存済みのプロバイダーが `openai` の場合だけ実行する
 - Notion 系のアクション（`notionOverwritePage` を含む）は、送信元が拡張自身の `popup.html` / `options.html` であることと `NotionRequestSchema` による本文の検証を通してから handler に渡す。これらは `RUNTIME_GUARDS` には載せない
-- Notion 系以外の handler のアクションはすべて、同じように送信元と本文を検証してから handler に渡す。対象は `testAiToken`・`testOpenAiToken`・`chatgptAuthState`・`chatgptSignIn`・`chatgptSignOut`・`downloadDebugLogs`・`clearDebugLogs`・`getDebugLogStats`・`getDebugLogs`・`runContextAction`・`summarizeEvent`・`searchBlocklistMutate`・`chatFollowUp`・`openPopupPane`・`downloadImage`（表は `src/background/runtime_guard.ts`、スキーマは `src/schemas/runtime_requests.ts`、送信元の判定は `src/background/runtime_sender.ts`）。`runtimeHandlers` のアクションはすべてこの表に載せる。`tests/background/runtime_guard.test.ts` が、載っていない handler がないことを検査する。送信元は 3 区分で、拒否時は `Result.fail` に表示用の文字列を載せて返す。
+- Notion 系以外の handler のアクションはすべて、同じように送信元と本文を検証してから handler に渡す。対象は `testAiToken`・`testOpenAiToken`・`chatgptAuthState`・`chatgptSignIn`・`chatgptSignOut`・`downloadDebugLogs`・`clearDebugLogs`・`getDebugLogStats`・`getDebugLogs`・`runContextAction`・`summarizeEvent`・`searchBlocklistMutate`・`chatFollowUp`・`openPopupPane`・`downloadImage`・`exportSettings`・`importSettings`（表は `src/background/runtime_guard.ts`、スキーマは `src/schemas/runtime_requests.ts`、送信元の判定は `src/background/runtime_sender.ts`）。`runtimeHandlers` のアクションはすべてこの表に載せる。`tests/background/runtime_guard.test.ts` が、載っていない handler がないことを検査する。送信元は 3 区分で、拒否時は `Result.fail` に表示用の文字列を載せて返す。
   - 拡張ページ限定（`popup.html` / `options.html`）: `searchBlocklistMutate` とコンテンツスクリプト限定のアクションを除くアクション
   - 拡張ページ、または検索結果ページのコンテンツスクリプト: `searchBlocklistMutate`。コンテンツスクリプトは `https://www.google.com` と `https://www.google.co.jp` の `/search` 配下からのタブ付きの送信に限る
   - コンテンツスクリプト（オーバーレイ、検索ブロックリスト UI、画像ズーム）: `chatFollowUp`（オーバーレイのチャット）、`openPopupPane`（オーバーレイの設定ボタンと検索ブロックリスト UI の設定リンク）、`downloadImage`（画像ズームの元画像保存）。拡張自身の ID で、タブ付きで、`sender.url` を解析でき、その protocol が `chrome-extension:` でないものを受け付ける（`isAllowedContentScriptSender`）。URL の種類は絞らない。`content.js` は `<all_urls>` で動き、QR コードのメニューは受信先のないタブへ `content.js` を再注入するため、オーバーレイは `http:`・`https:`・`file:` のほか `blob:`、`about:blank`、`data:` などのページにも出うる。許可リスト方式では取りこぼしが続くので、URL の scheme で拒否するのは `chrome-extension:` だけにする。拡張ページ（`popup.html` / `options.html`）や他の拡張のページは `chrome-extension:` の URL なのでこれで弾かれ、`sender.url` がないものも拒否する。フレームも `sender.frameId` では絞らない（Chrome は最上位フレームの `frameId` が 0 とは限らないため）。実際の防御は、拡張自身の ID、タブ付き、`strictObject` による本文の検証が担う。URL の認証情報は、判定に使わないので見ない。`openPopupPane` は、送信元がどのページのコンテンツスクリプトかまでは見ないので、検索ブロックリスト用の `paneId` が検索結果ページ以外から届いても弾かない。`downloadImage` も同様に、`x.com` / `twitter.com` 以外のページからのタブ付きの送信は受け付ける。ダウンロードできる URL は、送信元によらず handler の `validateTwimgMediaUrl` が `https://pbs.twimg.com/media/` のものに限る
@@ -448,6 +449,28 @@ popup は描画の前にこの記録を一度だけ読み、読んだ時点で�
 
 - ストレージスキーマやマイグレーションを変更したら、旧データ相当の fixture または手動データで `runMigrations()` を実行し、バックアップの作成、スキーマバージョンの更新、再実行時に変化が起きないことを確認してください。
 - API トークンや OAuth 認証情報など `chrome.storage.local` に置いている機密データは、決して `chrome.storage.sync` へ移さないでください。
+
+## 設定のエクスポート・インポート
+
+端末間で `chrome.storage.sync` が共有されないブラウザのために、設定一式を JSON ファイルで移せます。ファイル選択・確認・ダウンロードは設定画面（`src/popup/panes/settings/useSettingsTransfer.ts`）、保存値の読み取りと書き込みは Background（`src/background/settings_transfer.ts`）が担います。ファイルの検証は `src/storage/settings_transfer.ts` と `src/schemas/settings_transfer.ts` にあり、確認前と書き込み直前の 2 回通します。
+
+ファイルの形式は `{ schemaVersion, exportedAt, local, sync }` です。対象は次の許可リストだけで、ほかのキーがあるファイルは拒否します。
+
+| 領域    | 対象のキー                                                                                                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local` | `aiProvider`、`aiModel`、`aiCustomPrompt`、`theme`、`openaiApiToken`、`anthropicApiToken`、`zaiApiToken`、`notionApiToken`、`notionForms`、`notionLastFormId`、`searchBlocklistRules`          |
+| `sync`  | `searchEngines`、`searchEngineGroups`、`textTemplates`、`contextActions`、`linkFormat`、`calendarTargets`、`domainPatternConfigs`、`focusOverridePatterns`（`local` へ退避した値を含む実効値） |
+
+ChatGPT プランの認証情報（`chatgptCredentials`、`chatgptHostId`、`chatgptClientId`、`chatgptClientSubject`）は、更新のたびに変わるトークンと端末・アカウントの識別子なので移さず、移行先で再サインインします。利用履歴（`notionSiteForms`、`actionHistory`、`lastCopyTitleLinkFailure`）、端末の状態（`debugMode`、`searchBlocklistRevision`、`notionDestinationCache`）、内部の予約キーも含めません。移行先にあるこれらの値は残します。
+
+エクスポートしたファイルには API キーと Notion の連携トークンが平文で入ります。利用者の操作で認証情報が `chrome.storage.local` の外へ出る唯一の経路なので、画面に注意を常に表示し、内容をログに出しません。
+
+- **書き出し**: 参照先が消えたグループや重複した ID など、端末に残った不整合は取り除きます。Notion の保存先が壊れている場合は、移行先の保存先が消えないように失敗にします。
+- **旧版のファイル**: `schemaVersion` が現行より小さいファイルには、メモリ上のコピーへ `migrateSettingsData()` で同じマイグレーションを適用します。現行より大きいファイルは取り込みません。`openaiModel` / `openaiCustomPrompt` は受理して現行のキーへ移します。
+- **全置き換え**: ファイルにないキーは削除します（`searchBlocklistRules` は空配列にし、`searchBlocklistRevision` を増やします）。`clear()` は使いません。
+- **失敗時**: 書き込み前に対象キーの `sync`・`local`・退避マーカーの値をメモリに控え、途中で失敗したら戻します。復元にも失敗した場合と、書き込み中に Service Worker が停止した場合は、一部だけが反映された状態が残ります。
+
+マイグレーションでキーを追加・変更するときは、`src/schemas/settings_transfer.ts` の許可リストも見直してください。
 
 ## 開発規約
 
