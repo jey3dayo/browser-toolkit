@@ -159,10 +159,12 @@ function normalizeDomainPatterns(sync: Record<string, unknown>) {
   ) {
     return;
   }
+  // 壊れた一覧を黙って落とすと、全置き換えで移行先の一覧まで消える
   const configs = normalizeDomainPatternConfigs(sync);
-  return Result.isSuccess(configs)
-    ? keepValid(TransferDomainPatternConfigSchema, configs.value)
-    : undefined;
+  if (Result.isFailure(configs)) {
+    throw new Error("Stored domain pattern configs are invalid");
+  }
+  return keepValid(TransferDomainPatternConfigSchema, configs.value);
 }
 
 function normalizeFocusPatterns(value: unknown) {

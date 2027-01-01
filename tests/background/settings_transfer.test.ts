@@ -196,6 +196,17 @@ describe("exportSettings", () => {
     expect(file.local).toEqual({ notionForms: TRANSFER_LOCAL.notionForms });
   });
 
+  it.each([
+    ["domainPatternConfigs", [{ pattern: "a.test/*" }]],
+    ["domainPatterns", ["a.test/*", 1]],
+  ])("壊れた %s は黙って落とさず失敗する", async (key, value) => {
+    storage.seed("sync", { [key]: value });
+
+    const result = await exportSettings();
+
+    expect(Result.isFailure(result)).toBe(true);
+  });
+
   it("壊れた Notion 保存先は黙って落とさず失敗する", async () => {
     storage.seed("local", { notionForms: [{ id: "broken" }] });
 
