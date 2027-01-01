@@ -73,7 +73,7 @@ addSyncSettingsListener(
     if (MENU_CONFIG_KEYS.some((key) => key in changes)) {
       ignoreRejection(
         debugLog("background", "storage changed, refreshing menus", {
-          changes,
+          keys: Object.keys(changes),
         }),
         "background: storage changed, refreshing menus"
       );
