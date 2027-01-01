@@ -54,7 +54,7 @@
 - `src/i18n/` — `resources/`（機能別の UI 文言）、`resources.ts`（i18next 用の集約）、`lite.ts`（軽量バンドル向け）
 - `src/schemas/provider.ts` — `AiProvider` / `PROVIDER_CONFIGS` / `normalizeAiModel`
 - `src/schemas/notion*.ts` — Notion フォーム・保存先・通信プロトコルの Valibot スキーマ
-- `src/popup/panes/notion/` — Notion クリップ画面・フォーム編集 UI
+- `src/popup/panes/notion/` — Notion 保存画面・フォーム編集 UI
 - `src/constants/` — `api-endpoints.ts`（`ALLOWED_API_ORIGINS`）、`models.ts`、`timeouts.ts`
 - `src/storage/` — 永続化型定義とマイグレーション（`migrations.ts`）
 - `src/prompts/` — 組み込みアクションプロンプト（TOML）
