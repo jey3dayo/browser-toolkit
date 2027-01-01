@@ -95,7 +95,7 @@
   "knip": {
     "entry": [
       "src/{background,content,popup,options,focus-override,search-blocklist,image-zoom}.ts",
-      "{popup,options}_bootstrap.js",
+      "page_bootstrap.js",
       "scripts/*.mjs"
     ]
   }
