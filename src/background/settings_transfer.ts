@@ -146,18 +146,45 @@ async function takeSnapshot(): Promise<Snapshot> {
   };
 }
 
+// 別タブで開いたままの編集画面が、取り込んだ保存先を古い revision で上書きしないようにする
+function advanceFormRevisions(
+  forms: SettingsTransferFile["local"]["notionForms"],
+  stored: unknown
+): SettingsTransferFile["local"]["notionForms"] {
+  const revisions = new Map<unknown, number>(
+    (Array.isArray(stored) ? stored : [])
+      .filter(isRecord)
+      .flatMap(({ id, revision }) =>
+        typeof revision === "number" && Number.isSafeInteger(revision)
+          ? [[id, revision]]
+          : []
+      )
+  );
+  return forms?.map((form) => {
+    const existing = revisions.get(form.id);
+    return existing === undefined
+      ? form
+      : { ...form, revision: Math.max(form.revision, existing + 1) };
+  });
+}
+
 async function replaceSettings(
   file: SettingsTransferFile,
-  revision: number
+  snapshot: Snapshot
 ): Promise<void> {
   // ensure*Initialized が欠落キーへ既定値を書くため、削除は書き込みの後に行う
   // storageSyncSet は 1 キーでも超過すると全キーを local へ逃がすため、1 件ずつ書く
   await runSequentially(Object.entries(file.sync), ([key, value]) =>
     storageSyncSet({ [key]: value })
   );
+  const notionForms = advanceFormRevisions(
+    file.local.notionForms,
+    snapshot.local.notionForms
+  );
   await storageLocalSet({
     ...file.local,
-    [REVISION_KEY]: revision,
+    ...(notionForms ? { notionForms } : {}),
+    [REVISION_KEY]: snapshot.revision + 1,
     [RULES_KEY]: file.local.searchBlocklistRules ?? [],
   });
   await storageSyncRemove(missingFrom(file.sync, SYNC_KEYS));
@@ -249,7 +276,7 @@ async function applySettings(
   }
 
   try {
-    await replaceSettings(file, snapshot.revision + 1);
+    await replaceSettings(file, snapshot);
     return Result.succeed({});
   } catch {
     // 実行中のメニュー更新が既定値を書き終えてから復元する

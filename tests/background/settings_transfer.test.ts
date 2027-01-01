@@ -9,7 +9,13 @@ import {
 } from "vite-plus/test";
 import { scheduleRefreshContextMenus } from "@/background/context_menu_registry";
 import { syncFocusOverrideContentScript } from "@/background/focus_override_registration";
+import {
+  dispatchNotionRuntimeRequest,
+  queueFormOperation,
+} from "@/background/runtime_notion_handlers";
+import { queueSearchBlocklistOperation } from "@/background/runtime_search_blocklist_handlers";
 import { exportSettings, importSettings } from "@/background/settings_transfer";
+import { legacyReadLaterForm } from "../fixtures/notionLegacyForms";
 import {
   TRANSFER_LOCAL,
   TRANSFER_SYNC,
@@ -361,5 +367,97 @@ describe("importSettings", () => {
     };
 
     expect(await importError(transferFile({ sync: {} }))).toBe("restoreFailed");
+  });
+});
+
+const [FORM] = TRANSFER_LOCAL.notionForms;
+
+function storedRevision(): unknown {
+  const forms = storage.dump().local.notionForms as { revision: number }[];
+  return forms[0]?.revision;
+}
+
+function deleteForm(revision: number): Promise<unknown> {
+  return new Promise((resolve) => {
+    dispatchNotionRuntimeRequest(
+      {
+        action: "notionMutateForm",
+        mutation: { formId: FORM?.id ?? "", operation: "delete", revision },
+      },
+      resolve
+    );
+  });
+}
+
+describe("importSettings の Notion フォーム", () => {
+  it.each([
+    ["ファイルと同じ", 3, 3, 4],
+    ["ファイルより大きい", 5, 2, 6],
+    ["ファイルより小さい", 1, 7, 7],
+  ])(
+    "移行先の revision が%s場合は、移行先より大きい値にする",
+    async (_name, existing, imported, expected) => {
+      storage.seed("local", {
+        notionForms: [{ ...FORM, revision: existing }],
+      });
+
+      const error = await importError(
+        transferFile({
+          local: { notionForms: [{ ...FORM, revision: imported }] },
+          sync: {},
+        })
+      );
+
+      expect(error).toBeUndefined();
+      expect(storedRevision()).toBe(expected);
+      expect(await deleteForm(existing)).toEqual(
+        Result.fail({ kind: "stale-form" })
+      );
+    }
+  );
+
+  it("旧形式のフォームを現行形式で取り込み、revision を進める", async () => {
+    storage.seed("local", { notionForms: [legacyReadLaterForm] });
+
+    const error = await importError(
+      transferFile({
+        local: { notionForms: [legacyReadLaterForm] },
+        schemaVersion: 5,
+        sync: {},
+      })
+    );
+
+    expect(error).toBeUndefined();
+    const { destinationLabel, name, ...form } = legacyReadLaterForm;
+    expect(storage.dump().local.notionForms).toEqual([
+      { ...form, detectExistingPages: false, revision: 2, schemaVersion: 2 },
+    ]);
+  });
+});
+
+describe("importSettings の直列化", () => {
+  it.each([
+    ["Notion フォーム操作", queueFormOperation],
+    ["ブロックリスト操作", queueSearchBlocklistOperation],
+  ])("実行中の%sを待ち、後続の操作を割り込ませない", async (_name, queue) => {
+    const gate: { release?: () => void } = {};
+    const held = queue(
+      () =>
+        new Promise<void>((resolve) => {
+          gate.release = resolve;
+        })
+    );
+
+    const pending = importSettings(
+      transferFile({ local: { aiModel: "next-model" }, sync: {} })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const after = queue(async () => storage.dump().local.aiModel);
+
+    expect(storage.writes).toEqual([]);
+    gate.release?.();
+    await held;
+    expect(Result.isSuccess(await pending)).toBe(true);
+    expect(await after).toBe("next-model");
   });
 });
