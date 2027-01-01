@@ -41,21 +41,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      - name: Run arbitre
-        uses: jdx/arbitre@v3.2.0
-
-      - name: Run ShellCheck
-        run: shellcheck .github/actions/detect-changes/detect-changes.sh
-
       - name: Setup mise
         uses: jdx/mise-action@v5.7.0
         with:
           install: false
 
-      - name: Install gh-actions-lock
-        run: mise install gh-actions-lock
+      - name: Install arbitre and gh-actions-lock
+        run: mise install "github:jdx/arbitre" gh-actions-lock
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Run arbitre
+        run: mise run --skip-tools lint:actions --format=github
+
+      - name: Run ShellCheck
+        run: shellcheck .github/actions/detect-changes/detect-changes.sh
 
       - name: Verify actions.lock
         run: mise run --skip-tools actions-lock:verify
