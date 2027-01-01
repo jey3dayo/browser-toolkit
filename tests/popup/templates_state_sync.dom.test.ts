@@ -363,28 +363,7 @@ describe("popup templates state across two instances (onChanged rehydration)", (
     await unmountHook({ dom, root: editing.root });
   });
 
-  it.each([
-    {
-      area: "local",
-      changes: { textTemplates: { newValue: [template("foreign")] } },
-      reason: "a local change",
-    },
-    {
-      area: "sync",
-      changes: { theme: { newValue: "dark" } },
-      reason: "an unrelated sync key",
-    },
-    {
-      area: "sync",
-      changes: { textTemplates: { oldValue: createInitialTemplates() } },
-      reason: "a deleted sync value",
-    },
-    {
-      area: "sync",
-      changes: { textTemplates: { newValue: "invalid" } },
-      reason: "a malformed sync value",
-    },
-  ])("keeps the template list after $reason", async ({ area, changes }) => {
+  async function mountWithListener() {
     const initial = createInitialTemplates();
     const storageStub = createSyncStorageStub({ textTemplates: initial });
     const addListener =
@@ -394,19 +373,66 @@ describe("popup templates state across two instances (onChanged rehydration)", (
         ) => void
       >();
     vi.stubGlobal("chrome", {
-      storage: { onChanged: { addListener, removeListener: vi.fn() } },
+      runtime: {},
+      storage: {
+        local: {
+          get: (_keys: string[], callback: (items: unknown) => void) =>
+            callback({}),
+        },
+        onChanged: { addListener, removeListener: vi.fn() },
+      },
     });
     const { output, root } = await mountHook({ dom, storageStub });
     const listener = addListener.mock.calls[0]?.[0];
-    expect(listener).toBeTypeOf("function");
+    const emit = async (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: "local" | "sync"
+    ): Promise<void> => {
+      await act(async () => {
+        listener?.(changes, area);
+        await flush(dom.window);
+      });
+    };
+    return { emit, initial, output, root, storageStub };
+  }
 
-    act(() => {
-      listener?.(changes, area);
-    });
+  it.each([
+    {
+      area: "local" as const,
+      changes: { textTemplates: { newValue: [template("foreign")] } },
+      reason: "a local change of an unmarked key",
+    },
+    {
+      area: "sync" as const,
+      changes: { theme: { newValue: "dark" } },
+      reason: "an unrelated sync key",
+    },
+  ])("does not read again after $reason", async ({ area, changes }) => {
+    const { emit, initial, output, root, storageStub } =
+      await mountWithListener();
+    storageStub.store.textTemplates = [template("foreign")];
+
+    await emit(changes, area);
 
     expect(output.current?.templates).toEqual(initial);
     await unmountHook({ dom, root });
   });
+
+  it.each([
+    { reason: "deleted", stored: { textTemplates: undefined } },
+    { reason: "malformed", stored: { textTemplates: "invalid" } },
+  ])(
+    "shows the defaults when the sync value is $reason",
+    async ({ stored }) => {
+      const { emit, output, root, storageStub } = await mountWithListener();
+      Object.assign(storageStub.store, stored);
+
+      await emit({ textTemplates: { oldValue: [] } }, "sync");
+
+      expect(output.current?.templates).toEqual(DEFAULT_TEXT_TEMPLATES);
+      await unmountHook({ dom, root });
+    }
+  );
 });
 
 describe("popup templates state with a fallback copy in local storage", () => {
