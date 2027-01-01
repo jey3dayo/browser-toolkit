@@ -78,4 +78,4 @@ UI、ポップアップ、オーバーレイ、Design Token、共有コンポー
 
 [セットアップ](README.md#セットアップ)の後、上のチェックリストに沿って検証し、リリース前に `mise run build` を実行します。[開発コマンド](README.md#コマンド)も参照してください。
 
-CI の完了待ちでは、`sleep` ループや `gh pr checks --watch` による手待ちをせず、T3 Code の `watch_pull_request` を既定とし、使えない場合は `gh event listen` で待つこと。待機中はエージェントがブロックされ壁時計だけが過ぎるため、イベント駆動で通知を受ける。
+CI の完了待ちでは、`sleep` ループや `gh pr checks --watch` による手待ちをせず、T3 Code の `watch_pull_request` を既定とし、使えない場合は `gh event listen` で待ってください。待機中はエージェントがブロックされて時間だけが過ぎていくため、イベント駆動で通知を受けてください。

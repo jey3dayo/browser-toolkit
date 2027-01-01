@@ -122,7 +122,7 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 `popup.html` と `options.html` は、それぞれ `popup_bootstrap.js` と `options_bootstrap.js` を経由して `dist/popup.js` と `dist/options.js` を読み込みます。ブートストラップはビルド出力がない場合も扱います。
 
-どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの標準表示先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。Notion は保存画面をポップアップに残し、管理画面をオプションページにも表示します。
+どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの標準表示先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。Notion は保存画面をポップアップに残し、管理画面はオプションページに表示します。
 
 ポップアップは日常操作の 6 ペイン（アクション、カレンダー、リンク作成、Notion 保存、検索ブロック、サイト別機能）を描画し、既定ペインは `pane-home` です。「Notion 保存」ペイン（内部 ID は `pane-home`）は最後に使ったフォームのクリップ画面を直接表示し、その編集画面が最初に描画された時点で 1 回だけ、タイトル欄の末尾へフォーカスを置きます。`popup.html#pane-home?focus=notion-clip` で開いたときも同じです。一覧（保存先の選択）が出る場合や、タイトル欄が描画されない画面（読み込み中、読み込み失敗、既存ページの案内など）では動かしません。一覧から選んだとき、「クリップ画面に戻る」、既存ページ案内からの戻り、保存完了、Options の `initialForm` は、従来どおり見出しへ置きます。ショートカットからの起動は、この入口を使います（「Notion フォーム」の節を参照）。`pane-notion` はオプションページ専用で、ポップアップでは初期ハッシュとライブのハッシュ変更のどちらでも `pane-home` へ読み替えます。オプションページは管理系の 5 ペイン（検索エンジン、まとめて検索、テンプレート、履歴、設定）と Notion 管理を描画します。ポップアップで描画できないそのほかのペインの初期ハッシュは既定ペイン（`pane-home`）へフォールバックし、ライブのハッシュ変更では無視します。旧 URL からオプションページに渡されたポップアップ専用ペインは、既定の管理ペイン（`pane-settings`）へフォールバックし、focus 指定を外してハッシュを正規化します。ポップアップから管理系ペインへ移るときは、`PopupRuntime.openOptionsPane` がそのペインを描画できる画面を別タブで開いてポップアップを閉じます。
 
@@ -136,7 +136,7 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 `content_scripts` の 2 本目のエントリとして `document_start` で注入されます。既存の `content.ts` は `document_idle` で読み込み、`src/content/table-observer.ts` が `document.body` を監視する前提になっているため `document_start` へ移せません。その制約を避けるため、このエントリを分離しています。
 
-バンドルに React は含めません。esbuild の設定（`scripts/bundle.mjs`）が `format: "iife"` で code splitting に対応していないため、UI コンポーネントをここに混ぜると Google 検索を開くたびに React が余分にパースされます。判定・非表示・状態管理だけをこのエントリに置き、浮動ボタン・ダイアログ・件数バーの UI は `src/content/search-blocklist-ui/` として既存の `content.js` 側から遅延ロードしています。
+バンドルに React は含めません。esbuild の設定（`scripts/build-shared.mjs`。`scripts/bundle.mjs` はそこから import）が `format: "iife"` で code splitting に対応していないため、UI コンポーネントをここに混ぜると Google 検索を開くたびに React が余分にパースされます。判定・非表示・状態管理だけをこのエントリに置き、浮動ボタン・ダイアログ・件数バーの UI は `src/content/search-blocklist-ui/` として既存の `content.js` 側から遅延ロードしています。
 
 - API へのアクセス範囲:
   - 利用可能: ページ DOM の読み書き（対象検索ページのみ）、`chrome.storage.local`
@@ -196,7 +196,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   - 拡張ページ限定（`popup.html` / `options.html`）: `searchBlocklistMutate` とコンテンツスクリプト限定のアクションを除くアクション
   - 拡張ページ、または検索結果ページのコンテンツスクリプト: `searchBlocklistMutate`。コンテンツスクリプトは `https://www.google.com` と `https://www.google.co.jp` の `/search` 配下からのタブ付きの送信に限る
   - コンテンツスクリプト（オーバーレイ、検索ブロックリスト UI、画像ズーム）: `chatFollowUp`（オーバーレイのチャット）、`openPopupPane`（オーバーレイの設定ボタンと検索ブロックリスト UI の設定リンク）、`downloadImage`（画像ズームの元画像保存）。拡張自身の ID で、タブ付きで、`sender.url` を解析でき、その protocol が `chrome-extension:` でないものを受け付ける（`isAllowedContentScriptSender`）。URL の種類は絞らない。`content.js` は `<all_urls>` で動き、QR コードのメニューは受信先のないタブへ `content.js` を再注入するため、オーバーレイは `http:`・`https:`・`file:` のほか `blob:`、`about:blank`、`data:` などのページにも出うる。許可リスト方式では取りこぼしが続くので、URL の scheme で拒否するのは `chrome-extension:` だけにする。拡張ページ（`popup.html` / `options.html`）や他の拡張のページは `chrome-extension:` の URL なのでこれで弾かれ、`sender.url` がないものも拒否する。フレームも `sender.frameId` では絞らない（Chrome は最上位フレームの `frameId` が 0 とは限らないため）。実際の防御は、拡張自身の ID、タブ付き、`strictObject` による本文の検証が担う。URL の認証情報は、判定に使わないので見ない。`openPopupPane` は、送信元がどのページのコンテンツスクリプトかまでは見ないので、検索ブロックリスト用の `paneId` が検索結果ページ以外から届いても弾かない。`downloadImage` も同様に、`x.com` / `twitter.com` 以外のページからのタブ付きの送信は受け付ける。ダウンロードできる URL は、送信元によらず handler の `validateTwimgMediaUrl` が `https://pbs.twimg.com/media/` のものに限る
-  - `chatFollowUp` の `messages` は `role`（`user` / `assistant`）と `content` だけを持つ要素の配列、`context` は文字列で、スキーマでは件数と長さを制限しない。オーバーレイは応答が得られた会話と今回の質問を送る。失敗した質問は入力欄に戻し、エラーは入力欄のそばに表示する。`openPopupPane` の `paneId` は文字列で、未知の値は handler が既定のペインに丸める。`downloadImage` の本文は `action` と文字列の `url` だけで、URL の中身はスキーマでは見ない
+  - `chatFollowUp` の `messages` は `role`（`user` / `assistant`）と `content` だけを持つ要素の配列、`context` は文字列で、スキーマでは件数と長さを制限しない。オーバーレイは応答が得られた会話と今回の質問を送る。失敗した質問は入力欄に戻し、エラーは入力欄のそばに表示する。`openPopupPane` の `paneId` は文字列で、未知の値は handler（`coercePaneId`）が `pane-actions` に丸める。`downloadImage` の本文は `action` と文字列の `url` だけで、URL の中身はスキーマでは見ない
   - `runContextAction` と `summarizeEvent` の `target` は `SummaryTarget`（`source`・`text` と任意の `title`・`url`）で、`text` の長さは制限しない（選択テキストはコンテンツスクリプト側に上限がないため）
 
 ## ID 生成システム
@@ -268,7 +268,7 @@ export type AiSettings =
 - `src/ai/openai-compatible-adapter.ts`: Chat Completions 互換の通信形式（Bearer 認証 / POST / `choices` / エラー抽出）のみ
 - `src/ai/openai-adapter.ts` / `zai-adapter.ts`: 各プロバイダーの設定と送信前処理の組み立て
 - `src/ai/openai-request-policy.ts`: OpenAI 固有のパラメータ制約（UI のモデル選択肢とは独立して管理）
-- `src/ai/anthropic-adapter.ts`: Anthropic Messages API 向けの形式変換（Claude 5 系との互換性のため `temperature` は送信しない）
+- `src/ai/anthropic-adapter.ts`: Anthropic Messages API 向けの形式変換（`temperature` を送信しない条件は同ファイルの定義を参照）
 - `src/ai/chatgpt/oauth.ts`: Sign in with ChatGPT（SIWC）の認可 URL 生成、コールバック解析、トークン応答および ID トークンクレームの検証（純粋関数）
 - `src/ai/chatgpt/responses.ts`: Chat 形式から Responses 形式への変換、`response.completed` までの SSE 読み取り、SIWC 固有エラーのメッセージ化
 - `src/background/chatgpt_session.ts`: サインイン・リフレッシュ・サインアウト（トークン失効）。リフレッシュトークンが回転する仕様のため、リフレッシュ処理は直列化する
@@ -281,7 +281,7 @@ SIWC はリダイレクト URI にループバック（`http://127.0.0.1:1455/au
 
 認証情報、発行済みのクライアント ID と登録時アカウント（`sub`）、および host ID は `chrome.storage.local` に保存し、`sync` には置きません。別アカウントでサインインし直された場合は既存トークンを失効させて再登録します。端末ごとに異なる host ID を使う必要があり、回転するリフレッシュトークンを複数端末で共有すると失効してしまうためです。ID トークンの署名検証は行わず、TLS 経由でトークンエンドポイントから直接受け取る経路に限定して `iss`・`aud`・`exp`・`nonce` とスコープを照合します。
 
-`src/constants/models.ts` の選択肢にモデルを追加しても、リクエスト時のパラメータ制約は自動では切り替わりません。`src/ai/openai-request-policy.ts` では `gpt-6-luna`・`gpt-6.1-sol` と `gpt-5*` で `temperature` を省略し、その他のモデル文字列はそのまま送信します。z.ai には OpenAI 固有の送信制約を適用しません。
+`src/constants/models.ts` の選択肢にモデルを追加しても、リクエスト時のパラメータ制約は自動では切り替わりません。`temperature` を省略するモデルの条件は `src/ai/openai-request-policy.ts` の定義を参照してください。z.ai には OpenAI 固有の送信制約を適用しません。
 
 ### プロバイダー別アダプター
 
@@ -687,7 +687,8 @@ element.innerHTML = cleanHtml;
 
 #### 変更時に注意が必要な箇所
 
-- **テキスト挿入（`src/content/template-paste.ts`、`src/background/context_menu_gemini.ts`）**: いずれも `element.value` への代入や `contenteditable` への `execCommand("insertText")` によるプレーンテキスト挿入のみを行っており、現状は安全です。`innerHTML` や `insertAdjacentHTML` に置き換えないでください。
+- **テキスト挿入（`src/content/template-paste.ts`）**: `input` / `textarea` は `element.value` への代入、`contenteditable` は `document.createTextNode` と `Range.insertNode` によるプレーンテキスト挿入のみを行っており、現状は安全です。`innerHTML` や `insertAdjacentHTML` に置き換えないでください。
+- **Gemini への自動入力（`src/background/context_menu_gemini.ts`）**: `textarea` は `element.value` への代入、`contenteditable` は `document.execCommand("insertText")` によるプレーンテキスト挿入のみを行っており、現状は安全です。`innerHTML` や `insertAdjacentHTML` に置き換えないでください。
 - **元画像ダウンロード（`src/image-zoom/download-url.ts`）**: コンテンツスクリプトから渡される URL をそのまま信用せず、background 側で `https://pbs.twimg.com/media/` のみを許可し、ファイル名もメディア ID と許可リストの拡張子から組み立てています。
 
 ### その他のセキュリティ方針
