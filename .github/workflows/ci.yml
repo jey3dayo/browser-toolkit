@@ -129,7 +129,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Storybook tests
-        run: pnpm test-storybook
+        run: pnpm run test:storybook
 
   unified-quality-gate:
     name: Quality Gate
