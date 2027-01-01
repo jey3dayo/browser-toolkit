@@ -249,6 +249,24 @@ describe("table activation lifecycle", () => {
     }
   );
 
+  it("reloads the configs when a fallback copy in local changes", async () => {
+    Object.assign(chrome.storage.local, {
+      get: (_keys: string[], callback: (items: unknown) => void) =>
+        callback({
+          __storage_fallback_keys__: ["domainPatternConfigs"],
+        }),
+    });
+    const table = appendTable();
+    setup();
+    await vi.advanceTimersByTimeAsync(0);
+    configs = [{ enableRowFilter: false, pattern: "example.com/*" }];
+
+    emitStorageChange({ domainPatternConfigs: { newValue: [] } }, "local");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(table.querySelector("th")?.getAttribute("aria-sort")).toBe("none");
+  });
+
   it("stays silent with pending insertions while hidden and reports all table counts on eligible resume", async () => {
     configs = [{ enableRowFilter: false, pattern: "example.com/*" }];
     const existing = appendTable();

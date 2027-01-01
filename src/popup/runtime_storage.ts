@@ -1,7 +1,13 @@
 import { Result } from "@praha/byethrow";
+import {
+  storageLocalGet,
+  storageLocalSet,
+  storageSyncSetEffective,
+} from "@/background/storage";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
 import { hasChromeApi, wrapChromeApi } from "@/popup/runtime_chrome";
+import { storageSyncGetEffective } from "@/storage/sync_fallback";
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 
 const FALLBACK_STORAGE_PREFIX = "mbu:popup:";
@@ -91,14 +97,9 @@ function createStorageGetter<TData>(
     }
 
     return await wrapChromeApi<Partial<TData>>((resolve, reject) => {
-      getStorageArea(params.area).get(keys, (items) => {
-        const err = chrome.runtime.lastError;
-        if (err) {
-          reject(new Error(err.message));
-          return;
-        }
-        resolve(items as Partial<TData>);
-      });
+      const read =
+        params.area === "sync" ? storageSyncGetEffective : storageLocalGet;
+      read(keys).then((items) => resolve(items as Partial<TData>), reject);
     }, params.errorMessage);
   };
 }
@@ -130,10 +131,9 @@ function createStorageSetter<TData>(
     }
 
     return await wrapChromeApi<void>((resolve, reject) => {
-      getStorageArea(params.area).set(
-        items as Record<string, unknown>,
-        storageWriteCallback(resolve, reject)
-      );
+      const write =
+        params.area === "sync" ? storageSyncSetEffective : storageLocalSet;
+      write(items as Record<string, unknown>).then(resolve, reject);
     }, params.errorMessage);
   };
 }

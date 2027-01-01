@@ -11,7 +11,12 @@ import {
 } from "vite-plus/test";
 import { useTemplatesState } from "@/popup/panes/templates/useTemplatesState";
 import type { PopupRuntime } from "@/popup/runtime";
-import { generateTemplateId, type TextTemplate } from "@/text_templates";
+import { createPopupStorage } from "@/popup/runtime_storage";
+import {
+  DEFAULT_TEXT_TEMPLATES,
+  generateTemplateId,
+  type TextTemplate,
+} from "@/text_templates";
 import { flush } from "../helpers/async";
 import { createPopupDom } from "../helpers/popupDom";
 import { createPopupStateHookMount } from "../helpers/popupStateHook";
@@ -19,6 +24,7 @@ import {
   type createNotifierStub,
   createSyncStorageStub,
 } from "../helpers/popupSyncStorageStub";
+import { installSettingsStorage } from "../helpers/settingsStorage";
 
 (
   globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -69,6 +75,48 @@ describe("popup templates state across two instances (onChanged rehydration)", (
   afterEach(() => {
     vi.unstubAllGlobals();
     dom.window.close();
+  });
+
+  it("shows templates that an import moved to local storage", async () => {
+    const storageStub = createSyncStorageStub({});
+    const imported = [template("imported", "x".repeat(9000))];
+    const values: Record<string, Record<string, unknown>> = {
+      local: {
+        __storage_fallback_keys__: ["textTemplates"],
+        textTemplates: imported,
+      },
+      sync: { textTemplates: createInitialTemplates() },
+    };
+    const area = (name: string) => ({
+      get: (keys: string[], callback: (items: unknown) => void) => {
+        callback(
+          Object.fromEntries(
+            keys
+              .filter((key) => key in (values[name] ?? {}))
+              .map((key) => [key, values[name]?.[key]])
+          )
+        );
+      },
+    });
+    vi.stubGlobal("chrome", {
+      runtime: {},
+      storage: {
+        local: area("local"),
+        onChanged: storageStub.onChanged,
+        sync: area("sync"),
+      },
+    });
+
+    const { output, root } = await mountHook({
+      dom,
+      storageStub: {
+        ...storageStub,
+        get: createPopupStorage(true).storageSyncGet,
+      },
+    });
+
+    expect(output.current?.templates).toEqual(imported);
+    await unmountHook({ dom, root });
   });
 
   it("propagates one instance's save into the other without silent revert", async () => {
@@ -315,28 +363,7 @@ describe("popup templates state across two instances (onChanged rehydration)", (
     await unmountHook({ dom, root: editing.root });
   });
 
-  it.each([
-    {
-      area: "local",
-      changes: { textTemplates: { newValue: [template("foreign")] } },
-      reason: "a local change",
-    },
-    {
-      area: "sync",
-      changes: { theme: { newValue: "dark" } },
-      reason: "an unrelated sync key",
-    },
-    {
-      area: "sync",
-      changes: { textTemplates: { oldValue: createInitialTemplates() } },
-      reason: "a deleted sync value",
-    },
-    {
-      area: "sync",
-      changes: { textTemplates: { newValue: "invalid" } },
-      reason: "a malformed sync value",
-    },
-  ])("keeps the template list after $reason", async ({ area, changes }) => {
+  async function mountWithListener() {
     const initial = createInitialTemplates();
     const storageStub = createSyncStorageStub({ textTemplates: initial });
     const addListener =
@@ -346,17 +373,165 @@ describe("popup templates state across two instances (onChanged rehydration)", (
         ) => void
       >();
     vi.stubGlobal("chrome", {
-      storage: { onChanged: { addListener, removeListener: vi.fn() } },
+      runtime: {},
+      storage: {
+        local: {
+          get: (_keys: string[], callback: (items: unknown) => void) =>
+            callback({}),
+        },
+        onChanged: { addListener, removeListener: vi.fn() },
+      },
     });
     const { output, root } = await mountHook({ dom, storageStub });
     const listener = addListener.mock.calls[0]?.[0];
-    expect(listener).toBeTypeOf("function");
+    const emit = async (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: "local" | "sync"
+    ): Promise<void> => {
+      await act(async () => {
+        listener?.(changes, area);
+        await flush(dom.window);
+      });
+    };
+    return { emit, initial, output, root, storageStub };
+  }
 
-    act(() => {
-      listener?.(changes, area);
-    });
+  it.each([
+    {
+      area: "local" as const,
+      changes: { textTemplates: { newValue: [template("foreign")] } },
+      reason: "a local change of an unmarked key",
+    },
+    {
+      area: "sync" as const,
+      changes: { theme: { newValue: "dark" } },
+      reason: "an unrelated sync key",
+    },
+  ])("does not read again after $reason", async ({ area, changes }) => {
+    const { emit, initial, output, root, storageStub } =
+      await mountWithListener();
+    storageStub.store.textTemplates = [template("foreign")];
+
+    await emit(changes, area);
 
     expect(output.current?.templates).toEqual(initial);
+    await unmountHook({ dom, root });
+  });
+
+  it.each([
+    { reason: "deleted", stored: { textTemplates: undefined } },
+    { reason: "malformed", stored: { textTemplates: "invalid" } },
+  ])(
+    "shows the defaults when the sync value is $reason",
+    async ({ stored }) => {
+      const { emit, output, root, storageStub } = await mountWithListener();
+      Object.assign(storageStub.store, stored);
+
+      await emit({ textTemplates: { oldValue: [] } }, "sync");
+
+      expect(output.current?.templates).toEqual(DEFAULT_TEXT_TEMPLATES);
+      await unmountHook({ dom, root });
+    }
+  );
+});
+
+describe("popup templates state with a fallback copy in local storage", () => {
+  let dom: JSDOM;
+
+  beforeEach(() => {
+    vi.resetModules();
+    dom = createPopupDom("chrome-extension://test/popup.html#pane-actions");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dom.window.close();
+  });
+
+  async function mountWithFallback() {
+    const synced = [template("synced")];
+    const fallback = [template("fallback")];
+    const defaults = DEFAULT_TEXT_TEMPLATES;
+
+    const storage = installSettingsStorage();
+    Object.assign(chrome.storage.onChanged, { removeListener: vi.fn() });
+    storage.seed("sync", { textTemplates: synced });
+    storage.seed("local", {
+      __storage_fallback_keys__: ["textTemplates"],
+      textTemplates: fallback,
+    });
+    const { output, root } = await mountHook({
+      dom,
+      storageStub: {
+        ...createSyncStorageStub({}),
+        get: createPopupStorage(true).storageSyncGet,
+      },
+    });
+    const [listener] = vi.mocked(chrome.storage.onChanged.addListener).mock
+      .calls[0] ?? [undefined];
+    const emit = async (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: "local" | "sync"
+    ): Promise<void> => {
+      await act(async () => {
+        listener?.(changes, area);
+        await flush(dom.window);
+      });
+    };
+    const removeFallback = async (): Promise<void> => {
+      storage.areas.local.clear();
+      await emit({ textTemplates: { oldValue: fallback } }, "local");
+    };
+    return {
+      defaults,
+      emit,
+      fallback,
+      output,
+      removeFallback,
+      root,
+      storage,
+      synced,
+    };
+  }
+
+  it("keeps the fallback value when a sync change arrives", async () => {
+    const { emit, fallback, output, root, synced } = await mountWithFallback();
+
+    await emit({ textTemplates: { newValue: synced } }, "sync");
+
+    expect(output.current?.templates).toEqual(fallback);
+    await unmountHook({ dom, root });
+  });
+
+  it("shows the sync value after the fallback copy is removed", async () => {
+    const { output, removeFallback, root, synced } = await mountWithFallback();
+
+    await removeFallback();
+
+    expect(output.current?.templates).toEqual(synced);
+    await unmountHook({ dom, root });
+  });
+
+  it("shows the defaults when no sync value remains", async () => {
+    const { defaults, output, removeFallback, root, storage } =
+      await mountWithFallback();
+    storage.areas.sync.clear();
+
+    await removeFallback();
+
+    expect(output.current?.templates).toEqual(defaults);
+    await unmountHook({ dom, root });
+  });
+
+  it("keeps the current value when it cannot be read again", async () => {
+    const { fallback, output, removeFallback, root, storage } =
+      await mountWithFallback();
+    storage.control.shouldFail = ({ area, op }) =>
+      area === "sync" && op === "get";
+
+    await removeFallback();
+
+    expect(output.current?.templates).toEqual(fallback);
     await unmountHook({ dom, root });
   });
 });

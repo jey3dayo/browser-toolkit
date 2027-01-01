@@ -20,7 +20,7 @@ export {
 
 const SEARCH_BLOCKLIST_RULE_ID_PREFIX = "sbl";
 
-const SEARCH_BLOCKLIST_RULE_LIMIT = 2000;
+export const SEARCH_BLOCKLIST_RULE_LIMIT = 2000;
 
 export function isSearchBlocklistRuleList(
   value: unknown

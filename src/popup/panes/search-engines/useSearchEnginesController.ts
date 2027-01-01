@@ -1,9 +1,8 @@
-import type { Result } from "@praha/byethrow";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { t } from "@/i18n";
 import { type ListLoadState, useSyncList } from "@/popup/panes/SyncListPane";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import { persistWithRollback } from "@/popup/utils/persist";
+import { applyOrder } from "@/popup/utils/reorder";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import type { SearchEngine, SearchEngineEncoding } from "@/search_engine_types";
 import {
@@ -32,48 +31,46 @@ export type SearchEnginesController = {
 export function useSearchEnginesController(
   props: PopupPaneBaseProps
 ): SearchEnginesController {
+  const saveEngines = useCallback(
+    (nextEngines: SearchEngine[]) =>
+      props.runtime.storageSyncSet({ searchEngines: nextEngines }),
+    [props.runtime]
+  );
   const {
     items: engines,
     setItems: setEngines,
     loadState,
+    mutate,
   } = useSyncList(
     props.runtime,
     "searchEngines",
     DEFAULT_SEARCH_ENGINES,
-    normalizeSearchEngines
+    normalizeSearchEngines,
+    saveEngines
   );
   const [nameInput, setNameInput] = useState("");
   const [urlInput, setUrlInput] = useState("");
   const [encodingInput, setEncodingInput] =
     useState<SearchEngineEncoding>("utf-8");
 
-  const saveEngines = async (
-    nextEngines: SearchEngine[]
-  ): Promise<Result.Result<void, string>> =>
-    await props.runtime.storageSyncSet({
-      searchEngines: nextEngines,
-    });
-
-  const toggleEngineEnabled = async (
+  const toggleEngineEnabled = (
     engineId: string,
     checked: boolean
-  ): Promise<void> => {
-    const next = engines.map((engine) =>
-      engine.id === engineId ? { ...engine, enabled: checked } : engine
-    );
-    await persistWithRollback({
-      applyNext: () => {
-        setEngines(next);
-      },
-      onFailure: () => {
-        props.notify.error(t("searchEngines.errors.saveFailed"));
-      },
-      persist: () => saveEngines(next),
-      rollback: () => {
-        setEngines(engines);
-      },
+  ): Promise<void> =>
+    mutate((base) => {
+      const next = base.map((engine) =>
+        engine.id === engineId ? { ...engine, enabled: checked } : engine
+      );
+      return {
+        applyNext: () => {
+          setEngines(next);
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("searchEngines.errors.saveFailed"));
+        },
+      };
     });
-  };
 
   const addEngine = async (): Promise<void> => {
     const name = requireTrimmedString({
@@ -99,18 +96,6 @@ export function useSearchEnginesController(
       return;
     }
 
-    if (engines.some((engine) => engine.name === name)) {
-      props.notify.info(t("searchEngines.info.duplicate"));
-      return;
-    }
-
-    if (engines.length >= MAX_SEARCH_ENGINES) {
-      props.notify.error(
-        t("searchEngines.errors.max", { count: MAX_SEARCH_ENGINES })
-      );
-      return;
-    }
-
     const newEngine: SearchEngine = {
       enabled: true,
       id: `custom:${Date.now()}`,
@@ -121,83 +106,85 @@ export function useSearchEnginesController(
         : {}),
     };
 
-    const next: SearchEngine[] = [...engines, newEngine];
-    await persistWithRollback({
-      applyNext: () => {
-        setEngines(next);
-        setNameInput("");
-        setUrlInput("");
-        setEncodingInput("utf-8");
-      },
-      onFailure: () => {
-        props.notify.error(t("searchEngines.errors.addFailed"));
-      },
-      onSuccess: () => {
-        props.notify.success(t("searchEngines.success.added"));
-      },
-      persist: () => saveEngines(next),
-      rollback: () => {
-        setEngines(engines);
-      },
+    await mutate((base) => {
+      const added = base.some((engine) => engine.id === newEngine.id);
+      if (!added && base.some((engine) => engine.name === name)) {
+        props.notify.info(t("searchEngines.info.duplicate"));
+        return null;
+      }
+      if (!added && base.length >= MAX_SEARCH_ENGINES) {
+        props.notify.error(
+          t("searchEngines.errors.max", { count: MAX_SEARCH_ENGINES })
+        );
+        return null;
+      }
+
+      const next = added ? base : [...base, newEngine];
+      return {
+        applyNext: () => {
+          setEngines(next);
+          setNameInput("");
+          setUrlInput("");
+          setEncodingInput("utf-8");
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("searchEngines.errors.addFailed"));
+        },
+        onSuccess: () => {
+          props.notify.success(t("searchEngines.success.added"));
+        },
+      };
     });
   };
 
-  const removeEngine = async (engineId: string): Promise<void> => {
-    const next = engines.filter((engine) => engine.id !== engineId);
-    await persistWithRollback({
-      applyNext: () => {
-        setEngines(next);
-      },
-      onFailure: () => {
-        props.notify.error(t("searchEngines.errors.deleteFailed"));
-      },
-      onSuccess: () => {
-        props.notify.success(t("searchEngines.success.deleted"));
-      },
-      persist: () => saveEngines(next),
-      rollback: () => {
-        setEngines(engines);
-      },
+  const removeEngine = (engineId: string): Promise<void> =>
+    mutate((base) => {
+      const next = base.filter((engine) => engine.id !== engineId);
+      return {
+        applyNext: () => {
+          setEngines(next);
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("searchEngines.errors.deleteFailed"));
+        },
+        onSuccess: () => {
+          props.notify.success(t("searchEngines.success.deleted"));
+        },
+      };
     });
-  };
 
-  const resetToDefaults = async (): Promise<void> => {
-    await persistWithRollback({
+  const resetToDefaults = (): Promise<void> =>
+    mutate(() => ({
       applyNext: () => {
         setEngines(DEFAULT_SEARCH_ENGINES);
       },
+      next: DEFAULT_SEARCH_ENGINES,
       onFailure: () => {
         props.notify.error(t("searchEngines.errors.resetFailed"));
       },
       onSuccess: () => {
         props.notify.success(t("searchEngines.success.reset"));
       },
-      persist: () => saveEngines(DEFAULT_SEARCH_ENGINES),
-      rollback: () => {
-        setEngines(engines);
-      },
-    });
-  };
+    }));
 
-  const handleReorder = async (
-    reorderedEngines: SearchEngine[]
-  ): Promise<void> => {
-    await persistWithRollback({
-      applyNext: () => {
-        setEngines(reorderedEngines);
-      },
-      onFailure: () => {
-        props.notify.error(t("searchEngines.errors.reorderFailed"));
-      },
-      onSuccess: () => {
-        props.notify.success(t("searchEngines.success.reordered"));
-      },
-      persist: () => saveEngines(reorderedEngines),
-      rollback: () => {
-        setEngines(engines);
-      },
+  const handleReorder = (reorderedEngines: SearchEngine[]): Promise<void> =>
+    mutate((base) => {
+      const next = applyOrder(base, reorderedEngines);
+      return {
+        applyNext: () => {
+          setEngines(next);
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("searchEngines.errors.reorderFailed"));
+        },
+        onSuccess: () => {
+          props.notify.success(t("searchEngines.success.reordered"));
+        },
+      };
     });
-  };
 
   return {
     addEngine,

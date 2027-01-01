@@ -1,5 +1,11 @@
 import { Result } from "@praha/byethrow";
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type DomainPatternConfig,
   normalizeDomainPatternConfigs,
@@ -9,8 +15,10 @@ import {
   toFocusOverrideMatchPattern,
 } from "@/focus-override/patterns";
 import { t } from "@/i18n";
+import { MAX_LISTED_PATTERNS } from "@/popup/panes/table/useDomainPatterns";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
-import { persistWithRollback } from "@/popup/utils/persist";
+import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import { watchSyncSettings } from "@/popup/utils/watch_sync_settings";
 
 export type UseFocusPatternsResult = {
   focusPatternAddError: string | null;
@@ -49,43 +57,38 @@ export function useFocusPatterns(
     setFocusPatternAddError(null);
   };
 
+  // 表示中の一覧。読み直しで内容が変わったときだけ診断をやり直す
+  const shownPatterns = useRef<string | null>(null);
+
   useEffect(() => {
-    let cancelled = false;
-    const markFocusPatternsHydrated = (): void => {
-      if (!cancelled) {
+    shownPatterns.current = null;
+    const diagnoseIfChanged = (signature: string): void => {
+      if (shownPatterns.current !== signature) {
+        shownPatterns.current = signature;
         requestFocusDiagnostic(false);
       }
     };
 
-    (async () => {
-      const data = await props.runtime.storageSyncGet([
-        "domainPatternConfigs",
-        "focusOverridePatterns",
-      ]);
-      if (Result.isFailure(data)) {
-        markFocusPatternsHydrated();
-        return;
+    return watchSyncSettings(
+      props.runtime,
+      ["domainPatternConfigs", "focusOverridePatterns"],
+      {
+        apply: (data) => {
+          const configs = normalizeDomainPatternConfigs(data);
+          if (Result.isSuccess(configs)) {
+            setPatterns(configs.value.slice(0, MAX_LISTED_PATTERNS));
+          }
+          const focus = normalizeFocusOverridePatterns(data);
+          if (Result.isSuccess(focus)) {
+            syncFocusPatternsRef(focus.value);
+            setFocusPatterns(focus.value);
+          }
+          diagnoseIfChanged(JSON.stringify(focus));
+        },
+        fail: () => diagnoseIfChanged(""),
+        reportError: () => {},
       }
-      if (cancelled) {
-        return;
-      }
-      const configsResult = normalizeDomainPatternConfigs(data.value);
-      if (Result.isSuccess(configsResult)) {
-        setPatterns(configsResult.value.slice(0, 200));
-      }
-      const focusPatternsResult = normalizeFocusOverridePatterns(data.value);
-      if (Result.isSuccess(focusPatternsResult)) {
-        syncFocusPatternsRef(focusPatternsResult.value);
-        setFocusPatterns(focusPatternsResult.value);
-      }
-      markFocusPatternsHydrated();
-    })().catch(() => {
-      markFocusPatternsHydrated();
-    });
-
-    return () => {
-      cancelled = true;
-    };
+    ).stop;
   }, [
     props.runtime,
     requestFocusDiagnostic,
@@ -93,6 +96,38 @@ export function useFocusPatterns(
     syncFocusPatternsRef,
     setFocusPatterns,
   ]);
+
+  const showFocusPatterns = (next: string[]): void => {
+    shownPatterns.current = JSON.stringify(Result.succeed(next));
+    setFocusPatterns(next);
+  };
+
+  const runFocusMutation = createVerifiedMutationRunner<string[]>({
+    applyRollback: showFocusPatterns,
+    getCurrent: () => focusPatterns,
+    isPersisted: (stored, next) => {
+      const expected = normalizeFocusOverridePatterns({
+        focusOverridePatterns: next,
+      });
+      return (
+        Result.isSuccess(expected) &&
+        JSON.stringify(stored) === JSON.stringify(expected.value)
+      );
+    },
+    lockName: "focusOverridePatterns",
+    readLatest: async () => {
+      const data = await props.runtime.storageSyncGet([
+        "focusOverridePatterns",
+      ]);
+      if (Result.isFailure(data)) {
+        return null;
+      }
+      const focus = normalizeFocusOverridePatterns(data.value);
+      return Result.isSuccess(focus) ? focus.value : null;
+    },
+    save: (next) =>
+      props.runtime.storageSyncSet({ focusOverridePatterns: next }),
+  });
 
   const parseFocusPatternInput = (): string | null => {
     const raw = focusPatternInput.trim();
@@ -113,31 +148,35 @@ export function useFocusPatterns(
     if (!raw) {
       return;
     }
-    if (focusPatterns.includes(raw)) {
-      setFocusPatternAddError(t("tablePane.info.duplicate"));
-      return;
-    }
-
-    const next = [...focusPatterns, raw];
-    const saved = await persistWithRollback({
-      applyNext: () => {
-        setFocusPatterns(next);
-        setFocusPatternInput("");
-      },
-      onFailure: () => {
-        props.notify.error(t("tablePane.errors.addFailed"));
-      },
-      persist: () =>
-        props.runtime.storageSyncSet({ focusOverridePatterns: next }),
-      rollback: () => {
-        setFocusPatterns(focusPatterns);
-      },
+    let submitted = false;
+    let saved: string[] | null = null;
+    await runFocusMutation((base) => {
+      const exists = base.includes(raw);
+      if (exists && !submitted) {
+        setFocusPatternAddError(t("tablePane.info.duplicate"));
+        return null;
+      }
+      submitted = true;
+      const next = exists ? base : [...base, raw];
+      return {
+        applyNext: () => {
+          showFocusPatterns(next);
+          setFocusPatternInput("");
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("tablePane.errors.addFailed"));
+        },
+        onSuccess: () => {
+          saved = next;
+        },
+      };
     });
 
     if (!saved) {
       return;
     }
-    syncFocusPatternsRef(next);
+    syncFocusPatternsRef(saved);
     const activeTab = await props.runtime
       .getActiveTab()
       .catch(() => Result.succeed(null));
@@ -154,25 +193,26 @@ export function useFocusPatterns(
   };
 
   const removeFocusPattern = async (pattern: string): Promise<void> => {
-    const next = focusPatterns.filter((item) => item !== pattern);
-    const saved = await persistWithRollback({
-      applyNext: () => {
-        setFocusPatterns(next);
-      },
-      onFailure: () => {
-        props.notify.error(t("tablePane.errors.deleteFailed"));
-      },
-      onSuccess: () => {
-        props.notify.success(t("tablePane.success.deleted"));
-      },
-      persist: () =>
-        props.runtime.storageSyncSet({ focusOverridePatterns: next }),
-      rollback: () => {
-        setFocusPatterns(focusPatterns);
-      },
+    let saved: string[] | null = null;
+    await runFocusMutation((base) => {
+      const next = base.filter((item) => item !== pattern);
+      return {
+        applyNext: () => {
+          showFocusPatterns(next);
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("tablePane.errors.deleteFailed"));
+        },
+        onSuccess: () => {
+          saved = next;
+          props.notify.success(t("tablePane.success.deleted"));
+        },
+      };
     });
 
     if (saved) {
+      syncFocusPatternsRef(saved);
       await runFocusDiagnostic(false);
     }
   };

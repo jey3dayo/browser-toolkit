@@ -5,6 +5,7 @@ import {
   type DomainPatternConfig,
   getCurrentPatternRowFilterSetting as getCurrentPatternRowFilterSettingFromConfig,
 } from "@/domain-pattern-configs";
+import { addSyncSettingsListener } from "@/storage/sync_fallback";
 import { matchesAnyPattern } from "@/utils/url-pattern";
 
 export type TableAutoExecDeps = {
@@ -55,27 +56,11 @@ export function setupTableAutoExec(
     maybeEnableTableSortFromConfig();
   }
 
-  function handleSyncStorageChange(
-    changes: Record<string, chrome.storage.StorageChange>
-  ): void {
-    const hasTableConfigChange =
-      "domainPatternConfigs" in changes || "domainPatterns" in changes;
-    if (!hasTableConfigChange) {
-      return;
-    }
-
-    refreshTableConfigAndMaybeEnable().catch(() => {});
-  }
-
   refreshTableConfigAndMaybeEnable().catch(() => {});
 
-  if (chrome.storage?.onChanged) {
-    chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === "sync") {
-        handleSyncStorageChange(changes);
-      }
-    });
-  }
+  addSyncSettingsListener(["domainPatternConfigs", "domainPatterns"], () => {
+    refreshTableConfigAndMaybeEnable().catch(() => {});
+  });
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {

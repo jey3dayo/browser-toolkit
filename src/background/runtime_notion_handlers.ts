@@ -331,7 +331,7 @@ async function mutateForms(
 
 let mutationQueue: Promise<unknown> = Promise.resolve();
 
-function queueFormOperation<T>(execute: () => Promise<T>): Promise<T> {
+export function queueFormOperation<T>(execute: () => Promise<T>): Promise<T> {
   const operation = mutationQueue.then(execute, execute);
   mutationQueue = operation;
   return operation;

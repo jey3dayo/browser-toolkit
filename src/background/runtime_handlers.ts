@@ -7,6 +7,7 @@ import { sendMessageToTab } from "@/background/messaging";
 import { chatGptRuntimeHandlers } from "@/background/runtime_chatgpt_handlers";
 import { debugRuntimeHandlers } from "@/background/runtime_debug_handlers";
 import { searchBlocklistRuntimeHandlers } from "@/background/runtime_search_blocklist_handlers";
+import { settingsTransferRuntimeHandlers } from "@/background/runtime_settings_transfer_handlers";
 import type {
   ChatFollowUpRequest,
   DownloadImageRequest,
@@ -302,4 +303,5 @@ export const runtimeHandlers = {
   ...chatGptRuntimeHandlers,
   ...searchBlocklistRuntimeHandlers,
   ...debugRuntimeHandlers,
+  ...settingsTransferRuntimeHandlers,
 } as const;

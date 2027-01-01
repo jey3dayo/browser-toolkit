@@ -2,8 +2,10 @@ import { Result } from "@praha/byethrow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import { applyOrder } from "@/popup/utils/reorder";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import { watchSyncSettings } from "@/popup/utils/watch_sync_settings";
 import {
   DEFAULT_SEARCH_ENGINE_GROUPS,
   generateGroupId,
@@ -52,6 +54,12 @@ function resolveGroups(raw: unknown): SearchEngineGroup[] {
     : normalizeSearchEngineGroups(raw);
 }
 
+function resolveEngines(raw: unknown): SearchEngine[] {
+  return raw === undefined
+    ? DEFAULT_SEARCH_ENGINES
+    : normalizeSearchEngines(raw);
+}
+
 export function useSearchGroupsState(
   props: PopupPaneBaseProps
 ): SearchGroupsState {
@@ -68,9 +76,25 @@ export function useSearchGroupsState(
   );
   const editingNameGroupIdRef = useRef<string | null>(null);
 
+  // 名前の編集中に届いた一覧は保留し、編集を閉じるか切り替えるときに反映する
+  const heldGroupsRef = useRef<SearchEngineGroup[] | null>(null);
+
   const updateEditingNameGroupId = (value: string | null): void => {
     editingNameGroupIdRef.current = value;
     setEditingNameGroupId(value);
+  };
+
+  const showGroups = (next: SearchEngineGroup[]): void => {
+    heldGroupsRef.current = null;
+    setGroups(next);
+  };
+
+  const showHeldGroups = (): SearchEngineGroup[] | null => {
+    const held = heldGroupsRef.current;
+    if (held) {
+      showGroups(held);
+    }
+    return held;
   };
 
   const setNewGroupNameInput = (value: string): void => {
@@ -78,32 +102,11 @@ export function useSearchGroupsState(
     setNewGroupNameError(null);
   };
 
+  // 追加するグループには、保存の直前に読んだ検索エンジンを使う
+  const latestEnginesRef = useRef<SearchEngine[]>([]);
+
   useEffect(() => {
-    let cancelled = false;
-
-    const loadGroups = async (): Promise<void> => {
-      const data = await props.runtime.storageSyncGet([
-        "searchEngineGroups",
-        "searchEngines",
-      ]);
-      if (cancelled) {
-        return;
-      }
-
-      if (Result.isFailure(data)) {
-        setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
-        setEngines(DEFAULT_SEARCH_ENGINES);
-        return;
-      }
-
-      const { searchEngineGroups, searchEngines } = data.value;
-      setGroups(resolveGroups(searchEngineGroups));
-      setEngines(
-        searchEngines === undefined
-          ? DEFAULT_SEARCH_ENGINES
-          : normalizeSearchEngines(searchEngines)
-      );
-    };
+    let loaded = false;
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
       try {
@@ -116,36 +119,40 @@ export function useSearchGroupsState(
       } catch {}
     };
 
-    loadGroups().catch(reportLoadFailure);
-
-    const onChanged =
-      typeof chrome === "undefined" ? undefined : chrome.storage?.onChanged;
-    const handleStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string
-    ): void => {
-      if (areaName !== "sync" || !("searchEngineGroups" in changes)) {
-        return;
+    return watchSyncSettings(
+      props.runtime,
+      ["searchEngineGroups", "searchEngines"],
+      {
+        apply: ({ searchEngineGroups, searchEngines }) => {
+          setEngines(resolveEngines(searchEngines));
+          const next = resolveGroups(searchEngineGroups);
+          if (loaded && editingNameGroupIdRef.current !== null) {
+            heldGroupsRef.current = next;
+            return;
+          }
+          loaded = true;
+          heldGroupsRef.current = null;
+          setGroups(next);
+        },
+        fail: () => {
+          setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
+          setEngines(DEFAULT_SEARCH_ENGINES);
+        },
+        reportError: reportLoadFailure,
       }
-      const raw = changes.searchEngineGroups?.newValue;
-      if (!Array.isArray(raw) || editingNameGroupIdRef.current !== null) {
-        return;
-      }
-      setGroups(normalizeSearchEngineGroups(raw));
-    };
-    onChanged?.addListener(handleStorageChange);
-
-    return () => {
-      cancelled = true;
-      onChanged?.removeListener(handleStorageChange);
-    };
+    ).stop;
   }, [props.runtime]);
 
   const readLatestGroups = async (): Promise<SearchEngineGroup[] | null> => {
-    const data = await props.runtime.storageSyncGet(["searchEngineGroups"]);
+    const data = await props.runtime.storageSyncGet([
+      "searchEngineGroups",
+      "searchEngines",
+    ]);
     if (Result.isFailure(data)) {
+      latestEnginesRef.current = engines;
       return null;
     }
+    latestEnginesRef.current = resolveEngines(data.value.searchEngines);
     return resolveGroups(data.value.searchEngineGroups);
   };
 
@@ -181,7 +188,7 @@ export function useSearchGroupsState(
       );
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
         },
         next,
         onFailure: () => {
@@ -195,13 +202,15 @@ export function useSearchGroupsState(
   };
 
   const startEditingGroupName = (group: SearchEngineGroup): void => {
+    const latest = showHeldGroups()?.find((item) => item.id === group.id);
     updateEditingNameGroupId(group.id);
-    setEditingNameValue(group.name);
+    setEditingNameValue((latest ?? group).name);
   };
 
   const cancelEditingGroupName = (): void => {
     updateEditingNameGroupId(null);
     setEditingNameValue("");
+    showHeldGroups();
   };
 
   const saveGroupName = (groupId: string): Promise<void> => {
@@ -215,6 +224,12 @@ export function useSearchGroupsState(
     }
 
     return runGroupMutation((base) => {
+      // 取り込みなどで対象が消えていたら、保存できたことにしない
+      if (!base.some((g) => g.id === groupId)) {
+        props.notify.error(t("searchGroups.errors.updateFailed"));
+        return null;
+      }
+
       if (base.some((g) => g.name === name && g.id !== groupId)) {
         props.notify.info(t("searchGroups.info.duplicate"));
         return null;
@@ -223,7 +238,7 @@ export function useSearchGroupsState(
       const next = base.map((g) => (g.id === groupId ? { ...g, name } : g));
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
           cancelEditingGroupName();
         },
         next,
@@ -264,7 +279,7 @@ export function useSearchGroupsState(
       );
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
         },
         next,
         onFailure: () => {
@@ -298,9 +313,15 @@ export function useSearchGroupsState(
         return null;
       }
 
+      const [firstEngine] = latestEnginesRef.current;
+      if (!firstEngine) {
+        props.notify.error(t("searchGroups.errors.enginesNotLoaded"));
+        return null;
+      }
+
       const newGroup: SearchEngineGroup = {
         enabled: true,
-        engineIds: [engines[0].id],
+        engineIds: [firstEngine.id],
         id: generateGroupId(name),
         name,
       };
@@ -308,7 +329,7 @@ export function useSearchGroupsState(
       const next = [...base, newGroup];
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
           setNewGroupNameInput("");
           setExpandedGroupId(newGroup.id);
         },
@@ -328,7 +349,7 @@ export function useSearchGroupsState(
       const next = base.filter((group) => group.id !== groupId);
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
           if (expandedGroupId === groupId) {
             setExpandedGroupId(null);
           }
@@ -346,7 +367,7 @@ export function useSearchGroupsState(
   const resetToDefaults = () =>
     runGroupMutation(() => ({
       applyNext: () => {
-        setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
+        showGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
         setExpandedGroupId(null);
         cancelEditingGroupName();
       },
@@ -361,28 +382,10 @@ export function useSearchGroupsState(
 
   const handleReorder = (reorderedGroups: SearchEngineGroup[]) =>
     runGroupMutation((base) => {
-      const byId = new Map(base.map((group) => [group.id, group]));
-      const consumed = new Set<string>();
-      const next: SearchEngineGroup[] = [];
-      for (const group of reorderedGroups) {
-        if (consumed.has(group.id)) {
-          continue;
-        }
-        const latest = byId.get(group.id);
-        if (!latest) {
-          continue;
-        }
-        consumed.add(group.id);
-        next.push(latest);
-      }
-      for (const group of base) {
-        if (!consumed.has(group.id)) {
-          next.push(group);
-        }
-      }
+      const next = applyOrder(base, reorderedGroups);
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
         },
         next,
         onFailure: () => {

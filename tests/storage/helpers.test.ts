@@ -79,7 +79,10 @@ describe("storage helpers", () => {
   it("詳細のない同期読み取り障害を診断可能な失敗として返す", async () => {
     vi.stubGlobal("chrome", {
       runtime: { lastError: {} },
-      storage: { sync: createArea({ linkFormat: "html" }) },
+      storage: {
+        local: createArea({}),
+        sync: createArea({ linkFormat: "html" }),
+      },
     });
     const result = await storageSyncGet(["linkFormat"]);
     expect(result).toMatchObject({
@@ -106,7 +109,10 @@ describe("storage helpers", () => {
 
   describe("chrome.storage が使えるとき", () => {
     it("storageSyncGet は読み出した値で成功する", async () => {
-      stubChrome({ sync: createArea({ linkFormat: "html" }) });
+      stubChrome({
+        local: createArea({}),
+        sync: createArea({ linkFormat: "html" }),
+      });
 
       const result = await storageSyncGet(["linkFormat"]);
 

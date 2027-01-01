@@ -2,8 +2,10 @@ import { Result } from "@praha/byethrow";
 import { useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
+import { applyOrder } from "@/popup/utils/reorder";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import { watchSyncSettings } from "@/popup/utils/watch_sync_settings";
 import {
   DEFAULT_TEXT_TEMPLATES,
   generateTemplateId,
@@ -14,6 +16,17 @@ import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 
 type TemplateDraft = Pick<TextTemplate, "id" | "title" | "content">;
+
+function serializeTemplates(templates: TextTemplate[]): string {
+  return JSON.stringify(
+    templates.map(({ id, title, content, hidden }) => [
+      id,
+      title,
+      content,
+      hidden,
+    ])
+  );
+}
 
 export function useTemplatesState(params: {
   runtime: PopupRuntime;
@@ -41,31 +54,29 @@ export function useTemplatesState(params: {
   const [isSaving, setIsSaving] = useState(false);
   const draftRef = useRef<TemplateDraft | null>(null);
 
+  // 編集中に届いた一覧は保留し、編集を閉じるか切り替えるときに反映する
+  const heldTemplatesRef = useRef<TextTemplate[] | null>(null);
+
   const updateDraft = (value: TemplateDraft | null): void => {
     draftRef.current = value;
     setDraft(value);
   };
 
+  const showTemplates = (next: TextTemplate[]): void => {
+    heldTemplatesRef.current = null;
+    setTemplates(next);
+  };
+
+  const showHeldTemplates = (): TextTemplate[] | null => {
+    const held = heldTemplatesRef.current;
+    if (held) {
+      showTemplates(held);
+    }
+    return held;
+  };
+
   useEffect(() => {
-    let cancelled = false;
-
-    const loadTemplates = async (): Promise<void> => {
-      const data = await runtime.storageSyncGet(["textTemplates"]);
-      if (cancelled) {
-        return;
-      }
-
-      if (Result.isFailure(data)) {
-        setTemplates(DEFAULT_TEXT_TEMPLATES);
-        return;
-      }
-
-      const existing = data.value.textTemplates;
-      const templatesResult = Array.isArray(existing)
-        ? existing
-        : DEFAULT_TEXT_TEMPLATES;
-      setTemplates(templatesResult);
-    };
+    let loaded = false;
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
       try {
@@ -78,29 +89,22 @@ export function useTemplatesState(params: {
       } catch {}
     };
 
-    loadTemplates().catch(reportLoadFailure);
-
-    const onChanged =
-      typeof chrome === "undefined" ? undefined : chrome.storage?.onChanged;
-    const handleStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string
-    ): void => {
-      if (areaName !== "sync" || !("textTemplates" in changes)) {
-        return;
-      }
-      const next = changes.textTemplates?.newValue;
-      if (draftRef.current !== null || !Array.isArray(next)) {
-        return;
-      }
-      setTemplates(next);
-    };
-    onChanged?.addListener(handleStorageChange);
-
-    return () => {
-      cancelled = true;
-      onChanged?.removeListener(handleStorageChange);
-    };
+    return watchSyncSettings(runtime, ["textTemplates"], {
+      apply: ({ textTemplates }) => {
+        const next = Array.isArray(textTemplates)
+          ? textTemplates
+          : DEFAULT_TEXT_TEMPLATES;
+        if (loaded && draftRef.current !== null) {
+          heldTemplatesRef.current = next;
+          return;
+        }
+        loaded = true;
+        heldTemplatesRef.current = null;
+        setTemplates(next);
+      },
+      fail: () => setTemplates(DEFAULT_TEXT_TEMPLATES),
+      reportError: reportLoadFailure,
+    }).stop;
   }, [runtime]);
 
   const readLatestTemplates = async (): Promise<TextTemplate[] | null> => {
@@ -124,8 +128,9 @@ export function useTemplatesState(params: {
       setTemplates(previous);
     },
     getCurrent: () => templates,
+    // chrome.storage はキーの順を保たないため、項目の値で比べる
     isPersisted: (stored, next) =>
-      JSON.stringify(stored) === JSON.stringify(next),
+      serializeTemplates(stored) === serializeTemplates(next),
     lockName: "textTemplates",
     readLatest: readLatestTemplates,
     save: saveTemplates,
@@ -138,7 +143,7 @@ export function useTemplatesState(params: {
       );
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
         },
         next,
         onFailure: () => {
@@ -148,7 +153,8 @@ export function useTemplatesState(params: {
     });
 
   const startEdit = (template: TextTemplate): void => {
-    const { id, title, content } = template;
+    const latest = showHeldTemplates()?.find((item) => item.id === template.id);
+    const { id, title, content } = latest ?? template;
     updateDraft({ content, id, title });
   };
 
@@ -158,6 +164,7 @@ export function useTemplatesState(params: {
 
   const cancelEdit = (): void => {
     updateDraft(null);
+    showHeldTemplates();
   };
 
   const parseTemplateInput = (
@@ -210,6 +217,11 @@ export function useTemplatesState(params: {
       });
     }
 
+    // 取り込みなどで対象が消えていたら、保存できたことにしない
+    if (!base.some((template) => template.id === editingId)) {
+      return Result.fail(t("templatesPane.errors.saveFailed"));
+    }
+
     return Result.succeed({
       next: base.map((template) =>
         template.id === editingId
@@ -240,7 +252,7 @@ export function useTemplatesState(params: {
       const { next } = nextResult.value;
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
         },
         next,
         onFailure: () => {
@@ -263,7 +275,7 @@ export function useTemplatesState(params: {
       const next = base.filter((template) => template.id !== templateId);
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
           if (draftRef.current?.id === templateId) {
             cancelEdit();
           }
@@ -281,7 +293,7 @@ export function useTemplatesState(params: {
   const resetToDefaults = () =>
     runTemplateMutation(() => ({
       applyNext: () => {
-        setTemplates(DEFAULT_TEXT_TEMPLATES);
+        showTemplates(DEFAULT_TEXT_TEMPLATES);
         cancelEdit();
       },
       next: DEFAULT_TEXT_TEMPLATES,
@@ -295,28 +307,10 @@ export function useTemplatesState(params: {
 
   const handleReorder = (reorderedTemplates: TextTemplate[]) =>
     runTemplateMutation((base) => {
-      const byId = new Map(base.map((template) => [template.id, template]));
-      const consumed = new Set<string>();
-      const next: TextTemplate[] = [];
-      for (const template of reorderedTemplates) {
-        if (consumed.has(template.id)) {
-          continue;
-        }
-        const latest = byId.get(template.id);
-        if (!latest) {
-          continue;
-        }
-        consumed.add(template.id);
-        next.push(latest);
-      }
-      for (const template of base) {
-        if (!consumed.has(template.id)) {
-          next.push(template);
-        }
-      }
+      const next = applyOrder(base, reorderedTemplates);
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
         },
         next,
         onFailure: () => {

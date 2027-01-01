@@ -478,6 +478,48 @@ export const settings = {
   testToken: "トークン確認",
   theme: "テーマ",
   token: "トークン",
+  transfer: {
+    confirm: {
+      cancel: "キャンセル",
+      confirm: "置き換える",
+      counts:
+        "取り込み後:\n検索エンジン {{engines}}件\nテンプレート {{templates}}件\nNotion フォーム {{forms}}件",
+      description:
+        "ファイルの内容で設定、保存先、API キーを置き換えます。ファイルにない設定は初期値に戻り、ファイルにない API キーや Notion の連携トークンは削除されます。{{unsaved}}この操作は取り消せません。残しておく場合は、キャンセルして先にエクスポートしてください。",
+      fileName: "ファイル: {{name}}",
+      title: "現在の設定を置き換えますか？",
+      unsaved: "編集中の内容も破棄されます。",
+    },
+    description: "設定や保存先を JSON ファイルで別の端末に移せます。",
+    errors: {
+      exportFailed: "設定を書き出せませんでした。もう一度お試しください。",
+      invalid: "設定ファイルの形式が正しくありません。",
+      invalidData:
+        "設定データに壊れた項目があるため書き出せませんでした。該当する設定を確認してください。",
+      migration: "設定を移行できませんでした。",
+      newer: "新しいバージョンの設定です。拡張機能を更新してください。",
+      read: "JSON ファイルを読み込めませんでした。",
+      restoreFailed: "設定の復元に失敗しました。現在の設定を確認してください。",
+      rolledBack: "設定を取り込めませんでした。元の設定に戻しました。",
+      tooLarge:
+        "ファイルが大きすぎます。5 MB 以下の設定ファイルを選んでください。",
+      unknown: "取り込み結果は不明です。現在の設定を確認してください。",
+    },
+    export: "エクスポート",
+    import: "インポート",
+    legend: "設定のエクスポート・インポート",
+    progress: {
+      exporting: "設定を書き出しています",
+      importing: "設定を取り込んでいます",
+      validating: "ファイルを確認しています",
+    },
+    secretHint:
+      "ファイルには API キーや Notion の連携トークンが平文で含まれます。第三者と共有しないでください。ChatGPT プランは移行先で再サインインが必要です。",
+    success: {
+      exportStarted: "設定のダウンロードを開始しました",
+      imported: "設定を取り込みました",
+    },
+  },
 } as const;
 
 export const sidebar = {

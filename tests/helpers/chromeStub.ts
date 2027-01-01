@@ -34,6 +34,7 @@ export type ChromeStub = {
     sync: {
       get: ReturnType<typeof vi.fn>;
       set: ReturnType<typeof vi.fn>;
+      remove: ReturnType<typeof vi.fn>;
     };
     onChanged: { addListener: ReturnType<typeof vi.fn> };
   };
@@ -181,6 +182,10 @@ export function createChromeStub(options: Options = {}): ChromeStub {
         get: vi.fn((_keys: unknown, callback?: (items: unknown) => void) => {
           clearError();
           callback?.({});
+        }),
+        remove: vi.fn((_keys: unknown, callback?: () => void) => {
+          clearError();
+          callback?.();
         }),
         set: vi.fn((_items: unknown, callback?: () => void) => {
           clearError();

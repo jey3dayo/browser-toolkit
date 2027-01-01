@@ -22,7 +22,7 @@ type LoadedSearchBlocklist = {
   revision: number;
 };
 
-function parseStoredSearchBlocklistRevision(value: unknown): number {
+export function parseStoredSearchBlocklistRevision(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
     ? value
     : 0;
@@ -86,15 +86,19 @@ async function applySearchBlocklistMutation(
   });
 }
 
+export function queueSearchBlocklistOperation<T>(
+  execute: () => Promise<T>
+): Promise<T> {
+  const operation = mutationQueue.catch(() => undefined).then(execute);
+  mutationQueue = operation;
+  return operation;
+}
+
 function handleSearchBlocklistMutateRequest(
   request: SearchBlocklistMutateRequest,
   sendResponse: RuntimeSendResponse
 ): boolean {
-  const operation = mutationQueue
-    .catch(() => undefined)
-    .then(() => applySearchBlocklistMutation(request));
-  mutationQueue = operation;
-  operation
+  queueSearchBlocklistOperation(() => applySearchBlocklistMutation(request))
     .then((result) => {
       sendResponse(result);
     })

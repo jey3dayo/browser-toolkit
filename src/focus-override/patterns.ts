@@ -5,6 +5,8 @@ const OPTIONAL_PROTOCOL_REGEX = /^(https?|[*]):\/\//;
 const INVALID_HOST_CHARS_REGEX = /[/?#:]/;
 const QUERY_OR_HASH_REGEX = /[?#]/;
 
+export const FOCUS_OVERRIDE_PATTERN_LIMIT = 200;
+
 export type FocusOverrideStorageData = {
   focusOverridePatterns?: string[];
 };
@@ -34,7 +36,7 @@ export function normalizeFocusOverridePatterns(
     patterns.push(pattern);
   }
 
-  return Result.succeed(patterns.slice(0, 200));
+  return Result.succeed(patterns.slice(0, FOCUS_OVERRIDE_PATTERN_LIMIT));
 }
 
 function isSupportedHostPattern(host: string): boolean {

@@ -21,7 +21,7 @@ import { useActions } from "@/popup/panes/actions/useActions";
 import { SummaryRunStatus } from "@/popup/panes/SummaryRunStatus";
 import { SyncListPane } from "@/popup/panes/SyncListPane";
 import type { PopupRuntime } from "@/popup/runtime";
-import { persistWithRollback } from "@/popup/utils/persist";
+import { applyOrder } from "@/popup/utils/reorder";
 import type { Notifier } from "@/ui/toast";
 
 export type ActionsPaneProps = {
@@ -37,6 +37,7 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     actions,
     actionsById,
     setActions,
+    mutateActions,
     persistActionsUpdate,
     resetActions,
     loadState,
@@ -82,11 +83,10 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
     deleteEditor,
     resetEditorState,
   } = useActionEditor({
-    actions,
     actionsById,
+    mutateActions,
     notify: props.notify,
     persistActionsUpdate,
-    runtime: props.runtime,
     setActions,
   });
   useLayoutEffect(() => {
@@ -99,16 +99,17 @@ export function ActionsPane(props: ActionsPaneProps): React.JSX.Element {
         return;
       }
 
-      await persistWithRollback({
-        applyNext: () => setActions(reorderedActions),
-        onFailure: () => props.notify.error(t("actions.reorder.saveFailed")),
-        onSuccess: () => props.notify.success(t("actions.reorder.saved")),
-        persist: () =>
-          props.runtime.storageSyncSet({ contextActions: reorderedActions }),
-        rollback: () => setActions(actions),
+      await mutateActions((base) => {
+        const next = applyOrder(base, reorderedActions);
+        return {
+          applyNext: () => setActions(next),
+          next,
+          onFailure: () => props.notify.error(t("actions.reorder.saveFailed")),
+          onSuccess: () => props.notify.success(t("actions.reorder.saved")),
+        };
       });
     },
-    [actions, isSaving, props.notify, props.runtime, setActions]
+    [isSaving, mutateActions, props.notify, setActions]
   );
 
   const handleRunAction = useCallback(

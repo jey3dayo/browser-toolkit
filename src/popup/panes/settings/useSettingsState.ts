@@ -57,7 +57,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
   }, [update]);
 
   const loadSettings = useCallback(
-    async (reloading: boolean): Promise<void> => {
+    async (reloading: boolean, keepDrafts = false): Promise<void> => {
       const request = { reloading };
       const beforeRead = current.current.model;
       update({
@@ -71,7 +71,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
         () => runtime.storageLocalGet(SETTINGS_KEYS),
         t("settings.errors.loadFailed")
       );
-      const { load, model, prompt } = current.current;
+      const { load, model, prompt, token, tokenDirty } = current.current;
       if (!("request" in load) || load.request !== request) {
         return;
       }
@@ -81,6 +81,8 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       }
       const raw = loaded.value;
       const provider = resolveProvider(raw.aiProvider);
+      const keepToken =
+        keepDrafts && tokenDirty && provider === current.current.provider;
       const theme = isTheme(raw.theme) ? raw.theme : "auto";
       applyTheme(theme, document);
       update({
@@ -99,7 +101,8 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
             ? "current"
             : "mismatch",
         theme,
-        token: readToken(raw, provider),
+        token: keepToken ? token : readToken(raw, provider),
+        tokenDirty: keepToken,
       });
     },
     [runtime, update]
@@ -228,6 +231,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       providerChange: Result.succeed(),
       providerSync: mismatch ? "mismatch" : providerSync,
       token,
+      tokenDirty: false,
     });
   };
 
@@ -370,7 +374,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     }
   };
 
-  const reloadSettings = (): void => {
+  const reload = (keepDrafts: boolean): void => {
     const settings = current.current;
     if (
       !(
@@ -381,8 +385,15 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
         settings.writes.prompt
       )
     ) {
-      ignoreRejection(loadSettings(true), "reload AI settings");
+      ignoreRejection(loadSettings(true, keepDrafts), "reload AI settings");
     }
+  };
+
+  // 取り込み後は編集中の値と保存済みとの不一致表示を引き継がない
+  const resetSettings = (): void => {
+    current.current = INITIAL_SETTINGS;
+    render(INITIAL_SETTINGS);
+    ignoreRejection(loadSettings(false), "reset AI settings");
   };
 
   const { load, providerChange, providerSync, modelWrite, writes, connection } =
@@ -401,6 +412,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     connection: settingsUnavailable ? IDLE_CONNECTION : connection,
     customPrompt: state.prompt.value,
     discardConnection,
+    hasUnsavedEdits: state.prompt.dirty || state.tokenDirty,
     model:
       aiControlsDisabled || modelReloadRequired
         ? null
@@ -423,8 +435,10 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       settingsUnavailable ||
       (switching && providerChange.phase === "saving") ||
       modelSaving,
+    reloadAfterFailedImport: () => reload(true),
     reloadingSettings: "request" in load && load.request.reloading,
-    reloadSettings,
+    reloadSettings: () => reload(false),
+    resetSettings,
     saveModel,
     savePrompt: () => writeText("prompt", false),
     saveTheme,
@@ -437,7 +451,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     setShowToken: (showToken: boolean) => update({ showToken }),
     setToken: (token: string) => {
       if (readyAuth()) {
-        update({ connection: IDLE_CONNECTION, token });
+        update({ connection: IDLE_CONNECTION, token, tokenDirty: true });
       }
     },
     settingsStatus: getSettingsStatus(state),

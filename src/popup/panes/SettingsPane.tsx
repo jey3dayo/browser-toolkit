@@ -11,7 +11,9 @@ import { SettingsPromptSection } from "@/popup/panes/settings/SettingsPromptSect
 import { SettingsProviderSection } from "@/popup/panes/settings/SettingsProviderSection";
 import { SettingsThemeSection } from "@/popup/panes/settings/SettingsThemeSection";
 import { SettingsTokenSection } from "@/popup/panes/settings/SettingsTokenSection";
+import { SettingsTransferSection } from "@/popup/panes/settings/SettingsTransferSection";
 import { useSettingsState } from "@/popup/panes/settings/useSettingsState";
+import { useSettingsTransfer } from "@/popup/panes/settings/useSettingsTransfer";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { PROVIDER_CONFIGS } from "@/schemas/provider";
 
@@ -37,6 +39,14 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
     reloadSettings,
     settingsStatus,
   } = state;
+  const transfer = useSettingsTransfer({
+    notify: props.notify,
+    onImported: state.resetSettings,
+    // 編集中の値は残したまま、途中で届いた変更通知による不一致表示を解消する
+    onImportFailed: state.reloadAfterFailedImport,
+    runtime: props.runtime,
+  });
+  const importing = transfer.state.phase === "importing";
 
   useEffect(() => {
     pendingFocus.current = tokenFocusRequest ? "auth" : null;
@@ -108,7 +118,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
 
       <SettingsProviderSection
         changeProvider={state.changeProvider}
-        disabled={state.providerSelectionDisabled}
+        disabled={importing || state.providerSelectionDisabled}
         failure={state.providerFailure}
         groupRef={providerGroupRef}
         modelReloadRequired={modelReloadRequired}
@@ -116,7 +126,10 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
         providerMismatch={state.providerMismatch}
         reloadButtonRef={reloadButtonRef}
         reloadDisabled={
-          settingsBusy || state.modelSaving || state.settingsWritePending
+          importing ||
+          settingsBusy ||
+          state.modelSaving ||
+          state.settingsWritePending
         }
         reloadSettings={handleReload}
         reloading={state.reloadingSettings}
@@ -129,19 +142,19 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           actionRef={setAccountAction}
           busy={settingsBusy}
           connection={state.connection}
-          disabled={state.aiControlsDisabled}
+          disabled={importing || state.aiControlsDisabled}
           notify={props.notify}
           onAuthChange={state.discardConnection}
           runtime={props.runtime}
           testConnection={state.testToken}
-          testDisabled={state.testDisabled}
+          testDisabled={importing || state.testDisabled}
         />
       ) : (
         <SettingsTokenSection
           busy={settingsBusy}
           clearToken={state.clearToken}
           connection={state.connection}
-          disabled={state.aiControlsDisabled}
+          disabled={importing || state.aiControlsDisabled}
           provider={authProvider}
           providerConfigs={PROVIDER_CONFIGS}
           providerKnown={!(state.settingsUnavailable || settingsBusy)}
@@ -150,18 +163,18 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
           setToken={state.setToken}
           showToken={state.showToken}
           testToken={state.testToken}
-          testDisabled={state.testDisabled}
+          testDisabled={importing || state.testDisabled}
           token={state.token}
           tokenInputId={state.tokenInputId}
           tokenInputRef={tokenInputRef}
-          writeDisabled={state.providerMismatch}
+          writeDisabled={importing || state.providerMismatch}
           writePending={state.tokenWritePending}
         />
       )}
 
       <SettingsModelSection
         busy={settingsBusy}
-        disabled={state.aiControlsDisabled}
+        disabled={importing || state.aiControlsDisabled}
         locked={modelReloadRequired}
         model={state.model}
         provider={state.provider}
@@ -174,7 +187,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       <SettingsPromptSection
         clearPrompt={state.clearPrompt}
         customPrompt={state.customPrompt}
-        disabled={state.settingsUnavailable}
+        disabled={importing || state.settingsUnavailable}
         promptInputId={state.promptInputId}
         savePrompt={state.savePrompt}
         setCustomPrompt={state.setCustomPrompt}
@@ -182,9 +195,14 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
       />
 
       <SettingsThemeSection
-        disabled={state.settingsUnavailable}
+        disabled={importing || state.settingsUnavailable}
         saveTheme={state.saveTheme}
         theme={state.theme}
+      />
+
+      <SettingsTransferSection
+        hasUnsavedEdits={state.hasUnsavedEdits}
+        transfer={transfer}
       />
 
       <section className="settings-pane-card">

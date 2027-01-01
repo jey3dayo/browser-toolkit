@@ -114,6 +114,21 @@
   min-block-size: 3lh;
 }
 
+/* 空の status を残したまま、エラーを行頭にそろえる */
+.settings-transfer-status {
+  gap: 0;
+}
+
+.settings-transfer-status > [role="status"] {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+}
+
+.settings-transfer-counts {
+  white-space: pre-line;
+}
+
 .settings-provider-status .settings-operation-status {
   flex-direction: column;
   align-items: flex-start;

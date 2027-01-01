@@ -1,8 +1,10 @@
-import { Result } from "@praha/byethrow";
 import { useCallback, useState } from "react";
 import type { ContextAction, ContextActionKind } from "@/context_actions";
 import { t } from "@/i18n";
-import type { PopupRuntime } from "@/popup/runtime";
+import type {
+  MutateActions,
+  PersistActionsUpdate,
+} from "@/popup/panes/actions/useActions";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import type { Notifier } from "@/ui/toast";
 
@@ -22,15 +24,10 @@ function createActionId(): string {
 }
 
 export function useActionEditor(params: {
-  actions: ContextAction[];
   actionsById: Map<string, ContextAction>;
   setActions: (actions: ContextAction[]) => void;
-  persistActionsUpdate: (
-    nextActions: ContextAction[],
-    successMessage: string,
-    failureMessage: string
-  ) => Promise<void>;
-  runtime: PopupRuntime;
+  mutateActions: MutateActions;
+  persistActionsUpdate: PersistActionsUpdate;
   notify: Notifier;
 }): {
   editorId: string;
@@ -99,6 +96,7 @@ export function useActionEditor(params: {
       }
     }
 
+    const isNew = !editor.id;
     const nextId = editor.id || createActionId();
     const next: ContextAction = {
       id: nextId,
@@ -107,36 +105,41 @@ export function useActionEditor(params: {
       title,
     };
 
-    const nextActions = editor.id
-      ? params.actions.map((action) =>
-          action.id === editor.id ? next : action
-        )
-      : [...params.actions, next];
-
     setIsSaving(true);
     try {
-      const result = await params.runtime.storageSyncSet({
-        contextActions: nextActions,
+      await params.mutateActions((base) => {
+        const exists = base.some((action) => action.id === nextId);
+        // 取り込みなどで対象が消えていたら、保存できたことにしない
+        if (!(exists || isNew)) {
+          params.notify.error(t("actions.errors.saveFailed"));
+          return null;
+        }
+        const nextActions = exists
+          ? base.map((action) => (action.id === nextId ? next : action))
+          : [...base, next];
+        return {
+          applyNext: () => {},
+          next: nextActions,
+          onFailure: () => {
+            params.notify.error(t("actions.errors.saveFailed"));
+          },
+          onSuccess: () => {
+            params.setActions(nextActions);
+            setEditor((current) =>
+              current === editor ? { ...current, id: nextId } : current
+            );
+            params.notify.success(t("actions.success.saved"));
+          },
+        };
       });
-      if (Result.isFailure(result)) {
-        params.notify.error(t("actions.errors.saveFailed"));
-        return;
-      }
-
-      params.setActions(nextActions);
-      setEditor((current) =>
-        current === editor ? { ...current, id: nextId } : current
-      );
-      params.notify.success(t("actions.success.saved"));
     } finally {
       setIsSaving(false);
     }
   }, [
     editor,
     isSaving,
-    params.actions,
+    params.mutateActions,
     params.notify,
-    params.runtime,
     params.setActions,
   ]);
 
@@ -145,15 +148,12 @@ export function useActionEditor(params: {
       return;
     }
 
-    const nextActions = params.actions.filter(
-      (action) => action.id !== editor.id
-    );
     await params.persistActionsUpdate(
-      nextActions,
+      (base) => base.filter((action) => action.id !== editor.id),
       t("actions.success.deleted"),
       t("actions.errors.deleteFailed")
     );
-  }, [editor.id, params.actions, params.persistActionsUpdate]);
+  }, [editor.id, params.persistActionsUpdate]);
 
   return {
     deleteEditor,
