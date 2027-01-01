@@ -1,10 +1,13 @@
 import { Result } from "@praha/byethrow";
 import { useState } from "react";
-import type { DomainPatternConfig } from "@/domain-pattern-configs";
+import {
+  type DomainPatternConfig,
+  normalizeDomainPatternConfigs,
+} from "@/domain-pattern-configs";
 import { t } from "@/i18n";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import type { EnableTableSortMessage } from "@/popup/runtime";
-import { persistWithRollback } from "@/popup/utils/persist";
+import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
 
 export type UseDomainPatternsResult = {
   patterns: DomainPatternConfig[];
@@ -17,6 +20,8 @@ export type UseDomainPatternsResult = {
   addPattern: () => Promise<void>;
   removePattern: (pattern: string) => Promise<void>;
 };
+
+export const MAX_LISTED_PATTERNS = 200;
 
 export function useDomainPatterns(
   props: PopupPaneBaseProps
@@ -54,94 +59,108 @@ export function useDomainPatterns(
     props.notify.success(t("tablePane.success.enabled"));
   };
 
-  const togglePatternRowFilter = async (
-    pattern: string,
-    checked: boolean
-  ): Promise<void> => {
-    const next = patterns.map((config) =>
-      config.pattern === pattern
-        ? { ...config, enableRowFilter: checked }
-        : config
-    );
-    await persistWithRollback({
-      applyNext: () => {
-        setPatterns(next);
-      },
-      onFailure: () => {
-        props.notify.error(t("tablePane.errors.saveFailed"));
-      },
-      persist: () =>
-        props.runtime.storageSyncSet({ domainPatternConfigs: next }),
-      rollback: () => {
-        setPatterns(patterns);
-      },
-    });
+  const showPatterns = (next: DomainPatternConfig[]): void => {
+    setPatterns(next.slice(0, MAX_LISTED_PATTERNS));
   };
 
-  const parsePatternInput = (): string | null => {
+  const runPatternMutation = createVerifiedMutationRunner<
+    DomainPatternConfig[]
+  >({
+    applyRollback: showPatterns,
+    getCurrent: () => patterns,
+    isPersisted: (stored, next) => {
+      const expected = normalizeDomainPatternConfigs({
+        domainPatternConfigs: next,
+      });
+      return (
+        Result.isSuccess(expected) &&
+        JSON.stringify(stored) === JSON.stringify(expected.value)
+      );
+    },
+    lockName: "domainPatternConfigs",
+    readLatest: async () => {
+      const data = await props.runtime.storageSyncGet(["domainPatternConfigs"]);
+      if (Result.isFailure(data)) {
+        return null;
+      }
+      const configs = normalizeDomainPatternConfigs(data.value);
+      return Result.isSuccess(configs) ? configs.value : null;
+    },
+    save: (next) =>
+      props.runtime.storageSyncSet({ domainPatternConfigs: next }),
+  });
+
+  const togglePatternRowFilter = (
+    pattern: string,
+    checked: boolean
+  ): Promise<void> =>
+    runPatternMutation((base) => {
+      const next = base.map((config) =>
+        config.pattern === pattern
+          ? { ...config, enableRowFilter: checked }
+          : config
+      );
+      return {
+        applyNext: () => {
+          showPatterns(next);
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("tablePane.errors.saveFailed"));
+        },
+      };
+    });
+
+  const addPattern = async (): Promise<void> => {
     const raw = patternInput.trim();
     if (!raw) {
       setAddError(t("tablePane.errors.patternRequired"));
-      return null;
-    }
-    return raw;
-  };
-
-  const buildNextPatterns = (pattern: string): DomainPatternConfig[] | null => {
-    if (patterns.some((config) => config.pattern === pattern)) {
-      setAddError(t("tablePane.info.duplicate"));
-      return null;
-    }
-    return [...patterns, { enableRowFilter: false, pattern }];
-  };
-
-  const addPattern = async (): Promise<void> => {
-    const raw = parsePatternInput();
-    if (!raw) {
       return;
     }
-    const next = buildNextPatterns(raw);
-    if (!next) {
-      return;
-    }
-    await persistWithRollback({
-      applyNext: () => {
-        setPatterns(next);
-        setPatternInput("");
-      },
-      onFailure: () => {
-        props.notify.error(t("tablePane.errors.addFailed"));
-      },
-      onSuccess: () => {
-        props.notify.success(t("tablePane.success.added"));
-      },
-      persist: () =>
-        props.runtime.storageSyncSet({ domainPatternConfigs: next }),
-      rollback: () => {
-        setPatterns(patterns);
-      },
+
+    let submitted = false;
+    await runPatternMutation((base) => {
+      const exists = base.some((config) => config.pattern === raw);
+      if (exists && !submitted) {
+        setAddError(t("tablePane.info.duplicate"));
+        return null;
+      }
+      submitted = true;
+      const next = exists
+        ? base
+        : [...base, { enableRowFilter: false, pattern: raw }];
+      return {
+        applyNext: () => {
+          showPatterns(next);
+          setPatternInput("");
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("tablePane.errors.addFailed"));
+        },
+        onSuccess: () => {
+          props.notify.success(t("tablePane.success.added"));
+        },
+      };
     });
   };
 
-  const removePattern = async (pattern: string): Promise<void> => {
-    const next = patterns.filter((config) => config.pattern !== pattern);
-    await persistWithRollback({
-      applyNext: () => {
-        setPatterns(next);
-      },
-      onFailure: () => {
-        props.notify.error(t("tablePane.errors.deleteFailed"));
-      },
-      onSuccess: () => {
-        props.notify.success(t("tablePane.success.deleted"));
-      },
-      persist: () =>
-        props.runtime.storageSyncSet({ domainPatternConfigs: next }),
-      rollback: () => {
-        setPatterns(patterns);
-      },
+  const removePattern = (pattern: string): Promise<void> =>
+    runPatternMutation((base) => {
+      const next = base.filter((config) => config.pattern !== pattern);
+      return {
+        applyNext: () => {
+          showPatterns(next);
+        },
+        next,
+        onFailure: () => {
+          props.notify.error(t("tablePane.errors.deleteFailed"));
+        },
+        onSuccess: () => {
+          props.notify.success(t("tablePane.success.deleted"));
+        },
+      };
     });
-  };
 
   return {
     addError,

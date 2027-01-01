@@ -1,8 +1,9 @@
 import { Result } from "@praha/byethrow";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
-import { persistWithRollback } from "@/popup/utils/persist";
+import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import { watchSyncSettings } from "@/popup/utils/watch_sync_settings";
 import type { CalendarRegistrationTarget } from "@/shared_types";
 import type { Notifier } from "@/ui/toast";
 import {
@@ -29,62 +30,61 @@ export function useCalendarTargets(params: {
   const hasGoogle = targets.includes("google");
   const hasIcs = targets.includes("ics");
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const data = await runtime.storageSyncGet(["calendarTargets"]);
-      if (Result.isFailure(data)) {
-        return;
-      }
-      if (cancelled) {
-        return;
-      }
-      const next = resolveCalendarTargets(data.value.calendarTargets);
-      setTargets(next);
-    })().catch(async (error) => {
-      try {
-        await debugLog(
-          "CalendarPane.useEffect[runtime]",
-          "failed",
-          { error: formatErrorLog("", {}, error) },
-          "error"
-        );
-      } catch {}
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [runtime]);
+  useEffect(
+    () =>
+      watchSyncSettings(runtime, ["calendarTargets"], {
+        apply: (data) =>
+          setTargets(resolveCalendarTargets(data.calendarTargets)),
+        reportError: async (error) => {
+          try {
+            await debugLog(
+              "CalendarPane.useEffect[runtime]",
+              "failed",
+              { error: formatErrorLog("", {}, error) },
+              "error"
+            );
+          } catch {}
+        },
+      }).stop,
+    [runtime]
+  );
 
-  const saveTargets = useCallback(
-    async (next: CalendarRegistrationTarget[]): Promise<void> => {
-      await persistWithRollback({
+  const runTargetMutation = createVerifiedMutationRunner<
+    CalendarRegistrationTarget[]
+  >({
+    applyRollback: setTargets,
+    getCurrent: () => targets,
+    isPersisted: (stored, next) =>
+      JSON.stringify(stored) === JSON.stringify(resolveCalendarTargets(next)),
+    lockName: "calendarTargets",
+    readLatest: async () => {
+      const data = await runtime.storageSyncGet(["calendarTargets"]);
+      return Result.isFailure(data)
+        ? null
+        : resolveCalendarTargets(data.value.calendarTargets);
+    },
+    save: (next) => runtime.storageSyncSet({ calendarTargets: next }),
+  });
+
+  const toggleTarget = (target: CalendarRegistrationTarget): void => {
+    // オン・オフは画面の表示で決め、最新の一覧にはその結果だけを反映する
+    const include = !targets.includes(target);
+    runTargetMutation((base) => {
+      const others = base.filter((item) => item !== target);
+      const next = include ? [...others, target] : others;
+      return {
         applyNext: () => {
           setTargets(next);
         },
+        next,
         onFailure: () => {
           notify.error(t("calendarPane.errors.saveFailed"));
         },
         onSuccess: () => {
           notify.success(t("calendarPane.success.saved"));
         },
-        persist: () =>
-          runtime.storageSyncSet({
-            calendarTargets: next,
-          }),
-        rollback: () => {
-          setTargets(targets);
-        },
-      });
-    },
-    [notify, runtime, targets]
-  );
-
-  const toggleTarget = (target: CalendarRegistrationTarget): void => {
-    const next = targets.includes(target)
-      ? targets.filter((item) => item !== target)
-      : [...targets, target];
-    saveTargets(next).catch(() => {});
+      };
+    }).catch(() => {});
   };
 
   return { hasGoogle, hasIcs, targets, toggleTarget };

@@ -7,8 +7,18 @@ import {
 import { t } from "@/i18n";
 import { type ListLoadState, useSyncList } from "@/popup/panes/SyncListPane";
 import type { PopupRuntime } from "@/popup/runtime";
-import { persistWithRollback } from "@/popup/utils/persist";
+import type { PreparedMutation } from "@/popup/utils/verified_mutation";
 import type { Notifier } from "@/ui/toast";
+
+export type MutateActions = (
+  prepare: (base: ContextAction[]) => PreparedMutation<ContextAction[]> | null
+) => Promise<void>;
+
+export type PersistActionsUpdate = (
+  update: (base: ContextAction[]) => ContextAction[],
+  successMessage: string,
+  failureMessage: string
+) => Promise<void>;
 
 export function useActions(params: {
   runtime: PopupRuntime;
@@ -19,22 +29,26 @@ export function useActions(params: {
   actions: ContextAction[];
   actionsById: Map<string, ContextAction>;
   setActions: (actions: ContextAction[]) => void;
-  persistActionsUpdate: (
-    nextActions: ContextAction[],
-    successMessage: string,
-    failureMessage: string
-  ) => Promise<void>;
+  mutateActions: MutateActions;
+  persistActionsUpdate: PersistActionsUpdate;
   resetActions: () => Promise<void>;
 } {
+  const saveActions = useCallback(
+    (nextActions: ContextAction[]) =>
+      params.runtime.storageSyncSet({ contextActions: nextActions }),
+    [params.runtime]
+  );
   const {
     items: actions,
     setItems: setActions,
     loadState,
+    mutate: mutateActions,
   } = useSyncList(
     params.runtime,
     "contextActions",
     DEFAULT_CONTEXT_ACTIONS,
-    normalizeContextActions
+    normalizeContextActions,
+    saveActions
   );
 
   const actionsById = useMemo(
@@ -42,48 +56,40 @@ export function useActions(params: {
     [actions]
   );
 
-  const persistActionsUpdate = useCallback(
-    async (
-      nextActions: ContextAction[],
-      successMessage: string,
-      failureMessage: string
-    ): Promise<void> => {
-      const previous = actions;
-      await persistWithRollback({
+  const persistActionsUpdate: PersistActionsUpdate = (
+    update,
+    successMessage,
+    failureMessage
+  ) =>
+    mutateActions((base) => {
+      const next = update(base);
+      return {
         applyNext: () => {
-          setActions(nextActions);
+          setActions(next);
           params.onEditorReset?.();
         },
+        next,
         onFailure: () => {
           params.notify.error(failureMessage);
         },
         onSuccess: () => {
           params.notify.success(successMessage);
         },
-        persist: () =>
-          params.runtime.storageSyncSet({
-            contextActions: nextActions,
-          }),
-        rollback: () => {
-          setActions(previous);
-        },
-      });
-    },
-    [actions, params.notify, params.onEditorReset, params.runtime, setActions]
-  );
+      };
+    });
 
-  const resetActions = useCallback(async (): Promise<void> => {
-    await persistActionsUpdate(
-      DEFAULT_CONTEXT_ACTIONS,
+  const resetActions = (): Promise<void> =>
+    persistActionsUpdate(
+      () => DEFAULT_CONTEXT_ACTIONS,
       t("actions.success.reset"),
       t("actions.errors.resetFailed")
     );
-  }, [persistActionsUpdate]);
 
   return {
     actions,
     actionsById,
     loadState,
+    mutateActions,
     persistActionsUpdate,
     resetActions,
     setActions,

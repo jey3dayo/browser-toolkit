@@ -11,6 +11,11 @@ import { PaneCard } from "@/components/shared/Layout";
 import { Hint } from "@/components/shared/Typography";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
+import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import {
+  type SyncSettingsWatcher,
+  watchSyncSettings,
+} from "@/popup/utils/watch_sync_settings";
 
 export type ListLoadState = "loading" | "ready" | { retry: () => void };
 
@@ -18,43 +23,54 @@ export function useSyncList<T>(
   runtime: PopupRuntime,
   key: "contextActions" | "searchEngines",
   defaults: T[],
-  normalize: (value: unknown) => T[]
+  normalize: (value: unknown) => T[],
+  save: (next: T[]) => Promise<Result.Result<void, string>>
 ) {
   const [items, setItems] = useState<T[] | "loading" | "failed">("loading");
-  const loading = items === "loading";
+  const watcher = useRef<SyncSettingsWatcher | null>(null);
+  const decode = useCallback(
+    (stored: unknown): T[] =>
+      stored === undefined ? defaults : normalize(stored),
+    [defaults, normalize]
+  );
 
   useEffect(() => {
-    if (!loading) {
-      return;
-    }
-    let cancelled = false;
-    const load = async () => {
-      const data = await runtime.storageSyncGet([key]);
-      if (cancelled) {
-        return;
-      }
-      if (Result.isFailure(data)) {
-        setItems("failed");
-        return;
-      }
-      const stored = data.value[key];
-      setItems(stored === undefined ? defaults : normalize(stored));
-    };
-    load().catch(() => {
-      if (!cancelled) {
-        setItems("failed");
-      }
+    const current = watchSyncSettings(runtime, [key], {
+      apply: (data) => setItems(decode(data[key])),
+      fail: () => setItems("failed"),
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [runtime, key, defaults, normalize, loading]);
+    watcher.current = current;
+    return current.stop;
+  }, [runtime, key, decode]);
 
-  let loadState: ListLoadState = loading ? "loading" : "ready";
+  const list = Array.isArray(items) ? items : [];
+  let loadState: ListLoadState = items === "loading" ? "loading" : "ready";
   if (items === "failed") {
-    loadState = { retry: () => setItems("loading") };
+    loadState = {
+      retry: () => {
+        setItems("loading");
+        watcher.current?.reload();
+      },
+    };
   }
-  return { items: Array.isArray(items) ? items : [], loadState, setItems };
+
+  const mutate = createVerifiedMutationRunner<T[]>({
+    applyRollback: (previous) => {
+      setItems(previous);
+      watcher.current?.reload();
+    },
+    getCurrent: () => list,
+    isPersisted: (stored, next) =>
+      JSON.stringify(stored) === JSON.stringify(normalize(next)),
+    lockName: key,
+    readLatest: async () => {
+      const data = await runtime.storageSyncGet([key]);
+      return Result.isFailure(data) ? null : decode(data.value[key]);
+    },
+    save,
+  });
+
+  return { items: list, loadState, mutate, setItems };
 }
 
 export function SyncListPane({

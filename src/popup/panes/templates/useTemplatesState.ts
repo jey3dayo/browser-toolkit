@@ -2,9 +2,10 @@ import { Result } from "@praha/byethrow";
 import { useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
+import { applyOrder } from "@/popup/utils/reorder";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
-import { addSyncSettingsListener } from "@/storage/sync_fallback";
+import { watchSyncSettings } from "@/popup/utils/watch_sync_settings";
 import {
   DEFAULT_TEXT_TEMPLATES,
   generateTemplateId,
@@ -48,39 +49,7 @@ export function useTemplatesState(params: {
   };
 
   useEffect(() => {
-    let cancelled = false;
-
-    // 読み取りが追い越されても、後から始めた読み取りの結果を残す
-    let startedReads = 0;
-    let appliedRead = 0;
-
-    const readStored = async (): Promise<TextTemplate[] | null> => {
-      startedReads += 1;
-      const read = startedReads;
-      const data = await runtime.storageSyncGet(["textTemplates"]);
-      if (cancelled || read < appliedRead || Result.isFailure(data)) {
-        return null;
-      }
-      appliedRead = read;
-      const existing = data.value.textTemplates;
-      return Array.isArray(existing) ? existing : DEFAULT_TEXT_TEMPLATES;
-    };
-
-    const loadTemplates = async (): Promise<void> => {
-      const loaded = await readStored();
-      if (loaded) {
-        setTemplates(loaded);
-      } else if (!cancelled && appliedRead === 0) {
-        setTemplates(DEFAULT_TEXT_TEMPLATES);
-      }
-    };
-
-    const reloadTemplates = async (): Promise<void> => {
-      const latest = await readStored();
-      if (latest && draftRef.current === null) {
-        setTemplates(latest);
-      }
-    };
+    let loaded = false;
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
       try {
@@ -93,16 +62,19 @@ export function useTemplatesState(params: {
       } catch {}
     };
 
-    loadTemplates().catch(reportLoadFailure);
-
-    const stopListening = addSyncSettingsListener(["textTemplates"], () => {
-      reloadTemplates().catch(reportLoadFailure);
-    });
-
-    return () => {
-      cancelled = true;
-      stopListening();
-    };
+    return watchSyncSettings(runtime, ["textTemplates"], {
+      apply: ({ textTemplates }) => {
+        if (loaded && draftRef.current !== null) {
+          return;
+        }
+        loaded = true;
+        setTemplates(
+          Array.isArray(textTemplates) ? textTemplates : DEFAULT_TEXT_TEMPLATES
+        );
+      },
+      fail: () => setTemplates(DEFAULT_TEXT_TEMPLATES),
+      reportError: reportLoadFailure,
+    }).stop;
   }, [runtime]);
 
   const readLatestTemplates = async (): Promise<TextTemplate[] | null> => {
@@ -297,25 +269,7 @@ export function useTemplatesState(params: {
 
   const handleReorder = (reorderedTemplates: TextTemplate[]) =>
     runTemplateMutation((base) => {
-      const byId = new Map(base.map((template) => [template.id, template]));
-      const consumed = new Set<string>();
-      const next: TextTemplate[] = [];
-      for (const template of reorderedTemplates) {
-        if (consumed.has(template.id)) {
-          continue;
-        }
-        const latest = byId.get(template.id);
-        if (!latest) {
-          continue;
-        }
-        consumed.add(template.id);
-        next.push(latest);
-      }
-      for (const template of base) {
-        if (!consumed.has(template.id)) {
-          next.push(template);
-        }
-      }
+      const next = applyOrder(base, reorderedTemplates);
       return {
         applyNext: () => {
           setTemplates(next);

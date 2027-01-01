@@ -2,8 +2,10 @@ import { Result } from "@praha/byethrow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@/i18n";
 import type { PopupPaneBaseProps } from "@/popup/panes/types";
+import { applyOrder } from "@/popup/utils/reorder";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import { watchSyncSettings } from "@/popup/utils/watch_sync_settings";
 import {
   DEFAULT_SEARCH_ENGINE_GROUPS,
   generateGroupId,
@@ -16,7 +18,6 @@ import {
   DEFAULT_SEARCH_ENGINES,
   normalizeSearchEngines,
 } from "@/search_engines";
-import { addSyncSettingsListener } from "@/storage/sync_fallback";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 
@@ -53,6 +54,12 @@ function resolveGroups(raw: unknown): SearchEngineGroup[] {
     : normalizeSearchEngineGroups(raw);
 }
 
+function resolveEngines(raw: unknown): SearchEngine[] {
+  return raw === undefined
+    ? DEFAULT_SEARCH_ENGINES
+    : normalizeSearchEngines(raw);
+}
+
 export function useSearchGroupsState(
   props: PopupPaneBaseProps
 ): SearchGroupsState {
@@ -79,64 +86,11 @@ export function useSearchGroupsState(
     setNewGroupNameError(null);
   };
 
+  // 追加するグループには、保存の直前に読んだ検索エンジンを使う
+  const latestEnginesRef = useRef<SearchEngine[]>([]);
+
   useEffect(() => {
-    let cancelled = false;
-
-    // 読み取りが追い越されても、後から始めた読み取りの結果を残す
-    let startedReads = 0;
-    let appliedRead = 0;
-    const startRead = (): number => {
-      startedReads += 1;
-      return startedReads;
-    };
-    const claimRead = (read: number): boolean => {
-      if (cancelled || read < appliedRead) {
-        return false;
-      }
-      appliedRead = read;
-      return true;
-    };
-
-    const loadGroups = async (): Promise<void> => {
-      const read = startRead();
-      const data = await props.runtime.storageSyncGet([
-        "searchEngineGroups",
-        "searchEngines",
-      ]);
-      if (cancelled) {
-        return;
-      }
-
-      if (Result.isFailure(data)) {
-        if (appliedRead === 0) {
-          setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
-        }
-        setEngines(DEFAULT_SEARCH_ENGINES);
-        return;
-      }
-
-      const { searchEngineGroups, searchEngines } = data.value;
-      if (claimRead(read)) {
-        setGroups(resolveGroups(searchEngineGroups));
-      }
-      setEngines(
-        searchEngines === undefined
-          ? DEFAULT_SEARCH_ENGINES
-          : normalizeSearchEngines(searchEngines)
-      );
-    };
-
-    const reloadGroups = async (): Promise<void> => {
-      const read = startRead();
-      const data = await props.runtime.storageSyncGet(["searchEngineGroups"]);
-      if (
-        Result.isSuccess(data) &&
-        claimRead(read) &&
-        editingNameGroupIdRef.current === null
-      ) {
-        setGroups(resolveGroups(data.value.searchEngineGroups));
-      }
-    };
+    let loaded = false;
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
       try {
@@ -149,26 +103,37 @@ export function useSearchGroupsState(
       } catch {}
     };
 
-    loadGroups().catch(reportLoadFailure);
-
-    const stopListening = addSyncSettingsListener(
-      ["searchEngineGroups"],
-      () => {
-        reloadGroups().catch(reportLoadFailure);
+    return watchSyncSettings(
+      props.runtime,
+      ["searchEngineGroups", "searchEngines"],
+      {
+        apply: ({ searchEngineGroups, searchEngines }) => {
+          setEngines(resolveEngines(searchEngines));
+          if (loaded && editingNameGroupIdRef.current !== null) {
+            return;
+          }
+          loaded = true;
+          setGroups(resolveGroups(searchEngineGroups));
+        },
+        fail: () => {
+          setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
+          setEngines(DEFAULT_SEARCH_ENGINES);
+        },
+        reportError: reportLoadFailure,
       }
-    );
-
-    return () => {
-      cancelled = true;
-      stopListening();
-    };
+    ).stop;
   }, [props.runtime]);
 
   const readLatestGroups = async (): Promise<SearchEngineGroup[] | null> => {
-    const data = await props.runtime.storageSyncGet(["searchEngineGroups"]);
+    const data = await props.runtime.storageSyncGet([
+      "searchEngineGroups",
+      "searchEngines",
+    ]);
     if (Result.isFailure(data)) {
+      latestEnginesRef.current = engines;
       return null;
     }
+    latestEnginesRef.current = resolveEngines(data.value.searchEngines);
     return resolveGroups(data.value.searchEngineGroups);
   };
 
@@ -321,9 +286,15 @@ export function useSearchGroupsState(
         return null;
       }
 
+      const [firstEngine] = latestEnginesRef.current;
+      if (!firstEngine) {
+        props.notify.error(t("searchGroups.errors.enginesNotLoaded"));
+        return null;
+      }
+
       const newGroup: SearchEngineGroup = {
         enabled: true,
-        engineIds: [engines[0].id],
+        engineIds: [firstEngine.id],
         id: generateGroupId(name),
         name,
       };
@@ -384,25 +355,7 @@ export function useSearchGroupsState(
 
   const handleReorder = (reorderedGroups: SearchEngineGroup[]) =>
     runGroupMutation((base) => {
-      const byId = new Map(base.map((group) => [group.id, group]));
-      const consumed = new Set<string>();
-      const next: SearchEngineGroup[] = [];
-      for (const group of reorderedGroups) {
-        if (consumed.has(group.id)) {
-          continue;
-        }
-        const latest = byId.get(group.id);
-        if (!latest) {
-          continue;
-        }
-        consumed.add(group.id);
-        next.push(latest);
-      }
-      for (const group of base) {
-        if (!consumed.has(group.id)) {
-          next.push(group);
-        }
-      }
+      const next = applyOrder(base, reorderedGroups);
       return {
         applyNext: () => {
           setGroups(next);

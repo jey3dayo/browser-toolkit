@@ -56,20 +56,24 @@ async function setupTablePane(
     "pocket.shonenmagazine.com/title/*",
   ];
 
+  const syncStore: Record<string, unknown> = {
+    domainPatternConfigs: options.domainPatternConfigs ?? [
+      { enableRowFilter: false, pattern: "example.com/foo*" },
+    ],
+    focusOverridePatterns: focusPatterns,
+  };
   chromeStub.storage.sync.get.mockImplementation(
     (keys: string[], callback: (items: unknown) => void) => {
       chromeStub.runtime.lastError = null;
       const keyList = Array.isArray(keys) ? keys : [String(keys)];
-      const items: Record<string, unknown> = {};
-      if (keyList.includes("domainPatternConfigs")) {
-        items.domainPatternConfigs = options.domainPatternConfigs ?? [
-          { enableRowFilter: false, pattern: "example.com/foo*" },
-        ];
-      }
-      if (keyList.includes("focusOverridePatterns")) {
-        items.focusOverridePatterns = focusPatterns;
-      }
-      callback(items);
+      callback(Object.fromEntries(keyList.map((key) => [key, syncStore[key]])));
+    }
+  );
+  chromeStub.storage.sync.set.mockImplementation(
+    (items: Record<string, unknown>, callback: () => void) => {
+      chromeStub.runtime.lastError = null;
+      Object.assign(syncStore, items);
+      callback();
     }
   );
 
