@@ -1,5 +1,7 @@
 # TablePane Layout Refactor Design
 
+> **ARCHIVED**: この文書は過去の設計・検討の記録です。現行の規則は [docs/architecture.md](../../architecture.md) を正本とします（UI の視覚ルールは [DESIGN.md](../../../DESIGN.md)）。
+
 - Date: 2026-04-02
 - Target: `src/popup/panes/TablePane.tsx`
 - Status: Approved in conversation
