@@ -82,7 +82,23 @@ export function useSearchGroupsState(
   useEffect(() => {
     let cancelled = false;
 
+    // 読み取りが追い越されても、後から始めた読み取りの結果を残す
+    let startedReads = 0;
+    let appliedRead = 0;
+    const startRead = (): number => {
+      startedReads += 1;
+      return startedReads;
+    };
+    const claimRead = (read: number): boolean => {
+      if (cancelled || read < appliedRead) {
+        return false;
+      }
+      appliedRead = read;
+      return true;
+    };
+
     const loadGroups = async (): Promise<void> => {
+      const read = startRead();
       const data = await props.runtime.storageSyncGet([
         "searchEngineGroups",
         "searchEngines",
@@ -92,18 +108,34 @@ export function useSearchGroupsState(
       }
 
       if (Result.isFailure(data)) {
-        setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
+        if (appliedRead === 0) {
+          setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
+        }
         setEngines(DEFAULT_SEARCH_ENGINES);
         return;
       }
 
       const { searchEngineGroups, searchEngines } = data.value;
-      setGroups(resolveGroups(searchEngineGroups));
+      if (claimRead(read)) {
+        setGroups(resolveGroups(searchEngineGroups));
+      }
       setEngines(
         searchEngines === undefined
           ? DEFAULT_SEARCH_ENGINES
           : normalizeSearchEngines(searchEngines)
       );
+    };
+
+    const reloadGroups = async (): Promise<void> => {
+      const read = startRead();
+      const data = await props.runtime.storageSyncGet(["searchEngineGroups"]);
+      if (
+        Result.isSuccess(data) &&
+        claimRead(read) &&
+        editingNameGroupIdRef.current === null
+      ) {
+        setGroups(resolveGroups(data.value.searchEngineGroups));
+      }
     };
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
@@ -121,12 +153,8 @@ export function useSearchGroupsState(
 
     const stopListening = addSyncSettingsListener(
       ["searchEngineGroups"],
-      (changes) => {
-        const raw = changes.searchEngineGroups?.newValue;
-        if (!Array.isArray(raw) || editingNameGroupIdRef.current !== null) {
-          return;
-        }
-        setGroups(normalizeSearchEngineGroups(raw));
+      () => {
+        reloadGroups().catch(reportLoadFailure);
       }
     );
 

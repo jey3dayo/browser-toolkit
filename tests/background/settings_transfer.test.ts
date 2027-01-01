@@ -210,7 +210,7 @@ describe("exportSettings", () => {
 
     const result = await exportSettings();
 
-    expect(Result.isFailure(result)).toBe(true);
+    expect(Result.isFailure(result) && result.error).toBe("invalidData");
   });
 
   it("壊れた Notion 保存先は黙って落とさず失敗する", async () => {
@@ -218,7 +218,7 @@ describe("exportSettings", () => {
 
     const result = await exportSettings();
 
-    expect(Result.isFailure(result)).toBe(true);
+    expect(Result.isFailure(result) && result.error).toBe("invalidData");
   });
 });
 
@@ -341,6 +341,26 @@ describe("importSettings", () => {
       before.local;
     expect(local).toEqual(previousLocal);
     expect(revision).toBeGreaterThanOrEqual(previous as number);
+  });
+
+  it("戻すときも、取り込み中に退避された対象外キーのマーカーは残す", async () => {
+    seedPreviousDevice();
+    let failed = false;
+    storage.control.shouldFail = ({ area, op }) => {
+      if (failed || area !== "sync" || op !== "remove") {
+        return false;
+      }
+      failed = true;
+      storage.seed("local", { [MARKER]: ["otherKey"], otherKey: "kept" });
+      return true;
+    };
+
+    expect(await importError(transferFile({ sync: {} }))).toBe("rolledBack");
+
+    expect(storage.dump().local).toMatchObject({
+      [MARKER]: ["otherKey"],
+      otherKey: "kept",
+    });
   });
 
   it("ルール保存後に戻すときも revision は巻き戻さない", async () => {

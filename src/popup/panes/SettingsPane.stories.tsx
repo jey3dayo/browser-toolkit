@@ -796,3 +796,25 @@ function exportFailureStory(theme: "light" | "dark"): Story {
 
 export const TransferExportFailureLight: Story = exportFailureStory("light");
 export const TransferExportFailureDark: Story = exportFailureStory("dark");
+
+const transferExportInvalidData: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  const { canvas, exportButton } = await transferControls(canvasElement);
+  await userEvent.click(exportButton);
+  await expect(await canvas.findByRole("alert")).toHaveTextContent(
+    "設定データに壊れた項目があるため書き出せませんでした。該当する設定を確認してください。"
+  );
+  await expect(exportButton).not.toHaveAttribute("aria-disabled");
+};
+
+function exportInvalidDataStory(theme: "light" | "dark"): Story {
+  return transferStory(theme, transferExportInvalidData, {
+    background: { exportSettings: () => Result.fail("invalidData") },
+  });
+}
+
+export const TransferExportInvalidDataLight: Story =
+  exportInvalidDataStory("light");
+export const TransferExportInvalidDataDark: Story =
+  exportInvalidDataStory("dark");

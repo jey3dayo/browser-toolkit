@@ -416,6 +416,52 @@ describe("context menu registry reconciliation", () => {
     expect(state.chrome.contextMenus.removeAll).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["退避されたキー", ["textTemplates"], "退避した文面"],
+    ["退避していないキー", [], "sync の文面"],
+  ])(
+    "refreshes menus from a local change of %s only when it is marked",
+    async (_name, marker, expected) => {
+      const template = (title: string) => ({
+        content: title,
+        hidden: false,
+        id: "template:wiring",
+        title,
+      });
+      state.syncValues.textTemplates = [template("sync の文面")];
+      await importBackgroundAndAwaitRecovery();
+      const localValues: Record<string, unknown> = {
+        __storage_fallback_keys__: marker,
+        textTemplates: [template("退避した文面")],
+      };
+      state.chrome.storage.local.get = vi.fn(
+        (keys: string[], callback: (items: unknown) => void) => {
+          callback(
+            Object.fromEntries(
+              keys
+                .filter((key) => key in localValues)
+                .map((key) => [key, localValues[key]])
+            )
+          );
+        }
+      );
+      const registry = await import("@/background/context_menu_registry");
+      const refresh = vi.spyOn(registry, "scheduleRefreshContextMenus");
+
+      for (const [listener] of state.chrome.storage.onChanged.addListener.mock
+        .calls) {
+        listener({ textTemplates: { newValue: [] } }, "local");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await refresh.mock.results[0]?.value;
+
+      expect(refresh).toHaveBeenCalledTimes(marker.length);
+      expect([...state.menus.values()].map(({ title }) => title)).toContain(
+        expected
+      );
+    }
+  );
+
   it.each(["missing", "empty"] as const)(
     "recovers a partial menu after background import with a %s snapshot",
     async (snapshotState) => {

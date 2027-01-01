@@ -40,44 +40,34 @@ export async function storageSyncGetEffective(
   return { ...syncItems, ...localItems };
 }
 
-function pickChanges(
-  changes: Changes,
-  keys: readonly string[],
-  accepts: (key: string, change: chrome.storage.StorageChange) => boolean
-): Changes {
-  return Object.fromEntries(
-    Object.entries(changes).filter(
-      ([key, change]) => keys.includes(key) && accepts(key, change)
-    )
-  );
-}
-
-// クォータ超過で local へ退避された sync 設定は、sync の onChanged では届かない
+// クォータ超過で local へ退避された sync 設定は、sync の onChanged では届かない。
+// 通知の値は実効値と一致しないことがあるため、キー名だけを渡して受け手に読み直させる
 export function addSyncSettingsListener(
   keys: readonly string[],
-  onChange: (changes: Changes) => void
+  onChange: (changedKeys: string[]) => void
 ): () => void {
   const onChanged = globalThis.chrome?.storage?.onChanged;
-  const notify = (changes: Changes): void => {
-    if (Object.keys(changes).length > 0) {
-      onChange(changes);
+  const notify = (changedKeys: string[]): void => {
+    if (changedKeys.length > 0) {
+      onChange(changedKeys);
     }
   };
   const listener = (changes: Changes, areaName: string): void => {
+    const watched = Object.keys(changes).filter((key) => keys.includes(key));
     if (areaName === "sync") {
-      notify(pickChanges(changes, keys, () => true));
+      notify(watched);
       return;
     }
-    if (areaName !== "local" || !keys.some((key) => key in changes)) {
+    if (areaName !== "local" || watched.length === 0) {
       return;
     }
     readFallbackKeys().then(
       (fallbackKeys) => {
         // 退避の解除で写しが消えた場合も、読み直しが必要
         notify(
-          pickChanges(changes, keys, (key, { newValue, oldValue }) =>
-            newValue === undefined
-              ? oldValue !== undefined
+          watched.filter((key) =>
+            changes[key].newValue === undefined
+              ? changes[key].oldValue !== undefined
               : fallbackKeys.has(key)
           )
         );

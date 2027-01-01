@@ -255,7 +255,7 @@ export type SettingsTransferFile = InferOutput<
 export type SettingsTransferParseError =
   "read" | "tooLarge" | "invalid" | "newer" | "migration";
 
-export type SettingsExportError = "exportFailed";
+export type SettingsExportError = "exportFailed" | "invalidData";
 
 export type SettingsImportError =
   SettingsTransferParseError | "rolledBack" | "restoreFailed" | "unknown";

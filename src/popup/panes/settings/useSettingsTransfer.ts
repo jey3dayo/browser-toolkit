@@ -10,6 +10,7 @@ import type { PopupPaneBaseProps } from "@/popup/panes/types";
 import { isResultType } from "@/schemas/result";
 import {
   SETTINGS_TRANSFER_MAX_BYTES,
+  type SettingsExportError,
   type SettingsImportError,
 } from "@/schemas/settings_transfer";
 import { DEFAULT_SEARCH_ENGINES } from "@/search_engines";
@@ -17,7 +18,7 @@ import { parseSettingsTransfer } from "@/storage/settings_transfer";
 import { DEFAULT_TEXT_TEMPLATES } from "@/text_templates";
 import { ignoreRejection } from "@/utils/ignore_rejection";
 
-const exportErrorSchema = picklist(["exportFailed"]);
+const exportErrorSchema = picklist(["exportFailed", "invalidData"]);
 const importErrorSchema = picklist([
   "read",
   "tooLarge",
@@ -52,7 +53,7 @@ type Params = PopupPaneBaseProps & {
 export type UseSettingsTransfer = ReturnType<typeof useSettingsTransfer>;
 
 const errorState = (
-  error: SettingsImportError | "exportFailed"
+  error: SettingsExportError | SettingsImportError
 ): SettingsTransferState => ({
   error: t(`settings.transfer.errors.${error}`),
   phase: "idle",

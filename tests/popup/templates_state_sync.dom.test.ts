@@ -12,7 +12,11 @@ import {
 import { useTemplatesState } from "@/popup/panes/templates/useTemplatesState";
 import type { PopupRuntime } from "@/popup/runtime";
 import { createPopupStorage } from "@/popup/runtime_storage";
-import { generateTemplateId, type TextTemplate } from "@/text_templates";
+import {
+  DEFAULT_TEXT_TEMPLATES,
+  generateTemplateId,
+  type TextTemplate,
+} from "@/text_templates";
 import { flush } from "../helpers/async";
 import { createPopupDom } from "../helpers/popupDom";
 import { createPopupStateHookMount } from "../helpers/popupStateHook";
@@ -20,6 +24,7 @@ import {
   type createNotifierStub,
   createSyncStorageStub,
 } from "../helpers/popupSyncStorageStub";
+import { installSettingsStorage } from "../helpers/settingsStorage";
 
 (
   globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -400,6 +405,106 @@ describe("popup templates state across two instances (onChanged rehydration)", (
     });
 
     expect(output.current?.templates).toEqual(initial);
+    await unmountHook({ dom, root });
+  });
+});
+
+describe("popup templates state with a fallback copy in local storage", () => {
+  let dom: JSDOM;
+
+  beforeEach(() => {
+    vi.resetModules();
+    dom = createPopupDom("chrome-extension://test/popup.html#pane-actions");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dom.window.close();
+  });
+
+  async function mountWithFallback() {
+    const synced = [template("synced")];
+    const fallback = [template("fallback")];
+    const defaults = DEFAULT_TEXT_TEMPLATES;
+
+    const storage = installSettingsStorage();
+    Object.assign(chrome.storage.onChanged, { removeListener: vi.fn() });
+    storage.seed("sync", { textTemplates: synced });
+    storage.seed("local", {
+      __storage_fallback_keys__: ["textTemplates"],
+      textTemplates: fallback,
+    });
+    const { output, root } = await mountHook({
+      dom,
+      storageStub: {
+        ...createSyncStorageStub({}),
+        get: createPopupStorage(true).storageSyncGet,
+      },
+    });
+    const [listener] = vi.mocked(chrome.storage.onChanged.addListener).mock
+      .calls[0] ?? [undefined];
+    const emit = async (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: "local" | "sync"
+    ): Promise<void> => {
+      await act(async () => {
+        listener?.(changes, area);
+        await flush(dom.window);
+      });
+    };
+    const removeFallback = async (): Promise<void> => {
+      storage.areas.local.clear();
+      await emit({ textTemplates: { oldValue: fallback } }, "local");
+    };
+    return {
+      defaults,
+      emit,
+      fallback,
+      output,
+      removeFallback,
+      root,
+      storage,
+      synced,
+    };
+  }
+
+  it("keeps the fallback value when a sync change arrives", async () => {
+    const { emit, fallback, output, root, synced } = await mountWithFallback();
+
+    await emit({ textTemplates: { newValue: synced } }, "sync");
+
+    expect(output.current?.templates).toEqual(fallback);
+    await unmountHook({ dom, root });
+  });
+
+  it("shows the sync value after the fallback copy is removed", async () => {
+    const { output, removeFallback, root, synced } = await mountWithFallback();
+
+    await removeFallback();
+
+    expect(output.current?.templates).toEqual(synced);
+    await unmountHook({ dom, root });
+  });
+
+  it("shows the defaults when no sync value remains", async () => {
+    const { defaults, output, removeFallback, root, storage } =
+      await mountWithFallback();
+    storage.areas.sync.clear();
+
+    await removeFallback();
+
+    expect(output.current?.templates).toEqual(defaults);
+    await unmountHook({ dom, root });
+  });
+
+  it("keeps the current value when it cannot be read again", async () => {
+    const { fallback, output, removeFallback, root, storage } =
+      await mountWithFallback();
+    storage.control.shouldFail = ({ op }) => op === "get";
+
+    await removeFallback();
+
+    expect(output.current?.templates).toEqual(fallback);
     await unmountHook({ dom, root });
   });
 });

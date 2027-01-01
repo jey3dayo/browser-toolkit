@@ -17,6 +17,7 @@ import {
   storageSyncRemoveRaw,
   storageSyncSet,
   storageSyncSetRaw,
+  withFallbackMarkerLock,
 } from "@/background/storage";
 import {
   SETTINGS_TRANSFER_LEGACY_LOCAL_KEYS,
@@ -49,6 +50,7 @@ const LOCAL_KEYS = [
   ...SETTINGS_TRANSFER_LOCAL_KEYS,
   ...SETTINGS_TRANSFER_LEGACY_LOCAL_KEYS,
 ];
+const SYNC_KEY_SET: ReadonlySet<string> = new Set(SYNC_KEYS);
 // フォールバックした sync 設定の写しとマーカーも local に置かれる
 const LOCAL_SNAPSHOT_KEYS = [...LOCAL_KEYS, ...SYNC_KEYS, MARKER_KEY];
 
@@ -101,34 +103,51 @@ async function readStoredSettings(): Promise<{
   };
 }
 
+async function buildExportContent(stored: {
+  areas: SettingsDataAreas;
+  schemaVersion: number;
+}): Promise<string> {
+  const areas =
+    stored.schemaVersion < LATEST_SCHEMA_VERSION
+      ? await migrateSettingsData(stored.areas, stored.schemaVersion)
+      : stored.areas;
+  const { local, sync } = normalizeSettingsForExport(areas);
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      local,
+      schemaVersion: LATEST_SCHEMA_VERSION,
+      sync,
+    },
+    null,
+    2
+  );
+}
+
 export async function exportSettings(): Promise<
   Result.Result<{ content: string }, SettingsExportError>
 > {
+  let stored: Awaited<ReturnType<typeof readStoredSettings>>;
   try {
     await waitForMigrations();
-    const stored = await readStoredSettings();
-    const areas =
-      stored.schemaVersion < LATEST_SCHEMA_VERSION
-        ? await migrateSettingsData(stored.areas, stored.schemaVersion)
-        : stored.areas;
-    const { local, sync } = normalizeSettingsForExport(areas);
-    const content = JSON.stringify(
-      {
-        exportedAt: new Date().toISOString(),
-        local,
-        schemaVersion: LATEST_SCHEMA_VERSION,
-        sync,
-      },
-      null,
-      2
-    );
-    // 取り込めないファイルを書き出さない
-    const verified = await parseSettingsTransfer(content);
-    return Result.isSuccess(verified)
-      ? Result.succeed({ content })
-      : Result.fail("exportFailed");
+    stored = await readStoredSettings();
   } catch {
     return Result.fail("exportFailed");
+  }
+
+  // ここから先は読み出した値だけを扱うため、失敗は保存データ側に原因がある
+  try {
+    const content = await buildExportContent(stored);
+    // 取り込めないファイルを書き出さない
+    const verified = await parseSettingsTransfer(content);
+    if (Result.isSuccess(verified)) {
+      return Result.succeed({ content });
+    }
+    return Result.fail(
+      verified.error === "tooLarge" ? "exportFailed" : "invalidData"
+    );
+  } catch {
+    return Result.fail("invalidData");
   }
 }
 
@@ -222,27 +241,49 @@ async function restoreSync(before: Record<string, unknown>): Promise<void> {
   }
 }
 
-async function restoreLocal({ local, revision }: Snapshot): Promise<void> {
-  const current = toRecord(
-    await storageLocalGet([...LOCAL_SNAPSHOT_KEYS, REVISION_KEY])
-  );
-  const added = LOCAL_SNAPSHOT_KEYS.filter(
-    (key) => Object.hasOwn(current, key) && !Object.hasOwn(local, key)
-  );
-  if (added.length > 0) {
-    await storageLocalRemove(added);
-  }
-  const changed = changedItems(local, current);
-  const currentRevision = parseStoredSearchBlocklistRevision(
-    current[REVISION_KEY]
-  );
-  // ルールを戻すときも revision は巻き戻さない
-  if (currentRevision !== revision) {
-    changed[REVISION_KEY] = currentRevision + 1;
-  }
-  if (Object.keys(changed).length > 0) {
-    await storageLocalSet(changed);
-  }
+function toKeyList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((key): key is string => typeof key === "string")
+    : [];
+}
+
+// 取り込み対象外のキーを別の画面が退避していても、そのマーカーは残す
+function mergeFallbackMarker(
+  before: Record<string, unknown>,
+  current: Record<string, unknown>
+): Record<string, unknown> {
+  const { [MARKER_KEY]: marker, ...rest } = before;
+  const keys = [
+    ...toKeyList(current[MARKER_KEY]).filter((key) => !SYNC_KEY_SET.has(key)),
+    ...toKeyList(marker).filter((key) => SYNC_KEY_SET.has(key)),
+  ];
+  return keys.length > 0 ? { ...rest, [MARKER_KEY]: keys } : rest;
+}
+
+function restoreLocal({ local, revision }: Snapshot): Promise<void> {
+  return withFallbackMarkerLock(async () => {
+    const current = toRecord(
+      await storageLocalGet([...LOCAL_SNAPSHOT_KEYS, REVISION_KEY])
+    );
+    const target = mergeFallbackMarker(local, current);
+    const added = LOCAL_SNAPSHOT_KEYS.filter(
+      (key) => Object.hasOwn(current, key) && !Object.hasOwn(target, key)
+    );
+    if (added.length > 0) {
+      await storageLocalRemove(added);
+    }
+    const changed = changedItems(target, current);
+    const currentRevision = parseStoredSearchBlocklistRevision(
+      current[REVISION_KEY]
+    );
+    // ルールを戻すときも revision は巻き戻さない
+    if (currentRevision !== revision) {
+      changed[REVISION_KEY] = currentRevision + 1;
+    }
+    if (Object.keys(changed).length > 0) {
+      await storageLocalSet(changed);
+    }
+  });
 }
 
 async function restoreSnapshot(snapshot: Snapshot): Promise<boolean> {

@@ -69,18 +69,16 @@ const MENU_CONFIG_KEYS = [
 
 addSyncSettingsListener(
   [...MENU_CONFIG_KEYS, "focusOverridePatterns"],
-  (changes) => {
-    if (MENU_CONFIG_KEYS.some((key) => key in changes)) {
+  (keys) => {
+    if (MENU_CONFIG_KEYS.some((key) => keys.includes(key))) {
       ignoreRejection(
-        debugLog("background", "storage changed, refreshing menus", {
-          keys: Object.keys(changes),
-        }),
+        debugLog("background", "storage changed, refreshing menus", { keys }),
         "background: storage changed, refreshing menus"
       );
       scheduleRefreshContextMenus();
     }
 
-    if ("focusOverridePatterns" in changes) {
+    if (keys.includes("focusOverridePatterns")) {
       ignoreRejection(
         syncFocusOverrideContentScript(),
         "background: sync focus override on storage change"

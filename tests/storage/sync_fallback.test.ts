@@ -9,6 +9,7 @@ import {
 } from "vite-plus/test";
 import { syncFocusOverrideContentScript } from "@/background/focus_override_registration";
 import { importSettings } from "@/background/settings_transfer";
+import { storageSyncSet } from "@/background/storage";
 import { createPopupStorage } from "@/popup/runtime_storage";
 import { storageSyncGet } from "@/storage/helpers";
 import { addSyncSettingsListener } from "@/storage/sync_fallback";
@@ -151,8 +152,8 @@ describe("addSyncSettingsListener", () => {
     await flush();
 
     expect(onChange.mock.calls).toEqual([
-      [{ textTemplates: { newValue: [1] } }],
-      [{ textTemplates: { oldValue: [1] } }],
+      [["textTemplates"]],
+      [["textTemplates"]],
     ]);
   });
 
@@ -165,5 +166,22 @@ describe("addSyncSettingsListener", () => {
     await flush();
 
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("退避マーカーの更新", () => {
+  it("同時に退避と解除をしても、互いの変更を失わない", async () => {
+    storage.seed("local", { linkFormat: "url", [MARKER]: ["linkFormat"] });
+
+    await Promise.all([
+      storageSyncSet({ textTemplates: LARGE_TEMPLATES }),
+      storageSyncSet({ focusOverridePatterns: LARGE_PATTERNS }),
+      storageSyncSet({ linkFormat: "markdown" }),
+    ]);
+
+    expect(storage.dump().local[MARKER]).toEqual([
+      "textTemplates",
+      "focusOverridePatterns",
+    ]);
   });
 });

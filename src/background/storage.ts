@@ -49,103 +49,39 @@ export const STORAGE_RESERVED_KEYS = {
   SCHEMA_VERSION: "schemaVersion",
 } as const;
 
-function clearFallbackStateForKeys(
-  keys: string[],
-  resolve: () => void,
-  reject: (reason: Error) => void
-): void {
-  withFallbackKeys(reject, (fallbackKeys, markerKey) => {
-    const fallbackKeySet = new Set(fallbackKeys);
-    const keysToClear = keys.filter((key) => fallbackKeySet.has(key));
+const FALLBACK_MARKER_LOCK = "storage-fallback-marker";
 
+// popup と service worker が同じマーカーを読んで書くため、拡張 origin 共通のロックで直列化する
+export function withFallbackMarkerLock<T>(task: () => Promise<T>): Promise<T> {
+  return navigator.locks.request(FALLBACK_MARKER_LOCK, task);
+}
+
+function clearFallbackStateForKeys(keys: string[]): Promise<void> {
+  return withFallbackMarkerLock(async () => {
+    const markerKey = STORAGE_RESERVED_KEYS.FALLBACK_KEYS_MARKER;
+    const fallbackKeys = [...(await readFallbackKeys())];
+    const keysToClear = fallbackKeys.filter((key) => keys.includes(key));
     if (keysToClear.length === 0) {
-      resolve();
       return;
     }
 
-    const keysToClearSet = new Set(keysToClear);
-    const newFallbackKeys = fallbackKeys.filter(
-      (key) => !keysToClearSet.has(key)
-    );
+    await storageLocalRemove(keysToClear);
+    const remaining = fallbackKeys.filter((key) => !keys.includes(key));
+    await (remaining.length === 0
+      ? storageLocalRemove(markerKey)
+      : storageLocalSet({ [markerKey]: remaining }));
+  });
+}
 
-    chrome.storage.local.remove(keysToClear, () => {
-      const removeErr = chrome.runtime.lastError;
-      if (removeErr) {
-        reject(new Error(removeErr.message));
-        return;
-      }
-
-      if (newFallbackKeys.length === 0) {
-        chrome.storage.local.remove(markerKey, () => {
-          const markerRemoveErr = chrome.runtime.lastError;
-          if (markerRemoveErr) {
-            reject(new Error(markerRemoveErr.message));
-            return;
-          }
-          resolve();
-        });
-        return;
-      }
-
-      chrome.storage.local.set(
-        {
-          [markerKey]: newFallbackKeys,
-        },
-        () => {
-          const setErr = chrome.runtime.lastError;
-          if (setErr) {
-            reject(new Error(setErr.message));
-            return;
-          }
-          resolve();
-        }
-      );
+function persistFallbackItems(items: Record<string, unknown>): Promise<void> {
+  return withFallbackMarkerLock(async () => {
+    const fallbackKeys = await readFallbackKeys();
+    await storageLocalSet({
+      ...items,
+      [STORAGE_RESERVED_KEYS.FALLBACK_KEYS_MARKER]: [
+        ...new Set([...fallbackKeys, ...Object.keys(items)]),
+      ],
     });
-  });
-}
-
-function persistFallbackItems(
-  items: Record<string, unknown>,
-  resolve: () => void,
-  reject: (reason: Error) => void
-): void {
-  withFallbackKeys(reject, (fallbackKeys, markerKey) => {
-    const newFallbackKeys = [
-      ...new Set([...fallbackKeys, ...Object.keys(items)]),
-    ];
-
-    chrome.storage.local.set(
-      {
-        ...items,
-        [markerKey]: newFallbackKeys,
-      },
-      () => {
-        const localErr = chrome.runtime.lastError;
-        if (localErr) {
-          reject(new Error(localErr.message));
-          return;
-        }
-        resolve();
-      }
-    );
-  });
-}
-
-function withFallbackKeys(
-  reject: (reason: Error) => void,
-  onSuccess: (fallbackKeys: string[], markerKey: string) => void
-): void {
-  const markerKey = STORAGE_RESERVED_KEYS.FALLBACK_KEYS_MARKER;
-
-  chrome.storage.local.get([markerKey], (markerData) => {
-    const markerErr = chrome.runtime.lastError;
-    if (markerErr) {
-      reject(new Error(markerErr.message));
-      return;
-    }
-
-    const fallbackKeys = (markerData[markerKey] as string[] | undefined) ?? [];
-    onSuccess(fallbackKeys, markerKey);
   });
 }
 
@@ -222,7 +158,7 @@ export const storageSyncSet = createStorageWrapper<
         console.error("Failed to create notification:", err);
       });
 
-    persistFallbackItems(items, resolve, reject);
+    persistFallbackItems(items).then(resolve, reject);
     return;
   }
 
@@ -246,14 +182,14 @@ export const storageSyncSet = createStorageWrapper<
             console.error("Failed to create notification:", notifErr);
           });
 
-        persistFallbackItems(items, resolve, reject);
+        persistFallbackItems(items).then(resolve, reject);
         return;
       }
 
       reject(new Error(err.message));
       return;
     }
-    clearFallbackStateForKeys(Object.keys(items), resolve, reject);
+    clearFallbackStateForKeys(Object.keys(items)).then(resolve, reject);
   });
 });
 
@@ -315,10 +251,9 @@ export const storageSyncRemoveRaw = createStorageWrapper<[string[]], void>(
 
 export const storageSyncRemove = createStorageWrapper<[string[]], void>(
   (resolve, reject, keys) => {
-    storageSyncRemoveRaw(keys).then(
-      () => clearFallbackStateForKeys(keys, resolve, reject),
-      reject
-    );
+    storageSyncRemoveRaw(keys)
+      .then(() => clearFallbackStateForKeys(keys))
+      .then(resolve, reject);
   }
 );
 

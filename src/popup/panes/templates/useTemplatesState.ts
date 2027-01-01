@@ -50,22 +50,36 @@ export function useTemplatesState(params: {
   useEffect(() => {
     let cancelled = false;
 
-    const loadTemplates = async (): Promise<void> => {
+    // 読み取りが追い越されても、後から始めた読み取りの結果を残す
+    let startedReads = 0;
+    let appliedRead = 0;
+
+    const readStored = async (): Promise<TextTemplate[] | null> => {
+      startedReads += 1;
+      const read = startedReads;
       const data = await runtime.storageSyncGet(["textTemplates"]);
-      if (cancelled) {
-        return;
+      if (cancelled || read < appliedRead || Result.isFailure(data)) {
+        return null;
       }
-
-      if (Result.isFailure(data)) {
-        setTemplates(DEFAULT_TEXT_TEMPLATES);
-        return;
-      }
-
+      appliedRead = read;
       const existing = data.value.textTemplates;
-      const templatesResult = Array.isArray(existing)
-        ? existing
-        : DEFAULT_TEXT_TEMPLATES;
-      setTemplates(templatesResult);
+      return Array.isArray(existing) ? existing : DEFAULT_TEXT_TEMPLATES;
+    };
+
+    const loadTemplates = async (): Promise<void> => {
+      const loaded = await readStored();
+      if (loaded) {
+        setTemplates(loaded);
+      } else if (!cancelled && appliedRead === 0) {
+        setTemplates(DEFAULT_TEXT_TEMPLATES);
+      }
+    };
+
+    const reloadTemplates = async (): Promise<void> => {
+      const latest = await readStored();
+      if (latest && draftRef.current === null) {
+        setTemplates(latest);
+      }
     };
 
     const reportLoadFailure = async (error: unknown): Promise<void> => {
@@ -81,16 +95,9 @@ export function useTemplatesState(params: {
 
     loadTemplates().catch(reportLoadFailure);
 
-    const stopListening = addSyncSettingsListener(
-      ["textTemplates"],
-      (changes) => {
-        const next = changes.textTemplates?.newValue;
-        if (draftRef.current !== null || !Array.isArray(next)) {
-          return;
-        }
-        setTemplates(next);
-      }
-    );
+    const stopListening = addSyncSettingsListener(["textTemplates"], () => {
+      reloadTemplates().catch(reportLoadFailure);
+    });
 
     return () => {
       cancelled = true;

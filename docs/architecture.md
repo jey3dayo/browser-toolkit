@@ -351,7 +351,8 @@ export async function prepareAiInput(params: {
 
 - **読み取り**: popup の `PopupRuntime.storageSyncGet` と、content script・フォーカス維持が使う `src/storage/helpers.ts` の `storageSyncGet` は、`src/storage/sync_fallback.ts` の `storageSyncGetEffective` でマーカーを参照します。マーカーを読めない場合は、古い `sync` の値を返さず失敗します。
 - **popup からの保存**: マーカーにあるキーは `storageSyncSet` を使います。上限内に収まれば `sync` へ戻して写しとマーカーを消し、超過したままなら写しを更新します。マーカーにないキーが上限を超えた場合は、従来どおり保存に失敗します。
-- **変更通知**: 退避したキーの書き込みは `sync` の `onChanged` に届きません。設定の変更を監視する処理は `addSyncSettingsListener` を使います。
+- **変更通知**: 退避したキーの書き込みは `sync` の `onChanged` に届きません。設定の変更を監視する処理は `addSyncSettingsListener` を使います。通知の値は実効値と一致しないことがあるため、リスナーにはキー名だけを渡し、値が必要な処理は読み直します。
+- **マーカーの更新**: マーカーを読んで書き戻す処理は `withFallbackMarkerLock`（Web Locks）で直列化し、popup と Service Worker の更新が互いを上書きしないようにします。このロックは再入できません。
 
 増え続ける配列データを `sync` に置くと、上限到達時に意図せずローカル退避へ切り替わります。サイズが増え続けることが想定されるデータは、設計段階から保存先と件数上限を決めてください。
 
@@ -471,7 +472,7 @@ ChatGPT プランの認証情報（`chatgptCredentials`、`chatgptHostId`、`cha
 
 エクスポートしたファイルには API キーと Notion の連携トークンが平文で入ります。認証情報をファイルとして書き出す唯一の経路なので、画面に注意を常に表示し、内容をログに出しません。
 
-- **書き出し**: 参照先が消えたグループや重複した ID など、端末に残った不整合は取り除きます。Notion の保存先か、テーブルソートの対象パターン（`domainPatternConfigs` / `domainPatterns`）が壊れている場合は、移行先の一覧が消えないように失敗にします。
+- **書き出し**: 参照先が消えたグループや重複した ID など、端末に残った不整合は取り除きます。Notion の保存先か、テーブルソートの対象パターン（`domainPatternConfigs` / `domainPatterns`）が壊れている場合は、移行先の一覧が消えないように失敗にします。保存データが原因の失敗は、読み取りなどの失敗とは別の文言で案内します。
 - **旧版のファイル**: `schemaVersion` が現行より小さいファイルには、メモリ上のコピーへ `migrateSettingsData()` で同じマイグレーションを適用します。現行より大きいファイルは取り込みません。`openaiModel` / `openaiCustomPrompt` は受理して現行のキーへ移します。
 - **全置き換え**: ファイルにないキーは削除します（`searchBlocklistRules` は空配列にし、`searchBlocklistRevision` を増やします）。`clear()` は使いません。移行先に同じ ID の Notion フォームがある場合は、ファイルの値と「移行先の revision + 1」の大きい方を保存し、別タブで開いたままの編集画面からの上書きを拒否します。
 - **失敗時**: 書き込み前に対象キーの `sync`・`local`・退避マーカーの値をメモリに控え、途中で失敗したら戻します。復元にも失敗した場合と、書き込み中に Service Worker が停止した場合は、一部だけが反映された状態が残ります。画面は、元に戻せた場合、復元に失敗した場合、応答がなく結果が分からない場合を別々の文言で表示します。失敗後に設定を読み直すときは、プロバイダーが変わっていなければ未保存の API トークンと追加指示を残します。
