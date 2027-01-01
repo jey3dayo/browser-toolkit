@@ -114,6 +114,38 @@ describe("exportSettings", () => {
     });
   });
 
+  it.each([
+    [
+      "新旧の両方がある",
+      {
+        aiCustomPrompt: "current",
+        aiModel: "current-model",
+        openaiCustomPrompt: "stale",
+        openaiModel: "stale-model",
+      },
+      { aiCustomPrompt: "current", aiModel: "current-model" },
+    ],
+    [
+      "旧キーだけがある",
+      { openaiCustomPrompt: "legacy", openaiModel: "legacy-model" },
+      { aiCustomPrompt: "legacy", aiModel: "legacy-model" },
+    ],
+    [
+      "新キーが空文字",
+      { aiCustomPrompt: "", openaiCustomPrompt: "stale" },
+      { aiCustomPrompt: "" },
+    ],
+  ])(
+    "OpenAI の旧キーは%s端末の実効値を新キーで書き出す",
+    async (_name, stored, expected) => {
+      storage.seed("local", stored);
+
+      const file = JSON.parse(await exportContent());
+
+      expect(file.local).toEqual(expected);
+    }
+  );
+
   it("local へ退避した sync 設定は実効値を書き出す", async () => {
     storage.seed("sync", { linkFormat: "url" });
     storage.seed("local", { linkFormat: "markdown", [MARKER]: ["linkFormat"] });

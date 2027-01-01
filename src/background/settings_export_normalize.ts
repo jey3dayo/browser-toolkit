@@ -33,8 +33,6 @@ const STRING_KEYS = [
   "anthropicApiToken",
   "notionApiToken",
   "openaiApiToken",
-  "openaiCustomPrompt",
-  "openaiModel",
   "zaiApiToken",
 ];
 
@@ -92,7 +90,19 @@ function normalizeBlocklist(value: unknown) {
   return withUniqueIds(rules).slice(0, SEARCH_BLOCKLIST_RULE_LIMIT);
 }
 
-function normalizeLocal(local: Record<string, unknown>) {
+// 新キーがない端末では旧キーが実効値なので、新キーとして書き出す
+function foldLegacyOpenAiKeys(
+  local: Record<string, unknown>
+): Record<string, unknown> {
+  return {
+    ...local,
+    aiCustomPrompt: local.aiCustomPrompt ?? local.openaiCustomPrompt,
+    aiModel: local.aiModel ?? local.openaiModel,
+  };
+}
+
+function normalizeLocal(stored: Record<string, unknown>) {
+  const local = foldLegacyOpenAiKeys(stored);
   const strings = STRING_KEYS.map((key) => {
     const value = local[key];
     return [key, typeof value === "string" ? value : undefined];
