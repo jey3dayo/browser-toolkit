@@ -7,114 +7,23 @@ paths:
 
 ---
 
-# Chrome 拡張機能 開発ルール
+# Chrome 拡張機能 開発ルール（要約ミラー）
 
-Browser Toolkit の開発における基本ルールとガイドラインをまとめています。
+このファイルは編集時に読み込む要約ミラーです。規則の正本は [docs/architecture.md](../../docs/architecture.md) の[開発規約](../../docs/architecture.md#開発規約)と[セキュリティ規約](../../docs/architecture.md#セキュリティ規約)で、規則の追加・変更は正本へ行います。
 
-> **セキュリティガイドライン**: XSS 対策、API トークン保護、入力検証、ReDoS 対策の詳細は [security.md](security.md) を参照してください。
+## 要点
 
-## プロジェクト構造
+- **TypeScript**: strict mode、`any` と安易な型アサーションは使わない、エラーは `Result` / `ResultAsync`、非同期は `async` / `await`、フォーマットは Biome
+- **HTML / CSS**: セマンティックな HTML、Design Token 経由で指定、ポップアップ幅は `--layout-popup-width`、`alt` と `aria` 属性を付ける
+- **UI 部品**: Base UI は共有部品と `src/ui/toast*` の中だけ、アイコンは `Icon` 経由、ネイティブ要素とレイアウト用クラスは共有部品を使う
+- **テスト**: `mise run ci` が基準。配置は `tests/<dir>/`、ビルド契約は `tests/build/`、jsdom は `*.dom.test.ts(x)`
+- **リリース**: SemVer、出荷バージョンの正本は `manifest.json`（`package.json` と揃える）。GitHub Release の公開で Chrome Web Store へ自動提出
+- **開発のヒント・よくあるエラー**: 正本の[開発のヒント](../../docs/architecture.md#開発のヒント)を参照
 
-エントリポイントの役割は[ランタイム境界](../../docs/architecture.md#ランタイム境界)、主要なソースパスは [llms.txt](../../llms.txt)、CSS の構成は[スタイル管理](../../docs/style-management.md#スタイルシート構成)を参照してください。
+## 参照
 
-## コーディング規約
-
-### TypeScript
-
-- strict mode 前提で実装し、`any` や安易な型アサーションは使わない（`unknown` と型ガードで絞る）
-- エラーを握りつぶさず、境界では `Result` / `ResultAsync`（`@praha/byethrow`）として返す
-- 非同期処理は `async` / `await` を使う
-- フォーマットは Biome に従う
-
-### HTML / CSS
-
-- セマンティックな HTML を書き、`div` の乱用を避ける
-- スタイルは `src/styles/tokens/` の Design Token 経由で指定し、生の値を直書きしない
-- ポップアップ幅の正本は `--layout-popup-width`（`src/styles/tokens/semantic.css`）とする
-- `alt` 属性や `aria` 属性を設定し、アクセシビリティを保つ
-
-### UI 部品
-
-- Base UI は `src/components/shared/` の共有部品と `src/ui/toast*` の中だけで import し、画面側は共有部品を使う
-- アイコンは `src/components/icon.tsx` の `Icon` 経由で使い、`lucide-react` を直接 import しない
-- チェックボックス、テキスト出力、テキストエリアなどのネイティブ要素と、共有部品が持つレイアウト用クラスは、画面側に直接書かず共有部品を使う
-
-## デザインガイドライン
-
-カラー、タイポグラフィ、余白の値は [DESIGN.md](../../DESIGN.md) と `src/styles/tokens/` を正本とします。ライト・ダークテーマで別々のトークンを持つため、単一のカラーコードなどをここに重複記載しないでください。
-
-## セキュリティガイドライン
-
-XSS 対策、入力検証、認証情報の保護は [security.md](security.md)、保存先とクォータの扱いは[ストレージ書き込みとクォータフォールバック](../../docs/architecture.md#ストレージ書き込みとクォータフォールバック)を参照してください。
-
-## テスト方針
-
-自動テストは `mise run ci`（format / actions lint・lock / lint / Vitest / Storybook テスト / build）を基準とします。
-
-テストファイルの配置ルールは次のとおりです。
-
-- 対象となる `src/<dir>/` に対応する `tests/<dir>/` へ配置する
-- エントリポイント `src/<dir>.ts`（`background.ts`、`content.ts` など）のテストも同名の `tests/<dir>/` へ配置する
-- 対応するディレクトリが無い `src/` 直下のモジュールのみ `tests/` 直下に配置する
-- ビルド契約のテストは `tests/build/` に配置する
-- jsdom が必要なテストは `*.dom.test.ts(x)` とする
-
-実ブラウザでの手動確認が必要な変更では、[docs/e2e-test-checklist.md](../../docs/e2e-test-checklist.md) の該当項目を確認してください。
-
-## リリースフロー
-
-### バージョニング
-
-セマンティックバージョニング（SemVer）に従います。出荷バージョンの正本は `manifest.json`（通常は `package.json` と揃えて更新）です。
-
-- MAJOR: 破壊的変更
-- MINOR: 後方互換性のある機能追加
-- PATCH: 後方互換性のあるバグ修正
-
-### リリース前チェックリスト
-
-- [ ] `mise run ci` が通り、主要な機能が動作することを確認した
-- [ ] `manifest.json`（および `package.json`）のバージョンを更新した
-- [ ] 必要に応じて `README.md` や関連ドキュメントを更新した
-- [ ] デバッグ用の不要な `console.log` を削除した
-- [ ] アイコンが正しく表示されることを確認した
-
-### Chrome Web Store 提出
-
-GitHub Release を公開すると [提出ワークフロー](../../.github/workflows/publish-cws.yml)がビルド、パッケージ化、アップロード・審査提出を行います。ローカルでは `pnpm run package:cws` で `tmp/browser-toolkit-<version>.zip` を生成します。`pnpm run publish:cws` は `--dry-run` と `--skip-publish` に対応します。
-
-## 開発のヒント
-
-### 拡張機能のリロード
-
-Chrome で `chrome://extensions/` を開き、拡張機能の「更新」ボタンをクリックします（自動リロードを使う場合は `pnpm run dev`）。
-
-### デバッグ方法
-
-- ポップアップ: ポップアップ上で右クリック →「検証」
-- コンテンツスクリプト: 対象ページの開発者ツール → Console タブ
-- バックグラウンド: `chrome://extensions/` →「Service Worker を検証」
-
-### よくあるエラー
-
-#### `"Could not load icon"`
-
-[アイコンの構成](../../docs/icon-setup.md#ディレクトリ構成)を参照し、必要なファイルが揃っているか確認してください。
-
-#### `"Extension context invalidated"`
-
-拡張機能がリロードされたことで、既に開いていたページのコンテンツスクリプトとの接続が切れています。対象ページを再読み込みしてください。
-
-#### `chrome.storage is undefined`
-
-`manifest.json` に `"storage"` 権限が含まれているか確認してください。
-
-## アセット更新
-
-アイコンの作成・差し替え手順は [docs/icon-setup.md](../../docs/icon-setup.md) を参照してください。
-
-## 参考リンク
-
-- [Chrome Extension Manifest V3](https://developer.chrome.com/docs/extensions/mv3/)
-- [Chrome Extension APIs](https://developer.chrome.com/docs/extensions/reference/)
-- [Web Accessible Resources](https://developer.chrome.com/docs/extensions/mv3/manifest/web_accessible_resources/)
+- [アーキテクチャ](../../docs/architecture.md)
+- [セキュリティ規約](../../docs/architecture.md#セキュリティ規約)
+- [DESIGN.md](../../DESIGN.md)
+- [docs/e2e-test-checklist.md](../../docs/e2e-test-checklist.md)
+- [docs/icon-setup.md](../../docs/icon-setup.md)

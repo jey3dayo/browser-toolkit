@@ -12,15 +12,15 @@
 - [AGENTS.md](AGENTS.md): AI エージェント向け開発ガイド（Source Of Truth 表・Permission Review）
 - [DESIGN.md](DESIGN.md): UI デザインシステム（Design Tokens、色・タイポグラフィ・コンポーネント方針）
 - [DESIGN_REVIEW.md](DESIGN_REVIEW.md): UI デザインレビュー手順と振り分け基準
-- [docs/architecture.md](docs/architecture.md): アーキテクチャ設計（ランタイム境界、AI 統一 I/F、Result 型、ストレージ運用）
+- [docs/architecture.md](docs/architecture.md): アーキテクチャ設計と規約の正本（ランタイム境界、AI 統一 I/F、Result 型、ストレージ運用、開発規約、セキュリティ規約）
 - [docs/context-actions.md](docs/context-actions.md): Context Actions の仕様・プロバイダー・プライバシー方針
 - [docs/style-management.md](docs/style-management.md): Design Tokens・テーマ管理・ShadowRoot スタイル適用
 - [docs/icon-setup.md](docs/icon-setup.md): アイコン作成・更新手順
 - [docs/e2e-test-checklist.md](docs/e2e-test-checklist.md): 手動 E2E テスト項目
 - [docs/knip.md](docs/knip.md): Knip の report-only 運用とエントリ設定
 - [docs/privacy-policy.html](docs/privacy-policy.html): プライバシーポリシー
-- [.claude/rules/development.md](.claude/rules/development.md): コーディング規約・テスト配置・リリースフロー
-- [.claude/rules/security.md](.claude/rules/security.md): セキュリティガイドライン（XSS 対策、API トークン、CSP、ReDoS 対策）
+- [.claude/rules/development.md](.claude/rules/development.md): 開発規約の要約ミラー（正本は docs/architecture.md）
+- [.claude/rules/security.md](.claude/rules/security.md): セキュリティ規約の要約ミラー（正本は docs/architecture.md）
 
 ## Key source paths
 
@@ -68,7 +68,7 @@
 
 ## Conventions
 
-[開発規約](.claude/rules/development.md)と[セキュリティガイドライン](.claude/rules/security.md)を参照してください。UI 文言の定義先は [AGENTS.md の正本一覧](AGENTS.md#source-of-truth)にあります。
+[開発規約](docs/architecture.md#開発規約)と[セキュリティ規約](docs/architecture.md#セキュリティ規約)を参照してください。`.claude/rules/` は編集時に読み込む要約ミラーです。UI 文言の定義先は [AGENTS.md の正本一覧](AGENTS.md#source-of-truth)にあります。
 
 ## Optional
 
