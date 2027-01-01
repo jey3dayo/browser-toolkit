@@ -126,23 +126,27 @@ export function useSettingsTransfer({
       ExportSettingsRequest,
       unknown
     >({ action: "exportSettings" });
+    let error: SettingsExportError = "exportFailed";
     if (
       Result.isSuccess(response) &&
       isResultType(
         response.value,
         object({ content: string() }),
         exportErrorSchema
-      ) &&
-      Result.isSuccess(response.value)
+      )
     ) {
-      try {
-        downloadSettingsFile(response.value.value.content);
-        transition({ phase: "idle" });
-        notify.success(t("settings.transfer.success.exportStarted"));
-        return;
-      } catch {}
+      if (Result.isFailure(response.value)) {
+        ({ error } = response.value);
+      } else {
+        try {
+          downloadSettingsFile(response.value.value.content);
+          transition({ phase: "idle" });
+          notify.success(t("settings.transfer.success.exportStarted"));
+          return;
+        } catch {}
+      }
     }
-    transition(errorState("exportFailed"));
+    transition(errorState(error));
   };
 
   const chooseFile = (): void => {

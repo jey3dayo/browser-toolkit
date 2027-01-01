@@ -500,7 +500,8 @@ describe("popup templates state with a fallback copy in local storage", () => {
   it("keeps the current value when it cannot be read again", async () => {
     const { fallback, output, removeFallback, root, storage } =
       await mountWithFallback();
-    storage.control.shouldFail = ({ op }) => op === "get";
+    storage.control.shouldFail = ({ area, op }) =>
+      area === "sync" && op === "get";
 
     await removeFallback();
 
