@@ -20,7 +20,6 @@
     "format": "biome check --write --no-errors-on-unmatched ./",
     "hooks:install": "lefthook install",
     "lint": "biome check --no-errors-on-unmatched ./",
-    "lint:fix": "biome check --write --no-errors-on-unmatched ./",
     "package:cws": "node scripts/package-cws.mjs",
     "publish:cws": "node scripts/publish-cws.mjs",
     "report:jev": "pnpm dlx --config.minimum-release-age=0 --allow-build=@ast-grep/cli jev-lint@latest review --base origin/main",
