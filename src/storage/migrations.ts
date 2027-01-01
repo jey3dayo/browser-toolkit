@@ -24,13 +24,34 @@ import {
 import type { LocalStorageData, SyncStorageData } from "@/storage/types";
 import { runSequentially } from "@/utils/async";
 
+export interface MigrationStore {
+  local: {
+    get: (keys: string[]) => Promise<unknown>;
+    remove: (keys: string[]) => Promise<void>;
+    set: (items: Record<string, unknown>) => Promise<void>;
+  };
+  sync: {
+    get: (keys: string[]) => Promise<unknown>;
+    set: (items: Record<string, unknown>) => Promise<void>;
+  };
+}
+
 interface Migration {
   description: string;
   localKeys: readonly string[];
-  migrate: () => Promise<void>;
+  migrate: (store: MigrationStore) => Promise<void>;
   syncKeys: readonly string[];
   version: number;
 }
+
+const deviceStore: MigrationStore = {
+  local: {
+    get: storageLocalGet,
+    remove: storageLocalRemove,
+    set: storageLocalSet,
+  },
+  sync: { get: storageSyncGet, set: storageSyncSet },
+};
 
 const AI_SETTINGS_LOCAL_KEYS: (keyof LocalStorageData)[] = [
   "aiProvider",
@@ -241,8 +262,8 @@ const migrations: Migration[] = [
   {
     description: "Migrate legacy OpenAI settings to unified AI settings",
     localKeys: AI_SETTINGS_LOCAL_KEYS,
-    migrate: async () => {
-      const data = (await storageLocalGet(AI_SETTINGS_LOCAL_KEYS)) as Record<
+    migrate: async ({ local }) => {
+      const data = (await local.get(AI_SETTINGS_LOCAL_KEYS)) as Record<
         string,
         unknown
       >;
@@ -262,8 +283,8 @@ const migrations: Migration[] = [
       }
 
       if (Object.keys(updates).length > 0) {
-        await storageLocalSet(updates);
-        console.log("[migration v1] AI settings migrated:", updates);
+        await local.set(updates);
+        console.log("[migration v1] AI settings migrated");
       }
     },
     syncKeys: [],
@@ -272,8 +293,8 @@ const migrations: Migration[] = [
   {
     description: "Add SoundHouse to default search settings",
     localKeys: [],
-    migrate: async () => {
-      const data = (await storageSyncGet(SEARCH_SETTINGS_SYNC_KEYS)) as Record<
+    migrate: async ({ sync }) => {
+      const data = (await sync.get(SEARCH_SETTINGS_SYNC_KEYS)) as Record<
         string,
         unknown
       >;
@@ -310,7 +331,7 @@ const migrations: Migration[] = [
       }
 
       if (Object.keys(updates).length > 0) {
-        await storageSyncSet(updates);
+        await sync.set(updates);
         console.log("[migration v2] SoundHouse search settings migrated");
       }
     },
@@ -320,8 +341,8 @@ const migrations: Migration[] = [
   {
     description: "Add Yandex to default search settings",
     localKeys: [],
-    migrate: async () => {
-      const data = (await storageSyncGet(SEARCH_ENGINES_SYNC_KEYS)) as Record<
+    migrate: async ({ sync }) => {
+      const data = (await sync.get(SEARCH_ENGINES_SYNC_KEYS)) as Record<
         string,
         unknown
       >;
@@ -330,7 +351,7 @@ const migrations: Migration[] = [
         const searchEngines = normalizeSearchEngines(data.searchEngines);
         const nextSearchEngines = appendYandexSearchEngine(searchEngines);
         if (nextSearchEngines.length !== searchEngines.length) {
-          await storageSyncSet({ searchEngines: nextSearchEngines });
+          await sync.set({ searchEngines: nextSearchEngines });
           console.log("[migration v3] Yandex search settings migrated");
         }
       }
@@ -342,8 +363,8 @@ const migrations: Migration[] = [
     description:
       "Add flea-market search engines and split the default shopping group",
     localKeys: [],
-    migrate: async () => {
-      const data = (await storageSyncGet(SEARCH_SETTINGS_SYNC_KEYS)) as Record<
+    migrate: async ({ sync }) => {
+      const data = (await sync.get(SEARCH_SETTINGS_SYNC_KEYS)) as Record<
         string,
         unknown
       >;
@@ -373,7 +394,7 @@ const migrations: Migration[] = [
       }
 
       if (Object.keys(updates).length > 0) {
-        await storageSyncSet(updates);
+        await sync.set(updates);
         console.log("[migration v4] Search settings migrated");
       }
     },
@@ -383,10 +404,11 @@ const migrations: Migration[] = [
   {
     description: "Rename default search engine groups to clearer names",
     localKeys: [],
-    migrate: async () => {
-      const data = (await storageSyncGet(
-        SEARCH_ENGINE_GROUPS_SYNC_KEYS
-      )) as Record<string, unknown>;
+    migrate: async ({ sync }) => {
+      const data = (await sync.get(SEARCH_ENGINE_GROUPS_SYNC_KEYS)) as Record<
+        string,
+        unknown
+      >;
 
       if (Array.isArray(data.searchEngineGroups)) {
         const searchEngineGroups = normalizeSearchEngineGroups(
@@ -395,7 +417,7 @@ const migrations: Migration[] = [
         const nextSearchEngineGroups =
           renameDefaultSearchEngineGroups(searchEngineGroups);
         if (nextSearchEngineGroups !== searchEngineGroups) {
-          await storageSyncSet({ searchEngineGroups: nextSearchEngineGroups });
+          await sync.set({ searchEngineGroups: nextSearchEngineGroups });
           console.log("[migration v5] Default search group names migrated");
         }
       }
@@ -406,11 +428,61 @@ const migrations: Migration[] = [
   {
     description: "Remove the retired local selection cache",
     localKeys: LEGACY_SELECTION_KEYS,
-    migrate: () => storageLocalRemove(LEGACY_SELECTION_KEYS),
+    migrate: ({ local }) => local.remove(LEGACY_SELECTION_KEYS),
     syncKeys: [],
     version: 6,
   },
 ];
+
+export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;
+
+export type SettingsDataAreas = {
+  local: Record<string, unknown>;
+  sync: Record<string, unknown>;
+};
+
+function createMemoryArea(
+  data: Record<string, unknown>
+): MigrationStore["local"] {
+  return {
+    get: (keys) =>
+      Promise.resolve(
+        structuredClone(
+          Object.fromEntries(
+            keys
+              .filter((key) => Object.hasOwn(data, key))
+              .map((key) => [key, data[key]])
+          )
+        )
+      ),
+    remove: (keys) => {
+      for (const key of keys) {
+        Reflect.deleteProperty(data, key);
+      }
+      return Promise.resolve();
+    },
+    set: (items) => {
+      Object.assign(data, structuredClone(items));
+      return Promise.resolve();
+    },
+  };
+}
+
+export async function migrateSettingsData(
+  data: SettingsDataAreas,
+  fromVersion: number
+): Promise<SettingsDataAreas> {
+  const migrated = structuredClone(data);
+  const store: MigrationStore = {
+    local: createMemoryArea(migrated.local),
+    sync: createMemoryArea(migrated.sync),
+  };
+  await runSequentially(
+    migrations.filter((migration) => migration.version > fromVersion),
+    (migration) => migration.migrate(store)
+  );
+  return migrated;
+}
 
 interface MigrationLogEntry {
   description: string;
@@ -565,14 +637,26 @@ export async function cleanOldBackups(keepKey?: string): Promise<void> {
   }
 }
 
-export async function runMigrations(): Promise<void> {
+let activeMigrations: Promise<void> = Promise.resolve();
+
+export function waitForMigrations(): Promise<void> {
+  return activeMigrations;
+}
+
+export function runMigrations(): Promise<void> {
+  const run = performMigrations();
+  activeMigrations = run.catch(() => undefined);
+  return run;
+}
+
+async function performMigrations(): Promise<void> {
   if (migrations.length === 0) {
     console.log("[migrations] No migrations defined");
     return;
   }
 
   const currentVersion = await getCurrentSchemaVersion();
-  const targetVersion = migrations.at(-1)?.version ?? 0;
+  const targetVersion = LATEST_SCHEMA_VERSION;
 
   if (currentVersion >= targetVersion) {
     console.log(`[migrations] Already at latest version: ${currentVersion}`);
@@ -599,7 +683,7 @@ export async function runMigrations(): Promise<void> {
     };
 
     try {
-      await migration.migrate();
+      await migration.migrate(deviceStore);
       await setSchemaVersion(migration.version);
       entry.success = true;
       console.log(`[migrations] Migration v${migration.version} completed`);
