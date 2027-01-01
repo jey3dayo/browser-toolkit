@@ -43,7 +43,7 @@ export function SettingsPane(props: SettingsPaneProps): React.JSX.Element {
     notify: props.notify,
     onImported: state.resetSettings,
     // 編集中の値は残したまま、途中で届いた変更通知による不一致表示を解消する
-    onImportFailed: reloadSettings,
+    onImportFailed: state.reloadAfterFailedImport,
     runtime: props.runtime,
   });
   const importing = transfer.state.phase === "importing";

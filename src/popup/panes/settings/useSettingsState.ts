@@ -57,7 +57,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
   }, [update]);
 
   const loadSettings = useCallback(
-    async (reloading: boolean): Promise<void> => {
+    async (reloading: boolean, keepDrafts = false): Promise<void> => {
       const request = { reloading };
       const beforeRead = current.current.model;
       update({
@@ -71,7 +71,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
         () => runtime.storageLocalGet(SETTINGS_KEYS),
         t("settings.errors.loadFailed")
       );
-      const { load, model, prompt } = current.current;
+      const { load, model, prompt, token, tokenDirty } = current.current;
       if (!("request" in load) || load.request !== request) {
         return;
       }
@@ -81,6 +81,8 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       }
       const raw = loaded.value;
       const provider = resolveProvider(raw.aiProvider);
+      const keepToken =
+        keepDrafts && tokenDirty && provider === current.current.provider;
       const theme = isTheme(raw.theme) ? raw.theme : "auto";
       applyTheme(theme, document);
       update({
@@ -99,8 +101,8 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
             ? "current"
             : "mismatch",
         theme,
-        token: readToken(raw, provider),
-        tokenDirty: false,
+        token: keepToken ? token : readToken(raw, provider),
+        tokenDirty: keepToken,
       });
     },
     [runtime, update]
@@ -372,7 +374,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     }
   };
 
-  const reloadSettings = (): void => {
+  const reload = (keepDrafts: boolean): void => {
     const settings = current.current;
     if (
       !(
@@ -383,7 +385,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
         settings.writes.prompt
       )
     ) {
-      ignoreRejection(loadSettings(true), "reload AI settings");
+      ignoreRejection(loadSettings(true, keepDrafts), "reload AI settings");
     }
   };
 
@@ -433,8 +435,9 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       settingsUnavailable ||
       (switching && providerChange.phase === "saving") ||
       modelSaving,
+    reloadAfterFailedImport: () => reload(true),
     reloadingSettings: "request" in load && load.request.reloading,
-    reloadSettings,
+    reloadSettings: () => reload(false),
     resetSettings,
     saveModel,
     savePrompt: () => writeText("prompt", false),

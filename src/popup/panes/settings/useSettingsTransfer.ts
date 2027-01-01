@@ -20,11 +20,13 @@ import { ignoreRejection } from "@/utils/ignore_rejection";
 const exportErrorSchema = picklist(["exportFailed"]);
 const importErrorSchema = picklist([
   "read",
+  "tooLarge",
   "invalid",
   "newer",
   "migration",
   "rolledBack",
   "restoreFailed",
+  "unknown",
 ]);
 
 export type PendingImport = {
@@ -74,7 +76,7 @@ async function readPendingImport(
   file: File
 ): Promise<Result.Result<PendingImport, SettingsImportError>> {
   if (file.size > SETTINGS_TRANSFER_MAX_BYTES) {
-    return Result.fail("read");
+    return Result.fail("tooLarge");
   }
   let content: string;
   try {
@@ -178,7 +180,7 @@ export function useSettingsTransfer({
       unknown
     >({ action: "importSettings", content: confirming.pending.content });
     // 応答がないと書き込みがどこまで進んだか分からない
-    let error: SettingsImportError = "restoreFailed";
+    let error: SettingsImportError = "unknown";
     if (
       Result.isSuccess(response) &&
       isResultType(response.value, object({}), importErrorSchema)

@@ -25,7 +25,7 @@ const RESTORED_OPENAI = /OpenAIに戻しました/;
 const LOAD_FAILURE = /端末に保存されたAI設定を読み込めませんでした/;
 const narrow: NonNullable<Story["decorators"]> = [
   (StoryComponent) => (
-    <div style={{ maxInlineSize: 350 }}>
+    <div data-testid="narrow-frame" style={{ maxInlineSize: 350 }}>
       <StoryComponent />
     </div>
   ),
@@ -390,6 +390,21 @@ export const ModelSaveFocus: Story = (() => {
 })();
 
 const SECRET_WARNING = /第三者と共有しないでください/;
+const UNSAVED_WARNING = /編集中の内容も破棄されます。/;
+const EXPORT_FILE_NAME = /^browser-toolkit-settings-\d{4}-\d{2}-\d{2}\.json$/;
+const POPUP_VIEWPORT: Pick<Story, "globals" | "parameters"> = {
+  globals: { viewport: { value: "popup" } },
+  parameters: {
+    viewport: {
+      options: {
+        popup: {
+          name: "Popup 350×600",
+          styles: { height: "600px", width: "350px" },
+        },
+      },
+    },
+  },
+};
 const IMPORTED_PROMPT = "取り込んだ追加指示";
 const IMPORT_TITLE = "現在の設定を置き換えますか？";
 const IMPORT_CONTENT = JSON.stringify({
@@ -405,6 +420,10 @@ function importFile(content = IMPORT_CONTENT): File {
     "browser-toolkit-settings-very-long-file-name-for-wrapping-check-2027-01-02.json",
     { type: "application/json" }
   );
+}
+
+async function expectNoHorizontalOverflow(element: HTMLElement) {
+  await expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
 }
 
 async function transferControls(canvasElement: HTMLElement) {
@@ -432,6 +451,7 @@ function transferStory(
       runtime: createStoryPopupRuntime({ local: { theme }, ...background }),
     },
     decorators: narrow,
+    ...POPUP_VIEWPORT,
     play,
   };
 }
@@ -442,8 +462,8 @@ const transferIdle: NonNullable<Story["play"]> = async ({ canvasElement }) => {
   await expect(input).not.toBeVisible();
   await expect(exportButton).toHaveAccessibleDescription(SECRET_WARNING);
   await expect(importButton).toHaveAccessibleDescription(SECRET_WARNING);
-  await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(
-    canvasElement.clientWidth
+  await expectNoHorizontalOverflow(
+    within(canvasElement).getByTestId("narrow-frame")
   );
 };
 
@@ -484,7 +504,12 @@ const transferConfirm: NonNullable<Story["play"]> = async ({
   await userEvent.upload(input, file);
   const dialog = await body.findByRole("dialog", { name: IMPORT_TITLE });
   await expect(dialog).toHaveTextContent(file.name);
-  await expect(dialog).toHaveTextContent("テンプレート");
+  await expect(dialog).toHaveTextContent("取り込み後:");
+  await expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(350);
+  await expectNoHorizontalOverflow(dialog);
+  await expectNoHorizontalOverflow(
+    within(canvasElement).getByTestId("narrow-frame")
+  );
   await waitFor(() =>
     expect(
       within(dialog).getByRole("button", { name: "キャンセル" })
@@ -553,6 +578,7 @@ function transferSuccessStory(theme: "light" | "dark"): Story {
   return {
     args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
     decorators: narrow,
+    ...POPUP_VIEWPORT,
     play: async ({ args, canvasElement }) => {
       const { body, canvas, importButton, input } =
         await transferControls(canvasElement);
@@ -588,3 +614,185 @@ function transferSuccessStory(theme: "light" | "dark"): Story {
 
 export const TransferSuccessLight: Story = transferSuccessStory("light");
 export const TransferSuccessDark: Story = transferSuccessStory("dark");
+
+async function typeUnsavedToken(canvasElement: HTMLElement) {
+  const token = within(canvasElement).getByTestId("ai-token");
+  await waitFor(() => expect(token).toHaveValue("dummy-openai"));
+  await userEvent.clear(token);
+  await userEvent.type(token, "dummy-unsaved");
+}
+
+async function openImportDialog(canvasElement: HTMLElement) {
+  const { body, input } = await transferControls(canvasElement);
+  await userEvent.upload(input, importFile());
+  return body.findByRole("dialog", { name: IMPORT_TITLE });
+}
+
+const transferUnsaved: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  await typeUnsavedToken(canvasElement);
+  const dialog = await openImportDialog(canvasElement);
+  await expect(dialog).toHaveAccessibleDescription(UNSAVED_WARNING);
+  await expectNoHorizontalOverflow(dialog);
+};
+
+function transferUnsavedStory(theme: "light" | "dark"): Story {
+  return transferStory(theme, transferUnsaved, {
+    local: { openaiApiToken: "dummy-openai", theme },
+  });
+}
+
+export const TransferUnsavedLight: Story = transferUnsavedStory("light");
+export const TransferUnsavedDark: Story = transferUnsavedStory("dark");
+
+function importFailureStory(
+  theme: "light" | "dark",
+  response: unknown,
+  message: string,
+  providerChanged = false
+): Story {
+  const runtime = createStoryPopupRuntime({
+    background: {
+      importSettings: async () => {
+        if (providerChanged) {
+          await runtime.storageLocalSet({
+            aiProvider: "anthropic",
+            anthropicApiToken: "dummy-anthropic",
+          });
+        }
+        return response;
+      },
+    },
+    local: { openaiApiToken: "dummy-openai", theme },
+  });
+  return {
+    args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
+    decorators: narrow,
+    ...POPUP_VIEWPORT,
+    play: async ({ args, canvasElement }) => {
+      const canvas = within(canvasElement);
+      await typeUnsavedToken(canvasElement);
+      const dialog = await openImportDialog(canvasElement);
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "置き換える" })
+      );
+      await expect(await canvas.findByRole("alert")).toHaveTextContent(message);
+      // 別のプロバイダーになった場合は、未保存のトークンを持ち越さない
+      await waitFor(() =>
+        expect(canvas.getByTestId("ai-token")).toHaveValue(
+          providerChanged ? "dummy-anthropic" : "dummy-unsaved"
+        )
+      );
+      await expect(args.notify.error).not.toHaveBeenCalled();
+      await expectNoHorizontalOverflow(canvas.getByTestId("narrow-frame"));
+    },
+  };
+}
+
+const ROLLED_BACK = "設定を取り込めませんでした。元の設定に戻しました。";
+const RESTORE_FAILED =
+  "設定の復元に失敗しました。現在の設定を確認してください。";
+
+export const TransferRolledBackLight: Story = importFailureStory(
+  "light",
+  Result.fail("rolledBack"),
+  ROLLED_BACK
+);
+export const TransferRolledBackDark: Story = importFailureStory(
+  "dark",
+  Result.fail("rolledBack"),
+  ROLLED_BACK
+);
+export const TransferRestoreFailedLight: Story = importFailureStory(
+  "light",
+  Result.fail("restoreFailed"),
+  RESTORE_FAILED
+);
+export const TransferRestoreFailedDark: Story = importFailureStory(
+  "dark",
+  Result.fail("restoreFailed"),
+  RESTORE_FAILED
+);
+export const TransferRestoreFailedProviderChanged: Story = importFailureStory(
+  "light",
+  Result.fail("restoreFailed"),
+  RESTORE_FAILED,
+  true
+);
+export const TransferUnknownResult: Story = importFailureStory(
+  "light",
+  undefined,
+  "取り込み結果は不明です。現在の設定を確認してください。"
+);
+
+const transferTooLarge: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  const { body, canvas, input } = await transferControls(canvasElement);
+  await userEvent.upload(input, importFile(" ".repeat(5 * 1024 * 1024 + 1)));
+  await expect(await canvas.findByRole("alert")).toHaveTextContent(
+    "ファイルが大きすぎます。5 MB 以下の設定ファイルを選んでください。"
+  );
+  await expect(body.queryByRole("dialog")).toBeNull();
+};
+
+export const TransferTooLarge: Story = transferStory("light", transferTooLarge);
+
+const transferExportSuccess: NonNullable<Story["play"]> = async ({
+  args,
+  canvasElement,
+}) => {
+  const { exportButton } = await transferControls(canvasElement);
+  const downloads: string[] = [];
+  const blockDownload = (event: Event) => {
+    if (event.target instanceof HTMLAnchorElement) {
+      event.preventDefault();
+      downloads.push(event.target.download);
+    }
+  };
+  const { ownerDocument } = canvasElement;
+  ownerDocument.addEventListener("click", blockDownload, true);
+  try {
+    await userEvent.click(exportButton);
+    await waitFor(() =>
+      expect(args.notify.success).toHaveBeenCalledWith(
+        "設定のダウンロードを開始しました"
+      )
+    );
+    await expect(downloads).toEqual([expect.stringMatching(EXPORT_FILE_NAME)]);
+  } finally {
+    ownerDocument.removeEventListener("click", blockDownload, true);
+  }
+};
+
+function exportSuccessStory(theme: "light" | "dark"): Story {
+  return transferStory(theme, transferExportSuccess, {
+    background: {
+      exportSettings: () => Result.succeed({ content: "{}" }),
+    },
+  });
+}
+
+export const TransferExportSuccessLight: Story = exportSuccessStory("light");
+export const TransferExportSuccessDark: Story = exportSuccessStory("dark");
+
+const transferExportFailure: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  const { canvas, exportButton } = await transferControls(canvasElement);
+  await userEvent.click(exportButton);
+  await expect(await canvas.findByRole("alert")).toHaveTextContent(
+    "設定を書き出せませんでした。もう一度お試しください。"
+  );
+  await expect(exportButton).not.toHaveAttribute("aria-disabled");
+};
+
+function exportFailureStory(theme: "light" | "dark"): Story {
+  return transferStory(theme, transferExportFailure, {
+    background: { exportSettings: () => Result.fail("exportFailed") },
+  });
+}
+
+export const TransferExportFailureLight: Story = exportFailureStory("light");
+export const TransferExportFailureDark: Story = exportFailureStory("dark");

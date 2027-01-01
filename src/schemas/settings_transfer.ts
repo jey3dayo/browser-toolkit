@@ -253,9 +253,9 @@ export type SettingsTransferFile = InferOutput<
 >;
 
 export type SettingsTransferParseError =
-  "read" | "invalid" | "newer" | "migration";
+  "read" | "tooLarge" | "invalid" | "newer" | "migration";
 
 export type SettingsExportError = "exportFailed";
 
 export type SettingsImportError =
-  SettingsTransferParseError | "rolledBack" | "restoreFailed";
+  SettingsTransferParseError | "rolledBack" | "restoreFailed" | "unknown";

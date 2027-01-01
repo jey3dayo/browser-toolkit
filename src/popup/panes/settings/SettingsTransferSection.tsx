@@ -80,7 +80,11 @@ export function SettingsTransferSection({
         cancelVariant="outline"
         confirmLabel={t("settings.transfer.confirm.confirm")}
         confirmVariant="danger"
-        description={t("settings.transfer.confirm.description")}
+        description={t("settings.transfer.confirm.description", {
+          unsaved: hasUnsavedEdits
+            ? t("settings.transfer.confirm.unsaved")
+            : "",
+        })}
         finalFocus={transfer.importButtonRef}
         focusCancel
         onCancel={transfer.cancelImport}
@@ -90,21 +94,18 @@ export function SettingsTransferSection({
       >
         {pending ? (
           <>
-            <Hint className="settings-transfer-file">
+            <Hint>
               {t("settings.transfer.confirm.fileName", {
                 name: pending.fileName,
               })}
             </Hint>
-            <Hint>
+            <Hint className="settings-transfer-counts">
               {t("settings.transfer.confirm.counts", {
                 engines: pending.engines,
                 forms: pending.forms,
                 templates: pending.templates,
               })}
             </Hint>
-            {hasUnsavedEdits ? (
-              <Hint>{t("settings.transfer.confirm.unsaved")}</Hint>
-            ) : null}
           </>
         ) : null}
       </ConfirmDialog>

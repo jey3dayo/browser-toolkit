@@ -21,7 +21,7 @@ function handleImportSettingsRequest(
   sendResponse: RuntimeSendResponse
 ): boolean {
   importSettings(request.content).then(sendResponse, () =>
-    sendResponse(Result.fail("restoreFailed"))
+    sendResponse(Result.fail("unknown"))
   );
   return true;
 }

@@ -125,8 +125,8 @@
   align-items: center;
 }
 
-.settings-transfer-file {
-  overflow-wrap: anywhere;
+.settings-transfer-counts {
+  white-space: pre-line;
 }
 
 .settings-provider-status .settings-operation-status {

@@ -108,7 +108,7 @@ describe("parseSettingsTransfer", () => {
 
   it.each([
     ["JSON でない", "not json", "read"],
-    ["上限を超える", " ".repeat(SETTINGS_TRANSFER_MAX_BYTES + 1), "read"],
+    ["上限を超える", " ".repeat(SETTINGS_TRANSFER_MAX_BYTES + 1), "tooLarge"],
     ["schemaVersion がない", JSON.stringify({ local: {} }), "invalid"],
     [
       "新しい版",

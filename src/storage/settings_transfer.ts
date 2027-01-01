@@ -17,7 +17,7 @@ function parseJson(
   text: string
 ): Result.Result<unknown, SettingsTransferParseError> {
   if (new Blob([text]).size > SETTINGS_TRANSFER_MAX_BYTES) {
-    return Result.fail("read");
+    return Result.fail("tooLarge");
   }
   try {
     return Result.succeed(JSON.parse(text));
