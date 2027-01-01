@@ -252,6 +252,55 @@ export const storageSyncSet = createStorageWrapper<
   });
 });
 
+export const storageSyncGetRaw = createStorageWrapper<[string[]], unknown>(
+  (resolve, reject, keys) => {
+    chrome.storage.sync.get(keys, (items) => {
+      const err = chrome.runtime.lastError;
+      if (err) {
+        reject(new Error(err.message));
+        return;
+      }
+      resolve(items);
+    });
+  }
+);
+
+export const storageSyncSetRaw = createStorageWrapper<
+  [Record<string, unknown>],
+  void
+>((resolve, reject, items) => {
+  chrome.storage.sync.set(items, () => {
+    const err = chrome.runtime.lastError;
+    if (err) {
+      reject(new Error(err.message));
+      return;
+    }
+    resolve();
+  });
+});
+
+export const storageSyncRemoveRaw = createStorageWrapper<[string[]], void>(
+  (resolve, reject, keys) => {
+    chrome.storage.sync.remove(keys, () => {
+      const err = chrome.runtime.lastError;
+      if (err) {
+        reject(new Error(err.message));
+        return;
+      }
+      resolve();
+    });
+  }
+);
+
+export const storageSyncRemove = createStorageWrapper<[string[]], void>(
+  (resolve, reject, keys) => {
+    storageSyncRemoveRaw(keys).then(
+      () => clearFallbackStateForKeys(keys, resolve, reject),
+      reject
+    );
+  }
+);
+
 export const storageLocalGet = createStorageWrapper<[string[] | null], unknown>(
   (resolve, reject, keys) => {
     chrome.storage.local.get(keys, (items) => {

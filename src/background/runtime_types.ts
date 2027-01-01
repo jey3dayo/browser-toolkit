@@ -23,6 +23,10 @@ import type {
   SearchBlocklistMutateRequest,
   TestAiTokenRequest,
 } from "@/schemas/runtime_requests";
+import type {
+  SettingsExportError,
+  SettingsImportError,
+} from "@/schemas/settings_transfer";
 import type { SearchBlocklistMutatePayload } from "@/search-blocklist/types";
 
 export type {
@@ -55,6 +59,20 @@ export type SearchBlocklistMutateResponse = Result.Result<
 >;
 
 export type DownloadImageRequest = DownloadImagePayload;
+
+export type ExportSettingsRequest = { action: "exportSettings" };
+export type ImportSettingsRequest = {
+  action: "importSettings";
+  content: string;
+};
+export type ExportSettingsResponse = Result.Result<
+  { content: string },
+  SettingsExportError
+>;
+export type ImportSettingsResponse = Result.Result<
+  Record<string, never>,
+  SettingsImportError
+>;
 
 type DownloadImageResponse = Result.Result<Record<string, never>, string>;
 
@@ -100,6 +118,8 @@ type RuntimeRequest =
   | OpenPopupPaneRequest
   | SearchBlocklistMutateRequest
   | DownloadImageRequest
+  | ExportSettingsRequest
+  | ImportSettingsRequest
   | { action: "downloadDebugLogs" }
   | { action: "clearDebugLogs" }
   | { action: "getDebugLogStats" }
@@ -126,6 +146,8 @@ type RuntimeResponse =
   | ChatGptSignOutResponse
   | SearchBlocklistMutateResponse
   | DownloadImageResponse
+  | ExportSettingsResponse
+  | ImportSettingsResponse
   | { ok: true }
   | { ok: false; error: string }
   | {

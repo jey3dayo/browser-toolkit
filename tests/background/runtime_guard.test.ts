@@ -51,8 +51,10 @@ const GUARDED_ACTIONS = [
   "chatgptSignOut",
   "clearDebugLogs",
   "downloadDebugLogs",
+  "exportSettings",
   "getDebugLogStats",
   "getDebugLogs",
+  "importSettings",
   "runContextAction",
   "searchBlocklistMutate",
   "summarizeEvent",
@@ -235,8 +237,10 @@ const VALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
   chatgptSignOut: [{ action: "chatgptSignOut" }],
   clearDebugLogs: [{ action: "clearDebugLogs" }],
   downloadDebugLogs: [{ action: "downloadDebugLogs" }],
+  exportSettings: [{ action: "exportSettings" }],
   getDebugLogStats: [{ action: "getDebugLogStats" }],
   getDebugLogs: [{ action: "getDebugLogs" }],
+  importSettings: [{ action: "importSettings", content: "{}" }],
   runContextAction: [
     {
       action: "runContextAction",
@@ -299,8 +303,18 @@ const INVALID_REQUESTS: Record<GuardedAction, Record<string, unknown>[]> = {
   chatgptSignOut: [{ action: "chatgptSignOut", extra: true }],
   clearDebugLogs: [{ action: "clearDebugLogs", extra: true }],
   downloadDebugLogs: [{ action: "downloadDebugLogs", extra: true }],
+  exportSettings: [{ action: "exportSettings", extra: true }],
   getDebugLogStats: [{ action: "getDebugLogStats", extra: true }],
   getDebugLogs: [{ action: "getDebugLogs", extra: true }],
+  importSettings: [
+    { action: "importSettings" },
+    { action: "importSettings", content: 1 },
+    { action: "importSettings", content: "{}", extra: true },
+    {
+      action: "importSettings",
+      content: "a".repeat(5 * 1024 * 1024 + 1),
+    },
+  ],
   runContextAction: [
     { action: "runContextAction", actionId: "a", extra: true, tabId: 1 },
     { action: "runContextAction", actionId: "a", tabId: "1" },

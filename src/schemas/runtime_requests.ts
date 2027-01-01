@@ -4,6 +4,7 @@ import {
   type InferOutput,
   integer,
   literal,
+  maxLength,
   number,
   optional,
   picklist,
@@ -20,6 +21,7 @@ import type { BackgroundRequest } from "@/background/types";
 import type { SummaryTarget } from "@/content-script-messages";
 import type { DownloadImagePayload } from "@/image-zoom/download-url";
 import { AI_PROVIDERS } from "@/schemas/provider";
+import { SETTINGS_TRANSFER_MAX_BYTES } from "@/schemas/settings_transfer";
 
 export const SummaryTargetSchema: GenericSchema<SummaryTarget> = strictObject({
   source: picklist(["selection", "page"]),
@@ -57,6 +59,15 @@ export const OpenPopupPaneRequestSchema = strictObject({
   action: literal("openPopupPane"),
   paneId: string(),
 }) satisfies GenericSchema<OpenPopupPaneRequest>;
+
+export const ExportSettingsRequestSchema = strictObject({
+  action: literal("exportSettings"),
+});
+
+export const ImportSettingsRequestSchema = strictObject({
+  action: literal("importSettings"),
+  content: pipe(string(), maxLength(SETTINGS_TRANSFER_MAX_BYTES)),
+});
 
 export const DownloadImageRequestSchema = strictObject({
   action: literal("downloadImage"),
