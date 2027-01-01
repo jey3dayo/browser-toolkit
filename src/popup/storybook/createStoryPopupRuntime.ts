@@ -37,6 +37,8 @@ type Options = {
     summarizeEvent?: (
       message: SummarizeEventRequest
     ) => unknown | Promise<unknown>;
+    exportSettings?: () => unknown | Promise<unknown>;
+    importSettings?: (message: unknown) => unknown | Promise<unknown>;
   };
   summaryTarget?: SummaryTarget;
   focusOverrideDiagnostic?: FocusOverrideDiagnosticSnapshot;
@@ -99,6 +101,20 @@ function isSearchBlocklistMutateRequest(
   value: unknown
 ): value is SearchBlocklistMutateRequest {
   return safeParse(SearchBlocklistMutateRequestSchema, value).success;
+}
+
+function respondToOtherAction(
+  background: Options["background"],
+  action: unknown,
+  message: unknown
+): unknown {
+  if (action !== "exportSettings" && action !== "importSettings") {
+    return {};
+  }
+  const handler = background?.[action];
+  return handler
+    ? handler(message)
+    : Result.fail("storybook runtime: not implemented");
 }
 
 export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
@@ -263,7 +279,13 @@ export function createStoryPopupRuntime(options: Options = {}): PopupRuntime {
         return Result.succeed(response) as never;
       }
 
-      return Result.succeed({} as never);
+      return Result.succeed(
+        (await respondToOtherAction(
+          options.background,
+          action,
+          message
+        )) as never
+      );
     },
     sendMessageToTab: sendStoryTabMessage,
     storageLocalGet: async (keys) => Result.succeed(await local.get(keys)),

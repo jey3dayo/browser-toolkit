@@ -100,6 +100,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
             : "mismatch",
         theme,
         token: readToken(raw, provider),
+        tokenDirty: false,
       });
     },
     [runtime, update]
@@ -228,6 +229,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       providerChange: Result.succeed(),
       providerSync: mismatch ? "mismatch" : providerSync,
       token,
+      tokenDirty: false,
     });
   };
 
@@ -385,6 +387,13 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     }
   };
 
+  // 取り込み後は編集中の値と保存済みとの不一致表示を引き継がない
+  const resetSettings = (): void => {
+    current.current = INITIAL_SETTINGS;
+    render(INITIAL_SETTINGS);
+    ignoreRejection(loadSettings(false), "reset AI settings");
+  };
+
   const { load, providerChange, providerSync, modelWrite, writes, connection } =
     state;
   const switching = "phase" in providerChange;
@@ -401,6 +410,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     connection: settingsUnavailable ? IDLE_CONNECTION : connection,
     customPrompt: state.prompt.value,
     discardConnection,
+    hasUnsavedEdits: state.prompt.dirty || state.tokenDirty,
     model:
       aiControlsDisabled || modelReloadRequired
         ? null
@@ -425,6 +435,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
       modelSaving,
     reloadingSettings: "request" in load && load.request.reloading,
     reloadSettings,
+    resetSettings,
     saveModel,
     savePrompt: () => writeText("prompt", false),
     saveTheme,
@@ -437,7 +448,7 @@ export function useSettingsState({ runtime, notify }: PopupPaneBaseProps) {
     setShowToken: (showToken: boolean) => update({ showToken }),
     setToken: (token: string) => {
       if (readyAuth()) {
-        update({ connection: IDLE_CONNECTION, token });
+        update({ connection: IDLE_CONNECTION, token, tokenDirty: true });
       }
     },
     settingsStatus: getSettingsStatus(state),

@@ -478,6 +478,43 @@ export const settings = {
   testToken: "トークン確認",
   theme: "テーマ",
   token: "トークン",
+  transfer: {
+    confirm: {
+      cancel: "キャンセル",
+      confirm: "置き換える",
+      counts:
+        "検索エンジン {{engines}}件・テンプレート {{templates}}件・Notion フォーム {{forms}}件",
+      description:
+        "ファイルの内容で設定、保存先、API キーを置き換えます。ファイルにない設定は初期値に戻ります。元に戻すには、現在の設定を先にエクスポートしてください。",
+      fileName: "ファイル: {{name}}",
+      title: "現在の設定を置き換えますか？",
+      unsaved: "編集中の内容も破棄されます。",
+    },
+    description: "設定や保存先を JSON ファイルで別の端末に移せます。",
+    errors: {
+      exportFailed: "設定を書き出せませんでした。もう一度お試しください。",
+      invalid: "設定ファイルの形式が正しくありません",
+      migration: "設定を移行できませんでした",
+      newer: "新しいバージョンの設定です。拡張機能を更新してください",
+      read: "JSON ファイルを読み込めませんでした",
+      restoreFailed: "設定の復元に失敗しました。現在の設定を確認してください",
+      rolledBack: "設定を取り込めませんでした。元の設定に戻しました",
+    },
+    export: "エクスポート",
+    import: "インポート",
+    legend: "設定のエクスポート・インポート",
+    progress: {
+      exporting: "設定を書き出しています",
+      importing: "設定を取り込んでいます",
+      validating: "ファイルを確認しています",
+    },
+    secretHint:
+      "ファイルには API キーや Notion の連携トークンが含まれます。第三者と共有しないでください。",
+    success: {
+      exportStarted: "設定のダウンロードを開始しました",
+      imported: "設定を取り込みました",
+    },
+  },
 } as const;
 
 export const sidebar = {

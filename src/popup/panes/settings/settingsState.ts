@@ -39,6 +39,7 @@ export type Settings = {
   modelWrite: { saving: true } | Completed;
   legacyModel?: string;
   token: string;
+  tokenDirty: boolean;
   showToken: boolean;
   prompt: { value: string; dirty: boolean };
   theme: Theme;
@@ -59,6 +60,7 @@ export const INITIAL_SETTINGS: Settings = {
   showToken: false,
   theme: "auto",
   token: "",
+  tokenDirty: false,
   writes: {},
 };
 
@@ -216,9 +218,8 @@ export function savedTextPatch(
       ? { prompt: { dirty: false, value: clear ? "" : before.prompt.value } }
       : {};
   }
-  return clear &&
-    before.provider === latest.provider &&
-    before.token === latest.token
-    ? { token: "" }
-    : {};
+  if (before.provider !== latest.provider || before.token !== latest.token) {
+    return {};
+  }
+  return clear ? { token: "", tokenDirty: false } : { tokenDirty: false };
 }

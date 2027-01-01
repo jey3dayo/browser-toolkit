@@ -388,3 +388,179 @@ export const ModelSaveFocus: Story = (() => {
     },
   } satisfies Story;
 })();
+
+const SECRET_WARNING = /第三者と共有しないでください/;
+const IMPORT_TITLE = "現在の設定を置き換えますか？";
+const IMPORT_CONTENT = JSON.stringify({
+  exportedAt: "2027-01-02T00:00:00.000Z",
+  local: { aiModel: "dummy-model" },
+  schemaVersion: 6,
+  sync: { linkFormat: "markdown" },
+});
+
+function importFile(content = IMPORT_CONTENT): File {
+  return new File(
+    [content],
+    "browser-toolkit-settings-very-long-file-name-for-wrapping-check-2027-01-02.json",
+    { type: "application/json" }
+  );
+}
+
+async function transferControls(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  const importButton = await canvas.findByRole("button", {
+    name: "インポート",
+  });
+  return {
+    body: within(canvasElement.ownerDocument.body),
+    canvas,
+    exportButton: canvas.getByRole("button", { name: "エクスポート" }),
+    importButton,
+    input: canvas.getByTestId<HTMLInputElement>("settings-transfer-file"),
+  };
+}
+
+function transferStory(
+  theme: "light" | "dark",
+  play: NonNullable<Story["play"]>,
+  background: Parameters<typeof createStoryPopupRuntime>[0] = {}
+): Story {
+  return {
+    args: {
+      notify: { error: fn(), info: fn(), success: fn() },
+      runtime: createStoryPopupRuntime({ local: { theme }, ...background }),
+    },
+    decorators: narrow,
+    play,
+  };
+}
+
+const transferIdle: NonNullable<Story["play"]> = async ({ canvasElement }) => {
+  const { exportButton, importButton, input } =
+    await transferControls(canvasElement);
+  await expect(input).not.toBeVisible();
+  await expect(exportButton).toHaveAccessibleDescription(SECRET_WARNING);
+  await expect(importButton).toHaveAccessibleDescription(SECRET_WARNING);
+  await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(
+    canvasElement.clientWidth
+  );
+};
+
+export const TransferIdleLight: Story = transferStory("light", transferIdle);
+export const TransferIdleDark: Story = transferStory("dark", transferIdle);
+
+const transferValidating: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  const { canvas, exportButton, importButton, input } =
+    await transferControls(canvasElement);
+  const read = createGate();
+  const file = importFile();
+  Object.defineProperty(file, "text", {
+    value: () => read.wait.then(() => IMPORT_CONTENT),
+  });
+  await userEvent.upload(input, file);
+  await canvas.findByText("ファイルを確認しています");
+  await expect(exportButton).toHaveAttribute("aria-disabled", "true");
+  await expect(importButton).toHaveAttribute("aria-disabled", "true");
+};
+
+export const TransferValidatingLight: Story = transferStory(
+  "light",
+  transferValidating
+);
+export const TransferValidatingDark: Story = transferStory(
+  "dark",
+  transferValidating
+);
+
+const transferConfirm: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  const { body, importButton, input } = await transferControls(canvasElement);
+  const file = importFile();
+  importButton.focus();
+  await userEvent.upload(input, file);
+  const dialog = await body.findByRole("dialog", { name: IMPORT_TITLE });
+  await expect(dialog).toHaveTextContent(file.name);
+  await expect(dialog).toHaveTextContent("テンプレート");
+  await waitFor(() =>
+    expect(
+      within(dialog).getByRole("button", { name: "キャンセル" })
+    ).toHaveFocus()
+  );
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(importButton).toHaveFocus());
+  await expect(input.value).toBe("");
+  await userEvent.upload(input, file);
+  await body.findByRole("dialog", { name: IMPORT_TITLE });
+};
+
+export const TransferConfirmLight: Story = transferStory(
+  "light",
+  transferConfirm
+);
+export const TransferConfirmDark: Story = transferStory(
+  "dark",
+  transferConfirm
+);
+
+const transferInvalidFile: NonNullable<Story["play"]> = async ({
+  canvasElement,
+}) => {
+  const { body, canvas, importButton, input } =
+    await transferControls(canvasElement);
+  await userEvent.upload(input, importFile("not json"));
+  await expect(await canvas.findByRole("alert")).toHaveTextContent(
+    "JSON ファイルを読み込めませんでした"
+  );
+  await expect(body.queryByRole("dialog")).toBeNull();
+  await expect(importButton).not.toHaveAttribute("aria-disabled");
+};
+
+export const TransferFailureLight: Story = transferStory(
+  "light",
+  transferInvalidFile
+);
+export const TransferFailureDark: Story = transferStory(
+  "dark",
+  transferInvalidFile
+);
+
+function transferSuccessStory(theme: "light" | "dark"): Story {
+  const write = createGate();
+  const importSettings = fn(() => write.wait.then(() => Result.succeed({})));
+  return transferStory(
+    theme,
+    async ({ args, canvasElement }) => {
+      const { body, canvas, importButton, input } =
+        await transferControls(canvasElement);
+      await userEvent.upload(input, importFile());
+      const dialog = await body.findByRole("dialog", {
+        name: IMPORT_TITLE,
+      });
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: "置き換える" })
+      );
+      await canvas.findByText("設定を取り込んでいます");
+      await waitFor(() => expect(importButton).toHaveFocus());
+      await userEvent.click(importButton);
+      await userEvent.click(
+        canvas.getByRole("button", { name: "エクスポート" })
+      );
+      write.release();
+      await waitFor(() =>
+        expect(args.notify.success).toHaveBeenCalledWith("設定を取り込みました")
+      );
+      await expect(importSettings).toHaveBeenCalledTimes(1);
+      await expect(
+        canvas.queryByText("設定を取り込んでいます")
+      ).not.toBeInTheDocument();
+    },
+    { background: { importSettings } }
+  );
+}
+
+export const TransferSuccessLight: Story = transferSuccessStory("light");
+export const TransferSuccessDark: Story = transferSuccessStory("dark");
