@@ -463,7 +463,7 @@ popup は描画の前にこの記録を一度だけ読み、読んだ時点で�
 
 ChatGPT プランの認証情報（`chatgptCredentials`、`chatgptHostId`、`chatgptClientId`、`chatgptClientSubject`）は、更新のたびに変わるトークンと端末・アカウントの識別子なので移さず、移行先で再サインインします。利用履歴（`notionSiteForms`、`actionHistory`、`lastCopyTitleLinkFailure`）、端末の状態（`debugMode`、`searchBlocklistRevision`、`notionDestinationCache`）、内部の予約キーも含めません。移行先にあるこれらの値は残します。
 
-エクスポートしたファイルには API キーと Notion の連携トークンが平文で入ります。利用者の操作で認証情報が `chrome.storage.local` の外へ出る唯一の経路なので、画面に注意を常に表示し、内容をログに出しません。
+エクスポートしたファイルには API キーと Notion の連携トークンが平文で入ります。認証情報をファイルとして書き出す唯一の経路なので、画面に注意を常に表示し、内容をログに出しません。
 
 - **書き出し**: 参照先が消えたグループや重複した ID など、端末に残った不整合は取り除きます。Notion の保存先が壊れている場合は、移行先の保存先が消えないように失敗にします。
 - **旧版のファイル**: `schemaVersion` が現行より小さいファイルには、メモリ上のコピーへ `migrateSettingsData()` で同じマイグレーションを適用します。現行より大きいファイルは取り込みません。`openaiModel` / `openaiCustomPrompt` は受理して現行のキーへ移します。
