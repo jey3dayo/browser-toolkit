@@ -1,10 +1,5 @@
-// Minimal static file server for e2e fixtures.
-//
-// Chrome extensions cannot inject content scripts into file:// URLs unless
-// the user manually enables "Allow access to file URLs" for the extension —
-// something that cannot be toggled via CLI launch flags. Serving fixtures
-// over http://localhost instead lets the extension's <all_urls> content
-// script matches apply normally during Playwright e2e runs.
+// Minimal static file server for e2e fixtures, served over http:// so the
+// extension's content scripts can inject (see playwright.config.ts webServer).
 
 import { createReadStream, existsSync, statSync } from "node:fs";
 import http from "node:http";

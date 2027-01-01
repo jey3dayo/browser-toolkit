@@ -4,7 +4,7 @@ description: "Detect docs-only changes for workflow branching"
 
 outputs:
   docs-only:
-    description: "True if the change contains only docs/** and/or *.md"
+    description: "True if the change contains only docs/** and/or .md files (including subdirectories)"
     value: ${{ steps.changes.outputs.docs-only }}
 
 runs:

@@ -120,7 +120,7 @@ watcher.on("error", (error) => {
 console.log("");
 console.log("🚀 Dev server running");
 console.log("📡 WebSocket server: ws://localhost:8090");
-console.log("👀 Watching: src/**/*.{ts,tsx,toml,css}");
+console.log("👀 Watching: src/**/*.{ts,tsx,toml}（CSS はコピーのみ）");
 console.log("");
 console.log("Press Ctrl+C to stop");
 console.log("");
