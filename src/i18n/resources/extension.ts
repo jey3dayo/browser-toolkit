@@ -118,7 +118,6 @@ export const contextMenu = {
   calendar: "カレンダー登録",
   copyTitleLink: "タイトルとリンクをコピー",
   geminiResearch: "Geminiで要約",
-  notionClip: "Notion に保存",
   qrCode: "QRコードを表示",
   search: "検索",
   settings: "設定",

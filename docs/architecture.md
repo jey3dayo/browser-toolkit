@@ -87,7 +87,7 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 - 主な機能:
   - コンテキストメニューの管理（`chrome.contextMenus`）
-  - 右クリックとショートカット（`chrome.commands`）から Notion保存のクリップ画面を開く起動（`src/background/notion_clip_launch.ts`）
+  - ショートカット（`chrome.commands`）から Notion 保存のクリップ画面を開く起動（`src/background/notion_clip_launch.ts`）
   - OpenAI / ChatGPT プラン / Anthropic / z.ai 向け API リクエストの送信（`fetch`）
   - ChatGPT プランの OAuth サインイン・リフレッシュ・サインアウト
   - ストレージ管理（`chrome.storage.sync`、`chrome.storage.local`）とマイグレーション実行
@@ -429,7 +429,7 @@ popup は候補一覧と検索結果を `<databaseId>/<dataSourceId>` で 1 つ�
 
 候補一覧は、検索が最後まで完了したときだけ書き換えます。途中で打ち切られた結果や失敗では、前回の一覧を残します。親ページ名を取得できなかった保存先の名前は記録しません。選択肢の追加に成功したときは、返ってきたプロパティ定義で記録を更新します。
 
-右クリックメニューの「Notion に保存」とショートカット（`manifest.json` の `commands` にある `notion-clip`）は、どちらも background の `launchNotionClip`（`src/background/notion_clip_launch.ts`）を呼びます。クリップの対象は起動したタブのページです。リンクの上で右クリックした場合も、リンク先は対象にしません。background は次の順に処理します。
+ショートカット（`manifest.json` の `commands` にある `notion-clip`）は、background の `launchNotionClip`（`src/background/notion_clip_launch.ts`）を呼びます。クリップの対象は起動したタブのページです。background は次の順に処理します。
 
 1. 対象タブの ID、その時点の URL、時刻を `chrome.storage.session` の `notionClipLaunch` に記録する。
 2. `chrome.action.openPopup()` で、対象タブのあるウィンドウにポップアップを開く。
