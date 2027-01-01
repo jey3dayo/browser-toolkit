@@ -76,9 +76,25 @@ export function useSearchGroupsState(
   );
   const editingNameGroupIdRef = useRef<string | null>(null);
 
+  // 名前の編集中に届いた一覧は保留し、編集を閉じるか切り替えるときに反映する
+  const heldGroupsRef = useRef<SearchEngineGroup[] | null>(null);
+
   const updateEditingNameGroupId = (value: string | null): void => {
     editingNameGroupIdRef.current = value;
     setEditingNameGroupId(value);
+  };
+
+  const showGroups = (next: SearchEngineGroup[]): void => {
+    heldGroupsRef.current = null;
+    setGroups(next);
+  };
+
+  const showHeldGroups = (): SearchEngineGroup[] | null => {
+    const held = heldGroupsRef.current;
+    if (held) {
+      showGroups(held);
+    }
+    return held;
   };
 
   const setNewGroupNameInput = (value: string): void => {
@@ -109,11 +125,14 @@ export function useSearchGroupsState(
       {
         apply: ({ searchEngineGroups, searchEngines }) => {
           setEngines(resolveEngines(searchEngines));
+          const next = resolveGroups(searchEngineGroups);
           if (loaded && editingNameGroupIdRef.current !== null) {
+            heldGroupsRef.current = next;
             return;
           }
           loaded = true;
-          setGroups(resolveGroups(searchEngineGroups));
+          heldGroupsRef.current = null;
+          setGroups(next);
         },
         fail: () => {
           setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
@@ -169,7 +188,7 @@ export function useSearchGroupsState(
       );
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
         },
         next,
         onFailure: () => {
@@ -183,13 +202,15 @@ export function useSearchGroupsState(
   };
 
   const startEditingGroupName = (group: SearchEngineGroup): void => {
+    const latest = showHeldGroups()?.find((item) => item.id === group.id);
     updateEditingNameGroupId(group.id);
-    setEditingNameValue(group.name);
+    setEditingNameValue((latest ?? group).name);
   };
 
   const cancelEditingGroupName = (): void => {
     updateEditingNameGroupId(null);
     setEditingNameValue("");
+    showHeldGroups();
   };
 
   const saveGroupName = (groupId: string): Promise<void> => {
@@ -203,6 +224,12 @@ export function useSearchGroupsState(
     }
 
     return runGroupMutation((base) => {
+      // 取り込みなどで対象が消えていたら、保存できたことにしない
+      if (!base.some((g) => g.id === groupId)) {
+        props.notify.error(t("searchGroups.errors.updateFailed"));
+        return null;
+      }
+
       if (base.some((g) => g.name === name && g.id !== groupId)) {
         props.notify.info(t("searchGroups.info.duplicate"));
         return null;
@@ -211,7 +238,7 @@ export function useSearchGroupsState(
       const next = base.map((g) => (g.id === groupId ? { ...g, name } : g));
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
           cancelEditingGroupName();
         },
         next,
@@ -252,7 +279,7 @@ export function useSearchGroupsState(
       );
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
         },
         next,
         onFailure: () => {
@@ -302,7 +329,7 @@ export function useSearchGroupsState(
       const next = [...base, newGroup];
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
           setNewGroupNameInput("");
           setExpandedGroupId(newGroup.id);
         },
@@ -322,7 +349,7 @@ export function useSearchGroupsState(
       const next = base.filter((group) => group.id !== groupId);
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
           if (expandedGroupId === groupId) {
             setExpandedGroupId(null);
           }
@@ -340,7 +367,7 @@ export function useSearchGroupsState(
   const resetToDefaults = () =>
     runGroupMutation(() => ({
       applyNext: () => {
-        setGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
+        showGroups(DEFAULT_SEARCH_ENGINE_GROUPS);
         setExpandedGroupId(null);
         cancelEditingGroupName();
       },
@@ -358,7 +385,7 @@ export function useSearchGroupsState(
       const next = applyOrder(base, reorderedGroups);
       return {
         applyNext: () => {
-          setGroups(next);
+          showGroups(next);
         },
         next,
         onFailure: () => {

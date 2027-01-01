@@ -288,6 +288,65 @@ describe("テンプレート", () => {
     textTemplates: [localTemplate, otherTemplate, importedTemplate],
   };
 
+  const renamed = { ...otherTemplate, content: "取り込んだ本文" };
+
+  it("編集をキャンセルすると編集中に届いた一覧を表示する", async () => {
+    const storage = createStorage(initial);
+    const { hook } = await mountHook(useTemplatesState, storage);
+    await run(() => hook().startEdit(localTemplate));
+    await replaceWithEvent(storage, {
+      textTemplates: [localTemplate, renamed],
+    });
+
+    await run(() => hook().cancelEdit());
+
+    expect(hook().templates).toEqual([localTemplate, renamed]);
+  });
+
+  it("別の項目の編集へ切り替えると編集中に届いた内容を使う", async () => {
+    const storage = createStorage(initial);
+    const { hook } = await mountHook(useTemplatesState, storage);
+    await run(() => hook().startEdit(localTemplate));
+    await replaceWithEvent(storage, {
+      textTemplates: [localTemplate, renamed],
+    });
+
+    await run(() => hook().startEdit(otherTemplate));
+
+    expect(hook().contentInput).toBe(renamed.content);
+  });
+
+  it("編集対象が取り込みで消えていた場合は保存せずに知らせる", async () => {
+    const storage = createStorage(initial);
+    const { hook, notify } = await mountHook(useTemplatesState, storage);
+    await run(() => hook().startEdit(localTemplate));
+    replaceSilently(storage, { textTemplates: [importedTemplate] });
+
+    await run(() => hook().saveEdit());
+
+    expect(storage.store.textTemplates).toEqual([importedTemplate]);
+    expect(notify.error).toHaveBeenCalled();
+    expect(notify.success).not.toHaveBeenCalled();
+    expect(hook().editingId).toBe(localTemplate.id);
+  });
+
+  it("保存後の読み取りでキーの順が変わっても一度で成功にする", async () => {
+    const storage = createStorage(initial);
+    const set = vi.fn(async (items: Partial<SyncStorageData>) =>
+      storage.set({
+        textTemplates: items.textTemplates?.map(
+          ({ content, hidden, id, title }) => ({ content, hidden, id, title })
+        ),
+      })
+    );
+    const { hook, notify } = await mountHook(useTemplatesState, storage, set);
+
+    await run(() => hook().resetToDefaults());
+
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(notify.success).toHaveBeenCalled();
+  });
+
   it("並び替えても取り込んだ項目を残す", async () => {
     const storage = createStorage(initial);
     const { hook } = await mountHook(useTemplatesState, storage);
@@ -334,6 +393,35 @@ describe("検索グループ", () => {
 
     expect(storedIds(hook().engines)).toEqual([importedEngine.id]);
     expect(hook().editingNameValue).toBe(localGroup.name);
+  });
+
+  const renamedGroup = { ...otherGroup, name: "取り込んだ名前" };
+
+  it("名前の編集をキャンセルすると編集中に届いた一覧を表示する", async () => {
+    const storage = createStorage(initial);
+    const { hook } = await mountHook(useSearchGroupsState, storage);
+    await run(() => hook().startEditingGroupName(localGroup));
+    await replaceWithEvent(storage, {
+      searchEngineGroups: [localGroup, renamedGroup],
+    });
+
+    await run(() => hook().cancelEditingGroupName());
+
+    expect(hook().groups).toEqual([localGroup, renamedGroup]);
+  });
+
+  it("名前の編集対象が取り込みで消えていた場合は保存せずに知らせる", async () => {
+    const storage = createStorage(initial);
+    const { hook, notify } = await mountHook(useSearchGroupsState, storage);
+    await run(() => hook().startEditingGroupName(localGroup));
+    await run(() => hook().setEditingNameValue("更新"));
+    replaceSilently(storage, { searchEngineGroups: [importedGroup] });
+
+    await run(() => hook().saveGroupName(localGroup.id));
+
+    expect(storage.store.searchEngineGroups).toEqual([importedGroup]);
+    expect(notify.error).toHaveBeenCalled();
+    expect(hook().editingNameGroupId).toBe(localGroup.id);
   });
 
   it("追加するグループは取り込み後の検索エンジンを参照する", async () => {

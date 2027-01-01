@@ -17,6 +17,17 @@ import { formatErrorLog } from "@/utils/errors";
 
 type TemplateDraft = Pick<TextTemplate, "id" | "title" | "content">;
 
+function serializeTemplates(templates: TextTemplate[]): string {
+  return JSON.stringify(
+    templates.map(({ id, title, content, hidden }) => [
+      id,
+      title,
+      content,
+      hidden,
+    ])
+  );
+}
+
 export function useTemplatesState(params: {
   runtime: PopupRuntime;
   notify: Notifier;
@@ -43,9 +54,25 @@ export function useTemplatesState(params: {
   const [isSaving, setIsSaving] = useState(false);
   const draftRef = useRef<TemplateDraft | null>(null);
 
+  // 編集中に届いた一覧は保留し、編集を閉じるか切り替えるときに反映する
+  const heldTemplatesRef = useRef<TextTemplate[] | null>(null);
+
   const updateDraft = (value: TemplateDraft | null): void => {
     draftRef.current = value;
     setDraft(value);
+  };
+
+  const showTemplates = (next: TextTemplate[]): void => {
+    heldTemplatesRef.current = null;
+    setTemplates(next);
+  };
+
+  const showHeldTemplates = (): TextTemplate[] | null => {
+    const held = heldTemplatesRef.current;
+    if (held) {
+      showTemplates(held);
+    }
+    return held;
   };
 
   useEffect(() => {
@@ -64,13 +91,16 @@ export function useTemplatesState(params: {
 
     return watchSyncSettings(runtime, ["textTemplates"], {
       apply: ({ textTemplates }) => {
+        const next = Array.isArray(textTemplates)
+          ? textTemplates
+          : DEFAULT_TEXT_TEMPLATES;
         if (loaded && draftRef.current !== null) {
+          heldTemplatesRef.current = next;
           return;
         }
         loaded = true;
-        setTemplates(
-          Array.isArray(textTemplates) ? textTemplates : DEFAULT_TEXT_TEMPLATES
-        );
+        heldTemplatesRef.current = null;
+        setTemplates(next);
       },
       fail: () => setTemplates(DEFAULT_TEXT_TEMPLATES),
       reportError: reportLoadFailure,
@@ -98,8 +128,9 @@ export function useTemplatesState(params: {
       setTemplates(previous);
     },
     getCurrent: () => templates,
+    // chrome.storage はキーの順を保たないため、項目の値で比べる
     isPersisted: (stored, next) =>
-      JSON.stringify(stored) === JSON.stringify(next),
+      serializeTemplates(stored) === serializeTemplates(next),
     lockName: "textTemplates",
     readLatest: readLatestTemplates,
     save: saveTemplates,
@@ -112,7 +143,7 @@ export function useTemplatesState(params: {
       );
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
         },
         next,
         onFailure: () => {
@@ -122,7 +153,8 @@ export function useTemplatesState(params: {
     });
 
   const startEdit = (template: TextTemplate): void => {
-    const { id, title, content } = template;
+    const latest = showHeldTemplates()?.find((item) => item.id === template.id);
+    const { id, title, content } = latest ?? template;
     updateDraft({ content, id, title });
   };
 
@@ -132,6 +164,7 @@ export function useTemplatesState(params: {
 
   const cancelEdit = (): void => {
     updateDraft(null);
+    showHeldTemplates();
   };
 
   const parseTemplateInput = (
@@ -184,6 +217,11 @@ export function useTemplatesState(params: {
       });
     }
 
+    // 取り込みなどで対象が消えていたら、保存できたことにしない
+    if (!base.some((template) => template.id === editingId)) {
+      return Result.fail(t("templatesPane.errors.saveFailed"));
+    }
+
     return Result.succeed({
       next: base.map((template) =>
         template.id === editingId
@@ -214,7 +252,7 @@ export function useTemplatesState(params: {
       const { next } = nextResult.value;
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
         },
         next,
         onFailure: () => {
@@ -237,7 +275,7 @@ export function useTemplatesState(params: {
       const next = base.filter((template) => template.id !== templateId);
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
           if (draftRef.current?.id === templateId) {
             cancelEdit();
           }
@@ -255,7 +293,7 @@ export function useTemplatesState(params: {
   const resetToDefaults = () =>
     runTemplateMutation(() => ({
       applyNext: () => {
-        setTemplates(DEFAULT_TEXT_TEMPLATES);
+        showTemplates(DEFAULT_TEXT_TEMPLATES);
         cancelEdit();
       },
       next: DEFAULT_TEXT_TEMPLATES,
@@ -272,7 +310,7 @@ export function useTemplatesState(params: {
       const next = applyOrder(base, reorderedTemplates);
       return {
         applyNext: () => {
-          setTemplates(next);
+          showTemplates(next);
         },
         next,
         onFailure: () => {
