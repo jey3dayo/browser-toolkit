@@ -43,7 +43,7 @@
 - `src/content/` — Content Script モジュール
   - `content/overlay/` — React + Shadow DOM のオーバーレイ UI
   - `content/table-sort.ts`, `content/table-auto-exec.ts`, `content/table-observer.ts` — テーブルソートと動的監視
-  - `content/template-paste.ts` — `execCommand('insertText')` によるプレーンテキスト貼り付け
+  - `content/template-paste.ts` — `element.value` への代入と `createTextNode` + `Range.insertNode` によるプレーンテキスト貼り付け
   - `content/search-blocklist-ui/` — 検索結果ブロックリストの UI（浮動ボタン・ダイアログ・件数バー、`content.js` から遅延ロード）
 - `src/search-blocklist/` — 検索結果ブロックリストの判定ロジック（ルール構文、線形マッチング、エンジンアダプター）
 - `src/image-zoom/` — X の画像ズームビューア、ShadowRoot マウント、元画像 URL 検証
