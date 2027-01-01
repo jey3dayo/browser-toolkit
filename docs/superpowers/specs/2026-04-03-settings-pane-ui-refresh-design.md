@@ -1,5 +1,7 @@
 # SettingsPane UI Refresh Design
 
+> **ARCHIVED**: この文書は過去の設計・検討の記録です。現行の規則は [docs/architecture.md](../../architecture.md) を正本とします（UI の視覚ルールは [DESIGN.md](../../../DESIGN.md)）。
+
 - Date: 2026-04-03
 - Target: `src/popup/panes/SettingsPane.tsx`
 - Status: Approved in conversation

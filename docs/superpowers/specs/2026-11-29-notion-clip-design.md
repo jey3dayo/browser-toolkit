@@ -1,5 +1,7 @@
 # Notion Web クリップ MVP 設計
 
+> **ARCHIVED**: この文書は過去の設計・検討の記録です。現行の規則は [docs/architecture.md](../../architecture.md) を正本とします（UI の視覚ルールは [DESIGN.md](../../../DESIGN.md)）。
+
 対象は個人用 Chrome 拡張機能の Bookmark 保存です。現在の Web ページを開いた状態でポップアップを開き、保存先を確かめて Notion のプロパティを入力し、ページを作成します。Form はこの文書では「フォーム」と書きます。フォームは名前・保存先・プロパティの初期値・Clip Action を記憶するプリセットです。[Issue #247](https://github.com/jey3dayo/browser-toolkit/issues/247)
 
 実装の順序とファイル構成は [実装プラン](../plans/2026-11-29-notion-clip.md) に記載します。挿入箇所は main の `9dd9010` で確認しました。Notion API の記述は公式資料で確認済みです。実トークンと実 DB での確認は、実装プランのスパイクに含めます。
