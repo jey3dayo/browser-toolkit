@@ -1,5 +1,10 @@
 import { t } from "@/i18n";
+import {
+  FALLBACK_KEYS_MARKER,
+  readFallbackKeys,
+} from "@/storage/sync_fallback";
 import type { LocalStorageData } from "@/storage/types";
+import { runSequentially } from "@/utils/async";
 
 /**
  * Chrome Storage Sync のクォータ制限
@@ -39,7 +44,7 @@ function createStorageWrapper<TArgs extends unknown[], TResult>(
 
 export const STORAGE_RESERVED_KEYS = {
   BACKUP_PREFIX: "backup_",
-  FALLBACK_KEYS_MARKER: "__storage_fallback_keys__",
+  FALLBACK_KEYS_MARKER,
   MIGRATION_LOG: "migrationLog",
   SCHEMA_VERSION: "schemaVersion",
 } as const;
@@ -251,6 +256,22 @@ export const storageSyncSet = createStorageWrapper<
     clearFallbackStateForKeys(Object.keys(items), resolve, reject);
   });
 });
+
+// 退避済みのキーは local の写しが優先されるため、写しとマーカーも更新する
+export async function storageSyncSetEffective(
+  items: Record<string, unknown>
+): Promise<void> {
+  const fallbackKeys = await readFallbackKeys();
+  const entries = Object.entries(items);
+  const plain = entries.filter(([key]) => !fallbackKeys.has(key));
+  if (plain.length > 0) {
+    await storageSyncSetRaw(Object.fromEntries(plain));
+  }
+  await runSequentially(
+    entries.filter(([key]) => fallbackKeys.has(key)),
+    ([key, value]) => storageSyncSet({ [key]: value })
+  );
+}
 
 export const storageSyncGetRaw = createStorageWrapper<[string[]], unknown>(
   (resolve, reject, keys) => {

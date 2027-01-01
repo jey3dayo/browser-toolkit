@@ -14,6 +14,7 @@ import { registerNotionClipCommand } from "@/background/notion_clip_launch";
 import { initializeDiscoveryDebugMode } from "@/background/notion_destination_diagnostics";
 import { registerRuntimeMessageHandlers } from "@/background/runtime";
 import { runMigrations } from "@/storage/migrations";
+import { addSyncSettingsListener } from "@/storage/sync_fallback";
 import { debugLog } from "@/utils/debug_log";
 import { debugLogSilently, ignoreRejection } from "@/utils/ignore_rejection";
 
@@ -59,33 +60,34 @@ chrome.runtime.onStartup.addListener(() => {
   );
 });
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "sync") {
-    return;
-  }
+const MENU_CONFIG_KEYS = [
+  "contextActions",
+  "searchEngines",
+  "searchEngineGroups",
+  "textTemplates",
+];
 
-  const hasMenuConfigChange =
-    "contextActions" in changes ||
-    "searchEngines" in changes ||
-    "searchEngineGroups" in changes ||
-    "textTemplates" in changes;
-  if (hasMenuConfigChange) {
-    ignoreRejection(
-      debugLog("background", "storage changed, refreshing menus", {
-        changes,
-      }),
-      "background: storage changed, refreshing menus"
-    );
-    scheduleRefreshContextMenus();
-  }
+addSyncSettingsListener(
+  [...MENU_CONFIG_KEYS, "focusOverridePatterns"],
+  (changes) => {
+    if (MENU_CONFIG_KEYS.some((key) => key in changes)) {
+      ignoreRejection(
+        debugLog("background", "storage changed, refreshing menus", {
+          changes,
+        }),
+        "background: storage changed, refreshing menus"
+      );
+      scheduleRefreshContextMenus();
+    }
 
-  if ("focusOverridePatterns" in changes) {
-    ignoreRejection(
-      syncFocusOverrideContentScript(),
-      "background: sync focus override on storage change"
-    );
+    if ("focusOverridePatterns" in changes) {
+      ignoreRejection(
+        syncFocusOverrideContentScript(),
+        "background: sync focus override on storage change"
+      );
+    }
   }
-});
+);
 
 registerContextMenuHandlers();
 registerNotionClipCommand();

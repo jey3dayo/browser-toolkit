@@ -16,6 +16,7 @@ import {
   DEFAULT_SEARCH_ENGINES,
   normalizeSearchEngines,
 } from "@/search_engines";
+import { addSyncSettingsListener } from "@/storage/sync_fallback";
 import { debugLog } from "@/utils/debug_log";
 import { formatErrorLog } from "@/utils/errors";
 
@@ -118,26 +119,20 @@ export function useSearchGroupsState(
 
     loadGroups().catch(reportLoadFailure);
 
-    const onChanged =
-      typeof chrome === "undefined" ? undefined : chrome.storage?.onChanged;
-    const handleStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string
-    ): void => {
-      if (areaName !== "sync" || !("searchEngineGroups" in changes)) {
-        return;
+    const stopListening = addSyncSettingsListener(
+      ["searchEngineGroups"],
+      (changes) => {
+        const raw = changes.searchEngineGroups?.newValue;
+        if (!Array.isArray(raw) || editingNameGroupIdRef.current !== null) {
+          return;
+        }
+        setGroups(normalizeSearchEngineGroups(raw));
       }
-      const raw = changes.searchEngineGroups?.newValue;
-      if (!Array.isArray(raw) || editingNameGroupIdRef.current !== null) {
-        return;
-      }
-      setGroups(normalizeSearchEngineGroups(raw));
-    };
-    onChanged?.addListener(handleStorageChange);
+    );
 
     return () => {
       cancelled = true;
-      onChanged?.removeListener(handleStorageChange);
+      stopListening();
     };
   }, [props.runtime]);
 

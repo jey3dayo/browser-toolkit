@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import type { PopupRuntime } from "@/popup/runtime";
 import { requireTrimmedString } from "@/popup/utils/required-input";
 import { createVerifiedMutationRunner } from "@/popup/utils/verified_mutation";
+import { addSyncSettingsListener } from "@/storage/sync_fallback";
 import {
   DEFAULT_TEXT_TEMPLATES,
   generateTemplateId,
@@ -80,26 +81,20 @@ export function useTemplatesState(params: {
 
     loadTemplates().catch(reportLoadFailure);
 
-    const onChanged =
-      typeof chrome === "undefined" ? undefined : chrome.storage?.onChanged;
-    const handleStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string
-    ): void => {
-      if (areaName !== "sync" || !("textTemplates" in changes)) {
-        return;
+    const stopListening = addSyncSettingsListener(
+      ["textTemplates"],
+      (changes) => {
+        const next = changes.textTemplates?.newValue;
+        if (draftRef.current !== null || !Array.isArray(next)) {
+          return;
+        }
+        setTemplates(next);
       }
-      const next = changes.textTemplates?.newValue;
-      if (draftRef.current !== null || !Array.isArray(next)) {
-        return;
-      }
-      setTemplates(next);
-    };
-    onChanged?.addListener(handleStorageChange);
+    );
 
     return () => {
       cancelled = true;
-      onChanged?.removeListener(handleStorageChange);
+      stopListening();
     };
   }, [runtime]);
 

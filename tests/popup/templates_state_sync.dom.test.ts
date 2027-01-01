@@ -11,6 +11,7 @@ import {
 } from "vite-plus/test";
 import { useTemplatesState } from "@/popup/panes/templates/useTemplatesState";
 import type { PopupRuntime } from "@/popup/runtime";
+import { createPopupStorage } from "@/popup/runtime_storage";
 import { generateTemplateId, type TextTemplate } from "@/text_templates";
 import { flush } from "../helpers/async";
 import { createPopupDom } from "../helpers/popupDom";
@@ -69,6 +70,48 @@ describe("popup templates state across two instances (onChanged rehydration)", (
   afterEach(() => {
     vi.unstubAllGlobals();
     dom.window.close();
+  });
+
+  it("shows templates that an import moved to local storage", async () => {
+    const storageStub = createSyncStorageStub({});
+    const imported = [template("imported", "x".repeat(9000))];
+    const values: Record<string, Record<string, unknown>> = {
+      local: {
+        __storage_fallback_keys__: ["textTemplates"],
+        textTemplates: imported,
+      },
+      sync: { textTemplates: createInitialTemplates() },
+    };
+    const area = (name: string) => ({
+      get: (keys: string[], callback: (items: unknown) => void) => {
+        callback(
+          Object.fromEntries(
+            keys
+              .filter((key) => key in (values[name] ?? {}))
+              .map((key) => [key, values[name]?.[key]])
+          )
+        );
+      },
+    });
+    vi.stubGlobal("chrome", {
+      runtime: {},
+      storage: {
+        local: area("local"),
+        onChanged: storageStub.onChanged,
+        sync: area("sync"),
+      },
+    });
+
+    const { output, root } = await mountHook({
+      dom,
+      storageStub: {
+        ...storageStub,
+        get: createPopupStorage(true).storageSyncGet,
+      },
+    });
+
+    expect(output.current?.templates).toEqual(imported);
+    await unmountHook({ dom, root });
   });
 
   it("propagates one instance's save into the other without silent revert", async () => {
