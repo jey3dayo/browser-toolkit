@@ -31,7 +31,8 @@ jobs:
           pr_files_limit: "50"
 
           # 除外は行数チェックだけでなく size / risk ラベルの算出にも効く。
-          # 文言カタログ・マイグレーション履歴・token CSS・ドキュメントは変更規模に数えない方針で除外している。
+          # 文言カタログ・マイグレーション履歴・token CSS の一部（src/styles/tokens/components/ の 6 ファイル）・ドキュメント・plans・生成物・スナップショット・e2e fixture は変更規模に数えない方針で除外している。
+          # src/styles/tokens/components/ の残り 13 ファイルは除外していない。
           additional_exclude_patterns: |
             src/i18n/resources.ts
             src/i18n/resources/**

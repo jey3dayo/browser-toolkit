@@ -5,11 +5,9 @@ import { expect, test } from "./setup";
 
 const PRODUCT_NAME_REGEX = /商品[ABC]/;
 
-// Served by tests/e2e/fixtures/serve.mjs (see playwright.config.ts webServer)
-// so the extension's content script can inject; file:// URLs cannot be
-// enabled for extension access via CLI launch flags alone. setup.ts's
-// `context` fixture bypasses Playwright's default baseURL wiring, so build
-// the absolute URL explicitly rather than relying on relative page.goto().
+// Served over http:// so the extension's content script can inject (see
+// playwright.config.ts webServer). setup.ts's `context` fixture bypasses
+// Playwright's default baseURL wiring, so build the absolute URL explicitly.
 const TEST_PAGE_URL = `${FIXTURES_BASE_URL}/test-table.html`;
 
 const testTableFixturePath = path.resolve(

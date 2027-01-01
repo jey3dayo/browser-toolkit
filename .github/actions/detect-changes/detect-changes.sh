@@ -53,7 +53,7 @@ if git diff --quiet --no-renames "$base_sha" "$head_sha" -- \
   ':(exclude,glob)docs/**' \
   ':(exclude,glob)**/*.md' 2>/dev/null; then
   write_docs_only true
-  echo "Only docs/** and *.md paths changed"
+  echo "Only docs/** and .md paths (including subdirectories) changed"
 else
   diff_status=$?
   if [[ "$diff_status" -ne 1 ]]; then
