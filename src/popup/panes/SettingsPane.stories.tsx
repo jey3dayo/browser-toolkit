@@ -390,6 +390,7 @@ export const ModelSaveFocus: Story = (() => {
 })();
 
 const SECRET_WARNING = /第三者と共有しないでください/;
+const IMPORTED_PROMPT = "取り込んだ追加指示";
 const IMPORT_TITLE = "現在の設定を置き換えますか？";
 const IMPORT_CONTENT = JSON.stringify({
   exportedAt: "2027-01-02T00:00:00.000Z",
@@ -497,14 +498,20 @@ const transferConfirm: NonNullable<Story["play"]> = async ({
   await body.findByRole("dialog", { name: IMPORT_TITLE });
 };
 
-export const TransferConfirmLight: Story = transferStory(
-  "light",
-  transferConfirm
-);
-export const TransferConfirmDark: Story = transferStory(
-  "dark",
-  transferConfirm
-);
+function transferConfirmStory(theme: "light" | "dark"): Story {
+  const importSettings = fn(() => Result.succeed({}));
+  return transferStory(
+    theme,
+    async (context) => {
+      await transferConfirm(context);
+      await expect(importSettings).not.toHaveBeenCalled();
+    },
+    { background: { importSettings } }
+  );
+}
+
+export const TransferConfirmLight: Story = transferConfirmStory("light");
+export const TransferConfirmDark: Story = transferConfirmStory("dark");
 
 const transferInvalidFile: NonNullable<Story["play"]> = async ({
   canvasElement,
@@ -529,17 +536,28 @@ export const TransferFailureDark: Story = transferStory(
 );
 
 function transferSuccessStory(theme: "light" | "dark"): Story {
+  const imported = theme === "light" ? "dark" : "light";
   const write = createGate();
-  const importSettings = fn(() => write.wait.then(() => Result.succeed({})));
-  return transferStory(
-    theme,
-    async ({ args, canvasElement }) => {
+  const runtime = createStoryPopupRuntime({
+    background: { importSettings: () => importSettings() },
+    local: { theme },
+  });
+  const importSettings = fn(async () => {
+    await write.wait;
+    await runtime.storageLocalSet({
+      aiCustomPrompt: IMPORTED_PROMPT,
+      theme: imported,
+    });
+    return Result.succeed({});
+  });
+  return {
+    args: { notify: { error: fn(), info: fn(), success: fn() }, runtime },
+    decorators: narrow,
+    play: async ({ args, canvasElement }) => {
       const { body, canvas, importButton, input } =
         await transferControls(canvasElement);
       await userEvent.upload(input, importFile());
-      const dialog = await body.findByRole("dialog", {
-        name: IMPORT_TITLE,
-      });
+      const dialog = await body.findByRole("dialog", { name: IMPORT_TITLE });
       await userEvent.click(
         within(dialog).getByRole("button", { name: "置き換える" })
       );
@@ -553,13 +571,19 @@ function transferSuccessStory(theme: "light" | "dark"): Story {
       await waitFor(() =>
         expect(args.notify.success).toHaveBeenCalledWith("設定を取り込みました")
       );
+      await waitFor(() =>
+        expect(canvas.getByTestId("custom-prompt")).toHaveValue(IMPORTED_PROMPT)
+      );
+      await expect(canvasElement.ownerDocument.documentElement).toHaveAttribute(
+        "data-theme",
+        imported
+      );
       await expect(importSettings).toHaveBeenCalledTimes(1);
       await expect(
         canvas.queryByText("設定を取り込んでいます")
       ).not.toBeInTheDocument();
     },
-    { background: { importSettings } }
-  );
+  };
 }
 
 export const TransferSuccessLight: Story = transferSuccessStory("light");

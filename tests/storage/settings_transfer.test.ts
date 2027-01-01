@@ -5,6 +5,7 @@ import {
   SETTINGS_TRANSFER_MAX_BYTES,
   SETTINGS_TRANSFER_SYNC_KEYS,
 } from "@/schemas/settings_transfer";
+import { SEARCH_ENGINE_GROUP_IDS } from "@/search_engine_groups";
 import { MAX_SEARCH_ENGINES } from "@/search_engines";
 import { LATEST_SCHEMA_VERSION } from "@/storage/migrations";
 import { parseSettingsTransfer } from "@/storage/settings_transfer";
@@ -76,7 +77,7 @@ describe("parseSettingsTransfer", () => {
             {
               enabled: true,
               engineIds: ["builtin:google"],
-              id: "builtin:group-sns-video",
+              id: SEARCH_ENGINE_GROUP_IDS.SNS_AND_VIDEO,
               name: "トレンド",
             },
           ],
@@ -86,7 +87,9 @@ describe("parseSettingsTransfer", () => {
 
     expect(file.schemaVersion).toBe(LATEST_SCHEMA_VERSION);
     expect(file.sync.searchEngines).toBeUndefined();
-    expect(file.sync.searchEngineGroups).toHaveLength(1);
+    expect(file.sync.searchEngineGroups?.map(({ name }) => name)).toEqual([
+      "SNS・動画",
+    ]);
   });
 
   it("現行版の旧 OpenAI キーは新しいキーへ正規化する", async () => {
