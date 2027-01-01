@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { StorybookConfig } from "@storybook/react-vite";
 import type { Plugin } from "vite";
+import { tomlAsText } from "../scripts/vite-plugin-toml-as-text.ts";
 
 const dirname =
   typeof import.meta.dirname === "undefined"
@@ -14,20 +15,6 @@ const staticDirs = [{ from: "../images", to: "/images" }];
 if (fs.existsSync(iconsDir)) {
   staticDirs.unshift({ from: "../icons", to: "/icons" });
 }
-const tomlAsText = (): Plugin => ({
-  enforce: "pre",
-  load(id: string) {
-    if (!id.endsWith(".toml")) {
-      return null;
-    }
-    const code = fs.readFileSync(id, "utf8");
-    return {
-      code: `export default ${JSON.stringify(code)};`,
-      map: null,
-    };
-  },
-  name: "toml-as-text",
-});
 const config: StorybookConfig = {
   addons: [
     "@chromatic-com/storybook",

@@ -41,6 +41,7 @@ pre-push:
         - "vite.config.ts"
         - "package.json"
         - "pnpm-lock.yaml"
+        - "scripts/vite-plugin-toml-as-text.ts"
       run: node scripts/prepush-stamp.mjs test:storybook -- mise run test:storybook
     - name: build
       glob:
