@@ -54,12 +54,6 @@ export const sharedBuildOptions = {
   bundle: true,
   charset: "utf8",
   define: {
-    "process.env.GA4_API_SECRET": JSON.stringify(
-      process.env.GA4_API_SECRET || ""
-    ),
-    "process.env.GA4_MEASUREMENT_ID": JSON.stringify(
-      process.env.GA4_MEASUREMENT_ID || ""
-    ),
     "process.env.NODE_ENV": '"production"',
   },
   format: "iife",
