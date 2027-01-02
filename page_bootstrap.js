@@ -1,5 +1,5 @@
 (() => {
-  const SCRIPT_SRC = "dist/options.js";
+  const { scriptSrc } = document.currentScript.dataset;
 
   function showBuildError() {
     const existing = document.getElementById("mbu-build-error");
@@ -18,7 +18,7 @@
 
   const script = document.createElement("script");
   script.async = false;
-  script.src = SCRIPT_SRC;
+  script.src = scriptSrc;
   script.addEventListener("error", showBuildError);
   document.body.appendChild(script);
 })();

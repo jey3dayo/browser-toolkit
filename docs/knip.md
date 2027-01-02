@@ -27,7 +27,7 @@ Knip は report-only のレビュー用ツールとして運用しており、CI
 | Entry                                                                                  | 参照元                                                                                                                                                       |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/{background,content,popup,options,focus-override,search-blocklist,image-zoom}.ts` | `scripts/build-shared.mjs` の `entryPoints`（`manifest.json` と各 HTML が `dist/*.js` を読み込み）                                                           |
-| `{popup,options}_bootstrap.js`                                                         | `popup.html` / `options.html` の `<script>`                                                                                                                  |
+| `page_bootstrap.js`                                                                    | `popup.html` / `options.html` の `<script>`                                                                                                                  |
 | `scripts/*.mjs`                                                                        | `package.json` の scripts（`bundle` / `clean` / `copy:styles` / `dev` / `package:cws` / `publish:cws`）と `mise.toml` の `ci`（`scripts/prepush-stamp.mjs`） |
 
 導入当初は型のみの import のために `vite` を `ignoreDependencies` に置いていましたが、現在は `package.json` の `devDependencies` に `vite` を直接宣言しているため、`ignoreDependencies` は不要になっています。

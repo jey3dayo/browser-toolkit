@@ -11,8 +11,7 @@ const rootFiles = [
   "manifest.json",
   "popup.html",
   "options.html",
-  "popup_bootstrap.js",
-  "options_bootstrap.js",
+  "page_bootstrap.js",
   "content.css",
 ];
 const iconFiles = [

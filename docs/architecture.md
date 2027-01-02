@@ -120,7 +120,7 @@ Browser Toolkit には独立した実行環境（ランタイム境界）があ�
 
 **役割**: 日常操作（ポップアップ）と管理操作（オプションページ）のユーザーインターフェース
 
-`popup.html` と `options.html` は、それぞれ `popup_bootstrap.js` と `options_bootstrap.js` を経由して `dist/popup.js` と `dist/options.js` を読み込みます。ブートストラップはビルド出力がない場合も扱います。
+`popup.html` と `options.html` は、共通の `page_bootstrap.js` を経由して、`data-script-src` 属性で指定した `dist/popup.js` と `dist/options.js` を読み込みます。ブートストラップはビルド出力がない場合も扱います。
 
 どちらも `src/popup/App.tsx` の `PopupApp` を `surface` prop 付きで描画し、`src/popup/bootstrap.ts` で共通の初期化（テーマ、スタイル、React root の構築）を行います。`src/popup/panes.ts` の `getPaneSurface` が各ペインの標準表示先（`popup` または `options`）を決め、`canSurfaceRender` がその画面で描画できるかを判定します。Notion は保存画面をポップアップに残し、管理画面はオプションページに表示します。
 
