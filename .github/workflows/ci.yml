@@ -31,7 +31,7 @@ jobs:
         uses: $/.github/actions/detect-changes
 
   actionlint:
-    name: "Check: Actionlint"
+    name: "Check: GitHub Actions"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: detect-changes
@@ -156,7 +156,7 @@ jobs:
             ## Quality Gate results
             - Change detection: ${{ needs.detect-changes.result }}
             - Docs-only output: `${{ needs.detect-changes.outputs.docs-only }}`
-            - Actionlint: ${{ needs.actionlint.result }}
+            - GitHub Actions: ${{ needs.actionlint.result }}
             - Lint: ${{ needs.lint.result }}
             - Test: ${{ needs.test.result }}
             - Build: ${{ needs.build.result }}
