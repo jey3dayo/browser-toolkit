@@ -1,4 +1,3 @@
-import fsp from "node:fs/promises";
+import { copyStyles } from "./build-shared.mjs";
 
-await fsp.mkdir("dist/styles", { recursive: true });
-await fsp.cp("src/styles", "dist/styles", { recursive: true });
+await copyStyles();
