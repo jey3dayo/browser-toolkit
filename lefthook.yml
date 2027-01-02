@@ -4,7 +4,7 @@ assert_lefthook_installed: true
 pre-commit:
   jobs:
     - name: format staged files
-      glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css,md,mdx}"
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css,html,md}"
       run: pnpm exec biome check --write --no-errors-on-unmatched {staged_files}
       stage_fixed: true
     - name: format toml
@@ -37,7 +37,6 @@ pre-push:
       glob:
         - "src/**/*.{ts,tsx,css}"
         - ".storybook/**"
-        - "playwright.config.ts"
         - "vite.config.ts"
         - "package.json"
         - "pnpm-lock.yaml"
