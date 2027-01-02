@@ -334,9 +334,10 @@ describe("テンプレート", () => {
     const storage = createStorage(initial);
     const set = vi.fn(async (items: Partial<SyncStorageData>) =>
       storage.set({
-        textTemplates: items.textTemplates?.map(
-          ({ content, hidden, id, title }) => ({ content, hidden, id, title })
-        ),
+        textTemplates: items.textTemplates?.map((template) => ({
+          title: template.title,
+          ...template,
+        })),
       })
     );
     const { hook, notify } = await mountHook(useTemplatesState, storage, set);
