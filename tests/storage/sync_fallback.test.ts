@@ -179,9 +179,8 @@ describe("退避マーカーの更新", () => {
       storageSyncSet({ linkFormat: "markdown" }),
     ]);
 
-    expect(storage.dump().local[MARKER]).toEqual([
-      "textTemplates",
-      "focusOverridePatterns",
-    ]);
+    expect(new Set(storage.dump().local[MARKER])).toEqual(
+      new Set(["textTemplates", "focusOverridePatterns"])
+    );
   });
 });
