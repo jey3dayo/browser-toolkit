@@ -1,30 +1,15 @@
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
-import { defineConfig, type Plugin } from "vite-plus";
+import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
+import { tomlAsText } from "./scripts/vite-plugin-toml-as-text.ts";
 
 const dirname =
   typeof import.meta.dirname === "undefined"
     ? path.dirname(fileURLToPath(import.meta.url))
     : import.meta.dirname;
 const alias = { "@": path.join(dirname, "src") };
-
-const tomlAsText = (): Plugin => ({
-  enforce: "pre",
-  load(id: string) {
-    if (!id.endsWith(".toml")) {
-      return null;
-    }
-    const code = fs.readFileSync(id, "utf8");
-    return {
-      code: `export default ${JSON.stringify(code)};`,
-      map: null,
-    };
-  },
-  name: "toml-as-text",
-});
 
 export default defineConfig({
   plugins: [tomlAsText()],
